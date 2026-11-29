@@ -24,13 +24,46 @@ async function photoMapsKey(): Promise<string> {
  * once and stored on the venue (saved_venues.photo_url). `refresh` looks again,
  * for when a stored photo address has stopped working.
  *
- * Costs a Places Text Search and a photo lookup the first time per venue, so
- * it's capped per user.
+ * Costs a photo lookup the first time per venue, plus a Places Text Search when
+ * the save has no Google place id, so it's capped per user.
  */
 const RATE_LIMIT = 200;
 const RATE_WINDOW_SECONDS = 60 * 60;
 
-async function findPhoto(name: string, address: string, apiKey: string): Promise<string | null> {
+/**
+ * The Google place a save is linked to (AI Save's confirmed saves), or null.
+ * Any problem reading it, including a database without the shared venues table,
+ * just means the place is searched for by name as before.
+ */
+async function linkedPlaceId(db: ReturnType<typeof serviceClient>, savedVenueId: string): Promise<string | null> {
+  try {
+    const { data: saved } = await db.from("saved_venues").select("venue_id").eq("id", savedVenueId).maybeSingle();
+    if (!saved?.venue_id) return null;
+    const { data: place } = await db.from("venues").select("google_place_id").eq("id", saved.venue_id).maybeSingle();
+    return place?.google_place_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The first photo of a known place. Asking Place Details for `photos` alone is
+ * in Google's free "IDs Only" tier, so no search is paid for. Photo names expire
+ * and may not be kept, so one is read fresh each time and used straight away.
+ * `undefined` means the place could not be read (for example an outdated id).
+ */
+async function photoNameForPlace(placeId: string, apiKey: string): Promise<string | null | undefined> {
+  const details = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+    headers: { "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": "photos" },
+  });
+  if (!details.ok) {
+    console.warn("[venue-photo] place details failed", details.status);
+    return undefined;
+  }
+  return ((await details.json())?.photos?.[0]?.name as string | undefined) ?? null;
+}
+
+async function photoNameFromSearch(name: string, address: string, apiKey: string): Promise<string | null> {
   const search = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": "places.photos" },
@@ -40,7 +73,14 @@ async function findPhoto(name: string, address: string, apiKey: string): Promise
     console.warn("[venue-photo] text search failed", search.status);
     return null;
   }
-  const photoName = (await search.json())?.places?.[0]?.photos?.[0]?.name as string | undefined;
+  return ((await search.json())?.places?.[0]?.photos?.[0]?.name as string | undefined) ?? null;
+}
+
+async function findPhoto(
+  venue: { name: string; address: string }, placeId: string | null, apiKey: string,
+): Promise<string | null> {
+  let photoName = placeId ? await photoNameForPlace(placeId, apiKey) : undefined;
+  if (photoName === undefined) photoName = await photoNameFromSearch(venue.name, venue.address, apiKey);
   if (!photoName) return null;
   // The key goes in a header, not the URL, so it is never written into a URL or a log line.
   const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=480&skipHttpRedirect=true`, {
@@ -75,7 +115,7 @@ Deno.serve(async (req: Request) => {
     const limit = await consumeRateLimit("venue-photo", auth.user.id, RATE_LIMIT, RATE_WINDOW_SECONDS);
     if (!limit.allowed) return json(req, { url: null }, 429, { "Retry-After": String(limit.retryAfter) });
 
-    const url = await findPhoto(venue.name, venue.address, await photoMapsKey());
+    const url = await findPhoto(venue, await linkedPlaceId(db, venue.id), await photoMapsKey());
     await db.from("saved_venues").update({ photo_url: url, photo_checked_at: new Date().toISOString() }).eq("id", venue.id);
     return json(req, { url });
   } catch (err) {
