@@ -4,9 +4,7 @@ import { Loader2, MapPinOff } from 'lucide-react';
 import { fetchPublicVenue, fetchSavedVenue, type PublicVenue, type SavedVenue } from '../lib/supabase';
 import { clearVenueAction, pendingVenueAction, rememberVenueAction, type VenueAction } from '../lib/pendingVenue';
 import { VenueDetails } from '../components/VenueDetails';
-import { SavedVenueCard } from '../components/SavedVenueCard';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../components/ui/sheet';
 import { LoginPage } from './Login';
 
 /** A public venue in the shape the venue page takes; nothing personal in it. */
@@ -31,7 +29,6 @@ export function VenuePage({ id, signedIn, onClose, onPlan, unreadCount, onNotifi
   const [venue, setVenue] = useState<SavedVenue | null>(null);
   const [owned, setOwned] = useState(false);
   const [login, setLogin] = useState<VenueAction | null | false>(false);
-  const [editing, setEditing] = useState(false);
   const [autoSave, setAutoSave] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -79,14 +76,8 @@ export function VenuePage({ id, signedIn, onClose, onPlan, unreadCount, onNotifi
   return (
     <>
       <VenueDetails key={`${venue.id}-${signedIn}`} venue={venue} owned={owned} signedIn={signedIn} autoSave={autoSave}
-        onClose={onClose} onPlan={() => onPlan?.(venue)} onEdit={() => setEditing(true)} onSaved={setVenue}
+        onClose={onClose} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
         onLoginRequired={askLogin} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
-      {owned && <Sheet open={editing} onOpenChange={(open) => !open && setEditing(false)}>
-        <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
-          <SheetHeader><SheetTitle>Edit saved venue</SheetTitle><SheetDescription>Changes update your saved library.</SheetDescription></SheetHeader>
-          <SavedVenueCard venue={venue} isEditing onEditStart={() => {}} onEditEnd={() => setEditing(false)} onSaved={setVenue} />
-        </SheetContent>
-      </Sheet>}
       {login !== false && !signedIn && (
         <DialogPrimitive.Root open onOpenChange={(open) => !open && cancelLogin()}>
           <DialogPrimitive.Portal>

@@ -11,9 +11,7 @@ import { LoadError } from '../components/LoadError';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { VenueDetails } from '../components/VenueDetails';
 import { HeaderActions } from '../components/HeaderActions';
-import { SavedVenueCard } from '../components/SavedVenueCard';
 import { VenueThumb } from '../components/VenueThumb';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../components/ui/sheet';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 
 const favouriteTag = 'Favourite';
@@ -33,7 +31,6 @@ export function HomeDashboard({
 }) {
   const { displayName, session } = useAuth();
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [editing, setEditing] = useState<SavedVenue | null>(null);
   const [venues, setVenues] = useState<SavedVenue[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -95,16 +92,9 @@ export function HomeDashboard({
     <main className="ux-page reference-home">
       {detail && <VenueDetails venue={detail} owned={detail.user_id === session?.user.id}
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
-        onEdit={() => { setEditing(detail); setDetail(null); }}
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
-      <Sheet open={!!editing} onOpenChange={open => { if (!open) setEditing(null); }}>
-        <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
-          <SheetHeader><SheetTitle>Edit saved venue</SheetTitle><SheetDescription>Changes update your saved library.</SheetDescription></SheetHeader>
-          {editing && <SavedVenueCard venue={editing} isEditing onEditStart={() => {}} onEditEnd={() => setEditing(null)} onSaved={updateVenue} />}
-        </SheetContent>
-      </Sheet>
 
       <header className="reference-header">
         <BrandWordmark className="reference-wordmark" />

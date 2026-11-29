@@ -81,10 +81,12 @@ function Shell({
         <div className="app-canvas">{children}</div>
       </div>
 
+      {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[39] h-[env(safe-area-inset-top,0px)] bg-background" />
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
       {!isEditingItinerary && !inlineNotifications && <button
         onClick={onOpenNotifications}
-        className="fixed right-4 top-4 z-50 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-5 sm:top-5"
+        className="fixed right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-50 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-5 sm:top-5"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
       >
         <Bell size={20} />
@@ -95,7 +97,7 @@ function Shell({
         )}
       </button>}
 
-      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-4 z-40"><Menu size={19} /></button>}
+      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Menu size={19} /></button>}
       <MainNavigation view={view} onChange={onChangeView} />
       {guard}
     </>

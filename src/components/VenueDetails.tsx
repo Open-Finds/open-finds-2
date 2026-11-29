@@ -3,7 +3,9 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Bookmark, BookmarkCheck, CalendarPlus, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
 } from 'lucide-react';
-import { updateSavedVenue, type SavedVenue } from '../lib/supabase';
+import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
+import { SavedVenueCard } from './SavedVenueCard';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 import { linkHref } from '../lib/links';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { CATEGORY_EMOJI, CATEGORY_SHORT, categoryOf, tagLabel } from '../lib/taxonomy';
@@ -29,11 +31,18 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
  */
 
 export function VenueDetails({
-  venue, onClose, onPlan, onEdit, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications, onSettings,
+  venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications, onSettings,
   signedIn = true, onLoginRequired, autoSave = false, onCopied,
+  collections, venueCollectionIds, onToggleCollection, onDeleted,
 }: {
-  venue: SavedVenue; onClose: () => void; onPlan: () => void; onEdit: () => void;
+  venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
+  /** Edit pop-up: the collection chips, when the caller has them. */
+  collections?: Collection[];
+  venueCollectionIds?: string[];
+  onToggleCollection?: (collectionId: string) => void;
+  /** Edit pop-up: Remove venue, when the caller can drop it from its list. */
+  onDeleted?: (id: string) => void;
   /** Other saved venues, for "You might also like". */
   related?: SavedVenue[];
   onOpenVenue?: (v: SavedVenue) => void;
@@ -54,6 +63,9 @@ export function VenueDetails({
   const [error, setError] = useState('');
   const [shared, setShared] = useState(false);
   const [showDock, setShowDock] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [rating, setRating] = useState(false);
+  const [rateError, setRateError] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const category = categoryOf(venue);
@@ -70,7 +82,7 @@ export function VenueDetails({
   ].slice(0, 6);
 
   // Back to the top when moving to another venue from "You might also like".
-  useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setShared(false); setCopied(null); }, [venue.id]);
+  useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setRateError(false); setShared(false); setCopied(null); setEditing(false); }, [venue.id]);
   const plan = () => (signedIn ? onPlan() : onLoginRequired?.('plan'));
   const startSave = () => (signedIn ? setSaveOpen(true) : onLoginRequired?.('save'));
 
@@ -86,6 +98,13 @@ export function VenueDetails({
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       if (await shareOrCopy(venue.name, `${venue.name}, ${suburbOf(venue.address)}`, venuePageUrl(venue.id)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
+  };
+  // Tapping the current rating again clears it. Private to the owner for now.
+  const rate = async (value: number) => {
+    setRating(true); setRateError(false);
+    try { onSaved(await updateSavedVenue(venue.id, { rating: venue.rating === value ? null : value })); }
+    catch { setRateError(true); }
+    finally { setRating(false); }
   };
   const toggleVisited = async () => {
     setBusy(true); setError('');
@@ -146,7 +165,7 @@ export function VenueDetails({
                 <span className="inline-flex items-center gap-1.5"><MapPin size={19} aria-hidden />{area}</span>
                 <span aria-hidden>·</span>
                 <span className="inline-flex items-center gap-1.5"><span aria-hidden>{CATEGORY_EMOJI[category]}</span>{CATEGORY_SHORT[category]}</span>
-                {owned && <button type="button" onClick={onEdit} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
+                {owned && <button type="button" onClick={() => setEditing(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
               </p>
               {owned && venue.personal_note && <p className="mt-3 text-body text-muted-foreground">{venue.personal_note}</p>}
               {tags.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Tags">{tags.map((t) => (
@@ -174,6 +193,24 @@ export function VenueDetails({
                   {owned && <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>}
                 </dl>
               </section>
+
+              {owned && (
+                <section aria-labelledby="your-rating" className={`${panel} mt-4 p-4`}>
+                  <h2 id="your-rating" className="text-heading font-bold">Your rating</h2>
+                  <p className="text-small text-muted-foreground">Only you can see this.</p>
+                  <div role="group" aria-labelledby="your-rating" className="mt-2 flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button key={value} type="button" disabled={rating} onClick={() => rate(value)}
+                        aria-label={`${value} out of 5`} aria-pressed={venue.rating === value}
+                        className="grid size-11 place-items-center rounded-full text-primary-text transition-transform active:scale-90 disabled:opacity-60 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <Star size={30} aria-hidden fill={venue.rating && value <= venue.rating ? 'currentColor' : 'none'} />
+                      </button>
+                    ))}
+                    <span className="ml-2 text-small tabular-nums text-muted-foreground">{venue.rating ? `${venue.rating}/5` : 'Tap to rate'}</span>
+                  </div>
+                  {rateError && <p role="alert" className="mt-2 text-small text-destructive-text">Your rating could not be saved. Please try again.</p>}
+                </section>
+              )}
 
               <a href={mapsLink} target="_blank" rel="noopener noreferrer" aria-label={`View ${venue.name} on Google Maps`}
                 className={`${panel} relative mt-4 block h-36 overflow-hidden`}>
@@ -223,6 +260,16 @@ export function VenueDetails({
             </div>
           </div>
 
+          {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
+          <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-10 h-[env(safe-area-inset-top,0px)] bg-background" />
+          {owned && <Sheet open={editing} onOpenChange={(open) => !open && setEditing(false)}>
+            <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
+              <SheetHeader><SheetTitle>Edit venue</SheetTitle><SheetDescription>Changes update your saved venues.</SheetDescription></SheetHeader>
+              {editing && <SavedVenueCard venue={venue} isEditing onEditStart={() => {}} onEditEnd={() => setEditing(false)} onSaved={onSaved}
+                collections={collections} venueCollectionIds={venueCollectionIds} onToggleCollection={onToggleCollection}
+                onDeleted={onDeleted && ((id) => { setEditing(false); onDeleted(id); })} />}
+            </SheetContent>
+          </Sheet>}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}

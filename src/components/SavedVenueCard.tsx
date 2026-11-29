@@ -88,9 +88,6 @@ export function SavedVenueCard({
     }
   };
   const [editCollection, setEditCollection] = useState(venue.collection ?? '');
-  const [editNote, setEditNote] = useState(venue.personal_note ?? '');
-  const [editRating, setEditRating] = useState(venue.rating ?? 0);
-  const [editVisited, setEditVisited] = useState(venue.visited ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -144,9 +141,7 @@ export function SavedVenueCard({
         type: editType,
         tags: editTags,
         collection: editCollection.trim() || null,
-        personal_note: editNote.trim() || null,
-        rating: editRating || null,
-        visited: editVisited,
+        // Rating and Mark visited live on the venue page now; an old note is kept as it is.
       });
       if (editAddress.trim() !== venue.address.trim()) {
         const coords = await geocodeAddress(editAddress.trim());
@@ -243,29 +238,6 @@ export function SavedVenueCard({
                 ))}
               </div>
             )}
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Personal note</label>
-            <textarea
-              value={editNote}
-              onChange={(e) => setEditNote(e.target.value)}
-              rows={2}
-              placeholder="What should you remember about this place?"
-              className="w-full resize-none rounded-lg border border-input bg-card dark:bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2">
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <input type="checkbox" checked={editVisited} onChange={(e) => setEditVisited(e.target.checked)} className="accent-primary" />
-              Been here
-            </label>
-            <div className="flex items-center gap-1" aria-label="Rating">
-              {[1, 2, 3, 4, 5].map((value) => (
-                <button key={value} type="button" onClick={() => setEditRating(editRating === value ? 0 : value)} className="p-0.5 text-primary-text transition-transform hover:scale-110">
-                  <Star size={16} fill={value <= editRating ? 'currentColor' : 'none'} />
-                </button>
-              ))}
-            </div>
           </div>
           {collections.length > 0 && onToggleCollection && (
             <div>
