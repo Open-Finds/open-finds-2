@@ -1,7 +1,8 @@
-import { isGoogleMapsLink, verifyVenuePlaceDetailed, type GooglePlaceChoice } from './apiKeys';
+import { isGoogleMapsLink, searchGooglePlaces, verifyVenuePlaceDetailed, type GooglePlaceChoice } from './apiKeys';
 import { findBranches } from './aiSaveBranches';
 import { findFromSlides } from './aiSaveSlides';
-import { findByName } from './aiSaveNameHint';
+import { findByName, sameName } from './aiSaveNameHint';
+import { quietLocation } from './geolocation';
 import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
 import { extractVenuesFromLink, hasSourceAddress, mentionedInSource, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
@@ -129,8 +130,9 @@ export const MAX_VENUES = 5;
 async function verifyEach(items: ExtractedVenueItem[], link: string, attemptId: string | undefined, identification?: VenueExtractionProgress): Promise<VenueRow[]> {
   const read = (item: ExtractedVenueItem): SharedVenue =>
     ({ name: item.name, address: item.address, type: item.type, link, lat: null, lon: null, tags: item.tags });
+  const near = items.some(item => !item.address.trim()) ? await quietLocation() : null;
   const settled = await Promise.allSettled(items.map(async (item): Promise<VenueRow> => {
-    if (!item.address.trim()) return { venue: read(item), verified: false };
+    if (!item.address.trim()) return byName(item, read(item), near, attemptId, identification);
     const check = await verifyVenuePlaceDetailed({
       name: searchableName(item.name), address: item.address, outdoor: item.type === 'activity',
       addressFromSource: hasSourceAddress(identification, item.address),
@@ -144,6 +146,46 @@ async function verifyEach(items: ExtractedVenueItem[], link: string, attemptId: 
   const failures = settled.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
   if (failures.length === settled.length) throw failures[0].reason;
   return settled.map((result, index) => result.status === 'fulfilled' ? result.value : { venue: read(items[index]), verified: false });
+}
+
+/**
+ * A venue in a list that the post names but gives no address for (a hashtag such as #wallamanfalls): Google is searched
+ * by its name. A place whose name is exactly the venue's, and the only one, is the venue; otherwise Google's closest
+ * same-name place is only offered ("Is this it?"), never ticked. One Google search per such venue, no AI.
+ */
+async function byName(item: ExtractedVenueItem, venue: SharedVenue, near: { lat: number; lon: number } | null,
+  attemptId: string | undefined, identification?: VenueExtractionProgress): Promise<VenueRow> {
+  const name = searchableName(item.name);
+  const places = (await searchGooglePlaces(name, attemptId, near)).filter(place => sameName(name, place));
+  const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const exact = places.filter(place => key(place.name) === key(name));
+  const mentioned = mentionedInSource(identification, item.name);
+  const flag = mentioned ? {} : { mentioned: false as const };
+  if (exact.length === 1) {
+    const [place] = exact;
+    return { venue: { ...venue, name: place.name, address: place.address, type: place.type ?? item.type, lat: place.lat, lon: place.lon,
+      venueToken: place.venueToken, ...flag }, verified: true, ...flag };
+  }
+  return { venue, verified: false, ...flag, ...(places[0] ? { suggestion: places[0] } : {}) };
+}
+
+/**
+ * The AI with web search runs when the plain AI found no address. When the post named several venues, its answer must not
+ * shrink that list (it once kept 1 of 4 waterfalls named in hashtags): every venue the plain AI read stays, taking the
+ * searched address of the venue with the same name, and venues only the search found are added after them.
+ */
+export function keepEveryVenue(read: ExtractedVenueItem[], searched: ExtractedVenueItem[]): ExtractedVenueItem[] {
+  if (read.length < 2) return searched;
+  const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const same = (a: string, b: string) => { const x = key(a); const y = key(b); return x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x)); };
+  const used = new Set<ExtractedVenueItem>();
+  const kept = read.map(item => {
+    const found = searched.find(other => !used.has(other) && same(item.name, other.name));
+    if (!found) return item;
+    used.add(found);
+    return { ...item, address: item.address.trim() || found.address, lat: item.lat ?? found.lat, lon: item.lon ?? found.lon };
+  });
+  return [...kept, ...searched.filter(other => !used.has(other))].map((item, index) => ({ ...item, order: index + 1 }));
 }
 
 /** The AI found at least one venue with something to look up: a street address or an area. */
@@ -280,7 +322,7 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
           }
         }
         progress.searched = true;
-        progress.candidates = await identify(true);
+        progress.candidates = keepEveryVenue(progress.candidates, await identify(true));
       }
     }
     // A post that names several venues: check each one, and let the user tick which to save.

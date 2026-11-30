@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { guestSave, identifySharedVenue, searchableName, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
+import { guestSave, identifySharedVenue, keepEveryVenue, searchableName, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
 import { ProviderUnavailableError } from './providerErrors';
 
 const mocks = vi.hoisted(() => ({
-  extract: vi.fn(), byName: vi.fn(), match: vi.fn(), choices: vi.fn(), maps: vi.fn(), lookup: vi.fn(), rpc: vi.fn(), updateTags: vi.fn(), session: { id: 'test-user' },
+  extract: vi.fn(), byName: vi.fn(), search: vi.fn(), match: vi.fn(), choices: vi.fn(), maps: vi.fn(), lookup: vi.fn(), rpc: vi.fn(), updateTags: vi.fn(), session: { id: 'test-user' },
   /** Which names the post itself mentions (by default, all of them). */
   mentioned: { names: null as string[] | null },
 }));
@@ -13,9 +13,11 @@ vi.mock('./openai', () => ({
 }));
 vi.mock('./apiKeys', () => ({
   isGoogleMapsLink: mocks.maps,
+  searchGooglePlaces: (...args: unknown[]) => mocks.search(...args) ?? Promise.resolve([]),
   verifyVenuePlaceDetailed: async (...args: unknown[]) => ({ match: await mocks.match(...args), candidates: mocks.choices(...args) ?? [] }),
 }));
-vi.mock('./aiSaveNameHint', () => ({ findByName: mocks.byName }));
+vi.mock('./aiSaveNameHint', async original => ({ ...(await original<typeof import('./aiSaveNameHint')>()), findByName: mocks.byName }));
+vi.mock('./geolocation', () => ({ quietLocation: async () => null }));
 vi.mock('./edgeAuth', () => ({ edgeAuthHeaders: async () => ({ Authorization: 'Bearer session' }) }));
 vi.mock('./supabase', () => ({
   supabase: {
@@ -236,6 +238,47 @@ describe('share venue persistence', () => {
     });
     expect(mocks.match).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Regression, 1 Dec 2026: a reel naming four waterfalls only in hashtags. The plain AI read all four (no addresses),
+   * then the AI with web search returned one, and its answer replaced the list: AI Save offered 1 of 4.
+   */
+  describe('a post that names several venues without addresses', () => {
+    const named = (name: string) => ({ ...venue, name, address: '', type: 'activity' as const, order: 1, tags: [] });
+    const falls = ['Florence Falls', 'Wallaman Falls', 'Blackdown Falls', 'Wooroonooran'].map(named);
+    const place = (name: string, address: string) => ({ name, address, type: 'activity' as const, lat: -17, lon: 145, venueToken: 't-' + name });
+
+    it('keeps every venue the post named when the web search finds fewer', () => {
+      const kept = keepEveryVenue(falls, [{ ...named('Wallaman Falls'), address: 'Lookout Rd, Wallaman QLD 4850' }]);
+      expect(kept.map(item => item.name)).toEqual(['Florence Falls', 'Wallaman Falls', 'Blackdown Falls', 'Wooroonooran']);
+      expect(kept[1].address).toBe('Lookout Rd, Wallaman QLD 4850');
+      expect(kept.map(item => item.order)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('uses the web search answer as it is when the post named one venue or none', () => {
+      const searched = [{ ...named('Real Cafe'), address: '9 Real St' }];
+      expect(keepEveryVenue([named('Cafe')], searched)).toBe(searched);
+      expect(keepEveryVenue([], searched)).toBe(searched);
+    });
+
+    it('offers all four, checking each by name on Google: one exact name is confirmed, several are only suggested', async () => {
+      mocks.lookup.mockResolvedValue({ data: [], error: null });
+      mocks.extract.mockResolvedValueOnce(falls).mockResolvedValueOnce([{ ...named('Wallaman Falls'), address: 'Lookout Rd, Wallaman QLD 4850' }]);
+      mocks.match.mockResolvedValue(place('Wallaman Falls', 'Lookout Rd, Wallaman QLD 4850'));
+      mocks.search.mockImplementation(async (query: string) => ({
+        'Florence Falls': [place('Florence Falls', 'Litchfield Park NT 0822'), place('Florence Falls Campground', 'Litchfield Park NT 0822')],
+        'Blackdown Falls': [place('Blackdown Tableland National Park', 'Blackdown QLD 4702')],
+        'Wooroonooran': [place('Wooroonooran National Park', 'Wooroonooran QLD 4860'), place('Wooroonooran Safari', 'Cairns QLD')],
+      } as Record<string, unknown[]>)[query] ?? []);
+      const result = await identifySharedVenue(link);
+      const rows = result.rows ?? [];
+      expect(rows.map(row => row.venue.name)).toEqual(['Florence Falls', 'Wallaman Falls', 'Blackdown Falls', 'Wooroonooran']);
+      expect(rows.map(row => row.verified)).toEqual([true, true, false, false]);
+      expect(rows[0].venue.address).toBe('Litchfield Park NT 0822');
+      expect(rows[3].suggestion?.name).toBe('Wooroonooran National Park');
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
   });
 
   describe('a post that names several venues', () => {
