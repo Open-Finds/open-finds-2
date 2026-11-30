@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
+import jpeg from 'jpeg-js';
 import { loadPlace, loadRecommendation, isUnverified, loadPhoto } from './_recommendation.js';
 import { cleanVenueName } from '../src/lib/publicRecommendation.js';
 
 const WIDTH = 1200;
 const HEIGHT = 630;
 const PICTURE = 420;
+// Chat apps, WhatsApp especially, may leave out a large preview picture.
+const MAX_BYTES = 300_000;
+const QUALITIES = [82, 70, 60, 50];
 
 // The app's own typeface (SIL Open Font License, see api/_fonts), read once per server instance.
 const font = file => readFileSync(new URL('./_fonts/' + file, import.meta.url));
@@ -16,10 +20,16 @@ const loadFonts = () => (fonts ??= [
   { name: 'Bricolage Grotesque', data: font('bricolage-grotesque-latin-800-normal.woff'), weight: 800, style: 'normal' },
 ]);
 
-/** The card as a PNG. */
+/** The card as a JPEG: at the best quality that keeps it under MAX_BYTES, or else the lowest. */
 export async function renderCard(venue) {
   const svg = await satori(card(venue), { width: WIDTH, height: HEIGHT, fonts: loadFonts() });
-  return new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
+  const { pixels, width, height } = new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render();
+  let picture;
+  for (const quality of QUALITIES) {
+    picture = jpeg.encode({ data: pixels, width, height }, quality).data;
+    if (picture.length <= MAX_BYTES) break;
+  }
+  return picture;
 }
 
 /** Category backgrounds, in the app's orange, violet and cyan. One per saved venue type. */
@@ -86,7 +96,7 @@ export default async function handler(req, res) {
       if (!photo) throw error;
       return renderCard(details);
     });
-    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Type', 'image/jpeg');
     // Kept briefly: the photo can change, and Google's photos aren't ours to keep.
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');

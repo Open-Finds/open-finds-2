@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     const reel = publicVenueLink(venue.link);
     const unverified = isUnverified(req);
     // The preview picture carries the photo, name and address. v changes when the design does, so chat apps fetch it again.
-    const card = origin + '/api/venue-image?id=' + id + (unverified ? '&u=1' : '') + '&v=2';
+    const card = origin + '/api/venue-image?id=' + id + (unverified ? '&u=1' : '') + '&v=3';
     const photo = staging && id === '497dfa0b-29bf-446d-a272-f8a9211d53bd'
       ? 'https://tb-static.uber.com/prod/image-proc/processed_images/0e733286e4a4d55d86d5eb6acaacb847/1651207c9cb2a7942b37b3f3e4a0b899.jpeg'
       : card;
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       '<meta property="og:title" content="The Unsaved">' +
       '<meta property="og:description" content="' + headline + (unverified ? ' (address not confirmed)' : '') + '">' +
       '<meta property="og:image" content="' + escape(photo) + '">' +
-      (photo === card ? '<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : '') +
+      (photo === card ? '<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : '') +
       '<meta property="og:image:alt" content="' + name + '">' +
       '<meta name="twitter:card" content="summary_large_image">' +
       '<meta property="og:url" content="' + canonical + '">' +

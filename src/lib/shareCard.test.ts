@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import jpeg from 'jpeg-js';
 
 const loaded = vi.hoisted(() => ({ load: vi.fn(), place: vi.fn() }));
 vi.mock('../../api/_recommendation.js', async (original) => ({
@@ -26,24 +27,23 @@ function reply() {
 beforeEach(() => { loaded.load.mockReset(); loaded.place.mockReset(); vi.unstubAllGlobals(); });
 
 describe('share card image', () => {
-  it('renders a 1200 by 630 PNG', async () => {
-    const png = Buffer.from(await renderCard({ name: 'Yee3', address: 'Shop 6/385 Pitt St, Sydney NSW 2000', type: 'dessert' }));
-    expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-    expect(png.readUInt32BE(16)).toBe(1200);
-    expect(png.readUInt32BE(20)).toBe(630);
+  it('renders a small 1200 by 630 JPEG', async () => {
+    const picture = Buffer.from(await renderCard({ name: 'Yee3', address: 'Shop 6/385 Pitt St, Sydney NSW 2000', type: 'dessert' }));
+    expect(jpeg.decode(picture)).toMatchObject({ width: 1200, height: 630 });
+    expect(picture.length).toBeLessThan(300_000);
   });
 
   it('still renders for an unknown type, a very long name and an empty address', async () => {
-    const png = await renderCard({ name: 'x'.repeat(400), address: '', type: 'mystery' });
-    expect(png.length).toBeGreaterThan(1000);
+    const picture = await renderCard({ name: 'x'.repeat(400), address: '', type: 'mystery' });
+    expect(picture.length).toBeGreaterThan(1000);
   });
 
-  it('serves the PNG, cached, with the venue name cleaned', async () => {
+  it('serves the JPEG, cached, with the venue name cleaned', async () => {
     loaded.load.mockResolvedValue(found({ name: 'Yee3 • World Square •', address: '385 Pitt St', type: 'dessert' }));
     const res = reply();
     await venueImage({ query: { id } }, res);
     expect(res.code).toBe(200);
-    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-type']).toBe('image/jpeg');
     expect(res.headers['cache-control']).toContain('s-maxage');
     expect(Buffer.isBuffer(res.body)).toBe(true);
   });
@@ -70,7 +70,7 @@ describe('public venue page', () => {
     expect(html).toContain('<meta property="og:title" content="The Unsaved">');
     expect(html).toContain('<title>Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000</title>');
     expect(html).toContain('<meta property="og:description" content="Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000">');
-    expect(html).toContain(`<meta property="og:image" content="${origin}/api/venue-image?id=${id}&amp;v=2">`);
+    expect(html).toContain(`<meta property="og:image" content="${origin}/api/venue-image?id=${id}&amp;v=3">`);
     expect(html).toContain('content="1200"');
     expect(html).not.toContain('| The Unsaved');
     expect(html).not.toContain('Address not confirmed');
@@ -129,8 +129,20 @@ describe('venue photo previews', () => {
     vi.stubGlobal('fetch', download(pixel, false));
     const expired = await picture(photo);
     expect([withPhoto.code, expired.code]).toEqual([200, 200]);
-    expect(withPhoto.headers['content-type']).toBe('image/png');
+    expect(withPhoto.headers['content-type']).toBe('image/jpeg');
     expect(Buffer.compare(withPhoto.body as Buffer, expired.body as Buffer)).not.toBe(0);
+  });
+
+  // Regression: as a PNG, a card with a photo came to about 1 MB, too big for some chat apps.
+  it('keeps the card small even for a very detailed photo', async () => {
+    // Speckled noise, the hardest thing to compress.
+    const data = Buffer.alloc(800 * 600 * 4);
+    for (let i = 0, seed = 1; i < data.length; i++) data[i] = (seed = (seed * 48271) % 2147483647) & 255;
+    const noisy = jpeg.encode({ data, width: 800, height: 600 }, 90).data;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(noisy), { headers: { 'content-type': 'image/jpeg' } })));
+    const res = await picture(photo);
+    expect(res.code).toBe(200);
+    expect((res.body as Buffer).length).toBeLessThan(600_000);
   });
 
   it('still makes a card when the photo is unreadable', async () => {

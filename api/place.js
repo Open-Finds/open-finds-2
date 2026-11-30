@@ -42,8 +42,8 @@ export default async function handler(req, res) {
     // Under the picture, chat apps print this title and the web address; the venue is already in the picture.
     '<meta property="og:title" content="The Unsaved">' +
     '<meta property="og:description" content="' + headline + '">' +
-    '<meta property="og:image" content="' + escape(origin + '/api/venue-image?place=' + id + '&v=2') + '">' +
-    '<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' +
+    '<meta property="og:image" content="' + escape(origin + '/api/venue-image?place=' + id + '&v=3') + '">' +
+    '<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' +
     '<meta property="og:image:alt" content="' + name + '">' +
     '<meta name="twitter:card" content="summary_large_image">' +
     '<meta property="og:url" content="' + escape(canonical) + '">' +
