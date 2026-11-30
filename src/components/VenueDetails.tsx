@@ -96,7 +96,8 @@ export function VenueDetails({
     setError('');
     try {
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
-      if (await shareOrCopy(venue.name, `${venue.name}, ${suburbOf(venue.address)}`, venuePageUrl(venue.id)) === 'copied') setShared(true);
+      // The link alone, so chat apps show just the preview card.
+      if (await shareOrCopy(venue.name, '', venuePageUrl(venue.id)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
   // Tapping the current rating again clears it. Private to the owner for now.

@@ -66,11 +66,11 @@ describe('public venue page', () => {
     await venuePage({ query: { id } }, res);
     const html = String(res.body);
     expect(res.code).toBe(200);
-    // The card title is the name and the address, like "Urth Cafe | 4/165 Wattle St, Mount Lewis NSW 2190".
-    expect(html).toContain('<meta property="og:title" content="Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000">');
+    // The picture carries the venue; under it chat apps print "The Unsaved" and the web address.
+    expect(html).toContain('<meta property="og:title" content="The Unsaved">');
     expect(html).toContain('<title>Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000</title>');
-    expect(html).toContain('<meta property="og:description" content="Shop 6/385 Pitt St, Sydney NSW 2000">');
-    expect(html).toContain(`<meta property="og:image" content="${origin}/api/venue-image?id=${id}">`);
+    expect(html).toContain('<meta property="og:description" content="Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000">');
+    expect(html).toContain(`<meta property="og:image" content="${origin}/api/venue-image?id=${id}&amp;v=2">`);
     expect(html).toContain('content="1200"');
     expect(html).not.toContain('| The Unsaved');
     expect(html).not.toContain('Address not confirmed');
@@ -80,7 +80,7 @@ describe('public venue page', () => {
     loaded.load.mockResolvedValue(found({ ...venue, address: '  ' }));
     const res = reply();
     await venuePage({ query: { id } }, res);
-    expect(String(res.body)).toContain('<meta property="og:title" content="Yee3 • World Square">');
+    expect(String(res.body)).toContain('<meta property="og:description" content="Yee3 • World Square">');
   });
 
   it('says so, on the page and in the card link, when the address is not confirmed', async () => {
@@ -111,28 +111,34 @@ describe('public venue page', () => {
 });
 
 const photo = 'https://lh3.googleusercontent.com/places/abc=s4800-w800';
-const head = (ok: boolean) => vi.fn().mockResolvedValue({ ok, headers: new Headers({ 'content-type': 'image/jpeg' }) });
+// A 1x1 PNG standing in for the venue photo.
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
+const download = (body: Buffer, ok = true) => vi.fn(async () => new Response(new Uint8Array(body),
+  { status: ok ? 200 : 403, headers: { 'content-type': 'image/png' } }));
+const picture = async (photo_url: string) => {
+  loaded.place.mockResolvedValue(found({ name: 'Yee3', address: '385 Pitt St', type: 'dessert', photo_url }));
+  const res = reply();
+  await venueImage({ query: { place: id } }, res);
+  return res;
+};
 
 describe('venue photo previews', () => {
-  it('sends the image request on to the venue photo when it still loads', async () => {
-    vi.stubGlobal('fetch', head(true));
-    loaded.place.mockResolvedValue(found({ name: 'Yee3', address: '385 Pitt St', type: 'dessert', photo_url: photo }));
-    const res = reply();
-    await venueImage({ query: { place: id } }, res);
-    expect(res.code).toBe(302);
-    expect(res.headers.location).toBe(photo);
+  it('draws the venue photo into the card, and the plain card once the photo has expired', async () => {
+    vi.stubGlobal('fetch', download(pixel));
+    const withPhoto = await picture(photo);
+    vi.stubGlobal('fetch', download(pixel, false));
+    const expired = await picture(photo);
+    expect([withPhoto.code, expired.code]).toEqual([200, 200]);
+    expect(withPhoto.headers['content-type']).toBe('image/png');
+    expect(Buffer.compare(withPhoto.body as Buffer, expired.body as Buffer)).not.toBe(0);
   });
 
-  it('draws the card when the photo address has expired', async () => {
-    vi.stubGlobal('fetch', head(false));
-    loaded.load.mockResolvedValue(found({ name: 'Yee3', address: '385 Pitt St', type: 'dessert', photo_url: photo }));
-    const res = reply();
-    await venueImage({ query: { id } }, res);
-    expect(res.code).toBe(200);
-    expect(res.headers['content-type']).toBe('image/png');
+  it('still makes a card when the photo is unreadable', async () => {
+    vi.stubGlobal('fetch', download(Buffer.from('not a picture')));
+    expect((await picture(photo)).code).toBe(200);
   });
 
-  it('never fetches or redirects to an address that is not Google’s photo server', async () => {
+  it('never fetches an address that is not Google’s photo server', async () => {
     const fetched = vi.fn(); vi.stubGlobal('fetch', fetched);
     for (const photo_url of ['https://evil.example/x.jpg', 'http://lh3.googleusercontent.com/x',
       'https://lh3.googleusercontent.com.evil.example/x', 'https://1.bc.googleusercontent.com/x']) {
@@ -150,11 +156,12 @@ describe('venue photo previews', () => {
     await placePage({ query: { id } }, res);
     const html = String(res.body);
     expect(res.code).toBe(200);
-    expect(html).toContain('<meta property="og:title" content="Mary’s &lt;Pizza&gt; | 1 Test St">');
+    expect(html).toContain('<meta property="og:title" content="The Unsaved">');
+    expect(html).toContain('<meta property="og:description" content="Mary’s &lt;Pizza&gt; | 1 Test St">');
     expect(html).toContain(`${origin}/api/venue-image?place=${id}`);
     expect(html).toContain(`<meta property="og:url" content="${origin}/place/${id}">`);
     expect(html).toContain(`location.replace("/#/place/${id}")`);
-    expect(html).not.toContain('og:image:width');
+    expect(html).toContain('<meta property="og:image:width" content="1200">');
   });
 
   it('keeps a made-up id out of the page when the venue is missing', async () => {

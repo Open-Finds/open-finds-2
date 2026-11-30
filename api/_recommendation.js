@@ -64,13 +64,22 @@ export function googlePhoto(value) {
   }
 }
 
-/** The photo's address if it still loads, otherwise null. Google's photo addresses can expire. */
-export async function livePhoto(value) {
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The photo itself, ready to draw into the preview card, or null if it can't be used.
+ * Google's photo addresses can expire.
+ */
+export async function loadPhoto(value) {
   const url = googlePhoto(value);
   if (!url) return null;
   try {
-    const response = await fetch(url, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(3000) });
-    return response.ok && String(response.headers.get('content-type')).startsWith('image/') ? url : null;
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+    const type = String(response.headers.get('content-type')).split(';')[0];
+    // The card renderer reads JPEG and PNG.
+    if (!response.ok || !['image/jpeg', 'image/png'].includes(type)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return bytes.length && bytes.length <= MAX_PHOTO_BYTES ? `data:${type};base64,${bytes.toString('base64')}` : null;
   } catch {
     return null;
   }
