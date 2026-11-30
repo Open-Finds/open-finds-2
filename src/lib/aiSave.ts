@@ -401,12 +401,14 @@ export async function publishVenue({ name, address, type, link, venueToken }: Pu
   return origin + recommendationPath(data, import.meta.env.VITE_SUPABASE_URL === stagingSupabase) + (options.unverified ? '?u=1' : '');
 }
 
-export async function readPublicVenue(id: string): Promise<PublicVenue | null> {
+export async function readPublicVenue(id: string): Promise<(PublicVenue & { photo_url?: string }) | null> {
   const { data, error } = await supabase.rpc('read_venue_recommendation', { p_id: id });
   if (error) throw error;
   if (!data) return null;
-  const { name, address, type, link } = data;
-  return { name, address, type, link };
+  const { name, address, type, link, photo_url } = data;
+  // Only Google's photo server: nothing else is loaded into the page.
+  const photo = typeof photo_url === 'string' && /^https:\/\/lh\d\.googleusercontent\.com\//.test(photo_url);
+  return { name, address, type, link, ...(photo ? { photo_url } : {}) };
 }
 
 export function guestSave(id: string, venue: PublicVenue): void {

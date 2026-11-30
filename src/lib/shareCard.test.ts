@@ -28,17 +28,17 @@ beforeEach(() => { loaded.load.mockReset(); loaded.place.mockReset(); vi.unstubA
 
 describe('share card image', () => {
   it('renders a small 1200 by 630 JPEG', async () => {
-    const picture = Buffer.from(await renderCard({ name: 'Yee3', address: 'Shop 6/385 Pitt St, Sydney NSW 2000', type: 'dessert' }));
+    const picture = Buffer.from(await renderCard({ type: 'dessert' }));
     expect(jpeg.decode(picture)).toMatchObject({ width: 1200, height: 630 });
     expect(picture.length).toBeLessThan(300_000);
   });
 
-  it('still renders for an unknown type, a very long name and an empty address', async () => {
-    const picture = await renderCard({ name: 'x'.repeat(400), address: '', type: 'mystery' });
+  it('still renders for an unknown type', async () => {
+    const picture = await renderCard({ type: 'mystery' });
     expect(picture.length).toBeGreaterThan(1000);
   });
 
-  it('serves the JPEG, cached, with the venue name cleaned', async () => {
+  it('serves the JPEG, cached', async () => {
     loaded.load.mockResolvedValue(found({ name: 'Yee3 • World Square •', address: '385 Pitt St', type: 'dessert' }));
     const res = reply();
     await venueImage({ query: { id } }, res);
@@ -60,36 +60,44 @@ describe('share card image', () => {
 describe('public venue page', () => {
   const venue = { name: 'Yee3 • World Square •', address: 'Shop 6/385 Pitt St, Sydney NSW 2000', type: 'dessert', link: 'https://www.instagram.com/reel/x/' };
 
-  it('previews with the clean name, the address and the generated card, and no site suffix in the title', async () => {
+  it('previews with the clean name and address under the picture, then opens the venue page in the app', async () => {
     loaded.load.mockResolvedValue(found(venue));
     const res = reply();
     await venuePage({ query: { id } }, res);
     const html = String(res.body);
     expect(res.code).toBe(200);
-    // The picture carries the venue; under it chat apps print "The Unsaved" and the web address.
-    expect(html).toContain('<meta property="og:title" content="The Unsaved">');
-    expect(html).toContain('<title>Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000</title>');
-    expect(html).toContain('<meta property="og:description" content="Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000">');
-    expect(html).toContain(`<meta property="og:image" content="${origin}/api/venue-image?id=${id}&amp;v=3">`);
+    // Chat apps print the title and the web address under the picture, which carries no words.
+    expect(html).toContain('<meta property="og:title" content="Yee3 • World Square | Shop 6/385 Pitt St, Sydney NSW 2000">');
+    expect(html).toContain('<meta property="og:description" content="The Unsaved">');
+    expect(html).toContain(`<meta property="og:image" content="${origin}/api/venue-image?id=${id}&amp;v=4">`);
     expect(html).toContain('content="1200"');
-    expect(html).not.toContain('| The Unsaved');
+    expect(html).toContain(`location.replace("/#/venue/${id}")`);
     expect(html).not.toContain('Address not confirmed');
   });
 
-  it('uses just the name as the title when there is no address', async () => {
+  it('uses just the name when there is no address', async () => {
     loaded.load.mockResolvedValue(found({ ...venue, address: '  ' }));
     const res = reply();
     await venuePage({ query: { id } }, res);
-    expect(String(res.body)).toContain('<meta property="og:description" content="Yee3 • World Square">');
+    expect(String(res.body)).toContain('<meta property="og:title" content="Yee3 • World Square">');
   });
 
-  it('says so, on the page and in the card link, when the address is not confirmed', async () => {
+  // Regression: "Katsu Haki | Katsu Haki, Shop 4a/505 George St".
+  it('does not repeat the venue name at the start of the address', async () => {
+    loaded.load.mockResolvedValue(found({ ...venue, name: 'Katsu Haki', address: 'Katsu Haki, Shop 4a/505 George St' }));
+    const res = reply();
+    await venuePage({ query: { id } }, res);
+    expect(String(res.body)).toContain('<meta property="og:title" content="Katsu Haki | Shop 4a/505 George St">');
+  });
+
+  it('says so in the preview, and tells the app, when the address is not confirmed', async () => {
     loaded.load.mockResolvedValue(found(venue));
     const res = reply();
     await venuePage({ query: { id, u: '1' } }, res);
     const html = String(res.body);
+    expect(html).toContain('NSW 2000 (address not confirmed)">');
     expect(html).toContain('Address not confirmed on Google Maps. Check it before you go.');
-    expect(html).toContain(`/api/venue-image?id=${id}&amp;u=1`);
+    expect(html).toContain(`location.replace("/#/venue/${id}?u=1")`);
   });
 
   it('escapes venue text and keeps only https links', async () => {
@@ -99,7 +107,6 @@ describe('public venue page', () => {
     const html = String(res.body);
     expect(html).not.toContain('<script>x');
     expect(html).not.toContain('javascript:');
-    expect(html).not.toContain('Watch original Reel');
   });
 
   it('returns the loader error unchanged', async () => {
@@ -123,7 +130,7 @@ const picture = async (photo_url: string) => {
 };
 
 describe('venue photo previews', () => {
-  it('draws the venue photo into the card, and the plain card once the photo has expired', async () => {
+  it('fills the picture with the venue photo, and uses the background once the photo has expired', async () => {
     vi.stubGlobal('fetch', download(pixel));
     const withPhoto = await picture(photo);
     vi.stubGlobal('fetch', download(pixel, false));
@@ -168,8 +175,7 @@ describe('venue photo previews', () => {
     await placePage({ query: { id } }, res);
     const html = String(res.body);
     expect(res.code).toBe(200);
-    expect(html).toContain('<meta property="og:title" content="The Unsaved">');
-    expect(html).toContain('<meta property="og:description" content="Mary’s &lt;Pizza&gt; | 1 Test St">');
+    expect(html).toContain('<meta property="og:title" content="Mary’s &lt;Pizza&gt; | 1 Test St">');
     expect(html).toContain(`${origin}/api/venue-image?place=${id}`);
     expect(html).toContain(`<meta property="og:url" content="${origin}/place/${id}">`);
     expect(html).toContain(`location.replace("/#/place/${id}")`);

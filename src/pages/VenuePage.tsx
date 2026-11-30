@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Loader2, MapPinOff } from 'lucide-react';
 import { fetchPublicVenue, fetchSavedVenue, type PublicVenue, type SavedVenue } from '../lib/supabase';
+import { readPublicVenue } from '../lib/aiSave';
+import { publicVenueLink } from '../lib/publicRecommendation.js';
+import { quickShareUrl } from '../lib/venuePage';
 import { clearVenueAction, pendingVenueAction, rememberVenueAction, type VenueAction } from '../lib/pendingVenue';
 import { VenueDetails } from '../components/VenueDetails';
 import { BrandWordmark } from '../components/BrandWordmark';
@@ -14,14 +17,24 @@ const asVenue = (v: PublicVenue): SavedVenue => ({
   user_id: '', created_at: '', collection: null, visited: false, personal_note: null, rating: null,
 });
 
+/** A Quick Share link's venue: only the details that were published. */
+const loadRecommended = async (id: string): Promise<PublicVenue | null> => {
+  const v = await readPublicVenue(id);
+  return v && {
+    id, name: v.name, address: v.address, type: v.type as PublicVenue['type'], link: publicVenueLink(v.link),
+    lat: null, lon: null, tags: [], photo_url: v.photo_url ?? null, is_mine: false,
+  };
+};
+
 /**
+ * /#/venue/<id> (`quickShare`) is the same page for a Quick Share link.
  * /#/place/<id>: a saved venue's page from a shared link. Anyone can open it.
  * Signed out, Save or Add to plan opens the log-in screen over the page and
  * the action carries on once they're in (rememberVenueAction). Your own
  * venue opens as your full page.
  */
-export function VenuePage({ id, signedIn, onClose, onPlan, unreadCount, onNotifications, onSettings }: {
-  id: string; signedIn: boolean; onClose: () => void;
+export function VenuePage({ id, quickShare = false, unverified = false, signedIn, onClose, onPlan, unreadCount, onNotifications, onSettings }: {
+  id: string; quickShare?: boolean; unverified?: boolean; signedIn: boolean; onClose: () => void;
   onPlan?: (venue: SavedVenue) => void;
   unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
 }) {
@@ -35,7 +48,7 @@ export function VenuePage({ id, signedIn, onClose, onPlan, unreadCount, onNotifi
   useEffect(() => {
     let live = true;
     (async () => {
-      const pub = await fetchPublicVenue(id);
+      const pub = await (quickShare ? loadRecommended(id) : fetchPublicVenue(id));
       if (!pub) return live && setState('missing');
       const mine = signedIn && pub.is_mine ? await fetchSavedVenue(id) : null;
       if (!live) return;
@@ -51,9 +64,12 @@ export function VenuePage({ id, signedIn, onClose, onPlan, unreadCount, onNotifi
     return () => { live = false; };
     // onPlan is the app's own callback; re-running for it would re-plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, signedIn, retry]);
+  }, [id, quickShare, signedIn, retry]);
 
-  const askLogin = (action: VenueAction | null) => { rememberVenueAction(id, action); setLogin(action); };
+  const askLogin = (action: VenueAction | null) => {
+    rememberVenueAction(id, action, quickShare ? `/venue/${id}${unverified ? '?u=1' : ''}` : undefined);
+    setLogin(action);
+  };
   // Changed their mind: a later, unrelated log-in shouldn't bring them back here.
   const cancelLogin = () => { clearVenueAction(); setLogin(false); };
 
@@ -77,6 +93,8 @@ export function VenuePage({ id, signedIn, onClose, onPlan, unreadCount, onNotifi
     <>
       <VenueDetails key={`${venue.id}-${signedIn}`} venue={venue} owned={owned} signedIn={signedIn} autoSave={autoSave}
         onClose={onClose} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
+        shareUrl={quickShare ? quickShareUrl(id, unverified) : undefined}
+        notice={unverified ? 'Address not confirmed on Google Maps. Check it before you go.' : undefined}
         onLoginRequired={askLogin} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
       {login !== false && !signedIn && (
         <DialogPrimitive.Root open onOpenChange={(open) => !open && cancelLogin()}>

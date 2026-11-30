@@ -7,16 +7,19 @@ export type VenueAction = 'save' | 'plan';
 const KEY = 'unsaved:pending-venue';
 const MAX_AGE = 60 * 60 * 1000;
 
-export function rememberVenueAction(id: string, action: VenueAction | null) {
-  try { localStorage.setItem(KEY, JSON.stringify({ id, action, at: Date.now() })); } catch { /* private mode */ }
+/** `path` is only needed for a page other than /place/<id> (a Quick Share link). */
+export function rememberVenueAction(id: string, action: VenueAction | null, path?: string) {
+  try { localStorage.setItem(KEY, JSON.stringify({ id, action, path, at: Date.now() })); } catch { /* private mode */ }
 }
 
 /** The waiting venue and action, if fresh. Leaves it in place. */
-export function pendingVenueAction(): { id: string; action: VenueAction | null } | null {
+export function pendingVenueAction(): { id: string; action: VenueAction | null; path?: string } | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (!raw || typeof raw.id !== 'string' || Date.now() - raw.at > MAX_AGE) return null;
-    return { id: raw.id, action: raw.action === 'save' || raw.action === 'plan' ? raw.action : null };
+    const action = raw.action === 'save' || raw.action === 'plan' ? raw.action : null;
+    const path = typeof raw.path === 'string' && raw.path.startsWith('/venue/') ? raw.path : undefined;
+    return { id: raw.id, action, ...(path ? { path } : {}) };
   } catch { return null; }
 }
 

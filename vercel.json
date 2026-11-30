@@ -5,9 +5,6 @@
     { "source": "/v/:id", "destination": "/api/venue?id=:id" },
     { "source": "/place/:id", "destination": "/api/place?id=:id" }
   ],
-  "functions": {
-    "api/venue-image.js": { "includeFiles": "api/_fonts/*" }
-  },
   "headers": [
     {
       "source": "/assets/(.*)",

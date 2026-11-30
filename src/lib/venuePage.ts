@@ -1,4 +1,5 @@
 import { shareRecommendationOrigin } from './aiSave';
+import { recommendationPath, stagingSupabase } from './publicRecommendation.js';
 
 /** Small readers for the venue page. */
 
@@ -32,3 +33,7 @@ export function sourceOf(url: string): { name: string; video: boolean } {
  * a preview (a "#" link can't have one) and then opens /#/place/ in the app.
  */
 export const venuePageUrl = (id: string) => `${shareRecommendationOrigin() ?? window.location.origin}/place/${id}`;
+
+/** A Quick Share link again, for passing on from its own page. */
+export const quickShareUrl = (id: string, unverified = false) => (shareRecommendationOrigin() ?? window.location.origin)
+  + recommendationPath(id, import.meta.env.VITE_SUPABASE_URL === stagingSupabase) + (unverified ? '?u=1' : '');

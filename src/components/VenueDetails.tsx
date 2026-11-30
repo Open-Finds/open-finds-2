@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  Bookmark, BookmarkCheck, CalendarPlus, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
+  AlertTriangle, Bookmark, BookmarkCheck, CalendarPlus, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
 } from 'lucide-react';
 import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { SavedVenueCard } from './SavedVenueCard';
@@ -16,6 +16,7 @@ import { VenueThumb } from './VenueThumb';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import type { VenueAction } from '../lib/pendingVenue';
 import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
+import { displayAddress } from '../lib/publicRecommendation.js';
 
 const pill = 'inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-body font-bold transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:border-border dark:shadow-none';
@@ -33,10 +34,14 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications, onSettings,
   signedIn = true, onLoginRequired, autoSave = false, onCopied,
-  collections, venueCollectionIds, onToggleCollection, onDeleted,
+  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
+  /** What Share sends, when it isn't this saved venue's own page. */
+  shareUrl?: string;
+  /** A warning about this venue, shown under its name. */
+  notice?: string;
   /** Edit pop-up: the collection chips, when the caller has them. */
   collections?: Collection[];
   venueCollectionIds?: string[];
@@ -97,7 +102,7 @@ export function VenueDetails({
     try {
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       // The link alone, so chat apps show just the preview card.
-      if (await shareOrCopy(venue.name, '', venuePageUrl(venue.id)) === 'copied') setShared(true);
+      if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
   // Tapping the current rating again clears it. Private to the owner for now.
@@ -168,6 +173,7 @@ export function VenueDetails({
                 <span className="inline-flex items-center gap-1.5"><span aria-hidden>{CATEGORY_EMOJI[category]}</span>{CATEGORY_SHORT[category]}</span>
                 {owned && <button type="button" onClick={() => setEditing(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
               </p>
+              {notice && <p className="mt-3 flex items-start gap-2 rounded-md bg-warning-soft px-4 py-3 text-small"><AlertTriangle size={18} aria-hidden className="shrink-0" />{notice}</p>}
               {owned && venue.personal_note && <p className="mt-3 text-body text-muted-foreground">{venue.personal_note}</p>}
               {tags.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Tags">{tags.map((t) => (
                 <li key={t} className="inline-flex items-center gap-1 rounded-full bg-ai-soft px-3 py-1 text-small text-ai-soft-foreground"><Tag size={13} aria-hidden />{tagLabel(t)}</li>
@@ -221,7 +227,7 @@ export function VenueDetails({
                   loading="lazy" tabIndex={-1} aria-hidden className="pointer-events-none relative size-full border-0" />
                 <span className="absolute bottom-3 right-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-card px-4 text-small font-semibold shadow-2">View on Maps<ExternalLink size={15} aria-hidden /></span>
               </a>
-              <p className="mt-2 px-1 text-small text-muted-foreground">{venue.address}</p>
+              <p className="mt-2 px-1 text-small text-muted-foreground">{displayAddress(venue.name, venue.address)}</p>
 
               {source && origin && (
                 <section aria-labelledby="origin" className={`${panel} mt-4 flex items-center gap-4 p-3`}>

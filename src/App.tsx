@@ -23,7 +23,7 @@ import { AndroidShareSheet, PendingAndroidSharePlan } from './components/Android
 import { Capacitor } from '@capacitor/core';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
-import { PendingVenuePlan, PublicVenuePage } from './pages/PublicVenue';
+import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
 import type { SharedVenue } from './lib/aiSave';
 import { GuidedTour } from './components/GuidedTour';
@@ -184,7 +184,7 @@ function AppInner() {
   useEffect(() => {
     if (!session || !profileLoaded || !username || route.name === 'venue-page') return;
     const pending = pendingVenueAction();
-    if (pending) navigate(`/place/${pending.id}`);
+    if (pending) navigate(pending.path ?? `/place/${pending.id}`);
   }, [session, profileLoaded, username, route.name]);
 
   // Fetch unread notification count
@@ -230,7 +230,6 @@ function AppInner() {
   if (route.name === 'trip') return <TripOverviewPage tripId={route.id} />;
   if (route.name === 'trip-day') return <TripDayPage tripId={route.tripId} dayId={route.dayId} />;
   if (route.name === 'trip-setup') return <TripSetupPage />;
-  if (route.name === 'public-venue') return <PublicVenuePage key={route.id} id={route.id} />;
 
   // Venue partner portal + subscription — require auth
   if (route.name === 'venue-portal') {
@@ -251,7 +250,7 @@ function AppInner() {
 
   // A venue's page from a shared link: open to everyone.
   if (route.name === 'venue-page' && !session) {
-    return <VenuePage id={route.id} signedIn={false} onClose={() => navigate('/')} />;
+    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn={false} onClose={() => navigate('/')} />;
   }
 
   // Not authenticated — show landing / login screen
@@ -413,7 +412,9 @@ function AppInner() {
   if (route.name === 'venue-page') {
     return (
       <Shell {...shellProps}>
-        <VenuePage id={route.id} signedIn onClose={() => navigate('/')} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn onClose={() => navigate('/')}
+          // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
+          onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
           unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
       </Shell>
     );
