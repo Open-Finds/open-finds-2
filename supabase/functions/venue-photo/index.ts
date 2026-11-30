@@ -4,6 +4,7 @@ import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { getGoogleMapsApiKey } from "../_shared/maps.ts";
 import { isStagingProviderTarget } from "../_shared/stagingProviders.ts";
+import { verifyVenueToken } from "../_shared/venueToken.ts";
 
 /**
  * Staging reads the Google key from this function's own environment, as
@@ -26,6 +27,9 @@ async function photoMapsKey(): Promise<string> {
  *
  * Costs a photo lookup the first time per venue, plus a Places Text Search when
  * the save has no Google place id, so it's capped per user.
+ *
+ * `recommendation_id` does the same for a Quick Share link the caller published
+ * without saving the venue, so its chat preview can show the place.
  */
 const RATE_LIMIT = 200;
 const RATE_WINDOW_SECONDS = 60 * 60;
@@ -90,6 +94,57 @@ async function findPhoto(
   return ((await media.json())?.photoUri as string | undefined) ?? null;
 }
 
+/** Whether a stored photo address still answers. Google's expire. Only its photo server is asked. */
+async function photoStillLoads(url: string): Promise<boolean> {
+  if (!/^https:\/\/lh\d\.googleusercontent\.com\//.test(url)) return false;
+  try {
+    return (await fetch(url, { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(3000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+const same = (a: unknown, b: unknown) =>
+  typeof a === "string" && typeof b === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Adds a photo to the caller's own Quick Share link. The place looked up is the
+ * one in the published link, never one named in this request.
+ *
+ * Service role justification: no signed-in role may read or write
+ * venue_recommendations. The caller's session is verified, and every read and
+ * write below is limited to a link that same user published.
+ */
+async function sharePhoto(req: Request, userId: string, id: string, venueToken: unknown): Promise<Response> {
+  const db = serviceClient();
+  const { data: share } = await db.from("venue_recommendations").select("snapshot")
+    .eq("id", id).eq("publisher_id", userId).maybeSingle();
+  const snapshot = share?.snapshot as { name: string; address: string; photo_url?: string | null } | undefined;
+  if (!snapshot) return json(req, { error: "Not found" }, 404);
+  // Looked up before: a place without a photo is not paid for twice.
+  if (snapshot.photo_url === null) return json(req, { url: null });
+  if (snapshot.photo_url && await photoStillLoads(snapshot.photo_url)) return json(req, { url: snapshot.photo_url });
+
+  // The caller's own save of the same place may already have a photo, which costs nothing.
+  const { data: saved } = await db.from("saved_venues").select("photo_url")
+    .eq("user_id", userId).eq("name", snapshot.name).eq("address", snapshot.address)
+    .not("photo_url", "is", null).limit(1).maybeSingle();
+  let url: string | null = saved?.photo_url && await photoStillLoads(saved.photo_url) ? saved.photo_url : null;
+
+  if (!url) {
+    const limit = await consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS);
+    if (!limit.allowed) return json(req, { url: null }, 429, { "Retry-After": String(limit.retryAfter) });
+    // The signed Google place from AI Save's check, when it is for this venue: no paid search then.
+    const place = await verifyVenueToken(venueToken, userId);
+    const placeId = place && (same(place.address, snapshot.address) || same(place.name, snapshot.name))
+      ? place.google_place_id : null;
+    url = await findPhoto(snapshot, placeId, await photoMapsKey());
+  }
+  await db.from("venue_recommendations").update({ snapshot: { ...snapshot, photo_url: url } })
+    .eq("id", id).eq("publisher_id", userId);
+  return json(req, { url });
+}
+
 Deno.serve(async (req: Request) => {
   const pre = preflight(req);
   if (pre) return pre;
@@ -99,7 +154,8 @@ Deno.serve(async (req: Request) => {
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { venue_id, refresh } = await req.json().catch(() => ({}));
+    const { venue_id, refresh, recommendation_id, venue_token } = await req.json().catch(() => ({}));
+    if (typeof recommendation_id === "string") return await sharePhoto(req, auth.user.id, recommendation_id, venue_token);
     if (typeof venue_id !== "string") return json(req, { error: "venue_id is required" }, 400);
 
     const db = serviceClient();

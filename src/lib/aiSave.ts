@@ -368,17 +368,36 @@ export function shareRecommendationOrigin(): string | null {
     import.meta.env.VITE_RECOMMENDATION_ORIGIN, import.meta.env.VITE_STAGING_RECOMMENDATION_ORIGIN);
 }
 
+const SHARE_PHOTO_WAIT_MS = 6000;
+
+/** Asks the server to put a photo on a link just published. The share goes ahead without one if this fails or is slow. */
+async function addSharePhoto(id: string, venueToken?: string): Promise<void> {
+  try {
+    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/venue-photo`, {
+      method: 'POST',
+      headers: await edgeAuthHeaders(),
+      body: JSON.stringify({ recommendation_id: id, venue_token: venueToken }),
+      signal: AbortSignal.timeout(SHARE_PHOTO_WAIT_MS),
+    });
+  } catch (cause) {
+    console.warn('[ai-save] shared without a photo', cause);
+  }
+}
+
 /**
  * The public link for a venue. `unverified` adds a flag the public page reads to say Google has not confirmed the address;
  * the flag only changes a label, never what is shown about the venue.
  */
-export async function publishVenue({ name, address, type, link }: PublicVenue, savedVenueId?: string, options: { unverified?: boolean } = {}): Promise<string> {
+export async function publishVenue({ name, address, type, link, venueToken }: PublicVenue & Pick<SharedVenue, 'venueToken'>, savedVenueId?: string, options: { unverified?: boolean } = {}): Promise<string> {
   const origin = shareRecommendationOrigin();
   if (!origin) throw new Error('Public recommendation URL is unavailable.');
   const { data, error } = savedVenueId
     ? await supabase.rpc('publish_venue_recommendation', { p_venue_id: savedVenueId })
     : await supabase.rpc('publish_standalone_venue_recommendation', { p_venue: { name, address, type, link } });
   if (error || typeof data !== 'string') throw error ?? new Error('No share link returned.');
+  // Before the link goes out, so the chat app's preview has the photo. A confirmed address only: a guessed one
+  // could show another place.
+  if (!savedVenueId && !options.unverified) await addSharePhoto(data, venueToken);
   return origin + recommendationPath(data, import.meta.env.VITE_SUPABASE_URL === stagingSupabase) + (options.unverified ? '?u=1' : '');
 }
 

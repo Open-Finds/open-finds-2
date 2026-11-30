@@ -418,7 +418,26 @@ describe('share venue persistence', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it('asks for the venue photo before a confirmed link goes out, and shares anyway if that fails', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://crpkzysdtnoomzimibhe.supabase.co');
+    vi.stubEnv('VITE_STAGING_RECOMMENDATION_ORIGIN', 'https://staging.example.test');
+    mocks.rpc.mockResolvedValue({ data: 'recommendation-id', error: null });
+    const photo = vi.fn(async () => Response.json({ url: null }));
+    vi.stubGlobal('fetch', photo);
+    await publishVenue({ ...venue, venueToken: 'stamp' }, undefined, { unverified: false });
+    expect(photo).toHaveBeenCalledWith('https://crpkzysdtnoomzimibhe.supabase.co/functions/v1/venue-photo',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ recommendation_id: 'recommendation-id', venue_token: 'stamp' }) }));
+    photo.mockClear();
+    await publishVenue(venue, undefined, { unverified: true });
+    expect(photo).not.toHaveBeenCalled();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(publishVenue(venue)).resolves.toBe('https://staging.example.test/venue/recommendation-id');
+    vi.unstubAllGlobals();
+  });
+
   it('links a staging recommendation to the staging guest route', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
     vi.stubEnv('VITE_SUPABASE_URL', 'https://crpkzysdtnoomzimibhe.supabase.co');
     vi.stubEnv('VITE_STAGING_RECOMMENDATION_ORIGIN', 'https://staging.example.test');
     mocks.rpc.mockResolvedValue({ data: 'recommendation-id', error: null });
@@ -430,6 +449,7 @@ describe('share venue persistence', () => {
   });
 
   it('flags an unverified venue in the public link, and only then', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
     vi.stubEnv('VITE_SUPABASE_URL', 'https://crpkzysdtnoomzimibhe.supabase.co');
     vi.stubEnv('VITE_STAGING_RECOMMENDATION_ORIGIN', 'https://staging.example.test');
     mocks.rpc.mockResolvedValue({ data: 'recommendation-id', error: null });
