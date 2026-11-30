@@ -75,7 +75,7 @@ it('shares the venue page on the public website address, not the app’s own', a
   render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
   await userEvent.click(screen.getByRole('button', { name: 'Share' }));
   // Nothing personal (the note) goes in the message.
-  await waitFor(() => expect(share).toHaveBeenCalledWith('Fixture cafe', 'Fixture cafe, Ashfield, NSW', 'https://staging.example.test/#/place/owned-id'));
+  await waitFor(() => expect(share).toHaveBeenCalledWith('Fixture cafe', 'Fixture cafe, Ashfield, NSW', 'https://staging.example.test/place/owned-id'));
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
 });
 

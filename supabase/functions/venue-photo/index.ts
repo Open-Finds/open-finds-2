@@ -83,7 +83,7 @@ async function findPhoto(
   if (photoName === undefined) photoName = await photoNameFromSearch(venue.name, venue.address, apiKey);
   if (!photoName) return null;
   // The key goes in a header, not the URL, so it is never written into a URL or a log line.
-  const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=480&skipHttpRedirect=true`, {
+  const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=800&skipHttpRedirect=true`, {
     headers: { "X-Goog-Api-Key": apiKey },
   });
   if (!media.ok) return null;

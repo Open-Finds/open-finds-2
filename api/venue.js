@@ -1,4 +1,4 @@
-import { loadRecommendation, isUnverified } from './_recommendation.js';
+import { loadRecommendation, isUnverified, googlePhoto } from './_recommendation.js';
 import { cleanVenueName, publicVenueLink } from '../src/lib/publicRecommendation.js';
 
 const escape = (text) => String(text).replace(/[&<>"']/g, char => ({
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(venue.name + ', ' + venue.address);
     const reel = publicVenueLink(venue.link);
     const unverified = isUnverified(req);
-    // A generated card (category background, name, address) unless a real photograph is on file for this venue.
+    // The image address answers with the venue's photo when there is one, else a drawn card (name, address, category).
     const card = origin + '/api/venue-image?id=' + id + (unverified ? '&u=1' : '');
     const photo = staging && id === '497dfa0b-29bf-446d-a272-f8a9211d53bd'
       ? 'https://tb-static.uber.com/prod/image-proc/processed_images/0e733286e4a4d55d86d5eb6acaacb847/1651207c9cb2a7942b37b3f3e4a0b899.jpeg'
@@ -36,7 +36,8 @@ export default async function handler(req, res) {
       '<meta property="og:title" content="' + headline + '">' +
       '<meta property="og:description" content="' + address + (unverified ? ' (address not confirmed)' : '') + '">' +
       '<meta property="og:image" content="' + escape(photo) + '">' +
-      (photo === card ? '<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : '') +
+      // Only the drawn card has a known size.
+      (photo === card && !googlePhoto(venue.photo_url) ? '<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : '') +
       '<meta property="og:image:alt" content="' + name + '">' +
       '<meta name="twitter:card" content="summary_large_image">' +
       '<meta property="og:url" content="' + canonical + '">' +

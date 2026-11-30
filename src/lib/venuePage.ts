@@ -28,6 +28,7 @@ export function sourceOf(url: string): { name: string; video: boolean } {
  * The address anyone can open to see a venue's page, signed in or not. The
  * Android app's own address (https://localhost) means nothing to anyone else,
  * so the public website's address is used when one is set (the same one Quick
- * Share links use). /#/place/ because /#/venue/ is Quick Share's page.
+ * Share links use). /place/ is answered by api/place.js, which gives chat apps
+ * a preview (a "#" link can't have one) and then opens /#/place/ in the app.
  */
-export const venuePageUrl = (id: string) => `${shareRecommendationOrigin() ?? window.location.origin}/#/place/${id}`;
+export const venuePageUrl = (id: string) => `${shareRecommendationOrigin() ?? window.location.origin}/place/${id}`;

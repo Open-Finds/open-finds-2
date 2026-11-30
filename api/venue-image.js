@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
-import { loadRecommendation, isUnverified } from './_recommendation.js';
+import { loadPlace, loadRecommendation, isUnverified, livePhoto } from './_recommendation.js';
 import { cleanVenueName } from '../src/lib/publicRecommendation.js';
 
 const WIDTH = 1200;
@@ -61,11 +61,24 @@ export function card({ name, address, type, unverified }) {
   ]);
 }
 
+/**
+ * The preview picture for a shared link: the venue's own photo when one is on file
+ * and still loads, otherwise the drawn card. `id` is a recommendation (Quick Share),
+ * `place` a saved venue (the venue page).
+ */
 export default async function handler(req, res) {
-  const found = await loadRecommendation(req.query.id);
+  const { id, place } = req.query;
+  const found = place ? await loadPlace(place) : await loadRecommendation(id);
   if (found.error) return res.status(found.error.status).send(found.error.message);
   const { venue } = found;
   try {
+    const photo = await livePhoto(venue.photo_url);
+    if (photo) {
+      // Sent on to Google's own copy; kept briefly because these addresses can expire.
+      res.setHeader('Location', photo);
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+      return res.status(302).send('');
+    }
     const body = await renderCard({
       name: cleanVenueName(venue.name),
       address: String(venue.address ?? '').trim(),
