@@ -19,14 +19,14 @@ import type { SavedVenue } from './supabase';
  * three types the rest of the app can rely on. Everything downstream — the
  * vibe filter, the default stop time, the itinerary composition — keys off it.
  */
-it('reports an extraction rate limit without prompting for a credit', async () => {
+it('reports an AI Save rate limit as a limit (not as no venue), without prompting for a credit', async () => {
   const prompt = vi.fn();
   setCreditPrompt(prompt);
   try {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(Response.json({ code: 'rate_limit' }, { status: 429 }));
     await expect(extractVenuesFromLink('https://www.instagram.com/reel/test/'))
-      .rejects.toThrow('Too many AI requests. Try again shortly.');
+      .rejects.toMatchObject({ name: 'ProviderUnavailableError', reason: 'limit', status: 429 });
     expect(prompt).not.toHaveBeenCalled();
   } finally {
     setCreditPrompt(null);
@@ -777,6 +777,16 @@ describe('a caption whose venues are hashtags', () => {
     const request = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)) as { messages: { role: string; content: string }[] };
     expect(request.messages[0].content).toMatch(/#wallamanfalls is Wallaman Falls/);
     expect(request.messages[0].content).toMatch(/Ignore hashtags that only describe a topic/);
+    expect(request.messages[0].content).toMatch(/Never return a dish, drink, ingredient, product or supplier brand/);
     expect(request.messages[1].content).toContain('#florencefall #wallamanfalls #blackdownfalls #wooroonooran');
   });
+});
+
+it('reports the staging testing limit from the AI step as that limit, with the wait', async () => {
+  vi.mocked(fetch).mockClear();
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(Response.json({ platform: 'instagram', contentType: 'reel', url: 'https://www.instagram.com/reel/limit/', fetched: true, ogDescription: 'Lunch at Cafe Test, 1 Test St, Sydney NSW 2000' }))
+    .mockResolvedValueOnce(Response.json({ code: 'testing_limit', retry_after_seconds: 300 }, { status: 429 }));
+  await expect(extractVenuesFromLink('https://www.instagram.com/reel/limit/', { verifySeparately: true, search: false }))
+    .rejects.toMatchObject({ name: 'ProviderUnavailableError', reason: 'testing_limit', retryAfterSeconds: 300 });
 });
