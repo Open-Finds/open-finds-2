@@ -748,3 +748,35 @@ describe('checkAddresses', () => {
     expect(items[0].address).toBe('123 Collins St, Melbourne VIC 3000');
   });
 });
+
+/**
+ * A caption that names its venues only as hashtags ("#wallamanfalls"). Staging found one of four on 30 Nov 2026, because the
+ * caption rules strip hashtags and the instructions never said hashtags can name places. The AI's answer is mocked here, so this
+ * checks that the hashtags and the rule reach the AI and that every venue it returns is kept, in order; whether the real model
+ * follows the rule is checked against the test list (docs/save-venues-test-set.csv).
+ */
+describe('a caption whose venues are hashtags', () => {
+  const link = 'https://www.instagram.com/reel/De1g6HmybRC/';
+  const caption = 'Which one would you visit? 🇦🇺 #waterfalls #florencefall #wallamanfalls #blackdownfalls #wooroonooran';
+  const answer = {
+    venues: [
+      { name: 'Florence Falls', address: 'Litchfield National Park NT', type: 'outdoors', order: 1 },
+      { name: 'Wallaman Falls', address: 'Girringun National Park QLD', type: 'outdoors', order: 2 },
+      { name: 'Blackdown Falls', address: 'Blackdown Tableland National Park QLD', type: 'outdoors', order: 3 },
+      { name: 'Wooroonooran', address: 'Wooroonooran National Park QLD', type: 'outdoors', order: 4 },
+    ],
+  };
+
+  it('sends the hashtags with the hashtag rule, and keeps all four venues in order', async () => {
+    vi.mocked(fetch).mockClear();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ platform: 'instagram', contentType: 'reel', url: link, fetched: true, handle: 'rickitube', ogDescription: caption }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
+    const items = await extractVenuesFromLink(link, { verifySeparately: true, search: false });
+    expect(items.map(item => item.name)).toEqual(['Florence Falls', 'Wallaman Falls', 'Blackdown Falls', 'Wooroonooran']);
+    const request = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)) as { messages: { role: string; content: string }[] };
+    expect(request.messages[0].content).toMatch(/#wallamanfalls is Wallaman Falls/);
+    expect(request.messages[0].content).toMatch(/Ignore hashtags that only describe a topic/);
+    expect(request.messages[1].content).toContain('#florencefall #wallamanfalls #blackdownfalls #wooroonooran');
+  });
+});

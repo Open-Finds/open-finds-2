@@ -9,7 +9,7 @@ vi.mock('../lib/invite', () => ({ copyToClipboard: mocks.copy }));
 
 const row = (over: Partial<AiSaveResult> = {}): AiSaveResult => ({
   user_id: 'u', attempt_id: crypto.randomUUID(), created_at: '2026-11-25T10:00:00Z', updated_at: '2026-11-25T10:00:00Z',
-  platform: 'tiktok', post_kind: 'video', link: 'https://www.tiktok.com/@a/video/1', outcome: 'confirmed', found_by: 'caption', venue_name: 'Ocean Royale',
+  platform: 'tiktok', post_kind: 'video', link: 'https://www.tiktok.com/@a/video/1', outcome: 'confirmed', found_by: 'caption', venue_name: 'Ocean Royale', venue_address: null, ai_venue_name: null, ai_venue_address: null,
   venue_count: 1, saved_venue_id: null, edited: false, used_none_of_these: false, used_pasted_caption: false, duration_ms: 9000, rating: null, reason: null, note: null, ...over,
 });
 

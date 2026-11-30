@@ -30,6 +30,11 @@ export type AiSaveResult = {
   outcome: Outcome;
   found_by: FoundBy;
   venue_name: string | null;
+  /** The address the person saved. */
+  venue_address: string | null;
+  /** AI Save's first answer, before the person changed anything. */
+  ai_venue_name: string | null;
+  ai_venue_address: string | null;
   venue_count: number;
   saved_venue_id: string | null;
   edited: boolean;
@@ -50,6 +55,10 @@ export type AiSaveResultInput = {
   outcome: Outcome;
   foundBy: FoundBy;
   venueName?: string;
+  venueAddress?: string;
+  /** AI Save's first answer, so a correction shows what was wrong (names and addresses only, never the caption). */
+  aiVenueName?: string;
+  aiVenueAddress?: string;
   venueCount?: number;
   savedVenueId?: string;
   edited: boolean;
@@ -105,6 +114,9 @@ export async function recordAiSaveResult(input: AiSaveResultInput): Promise<bool
       outcome: input.outcome,
       found_by: input.foundBy,
       venue_name: clip(input.venueName, 200),
+      venue_address: clip(input.venueAddress, 500),
+      ai_venue_name: clip(input.aiVenueName, 200),
+      ai_venue_address: clip(input.aiVenueAddress, 500),
       venue_count: Math.max(0, Math.min(20, input.venueCount ?? 1)),
       saved_venue_id: input.savedVenueId,
       edited: input.edited,

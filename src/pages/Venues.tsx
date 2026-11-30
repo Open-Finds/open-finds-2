@@ -36,6 +36,7 @@ import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
+import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
 
@@ -532,6 +533,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
                   >
                     <Sparkles size={18} />Save Venues
                   </button>
+                  <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()} />
                 </div>
 
                 <div className="border-t border-border pt-4">

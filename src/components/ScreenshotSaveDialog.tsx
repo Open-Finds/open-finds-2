@@ -20,11 +20,15 @@ import { cn } from '../lib/utils';
  * AI Save for screenshots shared to the app (see aiSaveScreenshots). Its own screen, so the link flow is unchanged.
  * The AI reads the venues once; the user ticks which to save. A search box is always there as the backup.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose }: {
+export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
+  /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
+  link?: string;
+  /** After venues are saved, so the saved list can refresh. */
+  onSaved?: () => void;
 }) {
   const attemptId = useRef(crypto.randomUUID());
   const started = useRef(Date.now());
@@ -133,7 +137,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose }: {
       const { venue } = rows[index];
       try {
         done[index] = await insertSavedVenue({
-          name: venue.name, address: venue.address, type: venue.type, link: null, lat: venue.lat ?? null, lon: venue.lon ?? null, tags: [],
+          name: venue.name, address: venue.address, type: venue.type, link: link ?? null, lat: venue.lat ?? null, lon: venue.lon ?? null, tags: [],
         });
       } catch {
         failed = true;
@@ -144,6 +148,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose }: {
     if (failed) setError('Some venues were not saved. Try again.');
     const list = Object.values(done);
     if (list.length) record(usedSearch.current ? 'searched' : list.length > 1 ? 'multiple' : 'confirmed', list, feedback);
+    if (list.length > Object.keys(saved).length) onSaved?.();
   };
 
   const rate = (value: FeedbackValue) => {

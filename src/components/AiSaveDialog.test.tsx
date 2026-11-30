@@ -13,7 +13,10 @@ vi.mock('../lib/progressStore', () => store);
 const places = vi.hoisted(() => ({ search: vi.fn() }));
 vi.mock('../lib/apiKeys', async importOriginal => ({ ...(await importOriginal<typeof import('../lib/apiKeys')>()), searchGooglePlaces: places.search }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: vi.fn() }));
-vi.mock('../lib/openai', () => ({ UserFacingError: Error, captionFromShare: (text?: string) => (text ?? '').replace(/https?:\/\/\S+/g, '').trim() }));
+vi.mock('../lib/openai', () => ({
+  UserFacingError: Error,
+  NO_CAPTION_MESSAGE: "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.",
+  captionFromShare: (text?: string) => (text ?? '').replace(/https?:\/\/\S+/g, '').trim() }));
 const results = vi.hoisted(() => ({ record: vi.fn<(input: import('../lib/aiSaveResults').AiSaveResultInput) => Promise<boolean>>(async () => true) }));
 vi.mock('../lib/aiSaveResults', async original => ({ ...(await original<typeof import('../lib/aiSaveResults')>()), recordAiSaveResult: results.record }));
 const shotMocks = vi.hoisted(() => ({ shrinkImages: vi.fn() }));
@@ -322,13 +325,20 @@ describe('Confirm the venue choices', () => {
     expect(mocks.saveSharedVenue.mock.calls[0][0]).toMatchObject({ name: 'Kiddo Coffee (edited)', lat: null, lon: null });
   });
 
-  it('says nothing could be read, offers screenshots and a retry, instead of guessing', async () => {
+  it('says the post has no caption, offers screenshots and a retry, instead of guessing', async () => {
     const message = "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.";
     await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error(message) } });
-    expect(screen.getByRole('alert')).toHaveTextContent("Sorry, we couldn't AI Save this. Add screenshots and we'll try again!");
+    expect(screen.getByRole('alert')).toHaveTextContent("This post has no caption, so we couldn't save it. Add screenshots that show the venue and we'll try again!");
+    expect(screen.getByText(/Tip: you can pick up to 6 screenshots at once/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add screenshots' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry identification' })).toBeInTheDocument();
     expect(screen.getByLabelText(/search Google Places/)).toBeInTheDocument();
+  });
+
+  it('keeps the general message when the caption was read but named no venue', async () => {
+    await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error('No venues found') } });
+    expect(screen.getByRole('alert')).toHaveTextContent("Sorry, we couldn't AI Save this. Add screenshots and we'll try again!");
+    expect(screen.getByRole('button', { name: 'Add screenshots' })).toBeInTheDocument();
   });
 
   it('reads picked screenshots on the screenshot screen (at most six, shrunk first)', async () => {
@@ -871,6 +881,18 @@ describe('tracking the success rate', () => {
     fireEvent.change(screen.getByLabelText('Venue name'), { target: { value: 'Ocean Royale Chinese Restaurant' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
     expect(last()).toMatchObject({ outcome: 'manual', foundBy: 'manual', edited: true, venueName: 'Ocean Royale Chinese Restaurant' });
+  });
+
+  it('records what AI Save first said next to what was saved, so a correction can be studied', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string; address: string }) => ({ ...saved, id: 'saved-5', name: details.name, address: details.address }));
+    await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Venue name'), { target: { value: 'Test Cafe Annex' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
+    expect(last()).toMatchObject({
+      edited: true, venueName: 'Test Cafe Annex', venueAddress: found.address,
+      aiVenueName: found.name, aiVenueAddress: found.address,
+    });
   });
 
   it('records "None of these match", and a Google place picked by searching', async () => {

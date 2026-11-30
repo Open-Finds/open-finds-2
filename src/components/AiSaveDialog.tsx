@@ -22,6 +22,7 @@ import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { shrinkImages } from '../lib/screenshotImages';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
+import { isNoCaption, NO_CAPTION_SHOTS, NOT_FOUND_SHOTS, screenshotTip } from '../lib/screenshotTips';
 import { captionFromShare } from '../lib/openai';
 import { describeLink, foundByFrom, recordAiSaveResult, type Outcome } from '../lib/aiSaveResults';
 import { typeWithIcon } from '../lib/partners';
@@ -126,7 +127,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const feedbackRef = useRef<FeedbackValue>();
   /** Signals that need no tap, for the success rate: the result was edited, "None of these match" was used, a caption was pasted. */
   const signals = useRef({ edited: false, none: false, pasted: false });
-  const lastOutcome = useRef<{ outcome: Outcome; savedId?: string; name?: string; count: number }>();
+  /** AI Save's first answer for this post, kept so a correction records what was changed. */
+  const aiAnswer = useRef<{ name: string; address: string }>();
+  const lastOutcome = useRef<{ outcome: Outcome; savedId?: string; name?: string; address?: string; count: number }>();
   const dialogId = useRef(typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : '00000000-0000-4000-8000-000000000000');
   const openedAt = useRef(Date.now());
   const shownMs = useRef<number>();
@@ -143,7 +146,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const autoSearch = useRef<(query: string) => void>();
   const autoSearched = useRef(false);
   /** Nothing could be found from the link (and the service itself was fine): offer to read screenshots instead. */
-  const [offerShots, setOfferShots] = useState(false);
+  const [offerShots, setOfferShots] = useState<false | 'no_caption' | 'not_found'>(false);
   /** Screenshots the user picked: read on their own screen (ScreenshotSaveDialog). */
   const [shots, setShots] = useState<{ images: string[]; count: number }>();
   const [readingShots, setReadingShots] = useState(false);
@@ -204,6 +207,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setVenue(result.venue);
       setCandidates(result.candidates);
       const candidate = result.venue ?? result.candidates[0];
+      if (!aiAnswer.current && candidate?.name?.trim()) aiAnswer.current = { name: candidate.name, address: candidate.address ?? '' };
       setName(candidate?.name ?? '');
       setAddress(candidate?.address ?? '');
       setType(candidate?.type ?? 'food');
@@ -230,7 +234,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       }
       // Only when nothing at all was read: a venue the AI did read keeps its own message and the search box.
       const offer = !found.current && !serviceDown && !result.saved && !result.candidates.some(item => item.name?.trim());
-      setOfferShots(offer);
+      setOfferShots(offer && (isNoCaption(result.issue?.cause) ? 'no_caption' : 'not_found'));
       // The screenshot offer says what happened, in its own words.
       if (offer) { setError(''); return; }
       if (!result.issue) return;
@@ -337,7 +341,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         platform, postKind, link,
         outcome,
         foundBy: outcome === 'manual' ? 'manual' : found,
-        venueName: last?.name, venueCount: last?.count ?? 1, savedVenueId: last?.savedId,
+        venueName: last?.name, venueAddress: last?.address, venueCount: last?.count ?? 1, savedVenueId: last?.savedId,
+        aiVenueName: aiAnswer.current?.name, aiVenueAddress: aiAnswer.current?.address,
         edited: signals.current.edited, usedNoneOfThese: signals.current.none, usedPastedCaption: signals.current.pasted,
         durationMs: shownMs.current,
         ...(feedbackRef.current ?? {}),
@@ -347,8 +352,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     }
   };
 
-  const logResult = (outcome: Outcome, extra: { savedId?: string; name?: string; count?: number } = {}) => {
-    lastOutcome.current = { outcome, savedId: extra.savedId, name: extra.name, count: extra.count ?? 1 };
+  const logResult = (outcome: Outcome, extra: { savedId?: string; name?: string; address?: string; count?: number } = {}) => {
+    lastOutcome.current = { outcome, savedId: extra.savedId, name: extra.name, address: extra.address, count: extra.count ?? 1 };
     sendResult();
   };
 
@@ -417,7 +422,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       void removeFromInbox(link);
       setSaved(row);
       onSaved?.();
-      logResult('chosen', { savedId: row.id, name: row.name });
+      logResult('chosen', { savedId: row.id, name: row.name, address: row.address });
       setVenue(details);
       setEditing(false);
       setIssue(undefined);
@@ -444,7 +449,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setSaved(row);
       onSaved?.();
       // From the details form: a Google place picked by searching, or typed by hand. Otherwise what AI Save found.
-      logResult(editing ? (position ? 'searched' : 'manual') : (isVerified(details) ? 'confirmed' : 'unconfirmed'), { savedId: row.id, name: row.name });
+      logResult(editing ? (position ? 'searched' : 'manual') : (isVerified(details) ? 'confirmed' : 'unconfirmed'), { savedId: row.id, name: row.name, address: row.address });
       // Every save, verified or not, shows the saved venue with Save, Quick Share and Create Plan.
       setVenue(details);
       setEditing(false);
@@ -497,7 +502,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     if (Object.keys(done).length > Object.keys(savedRows).length) {
       onSaved?.();
       const first = Object.values(done)[0];
-      logResult('multiple', { name: first?.name, count: Object.keys(done).length, savedId: first?.id });
+      logResult('multiple', { name: first?.name, address: first?.address, count: Object.keys(done).length, savedId: first?.id });
     }
     if (failed) setError(failed === 1 ? 'One venue could not be saved. Try again.' : `${failed} venues could not be saved. Try again.`);
     setSaving(false);
@@ -577,7 +582,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     AI Save is still searching. It will open here when it's ready.
   </p>;
 
-  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} />;
+  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} onSaved={onSaved} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
     {/* Phones close with the swipe line; the X is only for wide screens, where there is nothing to swipe. */}
@@ -705,10 +710,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         });
       }}>
         {offerShots && !saved && <div className="grid gap-2 rounded-lg border p-3">
-          <p role="alert" className="text-body">Sorry, we couldn't AI Save this. Add screenshots and we'll try again!</p>
+          <p role="alert" className="text-body">{offerShots === 'no_caption' ? NO_CAPTION_SHOTS : NOT_FOUND_SHOTS}</p>
           <Button type="button" variant="ai" className="w-fit" disabled={readingShots || saving} onClick={() => shotInput.current?.click()}>
             <ImagePlus aria-hidden="true" />{readingShots ? 'Opening screenshots…' : 'Add screenshots'}
           </Button>
+          <p className="text-small text-muted-foreground">{screenshotTip()}</p>
           <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => {
             const files = [...(event.target.files ?? [])];
             event.target.value = '';
