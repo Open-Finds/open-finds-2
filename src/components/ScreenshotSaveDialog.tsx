@@ -185,6 +185,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose }: {
                     : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
                 </span>
               </button>
+              {done && <div className="relative mt-3 grid"><AddToCollection venueId={done.id} /></div>}
               {suggestion && <div className="mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
                 <p className="break-words text-small font-semibold">{suggestion.name}</p>
@@ -198,7 +199,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose }: {
         {rows.length > 0 && <Button disabled={saving || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}
-        {savedList.length === 1 && <AddToCollection venueId={savedList[0].id} />}
         <div className="grid gap-2 rounded-lg border p-3">
           <label className="text-label" htmlFor="screenshot-place-search">Search Google Maps</label>
           <div className="flex gap-2">

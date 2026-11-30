@@ -639,7 +639,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             const done = savedRows[index];
             const on = ticked.has(index) || !!done;
             const hasAddress = !!row.venue.address.trim();
-            // The whole card is the tap target (not just the tick box). Quick Share sits beside it, outside the button.
+            // The whole card is the tap target (not just the tick box). A saved venue's actions sit under it, outside the button.
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
             return <div key={index} className={cn('rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <div className="flex items-start gap-3">
@@ -656,8 +656,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
                     : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}</span>}
                 </span>
               </button>
-              {done && <Button variant="outline" size="sm" onClick={() => startSharing(row.venue)}>Quick Share</Button>}
               </div>
+              {done && <div className="relative mt-3 grid grid-cols-2 gap-2 [&>button]:px-2">
+                <Button variant="outline" onClick={() => startSharing(row.venue)}>Quick Share</Button>
+                <AddToCollection venueId={done.id} />
+              </div>}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-xs text-muted-foreground">Is this it? Google's closest match:</p>
                 <p className="break-words text-sm font-semibold">{suggestion.name}</p>
@@ -677,15 +680,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           {choices.map((candidate, index) => {
             const selected = choice === index;
             return <button key={index} type="button" role="radio" aria-checked={selected} onClick={() => setChoice(index)}
-              className={cn('flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              className={cn('flex w-full items-center rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 selected ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="break-words font-semibold">{candidate.name}</span>
                 <span className="break-words text-sm">{candidate.address}</span>
                 <span className="text-sm text-muted-foreground">{typeWithIcon(candidate.type)}</span>
-              </span>
-              <span aria-hidden="true" className={cn('flex size-6 shrink-0 items-center justify-center rounded-full border-2', selected ? 'border-primary' : 'border-border')}>
-                {selected && <span className="size-3 rounded-full bg-primary" />}
               </span>
             </button>;
           })}

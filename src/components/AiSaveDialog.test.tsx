@@ -18,6 +18,7 @@ const results = vi.hoisted(() => ({ record: vi.fn<(input: import('../lib/aiSaveR
 vi.mock('../lib/aiSaveResults', async original => ({ ...(await original<typeof import('../lib/aiSaveResults')>()), recordAiSaveResult: results.record }));
 const shotMocks = vi.hoisted(() => ({ shrinkImages: vi.fn() }));
 vi.mock('../lib/screenshotImages', () => shotMocks);
+vi.mock('./AddToCollection', () => ({ AddToCollection: ({ venueId }: { venueId: string }) => <button type="button" data-venue={venueId}>Add to collection</button> }));
 vi.mock('./ScreenshotSaveDialog', () => ({ ScreenshotSaveDialog: ({ count }: { count: number }) => <p>Screenshot screen: {count} picked</p> }));
 
 const link = 'https://www.instagram.com/reel/test/';
@@ -623,6 +624,16 @@ describe('A post that names several venues', () => {
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('group', { name: 'Venues found' })).toBeInTheDocument();
+  });
+
+  // A post with several branches had no way to put them in a collection (phone report, 29 Nov).
+  it('offers Add to collection on each saved venue, for that venue only', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, id: `id-${details.name}`, name: details.name }));
+    await startRows();
+    expect(screen.queryByRole('button', { name: 'Add to collection' })).not.toBeInTheDocument();
+    fireEvent.click(box('Beta'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    expect(screen.getAllByRole('button', { name: 'Add to collection' }).map(button => button.dataset.venue)).toEqual(['id-Alpha', 'id-Beta']);
   });
 
   it('keeps a venue that failed to save ticked, says so, and saves only that one on the next try', async () => {
