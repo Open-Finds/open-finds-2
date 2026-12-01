@@ -1,7 +1,7 @@
 import { isGoogleMapsLink, searchGooglePlaces, verifyVenuePlaceDetailed, type GooglePlaceChoice } from './apiKeys';
 import { findBranches } from './aiSaveBranches';
 import { findFromSlides } from './aiSaveSlides';
-import { findByName, sameName } from './aiSaveNameHint';
+import { findByName, onlyExactName, sameName } from './aiSaveNameHint';
 import { quietLocation } from './geolocation';
 import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
@@ -121,7 +121,7 @@ export function searchableName(name: string): string {
 }
 
 /** The most venues taken from one post. */
-export const MAX_VENUES = 5;
+export const MAX_VENUES = 10;
 
 /**
  * Checks each venue against Google at the same time. One that Google cannot match stays in the list as the AI read it,
@@ -137,7 +137,7 @@ async function verifyEach(items: ExtractedVenueItem[], link: string, attemptId: 
       name: searchableName(item.name), address: item.address, outdoor: item.type === 'activity',
       addressFromSource: hasSourceAddress(identification, item.address),
     }, attemptId);
-    const match = check.match;
+    const match = check.match ?? onlyExactName(item.name, check.candidates);
     const mentioned = mentionedInSource(identification, item.name, match?.name ?? item.name);
     return match
       ? { venue: { ...read(item), name: match.name, address: match.address, type: match.type ?? item.type, lat: match.lat, lon: match.lon, venueToken: match.venueToken, ...(mentioned ? {} : { mentioned: false }) }, verified: true, ...(mentioned ? {} : { mentioned: false }) }

@@ -782,6 +782,10 @@ describe('a caption whose venues are hashtags', () => {
     expect(request.messages[0].content).toMatch(/return every listed handle as its own venue in the order written, even with no description/);
     expect(request.messages[0].content).toMatch(/Never return the post's own account, or a person, as a venue/);
     expect(request.messages[0].content).toMatch(/Never return a dish, drink, ingredient, product or supplier brand/);
+    // Regression (1 Dec 2026): production split a route into its start and end, and returned 10 hikes for a post listing 7.
+    expect(request.messages[0].content).toMatch(/is one venue: return it once, named as the walk/);
+    expect(request.messages[0].content).toMatch(/never return more venues than the post lists/);
+    expect(request.messages[0].content).toMatch(/up to ten/);
     expect(request.messages[1].content).toContain('#florencefall #wallamanfalls #blackdownfalls #wooroonooran');
   });
 });

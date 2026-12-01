@@ -8,12 +8,13 @@
  * When the AI reads no names, or Google confirms none of them, the result is left exactly as it was.
  */
 import { searchGooglePlaces, type GooglePlaceChoice } from './apiKeys';
+import { onlyExactName } from './aiSaveNameHint';
 import { callAI, captionPlainText, type ChatPart, type VenueExtractionProgress } from './openai';
 import type { VenueType } from './supabase';
 import type { VenueRow } from './aiSave';
 
 /** At most this many slides are sent (each picture costs tokens). */
-export const MAX_SLIDES_READ = 6;
+export const MAX_SLIDES_READ = 11;
 const TYPES: VenueType[] = ['food', 'activity', 'dessert', 'bar'];
 
 const key = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -83,8 +84,9 @@ export async function findFromSlides(identification: VenueExtractionProgress | u
     try {
       const matches = (await searchGooglePlaces([venue.name, venue.area].filter(Boolean).join(' '), attemptId))
         .filter(place => sameVenue(venue, place));
-      if (matches.length !== 1) return matches.length ? { ...read, suggestion: matches[0] } : read;
-      const [place] = matches;
+      // One place, or exactly one with the venue's very name among several, is the venue (onlyExactName).
+      const place = matches.length === 1 ? matches[0] : onlyExactName(venue.name, matches);
+      if (!place) return matches.length ? { ...read, suggestion: matches[0] } : read;
       return { venue: { name: place.name, address: place.address, type: place.type ?? venue.type, link, lat: place.lat, lon: place.lon,
         venueToken: place.venueToken, tags: [] }, verified: true };
     } catch {

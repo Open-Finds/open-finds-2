@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { findByName, nameHint } from './aiSaveNameHint';
+import { findByName, nameHint, onlyExactName } from './aiSaveNameHint';
 import type { ExtractedVenueItem, VenueExtractionProgress } from './openai';
 
 const mocks = vi.hoisted(() => ({ search: vi.fn(), near: vi.fn() }));
@@ -50,5 +50,19 @@ describe('findByName', () => {
     mocks.search.mockResolvedValue([place('Muoi Tieu', 'Takoma Park, MD, USA')]);
     expect(await findByName([item('Boulangerie de Saigon')], post(null), link, undefined)).toBeNull();
     expect(await findByName([], post(null), link, undefined)).toBeNull();
+  });
+});
+
+describe('onlyExactName', () => {
+  const place = (name: string, address = '1 Test St, Sydney NSW 2000') => ({ name, address, lat: -33.8, lon: 151.2 });
+
+  it('confirms the one Google place with exactly the venue name, written any way', () => {
+    expect(onlyExactName('@vinabar', [place('Vina Bar'), place('Vina Bar & Grill')])?.name).toBe('Vina Bar');
+    expect(onlyExactName('brothersbencafe', [place('Brothers Ben Cafe')])?.name).toBe('Brothers Ben Cafe');
+  });
+
+  it('confirms nothing for a different name, or when a chain has several places with that name', () => {
+    expect(onlyExactName('Vina Bar', [place('Vina Bar & Grill')])).toBeUndefined();
+    expect(onlyExactName('Banh Mi Bay', [place('Banh Mi Bay', 'Sydney NSW'), place('Banh Mi Bay', 'Melbourne VIC')])).toBeUndefined();
   });
 });

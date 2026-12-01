@@ -6,10 +6,11 @@
  *      logged as "extract-screenshots" in the usage tracker.
  *   3. Each name is checked on Google, ranked near the phone when location is already allowed. One place whose name
  *      matches (and is in the area, when one is written) is confirmed. Otherwise the nearest place with that name is
- *      offered as "Is this it?", never ticked. Nothing else is guessed.
+ *      offered as "Is this it?" (or confirmed when only one has exactly the venue's name, see onlyExactName). Nothing else is guessed.
  * The screenshots have no link, so venues are saved without one (like a venue added by hand).
  */
 import { searchGooglePlaces, type GooglePlaceChoice } from './apiKeys';
+import { onlyExactName } from './aiSaveNameHint';
 import { callAI, type ChatPart } from './openai';
 import { slideVenues, type SlideVenue } from './aiSaveSlides';
 import { quietLocation } from './geolocation';
@@ -17,7 +18,7 @@ import type { VenueRow } from './aiSave';
 
 export const MAX_SCREENSHOTS = 6;
 /** The most venues taken from one share (the same as a link). */
-export const MAX_SCREENSHOT_VENUES = 5;
+export const MAX_SCREENSHOT_VENUES = 10;
 
 const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const words = (value: string) => ` ${value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
@@ -76,8 +77,9 @@ export async function findFromScreenshots(images: string[], attemptId: string, o
         .filter(place => sameVenue(venue, place));
       // Several places share the name and no area says which: the nearest is offered, not chosen.
       step();
-      if (matches.length !== 1) return matches.length ? { ...read, suggestion: matches[0] } : read;
-      const [place] = matches;
+      // One place, or exactly one with the venue's very name among several, is the venue (onlyExactName).
+      const place = matches.length === 1 ? matches[0] : onlyExactName(venue.name, matches);
+      if (!place) return matches.length ? { ...read, suggestion: matches[0] } : read;
       return { venue: { name: place.name, address: place.address, type: place.type ?? venue.type, link: '', lat: place.lat, lon: place.lon,
         venueToken: place.venueToken, tags: [] }, verified: true };
     } catch {

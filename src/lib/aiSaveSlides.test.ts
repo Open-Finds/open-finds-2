@@ -37,7 +37,8 @@ describe('findFromSlides', () => {
     expect(rows?.map(row => [row.venue.name, row.verified])).toEqual([['Phuong 18', true], ['Bae Mi', true]]);
   });
 
-  it('confirms nothing in the wrong suburb, offers a near miss only as a suggestion, and never guesses', async () => {
+  // Since 1 Dec 2026 the one place with exactly the venue's name (Bae Mi, beside Bae Mi Express) is confirmed.
+  it('confirms nothing in the wrong suburb, confirms the one exact name, offers a near miss only as a suggestion', async () => {
     answer([{ name: 'Phuong 18', area: 'Bankstown' }, { name: 'Bae Mi', area: 'Riverwood' }, { name: 'Hong Ha', area: 'Mascot' }]);
     mocks.search.mockImplementation(async (query: string) => {
       if (query.startsWith('Phuong')) return [place('Phuong 18', 'Cabramatta')];
@@ -45,10 +46,10 @@ describe('findFromSlides', () => {
       return [place('Hong Ha Bakery', 'Mascot')];
     });
     const rows = await run();
-    expect(rows?.map(row => row.verified)).toEqual([false, false, true]);
+    expect(rows?.map(row => row.verified)).toEqual([false, true, true]);
     expect(rows?.[0].suggestion).toBeUndefined();
-    expect(rows?.[1].suggestion?.name).toBe('Bae Mi');
-    expect(rows?.[1].venue.address).toBe('');
+    expect(rows?.[1].venue.name).toBe('Bae Mi');
+    expect(rows?.[1].venue.address).toBe('1 Main St, Riverwood NSW 2000');
   });
 
   it('keeps the usual result when the AI reads nothing or Google confirms nothing', async () => {
@@ -65,9 +66,10 @@ describe('findFromSlides', () => {
     expect(mocks.ai).not.toHaveBeenCalled();
   });
 
-  it('sends at most six slides', async () => {
+  // A cover plus up to ten venues (the per-post limit is ten since 1 Dec 2026).
+  it('sends at most eleven slides', async () => {
     answer([]);
-    await run(post({ slides: Array.from({ length: 9 }, (_, i) => `https://x.cdninstagram.com/${i}.jpg`) }));
-    expect(pictures(0)).toHaveLength(6);
+    await run(post({ slides: Array.from({ length: 14 }, (_, i) => `https://x.cdninstagram.com/${i}.jpg`) }));
+    expect(pictures(0)).toHaveLength(11);
   });
 });

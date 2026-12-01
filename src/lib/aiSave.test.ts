@@ -320,10 +320,23 @@ describe('share venue persistence', () => {
       expect(result.rows?.[0].venue.name).toBe('connection_n_co.rosebery');
     });
 
-    it("keeps Google's closest place as a suggestion when it did not confirm the venue", async () => {
+    // 1 Dec 2026: a Google place with exactly the venue's name ("brothersbencafe" / "Brothers Ben Cafe") is confirmed and
+    // ticked, not left as "Is this it?". A different name is still only a suggestion.
+    it("confirms Google's closest place when its name is exactly the venue's", async () => {
       mocks.lookup.mockResolvedValue({ data: [], error: null });
       mocks.extract.mockResolvedValue([item('brothersbencafe', 'Petersham, Sydney'), item('A')]);
       const place = { name: 'Brothers Ben Cafe', address: '1 Crystal St, Petersham NSW 2049', lat: -33.89, lon: 151.15 };
+      mocks.match.mockImplementation(async (details: { name: string }) => details.name === 'A' ? { name: 'A', address: '1 Test St', type: 'food', lat: 1, lon: 2 } : null);
+      mocks.choices.mockImplementation((details: { name: string }) => details.name === 'A' ? [] : [place]);
+      const result = await identifySharedVenue(link);
+      expect(result.rows?.[0]).toMatchObject({ verified: true, venue: { name: 'Brothers Ben Cafe', address: place.address, lat: place.lat, lon: place.lon } });
+      expect(result.rows?.[0].suggestion).toBeUndefined();
+    });
+
+    it("keeps Google's closest place as a suggestion when its name is different", async () => {
+      mocks.lookup.mockResolvedValue({ data: [], error: null });
+      mocks.extract.mockResolvedValue([item('brothersbencafe', 'Petersham, Sydney'), item('A')]);
+      const place = { name: 'Brothers Ben Cafe Annandale', address: '1 Crystal St, Petersham NSW 2049', lat: -33.89, lon: 151.15 };
       mocks.match.mockImplementation(async (details: { name: string }) => details.name === 'A' ? { name: 'A', address: '1 Test St', type: 'food', lat: 1, lon: 2 } : null);
       mocks.choices.mockImplementation((details: { name: string }) => details.name === 'A' ? [] : [place]);
       const result = await identifySharedVenue(link);
@@ -339,13 +352,13 @@ describe('share venue persistence', () => {
       expect(searchableName('brothersbencafe')).toBe('brothersbencafe');
     });
 
-    it('takes at most five venues', async () => {
+    it('takes at most ten venues', async () => {
       mocks.lookup.mockResolvedValue({ data: [], error: null });
-      mocks.extract.mockResolvedValue(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(name => item(name)));
+      mocks.extract.mockResolvedValue('ABCDEFGHIJKL'.split('').map(name => item(name)));
       mocks.match.mockResolvedValue(null);
       const result = await identifySharedVenue(link);
-      expect(result.rows).toHaveLength(5);
-      expect(mocks.match).toHaveBeenCalledTimes(5);
+      expect(result.rows).toHaveLength(10);
+      expect(mocks.match).toHaveBeenCalledTimes(10);
     });
 
     it('keeps a venue with no address as an unconfirmed row without asking Google', async () => {

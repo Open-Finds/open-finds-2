@@ -40,6 +40,18 @@ export function sameName(hint: string, place: GooglePlaceChoice): boolean {
   return a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a));
 }
 
+/**
+ * The one Google place whose name is exactly the venue's ("brothersbencafe" / "Brothers Ben Cafe"), so it can be confirmed
+ * and ticked instead of asking "Is this it?" (1 Dec 2026). None when no place has that name, or when several do (a chain
+ * with branches in different suburbs: the user picks).
+ */
+export function onlyExactName(name: string, places: GooglePlaceChoice[]): GooglePlaceChoice | undefined {
+  const wanted = key(name);
+  if (wanted.length < 3) return undefined;
+  const exact = places.filter(place => key(place.name) === wanted && place.address?.trim() && place.lat != null && place.lon != null);
+  return exact.length === 1 ? exact[0] : undefined;
+}
+
 export async function findByName(candidates: ExtractedVenueItem[], identification: VenueExtractionProgress | undefined,
   link: string, attemptId: string | undefined): Promise<NameHintResult> {
   const hint = nameHint(candidates, identification?.metadata?.handle);
