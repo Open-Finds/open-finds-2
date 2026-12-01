@@ -365,12 +365,10 @@ describe('Confirm the venue choices', () => {
     expect(screen.getByRole('button', { name: 'Add screenshots' })).toBeInTheDocument();
   });
 
-  it('keeps screenshots one tap away on a reel even when the venue was found', async () => {
-    shotMocks.shrinkImages.mockResolvedValue(['data:image/jpeg;base64,AAAA']);
+  it('does not offer screenshots on a reel when the venue was found', async () => {
     await start();
-    expect(screen.getByText(/Wrong venue, or one missing\?/)).toBeInTheDocument();
-    await act(async () => fireEvent.change(screen.getByTestId('screenshot-input'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } }));
-    expect(screen.getByText('Screenshot screen: 1 picked')).toBeInTheDocument();
+    expect(screen.queryByText(/Wrong venue, or one missing\?/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add screenshots' })).not.toBeInTheDocument();
   });
 
   it('does not offer screenshots for a website link, or when the service is the problem', async () => {

@@ -575,10 +575,14 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const detailsMatchSaved = !!saved && saved.name === venue?.name && saved.address === venue?.address;
   const correctionSaved = !!saved && saved.name === name.trim() && saved.address === address.trim();
 
-  /** Reels and photo posts often show the venue only in the picture: keep screenshots one tap away, not only when nothing was found. */
+  /**
+   * Reels and photo posts often show the venue only in the picture: screenshots are offered when no venue was found
+   * (only Google's closest guesses, or details still to fill in). A found venue or list does not show the option.
+   */
   const { platform: site, postKind } = describeLink(link);
   const postWord = postKind === 'video' ? 'video' : postKind === 'photo' || postKind === 'post' ? 'photos' : 'video or photos';
-  const shotsHint = SCREENSHOT_SITES.has(site) && !busy && !sharing && !offerShots && !saved && Object.keys(savedRows).length === 0;
+  const shotsHint = SCREENSHOT_SITES.has(site) && !busy && !sharing && !offerShots && !saved && !venue && !rows
+    && Object.keys(savedRows).length === 0;
 
   if (hidden) return <p role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 rounded-lg border border-border bg-popover p-3 text-center text-sm shadow-2">
     AI Save is still searching. It will open here when it's ready.
