@@ -22,7 +22,8 @@ import { cn } from '../lib/utils';
  * The AI reads the venues once; the user ticks which to save. A search box is always there as the backup.
  * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '' }: {
+export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
+  closeRequest = 0 }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
@@ -33,6 +34,14 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   onSaved?: () => void;
   /** A message already written on the link sheet before the person switched to screenshots. */
   initialMessage?: string;
+  /** The phone's share screen: told while reading, so the back button and the system know a search is running. */
+  onWorking?: (working: boolean) => void;
+  /** Moves the share screen behind the other app while reading carries on. False when Android refused. */
+  onBackground?: () => Promise<boolean>;
+  /** Reading finished after the screen went to the background: the phone shows a notification. */
+  onReady?: (found: boolean) => void;
+  /** Bumped by the phone's back button. */
+  closeRequest?: number;
 }) {
   const attemptId = useRef(crypto.randomUUID());
   const started = useRef(Date.now());
@@ -54,9 +63,17 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   /** The loading ring: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
   const [ring, setRing] = useState(0);
   const [ringFilled, setRingFilled] = useState(false);
+  /** Closed while reading, where there is no phone share screen to move behind: reading carries on and the sheet comes back. */
+  const [hidden, setHidden] = useState(false);
+  const [notice, setNotice] = useState('');
+  const background = useRef<'asking' | 'waiting' | 'refused'>();
+  const working = useRef(true);
+  const found = useRef(false);
+  const swipe = useRef<number>();
 
   useEffect(() => {
     let active = true;
+    let foundAny = false;
     void (async () => {
       try {
         const images = await loadImages();
@@ -67,6 +84,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
         });
         if (!active) return;
         setRows(found);
+        foundAny = found.length > 0;
         setTicked(new Set(found.flatMap((row, index) => row.verified ? [index] : [])));
         if (!found.length) setError("We couldn't read a venue from these screenshots. Search for it by name below.");
       } catch (cause) {
@@ -77,6 +95,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
             ? "We couldn't open these pictures. Search for the venue by name below."
             : "We couldn't read these screenshots. Search for the venue by name below.");
       } finally {
+        found.current = foundAny;
         if (active) setPhase('ready');
       }
     })();
@@ -84,6 +103,50 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
     // Read once per share.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** The latest callbacks, for effects that must run only when the reading state changes. */
+  const phone = useRef({ onReady, onWorking });
+  phone.current = { onReady, onWorking };
+  const announce = () => {
+    background.current = undefined;
+    phone.current.onReady?.(found.current);
+  };
+
+  useEffect(() => {
+    const reading = phase === 'reading';
+    working.current = reading;
+    phone.current.onWorking?.(reading);
+    if (reading) return;
+    setHidden(false);
+    setNotice('');
+    if (background.current === 'waiting') announce();
+    else if (background.current === 'refused') background.current = undefined;
+  }, [phase]);
+
+  /** The X, the swipe down, a tap outside and the back button all close. While reading, the reading carries on (as on the link sheet). */
+  const close = async () => {
+    if (!working.current) return onClose();
+    if (!onBackground) return setHidden(true);
+    if (background.current === 'asking') return;
+    if (background.current === 'refused') return onClose();
+    background.current = 'asking';
+    const moved = await onBackground().catch(() => false);
+    if (!moved) {
+      background.current = 'refused';
+      setNotice('AI Save could not move to the background. Close again to cancel.');
+      return;
+    }
+    background.current = 'waiting';
+    // Reading can finish while the phone is still asking about notifications.
+    if (!working.current) announce();
+  };
+  const closer = useRef(close);
+  closer.current = close;
+  /** Back presses from before this sheet opened (the count is shared with the link sheet) are not for it. */
+  const firstRequest = useRef(closeRequest);
+  useEffect(() => {
+    if (closeRequest !== firstRequest.current) void closer.current();
+  }, [closeRequest]);
 
   const toggle = (index: number) => setTicked(current => {
     const next = new Set(current);
@@ -166,16 +229,38 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   };
 
   const savedList = Object.values(saved);
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="isolate">
+  if (hidden) return <p role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 rounded-lg border border-border bg-popover p-3 text-center text-sm shadow-2">
+    AI Save is still reading your screenshots. It will open here when it's ready.
+  </p>;
+
+  return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
+    {/* Phones close with the swipe line; the X is only for wide screens, where there is nothing to swipe. */}
+    <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0" closeClassName="hidden sm:flex"
+      onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}>
       {(phase === 'reading' || !ringFilled) && <ProgressBorder value={ring} done={phase !== 'reading'}
         onFilled={() => setRingFilled(true)} />}
-      <img className="size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
+      <div className="touch-none" onPointerDown={event => {
+        swipe.current = event.clientY;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }} onPointerUp={event => {
+        if (swipe.current !== undefined && event.clientY - swipe.current > 60) void close();
+        swipe.current = undefined;
+      }} onPointerCancel={() => { swipe.current = undefined; }}>
+        <button type="button" onClick={() => void close()}
+          className="-mt-2 mb-2 grid w-full justify-items-center gap-1.5 rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden">
+          <span aria-hidden="true" className="h-1 w-10 rounded-full bg-muted-foreground/70" />
+          <span className="text-xs text-muted-foreground">{phase === 'reading' ? "Swipe down to close. We'll keep reading." : 'Swipe down to close'}</span>
+        </button>
+      <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
+      <div className="sm:pr-10">
       <DialogTitle>{sharing ? 'Quick Share' : 'AI Save from screenshots'}</DialogTitle>
       <DialogDescription aria-live="polite">
         {sharing ? 'Recommend this venue to a friend.' : phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
           : rows.length ? 'Tick the venues to save.' : 'Search for the venue to save it.'}
       </DialogDescription>
+      </div>
+      </div>
+      {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {sharing ? <QuickSharePanel venue={sharing} message={message} onMessage={setMessage} onBack={() => setSharing(undefined)} /> : <>
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}

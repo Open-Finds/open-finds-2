@@ -80,3 +80,30 @@ it('lets a message be written while reading, then shares a saved venue with it (
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByText('Saved to My Venues')).toBeInTheDocument();
 });
+
+it('keeps reading in the background when closed mid-read, then tells the phone it is ready', async () => {
+  let finish: (rows: unknown[]) => void = () => {};
+  mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const onClose = vi.fn(); const onBackground = vi.fn(async () => true); const onReady = vi.fn(); const onWorking = vi.fn();
+  await act(async () => { render(<ScreenshotSaveDialog count={1} loadImages={async () => images} onClose={onClose}
+    onBackground={onBackground} onReady={onReady} onWorking={onWorking} />); });
+  expect(onWorking).toHaveBeenLastCalledWith(true);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Swipe down to close. We'll keep reading/ })));
+  expect(onBackground).toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
+  expect(onReady).toHaveBeenCalledWith(true);
+  expect(onWorking).toHaveBeenLastCalledWith(false);
+  expect(screen.getByRole('checkbox', { name: 'Save Eagle Rock' })).toBeInTheDocument();
+});
+
+it('hides while reading where there is no phone share screen, and comes back when done', async () => {
+  let finish: (rows: unknown[]) => void = () => {};
+  mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const onClose = await open();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /We'll keep reading/ })));
+  expect(screen.getByRole('status')).toHaveTextContent('still reading your screenshots');
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
+  expect(screen.getByRole('checkbox', { name: 'Save Eagle Rock' })).toBeInTheDocument();
+});

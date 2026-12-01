@@ -57,7 +57,10 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
 
   // Screenshots instead of a link: their own screen (the link flow below is unchanged).
   if (!link && share.images && owner && !loading) return <ScreenshotSaveDialog key={share.id + ':' + owner} count={share.images}
-    loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} />;
+    loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} closeRequest={closeRequest}
+    onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
+    onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
+    onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }} />;
 
   if (link && owner && !loading) return <>
     {error && <p role="alert" className="fixed inset-x-4 top-8 z-[60] rounded-lg bg-card p-3">{error}</p>}

@@ -585,6 +585,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   </p>;
 
   if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
+    onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
