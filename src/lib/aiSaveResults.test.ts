@@ -1,18 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  describeLink, foundByFrom, likeRate, percent, recordAiSaveResult, rightFirstTimeRate, summarize, testSetRows, verdictOf,
+  describeLink, foundByFrom, likeRate, percent, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, rightFirstTimeRate,
+  savedRate, searchOutcomes, summarize, testSetRows, verdictOf,
   type AiSaveResult, type AiSaveResultInput,
 } from './aiSaveResults';
 
-const db = vi.hoisted(() => ({ session: { user: { id: 'user-1' } } as { user: { id: string } } | null, upsert: vi.fn(), select: vi.fn() }));
+const db = vi.hoisted(() => ({ session: { user: { id: 'user-1' } } as { user: { id: string } } | null, upsert: vi.fn(), select: vi.fn(), update: vi.fn(), eq: vi.fn() }));
 vi.mock('./supabase', () => ({
   supabase: {
     auth: { getSession: async () => ({ data: { session: db.session } }) },
-    from: () => ({ upsert: db.upsert, select: db.select }),
+    from: () => ({ upsert: db.upsert, select: db.select, update: db.update }),
   },
 }));
 
-beforeEach(() => { db.session = { user: { id: 'user-1' } }; db.upsert.mockReset().mockResolvedValue({ error: null }); });
+beforeEach(() => {
+  db.session = { user: { id: 'user-1' } };
+  db.upsert.mockReset().mockResolvedValue({ error: null });
+  // update(...).eq(...).eq(...) resolves to { error }.
+  const chain = { eq: db.eq, then: (resolve: (value: { error: null }) => void) => resolve({ error: null }) };
+  db.eq.mockReset().mockReturnValue(chain);
+  db.update.mockReset().mockReturnValue(chain);
+});
 
 const input: AiSaveResultInput = {
   attemptId: 'a1000000-0000-4000-8000-000000000001', platform: 'tiktok', postKind: 'video', link: 'https://vt.tiktok.com/ZSx/',
@@ -22,7 +30,7 @@ const input: AiSaveResultInput = {
 const row = (over: Partial<AiSaveResult> = {}): AiSaveResult => ({
   user_id: 'u', attempt_id: crypto.randomUUID(), created_at: '2026-11-25T10:00:00Z', updated_at: '2026-11-25T10:00:00Z',
   platform: 'tiktok', post_kind: 'video', link: 'https://www.tiktok.com/@a/video/1', outcome: 'confirmed', found_by: 'caption', venue_name: 'Ocean Royale', venue_address: null, ai_venue_name: null, ai_venue_address: null,
-  venue_count: 1, saved_venue_id: null, edited: false, used_none_of_these: false, used_pasted_caption: false, duration_ms: 9000, rating: null, reason: null, note: null, ...over,
+  venue_count: 1, saved_venue_id: null, edited: false, used_none_of_these: false, used_pasted_caption: false, duration_ms: 9000, rating: null, reason: null, note: null, search_outcome: null, used_screenshots: false, ...over,
 });
 
 describe('describeLink', () => {
@@ -96,6 +104,54 @@ describe('recordAiSaveResult', () => {
     await expect(recordAiSaveResult(input)).resolves.toBe(false);
     db.upsert.mockRejectedValueOnce(new Error('offline'));
     await expect(recordAiSaveResult(input)).resolves.toBe(false);
+  });
+});
+
+describe('recording an attempt from the start', () => {
+  it('writes the row as soon as the search starts, never overwriting a row the attempt already has', async () => {
+    await expect(recordAiSaveStart({ attemptId: 'a1', link: 'https://www.instagram.com/reel/abc/' })).resolves.toBe(true);
+    const [payload, options] = db.upsert.mock.calls[0];
+    expect(options).toEqual({ onConflict: 'user_id,attempt_id', ignoreDuplicates: true });
+    expect(payload).toEqual({ user_id: 'user-1', attempt_id: 'a1', platform: 'instagram', post_kind: 'video',
+      link: 'https://www.instagram.com/reel/abc/', outcome: 'not_saved', found_by: 'ai' });
+  });
+
+  it('adds what the search ended with to this person’s row only, without touching the outcome', async () => {
+    await expect(recordAiSaveSearch({ attemptId: 'a1', searchOutcome: 'no_caption', foundBy: 'ai', venueCount: 0, durationMs: 4200.4 })).resolves.toBe(true);
+    const payload = db.update.mock.calls[0][0];
+    expect(payload).toEqual({ search_outcome: 'no_caption', found_by: 'ai', ai_venue_name: null, ai_venue_address: null, venue_count: 0, duration_ms: 4200 });
+    expect(payload).not.toHaveProperty('outcome');
+    expect(db.eq.mock.calls).toEqual([['user_id', 'user-1'], ['attempt_id', 'a1']]);
+  });
+
+  it('does nothing when signed out, and never throws', async () => {
+    db.session = null;
+    await expect(recordAiSaveStart({ attemptId: 'a1', link: 'x' })).resolves.toBe(false);
+    await expect(recordAiSaveSearch({ attemptId: 'a1', searchOutcome: 'found', foundBy: 'caption', venueCount: 1, durationMs: 1 })).resolves.toBe(false);
+    db.session = { user: { id: 'user-1' } };
+    db.upsert.mockRejectedValueOnce(new Error('offline'));
+    await expect(recordAiSaveStart({ attemptId: 'a1', link: 'x' })).resolves.toBe(false);
+  });
+
+  it('sends the screenshot flag only when screenshots were used, so it is never cleared', async () => {
+    await recordAiSaveResult({ ...input, usedScreenshots: true });
+    expect(db.upsert.mock.calls[0][0]).toMatchObject({ used_screenshots: true });
+    await recordAiSaveResult(input);
+    expect(db.upsert.mock.calls[1][0].used_screenshots).toBeUndefined(); // left out of the request
+  });
+
+  it('counts saved attempts out of every attempt started, screenshots included, ignoring rows from before', () => {
+    const after = '2026-12-02T10:00:00Z';
+    const rows = [
+      row({ created_at: after, outcome: 'confirmed', search_outcome: 'found' }),
+      row({ created_at: after, outcome: 'not_saved', search_outcome: 'no_caption', used_screenshots: true }),
+      row({ created_at: after, outcome: 'not_saved', search_outcome: 'no_caption' }),
+      row({ created_at: after, outcome: 'not_saved', search_outcome: null }),
+      row({ created_at: '2026-11-25T10:00:00Z', outcome: 'not_saved' }),
+    ];
+    expect(savedRate(rows)).toBe(50);
+    expect(searchOutcomes(rows)).toEqual({ found: 1, no_caption: 2, unfinished: 1 });
+    expect(savedRate([row()])).toBeNull();
   });
 });
 

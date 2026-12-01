@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiSaveDialog } from './AiSaveDialog';
 import type { SharedVenueResult } from '../lib/aiSave';
@@ -17,8 +17,16 @@ vi.mock('../lib/openai', () => ({
   UserFacingError: Error,
   NO_CAPTION_MESSAGE: "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.",
   captionFromShare: (text?: string) => (text ?? '').replace(/https?:\/\/\S+/g, '').trim() }));
-const results = vi.hoisted(() => ({ record: vi.fn<(input: import('../lib/aiSaveResults').AiSaveResultInput) => Promise<boolean>>(async () => true) }));
-vi.mock('../lib/aiSaveResults', async original => ({ ...(await original<typeof import('../lib/aiSaveResults')>()), recordAiSaveResult: results.record }));
+const results = vi.hoisted(() => ({
+  record: vi.fn<(input: import('../lib/aiSaveResults').AiSaveResultInput) => Promise<boolean>>(async () => true),
+  start: vi.fn<(input: { attemptId: string; link: string }) => Promise<boolean>>(async () => true),
+  search: vi.fn<(input: Parameters<typeof import('../lib/aiSaveResults').recordAiSaveSearch>[0]) => Promise<boolean>>(async () => true),
+}));
+vi.mock('../lib/aiSaveResults', async original => ({ ...(await original<typeof import('../lib/aiSaveResults')>()),
+  recordAiSaveResult: results.record, recordAiSaveStart: results.start, recordAiSaveSearch: results.search }));
+const attempts = vi.hoisted(() => ({ attemptIdFor: vi.fn<(link: string) => string | undefined>() }));
+// Always a promise, even after vi.resetAllMocks(): undefined means "no attempt id", as when storage is unavailable.
+vi.mock('../lib/attemptId', () => ({ attemptIdFor: async (link: string) => attempts.attemptIdFor(link) }));
 const shotMocks = vi.hoisted(() => ({ shrinkImages: vi.fn() }));
 vi.mock('../lib/screenshotImages', () => shotMocks);
 vi.mock('./AddToCollection', () => ({ AddToCollection: ({ venueId }: { venueId: string }) => <button type="button" data-venue={venueId}>Add to collection</button> }));
@@ -350,9 +358,49 @@ describe('Confirm the venue choices', () => {
     expect(screen.getByText('Screenshot screen: 8 picked')).toBeInTheDocument();
   });
 
-  it('does not offer screenshots when a venue was read, or when the service is the problem', async () => {
+  it('does not show the screenshot message when a venue was read, but keeps a smaller screenshot option for a reel', async () => {
     await start({ candidates: [{ ...candidate, address: '' }], issue: { stage: 'verify', retryable: false, reason: 'needs_review' } });
+    expect(screen.queryByText(/so we couldn't save it|couldn't AI Save this/)).not.toBeInTheDocument();
+    expect(screen.getByText(/If it's only shown in the video, add screenshots/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add screenshots' })).toBeInTheDocument();
+  });
+
+  it('keeps screenshots one tap away on a reel even when the venue was found', async () => {
+    shotMocks.shrinkImages.mockResolvedValue(['data:image/jpeg;base64,AAAA']);
+    await start();
+    expect(screen.getByText(/Wrong venue, or one missing\?/)).toBeInTheDocument();
+    await act(async () => fireEvent.change(screen.getByTestId('screenshot-input'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } }));
+    expect(screen.getByText('Screenshot screen: 1 picked')).toBeInTheDocument();
+  });
+
+  it('does not offer screenshots for a website link, or when the service is the problem', async () => {
+    mocks.identifySharedVenue.mockResolvedValueOnce({ venue, candidates: [candidate] });
+    await act(async () => render(<AiSaveDialog link="https://kiddo.coffee/" onClose={vi.fn()} onPlan={vi.fn()} />));
     expect(screen.queryByRole('button', { name: 'Add screenshots' })).not.toBeInTheDocument();
+  });
+
+  it('records the attempt when the search starts, then what the search found', async () => {
+    attempts.attemptIdFor.mockReturnValue('attempt-1');
+    await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error("We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.") } });
+    expect(results.start).toHaveBeenCalledWith({ attemptId: 'attempt-1', link });
+    expect(results.search).toHaveBeenCalledWith(expect.objectContaining({ attemptId: 'attempt-1', searchOutcome: 'no_caption', venueCount: 0 }));
+  });
+
+  it('records a found venue and a usage limit as their own search outcomes', async () => {
+    attempts.attemptIdFor.mockReturnValue('attempt-2');
+    await start();
+    expect(results.search).toHaveBeenLastCalledWith(expect.objectContaining({ searchOutcome: 'found', aiVenueName: 'Test cafe', venueCount: 1 }));
+    cleanup();
+    await start({ candidates: [], issue: { stage: 'identify', retryable: true, reason: 'testing_limit', retryAfterSeconds: 60 } });
+    expect(results.search).toHaveBeenLastCalledWith(expect.objectContaining({ searchOutcome: 'limit' }));
+  });
+
+  it('does not record a search start for a result reopened from Notifications', async () => {
+    attempts.attemptIdFor.mockReturnValue('attempt-3');
+    const stored = { link, at: Date.now(), finished: true, result: { venue, candidates: [candidate] }, progress: {} };
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} stored={stored as never} />));
+    expect(results.start).not.toHaveBeenCalled();
+    expect(results.search).not.toHaveBeenCalled();
   });
 
   it('passes the caption that came with the share on to AI Save', async () => {

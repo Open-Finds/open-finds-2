@@ -24,12 +24,15 @@ import { shrinkImages } from '../lib/screenshotImages';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 import { isNoCaption, NO_CAPTION_SHOTS, NOT_FOUND_SHOTS, screenshotTip } from '../lib/screenshotTips';
 import { captionFromShare } from '../lib/openai';
-import { describeLink, foundByFrom, recordAiSaveResult, type Outcome } from '../lib/aiSaveResults';
+import { describeLink, foundByFrom, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, type Outcome, type SearchOutcome } from '../lib/aiSaveResults';
 import { typeWithIcon } from '../lib/partners';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { cn } from '../lib/utils';
 
 /** What the user sees when AI Save could not run. Manual entry and saving stay available in every case. */
+/** Sites whose posts often show the venue only in the video or photos, where screenshots are the backup. */
+const SCREENSHOT_SITES = new Set(['instagram', 'tiktok', 'facebook']);
+
 const serviceProblem = {
   auth: 'Please sign in again to use AI Save. You can also enter the details yourself.',
   busy: 'AI Save is busy with another request. Try again in a moment, or enter the details yourself.',
@@ -151,6 +154,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [shots, setShots] = useState<{ images: string[]; count: number }>();
   const [readingShots, setReadingShots] = useState(false);
   const shotInput = useRef<HTMLInputElement>(null);
+  /** When this attempt's search started (only the first search of a fresh attempt is timed and recorded). */
+  const searchStarted = useRef<number>();
+  /** The person saved from screenshots in this attempt. */
+  const usedShots = useRef(false);
   /** The loading ring: how far the search has got (read from `progress` while busy), and whether it has finished filling. */
   const [ringStep, setRingStep] = useState(() => linkProgress(progress.current));
   const [ringFilled, setRingFilled] = useState(false);
@@ -178,6 +185,15 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           if (attempt === 0 && !hadInitialProgress.current) {
             const earlier = await readProgress(link);
             if (earlier) progress.current = earlier;
+          }
+          // Counted from the moment it starts, so a search that finds nothing still shows in the success rate.
+          if (attempt === 0) {
+            progress.current.attemptId ??= await attemptIdFor(link).catch(() => undefined);
+            if (progress.current.attemptId) {
+              searchStarted.current = Date.now();
+              // Tracking never gets in the way of the search.
+              void Promise.resolve(recordAiSaveStart({ attemptId: progress.current.attemptId, link })).catch(() => undefined);
+            }
           }
           // The caption TikTok sent with the link, read from the phone: used when the server cannot read the post.
           if (sharedText?.trim() && !progress.current.candidates && !progress.current.identification?.sharedText) {
@@ -235,6 +251,22 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       // Only when nothing at all was read: a venue the AI did read keeps its own message and the search box.
       const offer = !found.current && !serviceDown && !result.saved && !result.candidates.some(item => item.name?.trim());
       setOfferShots(offer && (isNoCaption(result.issue?.cause) ? 'no_caption' : 'not_found'));
+      if (searchStarted.current !== undefined && progress.current.attemptId) {
+        const reason = result.issue?.reason;
+        const searchOutcome: SearchOutcome = result.saved ? 'already_saved'
+          : reason === 'testing_limit' || reason === 'limit' || reason === 'attempt_limit' ? 'limit'
+          : serviceDown ? 'service_problem'
+          : found.current || result.candidates.some(item => item.name?.trim()) ? 'found'
+          : isNoCaption(result.issue?.cause) ? 'no_caption' : 'not_found';
+        const identification = progress.current.identification;
+        void Promise.resolve(recordAiSaveSearch({
+          attemptId: progress.current.attemptId, searchOutcome,
+          foundBy: foundByFrom(identification?.metadata, captionFromShare(identification?.sharedText ?? sharedText), false),
+          aiVenueName: aiAnswer.current?.name, aiVenueAddress: aiAnswer.current?.address,
+          venueCount: result.rows?.length ?? (candidate ? 1 : 0), durationMs: Date.now() - searchStarted.current,
+        })).catch(() => undefined);
+        searchStarted.current = undefined;
+      }
       // The screenshot offer says what happened, in its own words.
       if (offer) { setError(''); return; }
       if (!result.issue) return;
@@ -345,6 +377,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         aiVenueName: aiAnswer.current?.name, aiVenueAddress: aiAnswer.current?.address,
         edited: signals.current.edited, usedNoneOfThese: signals.current.none, usedPastedCaption: signals.current.pasted,
         durationMs: shownMs.current,
+        usedScreenshots: usedShots.current,
         ...(feedbackRef.current ?? {}),
       })).catch(() => undefined);
     } catch {
@@ -355,6 +388,18 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const logResult = (outcome: Outcome, extra: { savedId?: string; name?: string; address?: string; count?: number } = {}) => {
     lastOutcome.current = { outcome, savedId: extra.savedId, name: extra.name, address: extra.address, count: extra.count ?? 1 };
     sendResult();
+  };
+
+  /** Screenshots picked from the gallery: shrunk, then read on their own screen. */
+  const pickShots = (input: HTMLInputElement) => {
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (!files.length) return;
+    setReadingShots(true);
+    void shrinkImages(files, MAX_SCREENSHOTS).then(images => {
+      if (images.length) setShots({ images, count: files.length });
+      else setError("We couldn't open those pictures. Try other screenshots.");
+    }).finally(() => setReadingShots(false));
   };
 
   const rate = (value: FeedbackValue) => {
@@ -578,11 +623,17 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const detailsMatchSaved = !!saved && saved.name === venue?.name && saved.address === venue?.address;
   const correctionSaved = !!saved && saved.name === name.trim() && saved.address === address.trim();
 
+  /** Reels and photo posts often show the venue only in the picture: keep screenshots one tap away, not only when nothing was found. */
+  const { platform: site, postKind } = describeLink(link);
+  const postWord = postKind === 'video' ? 'video' : postKind === 'photo' || postKind === 'post' ? 'photos' : 'video or photos';
+  const shotsHint = SCREENSHOT_SITES.has(site) && !busy && !sharing && !offerShots && !saved && Object.keys(savedRows).length === 0;
+
   if (hidden) return <p role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 rounded-lg border border-border bg-popover p-3 text-center text-sm shadow-2">
     AI Save is still searching. It will open here when it's ready.
   </p>;
 
-  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} onSaved={onSaved} />;
+  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link}
+    onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
     {/* Phones close with the swipe line; the X is only for wide screens, where there is nothing to swipe. */}
@@ -612,6 +663,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           : editing ? 'Check the venue details.' : 'Choose what to do with this venue.'}</DialogDescription>
         </div>
       </div>
+      <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => pickShots(event.target)} />
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {busy && !sharing && <div className="grid gap-2">
@@ -715,16 +767,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             <ImagePlus aria-hidden="true" />{readingShots ? 'Opening screenshots…' : 'Add screenshots'}
           </Button>
           <p className="text-small text-muted-foreground">{screenshotTip()}</p>
-          <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => {
-            const files = [...(event.target.files ?? [])];
-            event.target.value = '';
-            if (!files.length) return;
-            setReadingShots(true);
-            void shrinkImages(files, MAX_SCREENSHOTS).then(images => {
-              if (images.length) setShots({ images, count: files.length });
-              else setError("We couldn't open those pictures. Try other screenshots.");
-            }).finally(() => setReadingShots(false));
-          }} />
         </div>}
         {googlePlaces.length > 0 && !saved && <fieldset className="grid gap-2 text-sm">
           <legend className="text-label">Places found</legend>
@@ -783,6 +825,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </div>
         <AiSaveFeedback value={feedback} onRate={rate} />
       </>}
+      {shotsHint && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
+        <p className="min-w-0 text-small text-muted-foreground">Wrong venue, or one missing? If it's only shown in the {postWord}, add screenshots.</p>
+        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={readingShots || saving} onClick={() => shotInput.current?.click()}>
+          <ImagePlus aria-hidden="true" />{readingShots ? 'Opening…' : 'Add screenshots'}
+        </Button>
+      </div>}
     </DialogContent>
   </Dialog>;
 }

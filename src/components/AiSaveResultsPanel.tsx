@@ -3,8 +3,8 @@ import { Loader2, RefreshCw, ThumbsDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { copyToClipboard } from '../lib/invite';
 import {
-  fetchAiSaveResults, likeRate, REASON_LABELS, rightFirstTimeRate, summarize, testSetRows,
-  type AiSaveResult, type Tally,
+  fetchAiSaveResults, fromStart, likeRate, REASON_LABELS, rightFirstTimeRate, savedRate, SEARCH_OUTCOME_LABELS, searchOutcomes,
+  summarize, testSetRows, wasSaved, type AiSaveResult, type Tally,
 } from '../lib/aiSaveResults';
 
 const pct = (value: number | null) => (value === null ? '–' : `${value}%`);
@@ -34,6 +34,27 @@ function TallyTable({ title, groups }: { title: string; groups: Record<string, T
         </tbody>
       </table>
     </div>
+  </section>;
+}
+
+/** Every attempt since attempts were recorded from the start: how many ended saved, and how the searches ended. */
+function AttemptsSection({ rows }: { rows: AiSaveResult[] }) {
+  const started = fromStart(rows);
+  if (!started.length) return null;
+  const outcomes = searchOutcomes(rows);
+  const keys = (Object.keys(outcomes) as (keyof typeof outcomes)[]).sort((a, b) => (outcomes[b] ?? 0) - (outcomes[a] ?? 0));
+  return <section className="grid gap-2">
+    <h3 className="text-heading text-foreground">Every attempt</h3>
+    <p className="text-small text-muted-foreground">
+      <span className="tabular-nums">{started.filter(wasSaved).length}</span> of <span className="tabular-nums">{started.length}</span> attempts
+      ended with a venue saved (<span className="tabular-nums">{pct(savedRate(rows))}</span>), screenshots included. Counts every search
+      started since 1 December 2026, including ones that found nothing and were closed.
+    </p>
+    <ul className="grid gap-1 text-small" aria-label="How the searches ended">
+      {keys.map(key => <li key={key} className="flex justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
+        <span className="text-foreground">{SEARCH_OUTCOME_LABELS[key]}</span><span className="tabular-nums text-muted-foreground">{outcomes[key]}</span>
+      </li>)}
+    </ul>
   </section>;
 }
 
@@ -77,6 +98,7 @@ export function AiSaveResultsPanel() {
           <p className="text-xs text-muted-foreground">{hint}</p>
         </div>)}
       </div>
+      <AttemptsSection rows={rows} />
       <TallyTable title="By site and kind of post" groups={summary.byGroup} />
       <TallyTable title="By how the venue was found" groups={summary.byFoundBy} />
       <section className="grid gap-2">
