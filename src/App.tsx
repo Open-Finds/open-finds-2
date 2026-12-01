@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
 import { clearPlanDraft } from './lib/draft';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -31,6 +31,7 @@ import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
 import { Bell, Menu } from 'lucide-react';
 import { pendingVenueAction } from './lib/pendingVenue';
+import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
 
 /*
   Pages most people rarely open (admin, venue portal, subscription and its
@@ -107,8 +108,12 @@ function Shell({
 function AppInner() {
   const { route } = useRouter();
   const { session, loading: authLoading } = useAuth();
-  const [view, setView] = useState<View>('home');
-  const [dashboardId, setDashboardId] = useState<string | null>(null);
+  // Back from another app after Android cleared this one from memory: reopen the tab the user was on,
+  // unless the app was opened on a link to somewhere in particular.
+  const [restored] = useState(() => (route.name === 'home' ? placeToRestore() : null));
+  const firstRoute = useRef(restored ? route : null);
+  const [view, setView] = useState<View>(restored?.view ?? 'home');
+  const [dashboardId, setDashboardId] = useState<string | null>(restored?.dashboardId ?? null);
   const [editPlanId, setEditPlanId] = useState<string | null>(null);
   const [slideDir, setSlideDir] = useState<'left' | 'right'>('right');
   const [showNotifications, setShowNotifications] = useState(false);
@@ -151,8 +156,18 @@ function AppInner() {
     setShowNotifications(false);
     setView('home');
     clearPlanDraft();
+    forgetPlace();
     setHomeResetKey((k) => k + 1);
   }, [tourActive]);
+
+  // Keep the current tab, and refresh the time as the user leaves, so coming back soon reopens it.
+  useEffect(() => {
+    const keep = () => rememberPlace({ view, dashboardId });
+    keep();
+    const onHide = () => { if (document.visibilityState === 'hidden') keep(); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [view, dashboardId]);
 
   useEffect(() => {
     // Any navigation (including a notification tap) leaves the notifications list.
@@ -161,6 +176,8 @@ function AppInner() {
       setDashboardId(route.id);
       setView('events');
     } else if (route.name === 'home') {
+      // The first run would undo the tab just reopened from memory.
+      if (route === firstRoute.current) return;
       setDashboardId(null);
       setView('home');
     } else if (route.name === 'events' || route.name === 'friends' || route.name === 'settings' || route.name === 'planner' || route.name === 'discover') {
