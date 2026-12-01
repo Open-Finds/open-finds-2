@@ -240,11 +240,27 @@ async function previouslySaved(link: string): Promise<SavedVenue | undefined> {
 /** Reasons that describe the venue. Anything else is a service problem, which the slide step never runs after. */
 const VENUE_REASONS = new Set(['needs_review', 'no_match', 'ambiguous']);
 
-/** Nothing in the result can be saved as it is: no venue, no choice, and no venue with an address. */
-function nothingToSave(result: SharedVenueResult): boolean {
-  if (result.saved || result.venue || result.choices?.length) return false;
+/**
+ * A whole region rather than a place to go: no street number, and the address is only the name again with its state
+ * ("Blue Mountains" / "Blue Mountains, New South Wales"). Taken from a hashtag, it once stopped a carousel's slides
+ * from being read, so AI Save offered it instead of the six hikes written on the pictures.
+ */
+export function regionOnly(name: string, address: string): boolean {
+  const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const n = key(name);
+  return n.length >= 3 && !/\d/.test(address) && key(address).startsWith(n);
+}
+
+/** Something with an address that is a real place, not just a region. */
+const placeToSave = (name: string, address: string | undefined) => !!address?.trim() && !regionOnly(name, address);
+
+/** Nothing in the result can be saved as it is: no venue, no choice, and no venue with an address (a region does not count). */
+export function nothingToSave(result: SharedVenueResult): boolean {
+  if (result.saved || result.choices?.length) return false;
+  if (result.venue && placeToSave(result.venue.name, result.venue.address)) return false;
   if (result.issue?.reason && !VENUE_REASONS.has(result.issue.reason)) return false;
-  return !result.candidates.some(item => item.address?.trim()) && !result.rows?.some(row => row.venue.address.trim());
+  return !result.candidates.some(item => placeToSave(item.name, item.address))
+    && !result.rows?.some(row => placeToSave(row.venue.name, row.venue.address));
 }
 
 export async function identifySharedVenue(input: string, progress: SharedVenueProgress = {}): Promise<SharedVenueResult> {

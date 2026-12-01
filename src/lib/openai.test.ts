@@ -777,6 +777,10 @@ describe('a caption whose venues are hashtags', () => {
     const request = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)) as { messages: { role: string; content: string }[] };
     expect(request.messages[0].content).toMatch(/#wallamanfalls is Wallaman Falls/);
     expect(request.messages[0].content).toMatch(/Ignore hashtags that only describe a topic/);
+    expect(request.messages[0].content).toMatch(/#bluemountains, #sydney\)\. A region, city or suburb on its own is never a venue/);
+    // Regression (1 Dec 2026): a caption that was only a numbered list of 8 bar @handles gave 1 venue.
+    expect(request.messages[0].content).toMatch(/return every listed handle as its own venue in the order written, even with no description/);
+    expect(request.messages[0].content).toMatch(/Never return the post's own account, or a person, as a venue/);
     expect(request.messages[0].content).toMatch(/Never return a dish, drink, ingredient, product or supplier brand/);
     expect(request.messages[1].content).toContain('#florencefall #wallamanfalls #blackdownfalls #wooroonooran');
   });

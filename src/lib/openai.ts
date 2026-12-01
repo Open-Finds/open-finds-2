@@ -223,7 +223,9 @@ const extractionInstructions = (search: boolean) => [
   'When the caption names a venue and also mentions another possible place, return each as its own venue, the one the post is about first, up to five. ' +
   'If the caption names a city or suburb (for example Sydney), use it as the locality of any venue whose street address is not given. ' +
   'Hashtags can name venues: when a hashtag is a place\'s name written without spaces (for example #wallamanfalls is Wallaman Falls, #bluebottlecoffee is Blue Bottle Coffee), return it as its own venue in the order written, spelled the usual way with spaces. ' +
-  'Ignore hashtags that only describe a topic, a food or an area (for example #waterfalls, #foodie, #sydneyeats, #brunch). ' + (search
+  'Ignore hashtags that only describe a topic, a food or an area (for example #waterfalls, #foodie, #sydneyeats, #brunch, #bluemountains, #sydney). A region, city or suburb on its own is never a venue. ' +
+  '@mentions can name venues: when the caption lists @handles (numbered, bulleted or one per line), return every listed handle as its own venue in the order written, even with no description beside it, reading the handle as the venue\'s name (for example @vinabar.sydney is Vina Bar, @thisisthebarbershop is The Barbershop, @oldmatesplace is Old Mate\'s Place). ' +
+  'A handle followed by "in @another" (for example "@thelibrary.bar in @statelibrarynsw") is one venue inside the other: return only the first. Never return the post\'s own account, or a person, as a venue. ' + (search
     ? 'Fill missing fields using web search when useful, leave disputed fields empty, and never invent or copy addresses between venues.'
     : 'You cannot search the web: use only the evidence given, leave any field the evidence does not support empty, never guess an address, and never invent or copy addresses between venues.'),
   search

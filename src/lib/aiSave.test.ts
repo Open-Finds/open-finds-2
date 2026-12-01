@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { guestSave, identifySharedVenue, keepEveryVenue, searchableName, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
+import { guestSave, identifySharedVenue, keepEveryVenue, regionOnly, searchableName, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
 import { ProviderUnavailableError } from './providerErrors';
 
 const mocks = vi.hoisted(() => ({
@@ -765,6 +765,20 @@ describe('carousel slide reading (backup step)', () => {
     expect(slideMock.find).not.toHaveBeenCalled();
   });
 
+  // Regression (1 Dec 2026, walkmyworld carousel): "Blue Mountains" from a hashtag counted as something to save,
+  // so the six hikes written on the slides were never read.
+  it('reads the slides when the only thing found is a region or a venue with no address', async () => {
+    setup();
+    post([
+      { name: 'Walk My World', address: '', type: 'activity', order: 1, tags: [] },
+      { name: 'Blue Mountains', address: 'Blue Mountains, New South Wales', type: 'activity', order: 2, tags: [] },
+    ]);
+    mocks.match.mockResolvedValue({ name: 'Blue Mountains', address: 'Blue Mountains, New South Wales', lat: 1, lon: 2 });
+    slideMock.find.mockResolvedValue([slideRow]);
+    expect((await identifySharedVenue(carousel, {})).rows).toEqual([slideRow]);
+    expect(slideMock.find).toHaveBeenCalledOnce();
+  });
+
   it('keeps the usual result when the slides give nothing, or reading them fails', async () => {
     setup();
     post([]);
@@ -773,5 +787,17 @@ describe('carousel slide reading (backup step)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     slideMock.find.mockRejectedValueOnce(new Error('AI down'));
     expect((await identifySharedVenue(carousel, {})).issue?.stage).toBe('identify');
+  });
+});
+
+describe('regionOnly', () => {
+  it('is a region when the address is only the name and its state, with no street number', () => {
+    expect(regionOnly('Blue Mountains', 'Blue Mountains, New South Wales')).toBe(true);
+    expect(regionOnly('Blue Mountains', 'Blue Mountains')).toBe(true);
+  });
+  it('is a place when the address has a street number or says something else', () => {
+    expect(regionOnly('Sphinx memorial track', 'Bobbin Head Rd, North Turramurra NSW 2074')).toBe(false);
+    expect(regionOnly('Dee Why Beach', 'Dee Why, Northern Beaches, Sydney')).toBe(false);
+    expect(regionOnly('Palmer & Co.', 'Abercrombie Lane, Sydney NSW 2000')).toBe(false);
   });
 });
