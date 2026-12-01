@@ -61,6 +61,61 @@ it('reopens a stored result without searching again, and clears it only once sav
   expect(readInbox('me')).toEqual([]);
 });
 
+// Closing to check Google Maps lost the unsaved venues once any one of them had been saved (phone report, 1 Dec).
+const rows = ['Alpha', 'Beta'].map(name => ({ venue: { ...venue, name }, verified: true }));
+const open = async (stored?: Parameters<typeof AiSaveDialog>[0]['stored']) => {
+  let view!: ReturnType<typeof render>;
+  await act(async () => { view = render(<AiSaveDialog link={link} stored={stored} onClose={vi.fn()} onPlan={vi.fn()} />); });
+  return view;
+};
+const box = (name: string) => screen.getByRole('checkbox', { name: `Save ${name}` });
+const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+const saveOnlyAlpha = async () => {
+  mocks.identify.mockResolvedValue({ rows, candidates: [] });
+  mocks.save.mockImplementation(async (details: { name: string }) => ({ ...details, id: `id-${details.name}` }));
+  const view = await open();
+  fireEvent.click(box('Beta'));
+  await press('Save selected (1)');
+  view.unmount();
+};
+
+it('keeps a list under Notifications until every venue is saved, and reopens it with what was saved', async () => {
+  await saveOnlyAlpha();
+  const [item] = readInbox('me');
+  expect(describeItem(item)).toMatchObject({ title: '1 of 2 venues still to save', ready: true });
+  mocks.identify.mockClear();
+  await open(item);
+  expect(mocks.identify).not.toHaveBeenCalled();
+  expect(box('Alpha')).toBeDisabled();
+  expect(screen.getByText('Saved to My Venues')).toBeInTheDocument();
+  expect(screen.getByText('Not finished? You can close this. It waits under Notifications.')).toBeInTheDocument();
+  await press('Save selected (1)');
+  expect(mocks.save).toHaveBeenCalledTimes(2);
+  expect(readInbox('me')).toEqual([]);
+  expect(screen.queryByText(/It waits under Notifications/)).not.toBeInTheDocument();
+});
+
+it('opens the same list when the link is shared again, without searching again', async () => {
+  await saveOnlyAlpha();
+  mocks.identify.mockClear();
+  await open();
+  expect(mocks.identify).not.toHaveBeenCalled();
+  expect(screen.getByText('Saved to My Venues')).toBeInTheDocument();
+});
+
+it('remembers an accepted suggestion and a rating when closed', async () => {
+  const unsure = { venue: { ...venue, name: 'Gamma', address: 'Sydney', lat: null, lon: null }, verified: false,
+    suggestion: { name: 'Gamma Cafe', address: '3 Test St', lat: 3, lon: 4, type: 'food' } };
+  mocks.identify.mockResolvedValue({ rows: [unsure, rows[1]], candidates: [] });
+  const view = await open();
+  await press('Yes, use this: Gamma Cafe');
+  await press('Dislike: Beta is wrong');
+  view.unmount();
+  await open(readInbox('me')[0]);
+  expect(box('Gamma Cafe')).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('button', { name: 'Dislike: Beta is wrong' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('puts a new search in Notifications as soon as it starts, then its result', async () => {
   let finish!: (value: typeof result) => void;
   mocks.identify.mockReturnValue(new Promise(resolve => { finish = resolve; }));

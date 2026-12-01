@@ -46,6 +46,22 @@ BEGIN
   PERFORM rep('R2 a thumbs down takes a reason and a note, and replaces the thumbs up',
     r.rating = 'dislike' AND r.reason = 'wrong_venue' AND r.note = 'It saved Oyama Ramen');
 
+  -- Each venue can be rated; the list is a list, and capped.
+  UPDATE ai_save_results SET venue_ratings = '[{"name":"A","address":"1 St","rating":"like"},{"name":"B","address":"2 St","rating":"dislike"}]'
+    WHERE attempt_id = a1;
+  SELECT * INTO r FROM ai_save_results WHERE attempt_id = a1;
+  PERFORM rep('R18 each venue can be rated on the same result', jsonb_array_length(r.venue_ratings) = 2);
+  ok := false;
+  BEGIN
+    UPDATE ai_save_results SET venue_ratings = '{"name":"A"}' WHERE attempt_id = a1;
+  EXCEPTION WHEN check_violation THEN ok := true; END;
+  PERFORM rep('R19 venue ratings must be a list', ok);
+  ok := false;
+  BEGIN
+    UPDATE ai_save_results SET venue_ratings = (SELECT jsonb_agg(i) FROM generate_series(1, 21) i) WHERE attempt_id = a1;
+  EXCEPTION WHEN check_violation THEN ok := true; END;
+  PERFORM rep('R20 more than 20 venue ratings are refused', ok);
+
   -- Cannot write a row for someone else.
   ok := false;
   BEGIN
