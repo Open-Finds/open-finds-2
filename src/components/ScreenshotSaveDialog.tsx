@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Skeleton } from './ui/skeleton';
+import { ShareMessageComposer } from './ShareMessageComposer';
+import { QuickSharePanel } from './QuickSharePanel';
 import { AddToCollection } from './AddToCollection';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 import { findFromScreenshots, MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
@@ -13,14 +14,15 @@ import { insertSavedVenue, type SavedVenue } from '../lib/supabase';
 import { recordAiSaveResult, type Outcome } from '../lib/aiSaveResults';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { fallbackImage } from '../lib/publicRecommendation.js';
-import type { VenueRow } from '../lib/aiSave';
+import type { SharedVenue, VenueRow } from '../lib/aiSave';
 import { cn } from '../lib/utils';
 
 /**
  * AI Save for screenshots shared to the app (see aiSaveScreenshots). Its own screen, so the link flow is unchanged.
  * The AI reads the venues once; the user ticks which to save. A search box is always there as the backup.
+ * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved }: {
+export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '' }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
@@ -29,6 +31,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   link?: string;
   /** After venues are saved, so the saved list can refresh. */
   onSaved?: () => void;
+  /** A message already written on the link sheet before the person switched to screenshots. */
+  initialMessage?: string;
 }) {
   const attemptId = useRef(crypto.randomUUID());
   const started = useRef(Date.now());
@@ -43,6 +47,10 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   const [searched, setSearched] = useState<VenueRow[] | null>(null);
   const [feedback, setFeedback] = useState<FeedbackValue>();
   const usedSearch = useRef(false);
+  /** The optional Quick Share message (venue chips stay placeholders until a venue is shared). */
+  const [message, setMessage] = useState(initialMessage);
+  /** The saved venue being shared with Quick Share, if any. */
+  const [sharing, setSharing] = useState<SharedVenue>();
   /** The loading ring: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
   const [ring, setRing] = useState(0);
   const [ringFilled, setRingFilled] = useState(false);
@@ -163,15 +171,17 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
       {(phase === 'reading' || !ringFilled) && <ProgressBorder value={ring} done={phase !== 'reading'}
         onFilled={() => setRingFilled(true)} />}
       <img className="size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
-      <DialogTitle>AI Save from screenshots</DialogTitle>
+      <DialogTitle>{sharing ? 'Quick Share' : 'AI Save from screenshots'}</DialogTitle>
       <DialogDescription aria-live="polite">
-        {phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
+        {sharing ? 'Recommend this venue to a friend.' : phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
           : rows.length ? 'Tick the venues to save.' : 'Search for the venue to save it.'}
       </DialogDescription>
+      {sharing ? <QuickSharePanel venue={sharing} message={message} onMessage={setMessage} onBack={() => setSharing(undefined)} /> : <>
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-      {phase === 'reading' ? <div className="grid gap-2" aria-hidden="true">
-        <Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" />
+      {phase === 'reading' ? <div className="grid gap-2">
+        <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue.</p>
+        <ShareMessageComposer value={message} onChange={setMessage} />
       </div> : <>
         {rows.length > 0 && <div role="group" aria-label="Venues found" className="grid gap-2">
           {rows.map((row, index) => {
@@ -190,7 +200,10 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
                     : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
                 </span>
               </button>
-              {done && <div className="relative mt-3 grid"><AddToCollection venueId={done.id} /></div>}
+              {done && <div className="relative mt-3 grid grid-cols-2 gap-2 [&>button]:px-2">
+                <Button variant="outline" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
+                <AddToCollection venueId={done.id} />
+              </div>}
               {suggestion && <div className="mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
                 <p className="break-words text-small font-semibold">{suggestion.name}</p>
@@ -224,6 +237,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
         </div>
         {(rows.length > 0 || savedList.length > 0) && <AiSaveFeedback value={feedback} onRate={rate} />}
         <Button variant="ghost" onClick={onClose}>{savedList.length ? 'Done' : 'Close'}</Button>
+      </>}
       </>}
     </DialogContent>
   </Dialog>;

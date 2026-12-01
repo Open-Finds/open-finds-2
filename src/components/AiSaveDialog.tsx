@@ -5,18 +5,20 @@ import { AlertTriangle, ImagePlus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { identifySharedVenue, publishVenue, saveSharedVenue, sendRecommendationLink, sendRecommendationMessage, shareRecommendationOrigin, type ExtractedVenueItem, type SharedVenue, type SharedVenueProgress, type SharedVenueResult, type VenueRow } from '../lib/aiSave';
+import { identifySharedVenue, saveSharedVenue, type ExtractedVenueItem, type SharedVenue, type SharedVenueProgress, type SharedVenueResult, type VenueRow } from '../lib/aiSave';
 import { updateSavedVenue, type SavedVenue } from '../lib/supabase';
 import { UserFacingError } from '../lib/openai';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { hasStreetNumber, searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
 import { readProgress, writeProgress } from '../lib/progressStore';
-import { cleanVenueName, fallbackImage } from '../lib/publicRecommendation.js';
-import { resolveMessage } from '../lib/shareMessage';
+import { fallbackImage } from '../lib/publicRecommendation.js';
 import { putInInbox, removeFromInbox, storedResult, type AiSaveItem } from '../lib/aiSaveInbox';
 import { attemptIdFor } from '../lib/attemptId';
 import { ShareMessageComposer } from './ShareMessageComposer';
+import { QuickSharePanel } from './QuickSharePanel';
+
+const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
 import { AddToCollection } from './AddToCollection';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
@@ -44,7 +46,6 @@ const serviceProblem = {
 } as const;
 
 /** A venue is verified when it is a Google place: it has the coordinates Google gave. Anything else came from the post. */
-const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
 
 /** The one line under an unverified venue, in plain words. A venue with no street gets a different line. */
 function unverifiedNote(venue: { address: string }): string {
@@ -61,9 +62,6 @@ function NotMentionedNote() {
     <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
   </p>;
 }
-
-/** What the person sharing is told when Google has not confirmed the address. The friend sees it on the venue page, not in the chat. */
-const unverifiedShareLine = 'Address not verified. Your friend will be told to check it before they go.';
 
 export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = false, initialProgress, onProgress, onSaved, onBackground, onReady, onWorking, closeRequest = 0, stored }: {
   link: string;
@@ -110,11 +108,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [sharing, setSharing] = useState(false);
   /** The optional message, as typed (venue chips still show as placeholders). Can be written while the venue is being checked. */
   const [message, setMessage] = useState('');
-  const [shareUrl, setShareUrl] = useState('');
-  const [shareBusy, setShareBusy] = useState(false);
-  /** Quick Share is two steps: the message goes first on its own, then the link. */
-  const [messageSent, setMessageSent] = useState(false);
-  const [copied, setCopied] = useState(false);
   /** A post that names several venues: each one, to tick and save. */
   const [rows, setRows] = useState<VenueRow[]>();
   const [ticked, setTicked] = useState<Set<number>>(new Set());
@@ -355,7 +348,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       checkedSaved: true,
       candidates: [{ name: name.trim(), address: address.trim(), type, order: 1, tags: readTags(name, !!position) }],
     };
-    setShareUrl('');
     setIssue({ stage: 'verify', retryable: true });
     retryLookup();
   };
@@ -471,7 +463,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setVenue(details);
       setEditing(false);
       setIssue(undefined);
-      setShareUrl('');
     } catch {
       setError('Could not save this venue. Try again.');
     } finally {
@@ -499,7 +490,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setVenue(details);
       setEditing(false);
       setIssue(undefined);
-      setShareUrl('');
     } catch {
       setError('Could not save this venue. Try again.');
     } finally {
@@ -553,48 +543,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setSaving(false);
   };
 
-  /** The message with the venue chips filled in from the verified details. */
-  const outgoing = resolveMessage(message, venue);
-
   const startSharing = (forVenue?: SharedVenue) => {
     if (forVenue) setVenue(forVenue);
-    setShareUrl('');
-    setCopied(false);
-    setMessageSent(false);
     setSharing(true);
     setError('');
-  };
-
-  /** Step one: the message, on its own. */
-  const sendMessage = async () => {
-    if (!outgoing || shareBusy) return;
-    setShareBusy(true);
-    setError('');
-    try {
-      const result = await sendRecommendationMessage(outgoing);
-      if (result !== 'cancelled') setMessageSent(true);
-    } catch {
-      setError('Could not send the message. Try again.');
-    } finally {
-      setShareBusy(false);
-    }
-  };
-
-  /** Step two: the link alone, so the other app shows it as a preview card. */
-  const sendLink = async () => {
-    if (!venue || shareBusy) return;
-    setShareBusy(true);
-    setError('');
-    try {
-      const url = shareUrl || await publishVenue(venue, undefined, { unverified: !isVerified(venue) });
-      setShareUrl(url);
-      const result = await sendRecommendationLink(url, cleanVenueName(venue.name));
-      if (result === 'copied') setCopied(true);
-    } catch {
-      setError('Could not share this venue. Try again.');
-    } finally {
-      setShareBusy(false);
-    }
   };
 
   /**
@@ -632,7 +584,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     AI Save is still searching. It will open here when it's ready.
   </p>;
 
-  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link}
+  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
@@ -670,26 +622,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         <p className="text-small text-muted-foreground">While we check the venue, write a message to send with it.</p>
         <ShareMessageComposer value={message} onChange={setMessage} />
       </div>}
-      {sharing ? <>
-        <ShareMessageComposer value={message} onChange={setMessage} disabled={shareBusy} />
-        <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
-          <img className="size-14 shrink-0 rounded-lg" src={fallbackImage} alt="" />
-          <div className="min-w-0">
-            <p className="break-words text-lg font-semibold">{cleanVenueName(venue?.name)}</p>
-            <p className="break-words text-sm text-muted-foreground">{venue?.address}</p>
-            {venue && !isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedShareLine}</p>}
-            <p className="text-xs text-muted-foreground">The Unsaved</p>
-          </div>
-        </div>
-        <div className="grid gap-2">
-          {outgoing && <Button variant="outline" disabled={shareBusy} onClick={() => void sendMessage()}>
-            {messageSent ? 'Message sent. Send again' : '1. Send message'}
-          </Button>}
-          <Button disabled={shareBusy || !shareRecommendationOrigin()} onClick={() => void sendLink()}>
-            {copied ? 'Link copied' : outgoing ? '2. Send link' : 'Send link'}
-          </Button>
-          <Button variant="ghost" disabled={shareBusy} onClick={() => { setSharing(false); setError(''); setCopied(false); }}>Back</Button>
-        </div>
+      {sharing && venue ? <>
+        <QuickSharePanel venue={venue} message={message} onMessage={setMessage} onBack={() => { setSharing(false); setError(''); }} />
       </> : rows ? <>
         <div role="group" aria-label="Venues found" className="grid gap-2">
           {rows.map((row, index) => {

@@ -64,3 +64,19 @@ it('says so (and keeps the search) when the pictures cannot be opened or read', 
   expect(mocks.read).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Search Google Maps')).toBeInTheDocument();
 });
+
+it('lets a message be written while reading, then shares a saved venue with it (like the link sheet)', async () => {
+  let finish: (rows: unknown[]) => void = () => {};
+  mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  await open();
+  expect(screen.getByText(/While we read the screenshots, write a message/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Write a message'), { target: { value: 'Down?' } });
+  await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
+  fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
+  expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
+  expect(screen.getByLabelText('Write a message')).toHaveValue('Down?');
+  expect(screen.getByRole('button', { name: '1. Send message' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByText('Saved to My Venues')).toBeInTheDocument();
+});
