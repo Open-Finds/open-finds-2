@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { cn } from '../lib/utils';
@@ -63,6 +63,8 @@ export function AddToCollection({ venueId }: { venueId: string }) {
     else if (canCreate) void createAndAdd();
   };
 
+  const close = () => { setOpen(false); setQuery(''); };
+
   if (!open) {
     const names = collections.filter(collection => ticked.has(collection.id)).map(collection => collection.name);
     return <Button variant="outline" className="min-w-0" onClick={() => void openList()}>
@@ -71,12 +73,15 @@ export function AddToCollection({ venueId }: { venueId: string }) {
   }
   return (
     <div className="col-span-full grid w-full min-w-0 grid-cols-1 gap-2 rounded-lg border border-border bg-card p-3">
-      <label className="text-sm font-semibold" htmlFor={`collection-search-${venueId}`}>Add to which collections?</label>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <label className="min-w-0 text-sm font-semibold" htmlFor={`collection-search-${venueId}`}>Add to which collections?</label>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label="Close collections" onClick={close}><X aria-hidden="true" /></Button>
+      </div>
       <Input id={`collection-search-${venueId}`} placeholder="Search or create a collection" maxLength={60} enterKeyHint="done" autoComplete="off"
         value={query} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); enter(); } }} />
       {!loaded && !error && <p role="status" className="text-sm text-muted-foreground">Loading your collections…</p>}
-      {matches.length > 0 && <div role="group" aria-label="Your collections" className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto overscroll-contain">
+      {matches.length > 0 && <div role="group" aria-label="Your collections" className="scrollbar-visible grid max-h-[252px] grid-cols-1 gap-2 overflow-y-auto overscroll-contain pr-2">
         {matches.map(collection => {
           const on = ticked.has(collection.id);
           return <Button key={collection.id} variant="outline" aria-pressed={on} disabled={busy}
@@ -90,7 +95,7 @@ export function AddToCollection({ venueId }: { venueId: string }) {
         <Plus aria-hidden="true" className="shrink-0" /><span className="truncate">Create “{name}”</span>
       </Button>}
       {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
-      <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setQuery(''); }}>Done</Button>
+      <Button variant="ghost" size="sm" onClick={close}>Done</Button>
     </div>
   );
 }

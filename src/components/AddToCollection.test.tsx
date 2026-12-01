@@ -100,3 +100,11 @@ it('does not create anything when the collections could not be loaded', async ()
   await enter();
   expect(mocks.createCollection).not.toHaveBeenCalled();
 });
+
+it('closes from the top of the list, keeping what was ticked', async () => {
+  await open();
+  await click('Pasta');
+  await click('Close collections');
+  expect(screen.queryByLabelText('Add to which collections?')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'In Pasta' })).toBeInTheDocument();
+});

@@ -416,3 +416,11 @@ input[type='date']::-webkit-calendar-picker-indicator {
 @media (prefers-reduced-motion: reduce) {
   .ai-save-dots { display: none; }
 }
+
+@layer utilities {
+  /* A scrollbar that stays visible (phones hide it by default), so a short list shows there is more below. */
+  .scrollbar-visible { scrollbar-width: thin; scrollbar-color: hsl(var(--muted-foreground)) transparent; }
+  .scrollbar-visible::-webkit-scrollbar { width: 6px; }
+  .scrollbar-visible::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-visible::-webkit-scrollbar-thumb { background: hsl(var(--muted-foreground)); border-radius: 9999px; }
+}
