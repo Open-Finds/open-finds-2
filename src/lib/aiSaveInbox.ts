@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { UserFacingError } from './openai';
 import type { SharedVenueProgress, SharedVenueResult } from './aiSave';
+import type { VenueRating } from './aiSaveResults';
+import type { SavedVenue } from './supabase';
 
 /**
  * AI Save results waiting for the user to confirm, shown under Notifications. Kept on this phone, per account, with no time
- * limit: an entry goes when its venue is saved or the user removes it. The share screen and the app are separate screens of
+ * limit: an entry goes when its venue is saved (every venue, for a post with several) or the user removes it. The share screen and the app are separate screens of
  * the same app, so they read the same storage. Nothing is saved to My Venues from here without the user's tap. Every storage
  * failure is silent: AI Save still works without the list.
  */
@@ -20,6 +22,12 @@ export type AiSaveItem = {
   progress?: SharedVenueProgress;
   /** The wording of a problem the user can read, kept because an error object cannot be stored. */
   message?: string;
+  /** A post with several venues: the ones already saved, by their place in `result.rows`. */
+  saved?: Record<number, SavedVenue>;
+  /** The person's like or dislike on each venue, by its place in the list (0 for a single venue). */
+  ratings?: Record<number, VenueRating>;
+  /** The AI Save results row these ratings belong to, so reopening a draft updates it instead of adding another. */
+  resultId?: string;
 };
 
 /** Android lets a search run in the background for about three minutes; after that an unfinished one has stopped. */
@@ -69,6 +77,20 @@ export function putInInbox(item: AiSaveItem): Promise<void> {
 
 export const removeFromInbox = (link: string): Promise<void> => change(link);
 
+/** This account's waiting result for a link, if there is one. */
+export async function findInInbox(link: string): Promise<AiSaveItem | undefined> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    return session ? readInbox(session.user.id).find(item => item.link === link) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The user has worked on this list (saved or rated part of it), so sharing the link again opens it as it was. */
+export const hasUserWork = (item: AiSaveItem): boolean => item.finished && !!item.result?.rows?.length
+  && !!(item.resultId || Object.keys(item.saved ?? {}).length || Object.keys(item.ratings ?? {}).length);
+
 /** The stored result as AI Save first returned it. */
 export function storedResult({ result, message }: AiSaveItem): SharedVenueResult | undefined {
   if (!result?.issue || !message) return result;
@@ -82,6 +104,8 @@ export function describeItem(item: AiSaveItem, now = Date.now()): { title: strin
       : { title: "AI Save didn't finish", body: 'Tap to search again.', ready: true };
   }
   const { venue, rows, choices } = item.result ?? {};
+  const done = Object.keys(item.saved ?? {}).length;
+  if (rows?.length && done) return { title: `${rows.length - done} of ${rows.length} venues still to save`, body: 'Tap to finish saving them.', ready: true };
   if (venue) return { title: venue.name, body: 'Ready to check and save.', ready: true };
   if (rows?.length) return { title: `${rows.length} venues found`, body: 'Ready to choose and save.', ready: true };
   if (choices?.length) return { title: 'Confirm the venue', body: 'Choose the right place to save.', ready: true };

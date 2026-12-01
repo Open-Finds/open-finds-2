@@ -6,58 +6,57 @@ import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 /** The component is controlled by its parent, so the tests keep the value the way the dialog does. */
 function Harness({ onRate }: { onRate: (value: FeedbackValue) => void }) {
   const [value, setValue] = useState<FeedbackValue>();
-  return <AiSaveFeedback value={value} onRate={next => { setValue(next); onRate(next); }} />;
+  return <AiSaveFeedback venueName="Alpha" value={value} onRate={next => { setValue(next); onRate(next); }} />;
 }
+const like = () => screen.getByRole('button', { name: 'Like: Alpha is right' });
+const dislike = () => screen.getByRole('button', { name: 'Dislike: Alpha is wrong' });
 
-describe('the thumbs up and down', () => {
-  it('asks the question with a Yes and a No', () => {
+describe('the like and dislike on a venue', () => {
+  it('shows the two thumbs, neither chosen', () => {
     render(<Harness onRate={vi.fn()} />);
-    expect(screen.getByText('Was this the right venue?')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'No' })).toBeInTheDocument();
+    expect(like()).toHaveAttribute('aria-pressed', 'false');
+    expect(dislike()).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('What went wrong?')).not.toBeInTheDocument();
   });
 
-  it('records a thumbs up and says thanks', () => {
+  it('records a like once', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
-    expect(onRate).toHaveBeenCalledWith({ rating: 'like' });
-    expect(screen.getByRole('status')).toHaveTextContent('Thanks, noted.');
+    fireEvent.click(like());
+    fireEvent.click(like());
+    expect(onRate.mock.calls).toEqual([[{ rating: 'like' }]]);
+    expect(like()).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('records a thumbs down straight away, then takes a reason with one tap', () => {
+  it('records a dislike straight away, then takes a reason with one tap', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(screen.getByRole('button', { name: 'No' }));
+    fireEvent.click(dislike());
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'dislike' });
-    expect(screen.getByText('Sorry about that. What went wrong?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Wrong venue' }));
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'dislike', reason: 'wrong_venue', note: undefined });
     expect(screen.getByRole('button', { name: 'Wrong venue' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Wrong address' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('adds an optional note to the same record, and keeps the reason', () => {
+  it('adds an optional note to the same answer, keeps the reason, and says it was sent', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(screen.getByRole('button', { name: 'No' }));
+    fireEvent.click(dislike());
     fireEvent.click(screen.getByRole('button', { name: 'Missed a venue' }));
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Add a note (optional)'), { target: { value: '  Only found one of three  ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'dislike', reason: 'missing_venue', note: 'Only found one of three' });
+    expect(screen.getByRole('button', { name: 'Sent' })).toBeDisabled();
   });
 
-  it('lets the answer be changed', () => {
+  it('changes the answer by tapping the other thumb', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-    expect(screen.getByText('Was this the right venue?')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'No' }));
-    expect(onRate).toHaveBeenLastCalledWith({ rating: 'dislike' });
-    fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(dislike());
+    fireEvent.click(like());
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'like' });
+    expect(screen.queryByText('What went wrong?')).not.toBeInTheDocument();
   });
 });

@@ -21,7 +21,7 @@ describe('the AI Save results tab', () => {
       row({ platform: 'instagram', post_kind: 'video', found_by: 'shared_text' })]);
     await act(async () => render(<AiSaveResultsPanel />));
     expect(screen.getByText('Saves tracked').nextSibling).toHaveTextContent('4');
-    expect(screen.getAllByText('Rated')[0].nextSibling).toHaveTextContent('3');
+    expect(screen.getAllByText('Venues rated')[0].nextSibling).toHaveTextContent('3');
     // 2 of 3 rated are thumbs up.
     expect(screen.getAllByText('👍 of rated')[0].nextSibling).toHaveTextContent('67%');
     const bySite = screen.getByRole('heading', { name: 'By site and kind of post' }).parentElement as HTMLElement;
@@ -52,7 +52,7 @@ describe('the AI Save results tab', () => {
     mocks.fetch.mockResolvedValue([row({ rating: 'dislike', reason: 'wrong_venue', note: 'Saved the wrong pizza place', venue_name: 'Oyama Ramen' })]);
     await act(async () => render(<AiSaveResultsPanel />));
     expect(screen.getByRole('heading', { name: 'Marked wrong (1)' })).toBeInTheDocument();
-    expect(screen.getByText(/saved Oyama Ramen/)).toBeInTheDocument();
+    expect(screen.getByText(/· Oyama Ramen/)).toBeInTheDocument();
     expect(screen.getByText(/Wrong venue/)).toHaveTextContent('Saved the wrong pizza place');
     expect(screen.getByRole('link', { name: 'https://www.tiktok.com/@a/video/1' })).toHaveAttribute('rel', 'noopener noreferrer');
   });

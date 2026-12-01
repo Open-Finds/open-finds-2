@@ -60,6 +60,40 @@ describe('foundByFrom', () => {
   });
 });
 
+describe('ratings on each venue', () => {
+  const venueRatings = [
+    { name: 'Alpha', address: '1 St', rating: 'like' as const },
+    { name: 'Beta', address: '2 St', rating: 'dislike' as const, reason: 'wrong_address' as const, note: ' old shop ' },
+  ];
+
+  it('writes every venue, and marks the attempt wrong when any venue is', async () => {
+    await recordAiSaveResult({ ...input, venueRatings });
+    expect(db.upsert.mock.calls[0][0]).toMatchObject({
+      rating: 'dislike', reason: 'wrong_address', note: 'old shop',
+      venue_ratings: [{ name: 'Alpha', rating: 'like' }, { name: 'Beta', rating: 'dislike', reason: 'wrong_address', note: 'old shop' }],
+    });
+  });
+
+  // The database refuses a reason beside a like, so changing a dislike to a like has to clear it.
+  it('clears an earlier reason and note when the answer becomes a like', async () => {
+    await recordAiSaveResult({ ...input, venueRatings: [venueRatings[0]] });
+    expect(db.upsert.mock.calls[0][0]).toMatchObject({ rating: 'like', reason: null, note: null });
+  });
+
+  it('leaves the rating columns alone when nothing is rated', async () => {
+    await recordAiSaveResult(input);
+    expect(db.upsert.mock.calls[0][0].venue_ratings).toBeUndefined();
+    expect(db.upsert.mock.calls[0][0].rating).toBeUndefined();
+  });
+
+  it('counts likes and dislikes by venue, and lists each wrong venue for the test set', () => {
+    const rated = row({ rating: 'dislike', venue_ratings: venueRatings });
+    expect(summarize([rated, row({ rating: 'like' })]).all).toMatchObject({ total: 2, likes: 2, dislikes: 1, wrong: 1, right: 1 });
+    expect(testSetRows([rated])).toHaveLength(1);
+    expect(testSetRows([rated])[0]).toContain('marked wrong: Beta');
+  });
+});
+
 describe('recordAiSaveResult', () => {
   it('writes the row for the signed-in person, keyed by their attempt so a rating updates it', async () => {
     await expect(recordAiSaveResult(input)).resolves.toBe(true);
@@ -80,7 +114,7 @@ describe('recordAiSaveResult', () => {
 
   it('keeps a reason and a note only for a thumbs down, and trims them', async () => {
     await recordAiSaveResult({ ...input, rating: 'like', reason: 'wrong_venue', note: 'x' });
-    expect(db.upsert.mock.calls[0][0]).toMatchObject({ reason: undefined, note: undefined });
+    expect(db.upsert.mock.calls[0][0]).toMatchObject({ reason: null, note: null });
     await recordAiSaveResult({ ...input, rating: 'dislike', reason: 'wrong_venue', note: `  ${'n'.repeat(300)}  ` });
     expect(db.upsert.mock.calls[1][0].reason).toBe('wrong_venue');
     expect(db.upsert.mock.calls[1][0].note).toHaveLength(200);
@@ -200,7 +234,7 @@ describe('testSetRows', () => {
       row({ rating: 'dislike', reason: null, platform: 'instagram', link: 'https://www.instagram.com/reel/a/' }),
     ], 22);
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toBe('22,https://vt.tiktok.com/ZSx/,tiktok,wrong_venue,,,,"2026-11-25 saved Oyama Ramen (confirmed, caption)","It saved ""Oyama Ramen"", not Ocean Royale"');
+    expect(lines[0]).toBe('22,https://vt.tiktok.com/ZSx/,tiktok,wrong_venue,,,,"2026-11-25 marked wrong: Oyama Ramen (confirmed, caption)","It saved ""Oyama Ramen"", not Ocean Royale"');
     expect(lines[1].startsWith('23,https://www.instagram.com/reel/a/,instagram,disliked,')).toBe(true);
   });
 });

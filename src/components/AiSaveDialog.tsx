@@ -13,7 +13,7 @@ import { hasStreetNumber, searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
 import { readProgress, writeProgress } from '../lib/progressStore';
 import { fallbackImage } from '../lib/publicRecommendation.js';
-import { putInInbox, removeFromInbox, storedResult, type AiSaveItem } from '../lib/aiSaveInbox';
+import { findInInbox, hasUserWork, putInInbox, removeFromInbox, storedResult, type AiSaveItem } from '../lib/aiSaveInbox';
 import { attemptIdFor } from '../lib/attemptId';
 import { ShareMessageComposer } from './ShareMessageComposer';
 import { QuickSharePanel } from './QuickSharePanel';
@@ -26,7 +26,8 @@ import { shrinkImages } from '../lib/screenshotImages';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 import { isNoCaption, NO_CAPTION_SHOTS, NOT_FOUND_SHOTS, screenshotTip } from '../lib/screenshotTips';
 import { captionFromShare } from '../lib/openai';
-import { describeLink, foundByFrom, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, type Outcome, type SearchOutcome } from '../lib/aiSaveResults';
+import { describeLink, foundByFrom, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, type Outcome, type SearchOutcome, type VenueRating } from '../lib/aiSaveResults';
+import { VenueRowEditor } from './VenueRowEditor';
 import { typeWithIcon } from '../lib/partners';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { cn } from '../lib/utils';
@@ -118,9 +119,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const background = useRef<'asking' | 'waiting' | 'refused'>();
   const working = useRef(true);
   const found = useRef(false);
-  /** The person's thumbs up or down on this result (kept in a ref too, so a later write never loses it). */
-  const [feedback, setFeedback] = useState<FeedbackValue>();
-  const feedbackRef = useRef<FeedbackValue>();
+  /** The person's like or dislike on each venue (kept in a ref too, so a later write never loses it). */
+  const [ratings, setRatings] = useState<Record<number, VenueRating>>({});
+  const ratingsRef = useRef<Record<number, VenueRating>>({});
+  /** The venue in the list being edited. */
+  const [editingRow, setEditingRow] = useState<number>();
   /** Signals that need no tap, for the success rate: the result was edited, "None of these match" was used, a caption was pasted. */
   const signals = useRef({ edited: false, none: false, pasted: false });
   /** AI Save's first answer for this post, kept so a correction records what was changed. */
@@ -130,6 +133,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const openedAt = useRef(Date.now());
   const shownMs = useRef<number>();
   const [savedRows, setSavedRows] = useState<Record<number, SavedVenue>>({});
+  /** The waiting result under Notifications: what AI Save found, plus what the user has since saved, edited or rated. */
+  const draft = useRef<AiSaveItem | undefined>(stored);
+  const shownResult = useRef<SharedVenueResult>();
+  const savedRef = useRef<Record<number, SavedVenue>>({});
+  /** Everything here is saved, so it no longer waits under Notifications. */
+  const finishedWith = useRef(false);
   const progress = useRef<SharedVenueProgress>(initialProgress ?? stored?.progress ?? {});
   const startedAt = useRef(stored?.at ?? Date.now());
   /** Progress handed in by the caller wins over progress kept on the phone. Read once, when the dialog opens. */
@@ -167,7 +176,16 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       job.current = {
         attempt,
         promise: (async () => {
-          const kept = attempt === 0 && stored?.finished ? storedResult(stored) : undefined;
+          // The same link shared again, after saving or rating some of its venues: open it as it was left.
+          if (attempt === 0 && !stored) {
+            const waiting = await findInInbox(link);
+            if (waiting && hasUserWork(waiting)) {
+              draft.current = waiting;
+              startedAt.current = waiting.at;
+              progress.current = waiting.progress ?? {};
+            }
+          }
+          const kept = attempt === 0 && draft.current?.finished ? storedResult(draft.current) : undefined;
           if (kept) {
             progress.current.attemptId ??= await attemptIdFor(link).catch(() => undefined);
             return kept;
@@ -198,12 +216,26 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     }
     void job.current.promise.then(result => {
       if (!active) return;
+      shownResult.current = result;
+      const earlier = attempt === 0 ? draft.current : undefined;
+      if (earlier) {
+        savedRef.current = earlier.saved ?? {};
+        ratingsRef.current = earlier.ratings ?? {};
+        setSavedRows(savedRef.current);
+        setRatings(ratingsRef.current);
+        const done = Object.values(savedRef.current);
+        if (done.length) lastOutcome.current = { outcome: 'multiple', savedId: done[0].id, name: done[0].name, count: done.length };
+      }
       if (result.saved) {
         setSaved(result.saved);
+        finishedWith.current = true;
         void removeFromInbox(link);
       } else {
         // It waits under Notifications until it is saved or removed.
-        void putInInbox({ link, sharedText, at: startedAt.current, finished: true, result, progress: progress.current });
+        void putInInbox({
+          link, sharedText, at: startedAt.current, finished: true, result, progress: progress.current,
+          saved: savedRef.current, ratings: ratingsRef.current, resultId: earlier?.resultId,
+        });
       }
       // A venue the post names, still to be checked, counts as found: the phone and Notifications should say so.
       found.current = !!(result.saved || result.venue || result.rows?.length || result.choices?.length
@@ -352,6 +384,25 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     retryLookup();
   };
 
+  /** The results row for this attempt. A reopened draft keeps writing to the row it started. */
+  const resultId = () => draft.current?.resultId ?? progress.current.attemptId ?? dialogId.current;
+
+  /** Keeps the waiting result up to date, so closing (to check Google Maps, say) loses nothing. */
+  const keepDraft = (change: { rows?: VenueRow[] } = {}) => {
+    if (!shownResult.current || finishedWith.current) return;
+    if (change.rows) shownResult.current = { ...shownResult.current, rows: change.rows };
+    void putInInbox({
+      link, sharedText, at: startedAt.current, finished: true, result: shownResult.current, progress: progress.current,
+      saved: savedRef.current, ratings: ratingsRef.current, resultId: resultId(),
+    });
+  };
+
+  /** Every venue here is saved: it stops waiting under Notifications. */
+  const dropDraft = () => {
+    finishedWith.current = true;
+    void removeFromInbox(link);
+  };
+
   /** Writes (or updates) this attempt's row for the success rate. Never blocks or fails the save. */
   const sendResult = () => {
     try {
@@ -361,7 +412,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       const outcome = last?.outcome ?? 'not_saved';
       const found = foundByFrom(identification?.metadata, captionFromShare(identification?.sharedText ?? sharedText), signals.current.pasted);
       void Promise.resolve(recordAiSaveResult({
-        attemptId: progress.current.attemptId ?? dialogId.current,
+        attemptId: resultId(),
         platform, postKind, link,
         outcome,
         foundBy: outcome === 'manual' ? 'manual' : found,
@@ -370,7 +421,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         edited: signals.current.edited, usedNoneOfThese: signals.current.none, usedPastedCaption: signals.current.pasted,
         durationMs: shownMs.current,
         usedScreenshots: usedShots.current,
-        ...(feedbackRef.current ?? {}),
+        venueRatings: Object.keys(ratingsRef.current).length ? Object.values(ratingsRef.current) : undefined,
       })).catch(() => undefined);
     } catch {
       // Tracking is never allowed to get in the way of saving a venue.
@@ -394,10 +445,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     }).finally(() => setReadingShots(false));
   };
 
-  const rate = (value: FeedbackValue) => {
-    feedbackRef.current = value;
-    setFeedback(value);
+  const rate = (index: number, rated: { name: string; address: string }, value: FeedbackValue) => {
+    ratingsRef.current = { ...ratingsRef.current, [index]: { name: rated.name, address: rated.address, ...value } };
+    setRatings(ratingsRef.current);
     sendResult();
+    keepDraft();
   };
 
   /** Set once the user types in the name or address box, so a search that finishes later leaves them alone. */
@@ -456,7 +508,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         venueToken: picked.venueToken,
       };
       const row = await saveSharedVenue(details, link);
-      void removeFromInbox(link);
+      dropDraft();
       setSaved(row);
       onSaved?.();
       logResult('chosen', { savedId: row.id, name: row.name, address: row.address });
@@ -481,7 +533,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           lat: details.lat ?? null, lon: details.lon ?? null,
         })
         : await saveSharedVenue(details, details.link ?? link);
-      void removeFromInbox(link);
+      dropDraft();
       setSaved(row);
       onSaved?.();
       // From the details form: a Google place picked by searching, or typed by hand. Otherwise what AI Save found.
@@ -515,6 +567,18 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     };
     setRows(next);
     setTicked(current => new Set(current).add(index));
+    keepDraft({ rows: next });
+  };
+
+  /** The user fixed a venue in the list (picked it on Google Maps, or typed it). It is ticked, ready to save. */
+  const editRow = (index: number, row: VenueRow) => {
+    if (!rows) return;
+    const next = rows.map((current, i) => i === index ? row : current);
+    signals.current.edited = true;
+    setRows(next);
+    setTicked(current => new Set(current).add(index));
+    setEditingRow(undefined);
+    keepDraft({ rows: next });
   };
 
   /** Save every ticked venue that is not saved yet, one after another. A failure leaves that venue ticked to try again. */
@@ -533,7 +597,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       }
     }
     setSavedRows(done);
-    if (!failed && Object.keys(done).length) void removeFromInbox(link);
+    savedRef.current = done;
+    // Venues still unsaved keep the whole list waiting under Notifications.
+    if (rows.every((_, index) => done[index])) dropDraft();
+    else if (Object.keys(done).length) keepDraft();
     if (Object.keys(done).length > Object.keys(savedRows).length) {
       onSaved?.();
       const first = Object.values(done)[0];
@@ -571,6 +638,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     (issue?.reason === 'ambiguous' || issue?.reason === 'no_match');
   /** Only Google places are offered to pick from. What the AI read is shown in the fields, never as a choice. */
   const googlePlaces = candidates.filter(candidate => candidate.lat != null && candidate.lon != null);
+  /** Something here is still unsaved, so say where it waits. */
+  const unfinished = !busy && !sharing && !saved && (!rows || rows.some((_, index) => !savedRows[index]));
   const validDetails = Boolean(name.trim() && address.trim());
   const detailsMatchSaved = !!saved && saved.name === venue?.name && saved.address === venue?.address;
   const correctionSaved = !!saved && saved.name === name.trim() && saved.address === address.trim();
@@ -622,6 +691,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       </div>
       <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => pickShots(event.target)} />
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+      {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {busy && !sharing && <div className="grid gap-2">
         <p className="text-small text-muted-foreground">While we check the venue, write a message to send with it.</p>
@@ -637,6 +707,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             const hasAddress = !!row.venue.address.trim();
             // The whole card is the tap target (not just the tick box). A saved venue's actions sit under it, outside the button.
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
+            const uncertain = !done && (!row.verified || row.mentioned === false);
+            if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
+              <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
+            </div>;
             return <div key={index} className={cn('rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <div className="flex items-start gap-3">
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
@@ -664,13 +738,18 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => acceptSuggestion(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
+              <div className="relative mt-3">
+                <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
+                  {uncertain && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                    onClick={() => setEditingRow(index)}>Edit</Button>}
+                </AiSaveFeedback>
+              </div>
             </div>;
           })}
         </div>
-        <Button disabled={saving || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
+        <Button disabled={saving || editingRow !== undefined || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${[...ticked].filter(index => !savedRows[index]).length})`}
         </Button>
-        <AiSaveFeedback value={feedback} onRate={rate} />
       </> : choosing ? <>
         <div role="radiogroup" aria-label="Possible matches" className="grid gap-2">
           {choices.map((candidate, index) => {
@@ -743,15 +822,18 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           </Button>}
         </div>
       </form> : venue && <>
-        <div className="flex items-start gap-3 rounded-lg border p-3">
-          {detailsMatchSaved && saved?.photo_url && <img src={saved.photo_url} alt="" className="size-12 rounded object-cover" />}
-          <div className="min-w-0 flex-1">
-            <p className="break-words font-semibold">{venue.name}</p>
-            <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
-            {!isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedNote(venue)}</p>}
-            {venue.mentioned === false && <NotMentionedNote />}
+        <div className="grid gap-2 rounded-lg border p-3">
+          <div className="flex items-start gap-3">
+            {detailsMatchSaved && saved?.photo_url && <img src={saved.photo_url} alt="" className="size-12 rounded object-cover" />}
+            <div className="min-w-0 flex-1">
+              <p className="break-words font-semibold">{venue.name}</p>
+              <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
+              {!isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedNote(venue)}</p>}
+              {venue.mentioned === false && <NotMentionedNote />}
+            </div>
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => { signals.current.edited = true; setEditing(true); setError(''); }}>Edit</Button>
           </div>
-          <Button variant="ghost" size="sm" disabled={saving} onClick={() => { signals.current.edited = true; setEditing(true); setError(''); }}>Edit</Button>
+          <AiSaveFeedback venueName={venue.name} value={ratings[0]} onRate={value => rate(0, venue, value)} />
         </div>
         {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2">
@@ -762,7 +844,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           <Button variant="outline" className={saved ? undefined : 'col-span-2'} onClick={() => onPlan(venue)}>Create Plan</Button>
           {saved && <AddToCollection venueId={saved.id} />}
         </div>
-        <AiSaveFeedback value={feedback} onRate={rate} />
       </>}
       {shotsHint && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
         <p className="min-w-0 text-small text-muted-foreground">Wrong venue, or one missing? If it's only shown in the {postWord}, add screenshots.</p>

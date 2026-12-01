@@ -692,6 +692,44 @@ describe('A post that names several venues', () => {
     expect(screen.getAllByRole('button', { name: 'Add to collection' }).map(button => button.dataset.venue)).toEqual(['id-Alpha', 'id-Beta']);
   });
 
+  // The screen said "Tap Edit to add the street address" with no Edit button (1 Dec).
+  it('offers Edit on uncertain venues only, and saves what was typed', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    await startRows();
+    expect(screen.queryByRole('button', { name: 'Edit Alpha' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Gamma' }));
+    expect(screen.getByRole('button', { name: /Save selected/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '9 King St, Newtown NSW' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(box('Gamma')).toHaveAttribute('aria-checked', 'true');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    expect(mocks.saveSharedVenue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'Gamma', address: '9 King St, Newtown NSW', lat: null, lon: null }), link);
+  });
+
+  it('leaves a venue as it was when editing is cancelled or nothing changed', async () => {
+    await startRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Beta' }));
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'Somewhere else' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('2 Test St, Sydney NSW')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Beta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(box('Beta')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('rates each venue on its own, and sends every rating with the result', async () => {
+    await startRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Like: Alpha is right' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dislike: Beta is wrong' }));
+    const last = results.record.mock.calls[results.record.mock.calls.length - 1][0];
+    expect(last.venueRatings).toEqual([
+      { name: 'Alpha', address: '1 Test St', rating: 'like' },
+      { name: 'Beta', address: '2 Test St, Sydney NSW', rating: 'dislike' },
+    ]);
+    expect(screen.queryByText('Was this the right venue?')).not.toBeInTheDocument();
+  });
+
   it('keeps a venue that failed to save ticked, says so, and saves only that one on the next try', async () => {
     mocks.saveSharedVenue.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(saved);
     await startRows();
@@ -882,7 +920,7 @@ describe('tracking the success rate', () => {
     });
     expect(last().attemptId).toMatch(/^[0-9a-f-]{36}$/);
     expect(typeof last().durationMs).toBe('number');
-    expect(last().rating).toBeUndefined();
+    expect(last().venueRatings).toBeUndefined();
   });
 
   it('records a venue Google did not confirm as unconfirmed', async () => {
@@ -897,26 +935,26 @@ describe('tracking the success rate', () => {
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
     const attempt = last().attemptId;
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Yes' })));
-    expect(last()).toMatchObject({ attemptId: attempt, outcome: 'confirmed', venueName: 'Ocean Royale', rating: 'like' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Like:/ })));
+    expect(last()).toMatchObject({ attemptId: attempt, outcome: 'confirmed', venueName: 'Ocean Royale', venueRatings: [expect.objectContaining({ name: 'Ocean Royale', rating: 'like' })] });
   });
 
   it('records a thumbs down at once, then updates the same record with the reason', async () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, id: 'saved-1' });
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'No' })));
-    expect(last().rating).toBe('dislike');
-    expect(last().reason).toBeUndefined();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Dislike:/ })));
+    expect(last().venueRatings).toEqual([expect.objectContaining({ rating: 'dislike' })]);
+    expect(last().venueRatings?.[0].reason).toBeUndefined();
     const attempt = last().attemptId;
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Wrong venue' })));
-    expect(last()).toMatchObject({ attemptId: attempt, rating: 'dislike', reason: 'wrong_venue', outcome: 'confirmed' });
+    expect(last()).toMatchObject({ attemptId: attempt, outcome: 'confirmed', venueRatings: [expect.objectContaining({ rating: 'dislike', reason: 'wrong_venue' })] });
   });
 
   it('records a rating given before saving as not saved', async () => {
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Yes' })));
-    expect(last()).toMatchObject({ outcome: 'not_saved', rating: 'like' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Like:/ })));
+    expect(last()).toMatchObject({ outcome: 'not_saved', venueRatings: [expect.objectContaining({ rating: 'like' })] });
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
   });
 
@@ -980,7 +1018,7 @@ describe('tracking the success rate', () => {
     expect(screen.getByRole('button', { name: 'Saved to My Venues' })).toBeDisabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     results.record.mockImplementationOnce(() => { throw new Error('broken'); });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Yes' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Like:/ })));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(record()).toHaveBeenCalledTimes(2);
   });

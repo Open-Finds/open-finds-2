@@ -44,6 +44,23 @@ it('offers a near match only on request, never ticked', async () => {
   expect(screen.getByText('Sydney NSW')).toBeInTheDocument();
 });
 
+it('rates and edits each venue on its own', async () => {
+  mocks.read.mockResolvedValue([row('Alpha', 'Sydney NSW', true), row('Beta', '', false)]);
+  mocks.search.mockResolvedValue([{ name: 'Beta Bar', address: '2 Test St', lat: 3, lon: 4, type: 'drinks' }]);
+  await open();
+  expect(screen.queryByRole('button', { name: 'Edit Alpha' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Dislike: Alpha is wrong' }));
+  expect(mocks.record).toHaveBeenLastCalledWith(expect.objectContaining({
+    outcome: 'not_saved', venueRatings: [{ name: 'Alpha', address: 'Sydney NSW', rating: 'dislike' }],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Beta' }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Search Google Maps' })));
+  fireEvent.click(screen.getByRole('button', { name: /Beta Bar/ }));
+  expect(screen.getByRole('checkbox', { name: 'Save Beta Bar' })).toHaveAttribute('aria-checked', 'true');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ name: 'Beta Bar', address: '2 Test St', lat: 3, lon: 4 }));
+});
+
 it('falls back to searching by name when nothing can be read', async () => {
   mocks.read.mockResolvedValue([]);
   mocks.search.mockResolvedValue([{ name: 'Boulangerie de Saigon', address: 'Nottingham, UK', lat: 1, lon: 2, type: 'food' }]);

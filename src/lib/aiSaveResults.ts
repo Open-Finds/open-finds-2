@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 /**
  * AI Save results: one row per attempt, so the success rate can be tracked (table `ai_save_results`).
  * It records what AI Save did, how the venue was found, the signals that need no tap (the person edited the result, used
- * "None of these match", pasted a caption) and the person's own 👍 or 👎. The post's caption is never stored.
+ * "None of these match", pasted a caption) and the person's own 👍 or 👎 on each venue. The post's caption is never stored.
  * Writing a result must never get in the way of saving a venue, so every failure here is swallowed.
  */
 
@@ -20,6 +20,11 @@ export const SEARCH_OUTCOME_LABELS: Record<SearchOutcome | 'unfinished', string>
   found: 'Found a venue', no_caption: 'No caption', not_found: 'No venue in the post', service_problem: 'Service problem',
   limit: 'Hit a limit', already_saved: 'Already saved', unfinished: 'Cut off or still running',
 };
+
+/** The person's answer on one venue. */
+export type FeedbackValue = { rating: Rating; reason?: Reason; note?: string };
+/** That answer with the venue it was about, as the database holds it. */
+export type VenueRating = FeedbackValue & { name: string; address: string };
 
 export const REASON_LABELS: Record<Reason, string> = {
   wrong_venue: 'Wrong venue', wrong_address: 'Wrong address', missing_venue: 'Missed a venue', other: 'Something else',
@@ -54,6 +59,8 @@ export type AiSaveResult = {
   /** What the search ended with; null while running, if cut off, or for rows from before 2 Dec 2026. */
   search_outcome: SearchOutcome | null;
   used_screenshots: boolean;
+  /** One entry per venue rated. Missing on rows written before venues were rated one by one. */
+  venue_ratings?: VenueRating[] | null;
 };
 
 /** What the app sends. Fields left out are left as they are (so a later write cannot clear an earlier thumbs up). */
@@ -79,6 +86,8 @@ export type AiSaveResultInput = {
   reason?: Reason;
   note?: string;
   usedScreenshots?: boolean;
+  /** The ratings on each venue. When given, they also decide the attempt's own rating (any 👎 makes it 👎). */
+  venueRatings?: VenueRating[];
 };
 
 /** Which site a link is on, and whether it is a video, a photo post or unknown (a short link does not say). */
@@ -111,6 +120,27 @@ function clip(value: string | undefined, max: number): string | undefined {
   return text ? text.slice(0, max) : undefined;
 }
 
+/**
+ * The rating columns to write. Nothing at all when there is no rating (so an earlier one is left alone); a 👍 clears any
+ * earlier reason and note, which the database only allows beside a 👎.
+ */
+function ratingColumns(input: AiSaveResultInput): Partial<Pick<AiSaveResult, 'rating' | 'reason' | 'note' | 'venue_ratings'>> {
+  const rated = input.venueRatings ?? [];
+  const overall: FeedbackValue | undefined = rated.find(item => item.rating === 'dislike') ?? rated[0]
+    ?? (input.rating ? { rating: input.rating, reason: input.reason, note: input.note } : undefined);
+  if (!overall) return {};
+  const disliked = overall.rating === 'dislike';
+  return {
+    rating: overall.rating,
+    reason: disliked ? overall.reason ?? null : null,
+    note: disliked ? clip(overall.note, 200) ?? null : null,
+    venue_ratings: rated.length ? rated.slice(0, 20).map(item => ({
+      name: item.name.slice(0, 200), address: item.address.slice(0, 300), rating: item.rating,
+      ...(item.rating === 'dislike' ? { reason: item.reason, note: clip(item.note, 200) } : {}),
+    })) : undefined,
+  };
+}
+
 /** Saves (or updates) this attempt's result. True when it was written; never throws. */
 export async function recordAiSaveResult(input: AiSaveResultInput): Promise<boolean> {
   try {
@@ -134,9 +164,7 @@ export async function recordAiSaveResult(input: AiSaveResultInput): Promise<bool
       used_none_of_these: input.usedNoneOfThese,
       used_pasted_caption: input.usedPastedCaption,
       duration_ms: input.durationMs === undefined ? undefined : Math.max(0, Math.min(3_600_000, Math.round(input.durationMs))),
-      rating: input.rating,
-      reason: input.rating === 'dislike' ? input.reason : undefined,
-      note: input.rating === 'dislike' ? clip(input.note, 200) : undefined,
+      ...ratingColumns(input),
       used_screenshots: input.usedScreenshots || undefined,
     };
     const { error } = await supabase.from('ai_save_results').upsert(row, { onConflict: 'user_id,attempt_id' });
@@ -240,10 +268,12 @@ export type Tally = { total: number; likes: number; dislikes: number; right: num
 
 const emptyTally = (): Tally => ({ total: 0, likes: 0, dislikes: 0, right: 0, helped: 0, wrong: 0, unknown: 0 });
 
+/** `likes` and `dislikes` count venues; the verdict counts the attempt. */
 function add(tally: Tally, row: AiSaveResult) {
   tally.total++;
-  if (row.rating === 'like') tally.likes++;
-  if (row.rating === 'dislike') tally.dislikes++;
+  for (const { rating } of row.venue_ratings?.length ? row.venue_ratings : row.rating ? [{ rating: row.rating }] : []) {
+    if (rating === 'like') tally.likes++; else tally.dislikes++;
+  }
   tally[verdictOf(row)]++;
 }
 
@@ -271,15 +301,27 @@ export function summarize(rows: AiSaveResult[]): Summary {
 
 const csvCell = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
+/** Each venue marked 👎 (older rows hold one 👎 for the whole attempt). */
+export function dislikedVenues(rows: AiSaveResult[]) {
+  return rows.flatMap(row => {
+    if (row.venue_ratings?.length) {
+      return row.venue_ratings.filter(item => item.rating === 'dislike')
+        .map((item, index) => ({ row, key: `${row.user_id}:${row.attempt_id}:${index}`, name: item.name, reason: item.reason, note: item.note }));
+    }
+    return row.rating === 'dislike'
+      ? [{ row, key: `${row.user_id}:${row.attempt_id}`, name: row.venue_name ?? undefined, reason: row.reason ?? undefined, note: row.note ?? undefined }] : [];
+  });
+}
+
 /**
- * The 👎 results as rows for docs/save-venues-test-set.csv (id,link,platform,case_type,expected_venues,
+ * The 👎 venues as rows for docs/save-venues-test-set.csv (id,link,platform,case_type,expected_venues,
  * expected_location_from_founder,category,seen_on_staging,notes), so a failure becomes a test case. The expected venue
  * is left for the founder to fill in.
  */
 export function testSetRows(rows: AiSaveResult[], firstId = 1): string[] {
-  return rows.filter(row => row.rating === 'dislike' && row.link).map((row, index) => [
-    String(firstId + index), row.link ?? '', row.platform, row.reason ?? 'disliked', '', '', '',
-    `${row.created_at.slice(0, 10)} saved ${row.venue_name ?? 'nothing'} (${row.outcome}, ${row.found_by})`,
-    row.note ?? '',
+  return dislikedVenues(rows).filter(({ row }) => row.link).map(({ row, name, reason, note }, index) => [
+    String(firstId + index), row.link ?? '', row.platform, reason ?? 'disliked', '', '', '',
+    `${row.created_at.slice(0, 10)} marked wrong: ${name ?? 'nothing'} (${row.outcome}, ${row.found_by})`,
+    note ?? '',
   ].map(csvCell).join(','));
 }
