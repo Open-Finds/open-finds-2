@@ -39,7 +39,6 @@ import { VenueDetails } from '../components/VenueDetails';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
-import { addressUnchecked, OWN_UNCHECKED_ADDRESS_NOTICE, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
 
 export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
   initialAdd?: boolean; sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
@@ -360,7 +359,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
   return (
     <div className="ux-page">
       {detail && <VenueDetails venue={detail} owned={detail.user_id === myId} onClose={() => setDetail(null)}
-        notice={addressUnchecked(detail) ? (detail.user_id === myId ? OWN_UNCHECKED_ADDRESS_NOTICE : UNCHECKED_ADDRESS_NOTICE) : undefined}
+        checkAddress
         onPlan={() => { onPlan?.(detail); setDetail(null); }}
         collections={collections} venueCollectionIds={memberships[detail.id] ?? []}
         onToggleCollection={(cid) => handleToggleVenueInCollection(detail.id, cid)}

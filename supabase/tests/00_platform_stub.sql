@@ -8,7 +8,8 @@ CREATE SCHEMA IF NOT EXISTS auth;
 
 CREATE TABLE auth.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email text
+  email text,
+  created_at timestamptz DEFAULT now()
 );
 
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid

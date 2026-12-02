@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { AddressCheck } from './AddressCheck';
+import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   AlertTriangle, Bookmark, BookmarkCheck, CalendarPlus, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
@@ -34,7 +36,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications, onSettings,
   signedIn = true, onLoginRequired, autoSave = false, onCopied,
-  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice,
+  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
@@ -42,6 +44,8 @@ export function VenueDetails({
   shareUrl?: string;
   /** A warning about this venue, shown under its name. */
   notice?: string;
+  /** A saved venue's page: ask "Is this address correct?" when Google has not confirmed it (AddressCheck). */
+  checkAddress?: boolean;
   /** Edit pop-up: the collection chips, when the caller has them. */
   collections?: Collection[];
   venueCollectionIds?: string[];
@@ -173,6 +177,7 @@ export function VenueDetails({
                 <span className="inline-flex items-center gap-1.5"><span aria-hidden>{CATEGORY_EMOJI[category]}</span>{CATEGORY_SHORT[category]}</span>
                 {owned && <button type="button" onClick={() => setEditing(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
               </p>
+              {!notice && checkAddress && addressUnchecked(venue) && <AddressCheck key={`${venue.id}-${venue.address}`} venueId={venue.id} owned={owned} signedIn={signedIn} onLoginRequired={() => onLoginRequired?.(null)} />}
               {notice && <p className="mt-3 flex items-start gap-2 rounded-md bg-warning-soft px-4 py-3 text-small"><AlertTriangle size={18} aria-hidden className="shrink-0" />{notice}</p>}
               {owned && venue.personal_note && <p className="mt-3 text-body text-muted-foreground">{venue.personal_note}</p>}
               {tags.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Tags">{tags.map((t) => (

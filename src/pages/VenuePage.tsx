@@ -4,7 +4,7 @@ import { Loader2, MapPinOff } from 'lucide-react';
 import { fetchPublicVenue, fetchSavedVenue, type PublicVenue, type SavedVenue } from '../lib/supabase';
 import { readPublicVenue } from '../lib/aiSave';
 import { publicVenueLink } from '../lib/publicRecommendation.js';
-import { addressUnchecked, OWN_UNCHECKED_ADDRESS_NOTICE, quickShareUrl, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
+import { quickShareUrl, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
 import { clearVenueAction, pendingVenueAction, rememberVenueAction, type VenueAction } from '../lib/pendingVenue';
 import { VenueDetails } from '../components/VenueDetails';
 import { BrandWordmark } from '../components/BrandWordmark';
@@ -94,7 +94,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
       <VenueDetails key={`${venue.id}-${signedIn}`} venue={venue} owned={owned} signedIn={signedIn} autoSave={autoSave}
         onClose={onClose} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
         shareUrl={quickShare ? quickShareUrl(id, unverified) : undefined}
-        notice={(quickShare ? unverified : addressUnchecked(venue)) ? (owned ? OWN_UNCHECKED_ADDRESS_NOTICE : UNCHECKED_ADDRESS_NOTICE) : undefined}
+        notice={quickShare && unverified ? UNCHECKED_ADDRESS_NOTICE : undefined} checkAddress={!quickShare}
         onLoginRequired={askLogin} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
       {login !== false && !signedIn && (
         <DialogPrimitive.Root open onOpenChange={(open) => !open && cancelLogin()}>

@@ -2657,3 +2657,36 @@ export async function startCardUpdate(): Promise<string> {
 export function saveCard(setupIntentId: string): Promise<BillingSummary> {
   return callBilling('stripe-billing', { action: 'card-save', setupIntentId });
 }
+
+/**
+ * "Is this address correct?" for a venue Google has not confirmed: whether it is confirmed (Yes leads No by ten,
+ * counted per place in the database) and my own answer. No totals: the page does not show a count.
+ */
+export type AddressCheck = { my_answer: boolean | null; confirmed: boolean };
+
+/** Works signed in or out (get_address_check). Null when there's no such venue. */
+export async function fetchAddressCheck(venueId: string): Promise<AddressCheck | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(venueId)) return null;
+  const { data, error } = await supabase.rpc('get_address_check', { p_venue: venueId });
+  if (error) throw error;
+  return ((data as AddressCheck[] | null)?.[0]) ?? null;
+}
+
+/** Why an answer was refused, in words the person can read. */
+export const ADDRESS_CHECK_REFUSALS: Record<string, string> = {
+  account_too_new: 'New accounts can answer after their first day.',
+  already_confirmed: 'Google Maps has already confirmed this address.',
+  sign_in_required: 'Log in to answer.',
+};
+
+/** Signed in only (answer_address_check). Answering again changes the earlier answer. */
+export async function answerAddressCheck(venueId: string, correct: boolean): Promise<AddressCheck> {
+  const { data, error } = await supabase.rpc('answer_address_check', { p_venue: venueId, p_correct: correct });
+  if (error) {
+    const refusal = Object.keys(ADDRESS_CHECK_REFUSALS).find((key) => error.message?.includes(key));
+    throw new Error(refusal ? ADDRESS_CHECK_REFUSALS[refusal] : 'Could not send your answer. Try again.');
+  }
+  const row = (data as AddressCheck[] | null)?.[0];
+  if (!row) throw new Error('Could not send your answer. Try again.');
+  return row;
+}
