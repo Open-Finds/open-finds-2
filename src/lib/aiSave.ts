@@ -273,7 +273,10 @@ const placeToSave = (name: string, address: string | undefined) => !!address?.tr
 
 /** Nothing in the result can be saved as it is: no venue, no choice, and no venue with an address (a region does not count). */
 export function nothingToSave(result: SharedVenueResult): boolean {
-  if (result.saved || (result.choices?.length && !result.issue?.areaOnly)) return false;
+  if (result.saved) return false;
+  // Only an area (and perhaps "Walk from ..."): the slides may name the walk itself, so they are still read (2 Dec 2026).
+  if (result.issue?.areaOnly) return true;
+  if (result.choices?.length) return false;
   if (result.venue && placeToSave(result.venue.name, result.venue.address)) return false;
   if (result.issue?.reason && !VENUE_REASONS.has(result.issue.reason)) return false;
   return !result.candidates.some(item => placeToSave(item.name, item.address))

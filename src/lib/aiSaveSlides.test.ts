@@ -72,4 +72,20 @@ describe('findFromSlides', () => {
     await run(post({ slides: Array.from({ length: 14 }, (_, i) => `https://x.cdninstagram.com/${i}.jpg`) }));
     expect(pictures(0)).toHaveLength(11);
   });
+
+  // 2 Dec 2026: a 20-photo walk carousel often names the place on its last slide.
+  it('always sends the last slide of a long carousel', async () => {
+    answer([]);
+    await run(post({ slides: Array.from({ length: 20 }, (_, i) => `https://x.cdninstagram.com/${i}.jpg`) }));
+    const sent = pictures(0) as unknown as { image_url: { url: string } }[];
+    expect(sent.map(part => part.image_url.url).slice(-2)).toEqual(['https://x.cdninstagram.com/9.jpg', 'https://x.cdninstagram.com/19.jpg']);
+  });
+
+  it('asks for named walks and tracks, never a suburb on its own', async () => {
+    answer([]);
+    await run();
+    const prompt = mocks.ai.mock.calls[0][0][0].content as string;
+    expect(prompt).toContain('named walks, tracks, trails');
+    expect(prompt).toContain('A suburb or city on its own is not a venue');
+  });
 });

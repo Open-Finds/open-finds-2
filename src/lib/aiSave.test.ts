@@ -861,4 +861,18 @@ describe('a post that names only an area (the Thornleigh bushwalk, 1 Dec 2026)',
     expect(result.issue?.areaOnly).toEqual({ area: 'Thornleigh', search: 'Thornleigh walk' });
     expect(mocks.search).not.toHaveBeenCalled();
   });
+
+  // 2 Dec 2026: "Walk from ..." counted as something to save, so a carousel naming the walk on its slides was never read.
+  it('still reads a carousel\'s slides, and keeps "Walk from ..." when they name nothing', async () => {
+    setUp();
+    mocks.search.mockResolvedValue([{ name: 'Thornleigh', address: 'Station St, Thornleigh NSW 2120', lat: -33.732, lon: 151.079 }]);
+    const metadata = { platform: 'instagram', slides: ['https://x.cdninstagram.com/1.jpg', 'https://x.cdninstagram.com/2.jpg'] } as unknown as NonNullable<NonNullable<Parameters<typeof identifySharedVenue>[1]>['identification']>['metadata'];
+    const walk = { venue: { name: 'Benowie Track', address: 'Thornleigh NSW 2120', type: 'activity', link, lat: 1, lon: 2, tags: [] }, verified: true };
+    slideMock.find.mockResolvedValueOnce([walk]);
+    expect((await identifySharedVenue(link, { identification: { sharedText: caption, metadata } })).rows).toEqual([walk]);
+    slideMock.find.mockResolvedValueOnce(null);
+    const kept = await identifySharedVenue(link, { identification: { sharedText: caption, metadata } });
+    expect(kept.choices?.[0].name).toBe('Walk from Thornleigh Train Station');
+    expect(slideMock.find).toHaveBeenCalledTimes(2);
+  });
 });
