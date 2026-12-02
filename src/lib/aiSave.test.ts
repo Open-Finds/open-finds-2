@@ -4,11 +4,13 @@ import { ProviderUnavailableError } from './providerErrors';
 
 const mocks = vi.hoisted(() => ({
   extract: vi.fn(), byName: vi.fn(), search: vi.fn(), match: vi.fn(), choices: vi.fn(), maps: vi.fn(), lookup: vi.fn(), rpc: vi.fn(), updateTags: vi.fn(), session: { id: 'test-user' },
+  known: vi.fn(), byAccount: vi.fn(), saveKnown: vi.fn(), remember: vi.fn(), noteHandles: vi.fn(), caption: vi.fn(),
   /** Which names the post itself mentions (by default, all of them). */
   mentioned: { names: null as string[] | null },
 }));
 vi.mock('./openai', () => ({
   extractVenuesFromLink: mocks.extract, hasSourceAddress: () => false,
+  readPostCaption: (...args: unknown[]) => mocks.caption(...args) ?? Promise.resolve([]),
   captionPlainText: (meta?: { ogDescription?: string }) => meta?.ogDescription ?? '', captionFromShare: (text?: string) => text ?? '',
   mentionedInSource: (_progress: unknown, ...names: string[]) => !mocks.mentioned.names || names.some(name => mocks.mentioned.names!.includes(name)),
 }));
@@ -18,6 +20,14 @@ vi.mock('./apiKeys', () => ({
   verifyVenuePlaceDetailed: async (...args: unknown[]) => ({ match: await mocks.match(...args), candidates: mocks.choices(...args) ?? [] }),
 }));
 vi.mock('./aiSaveNameHint', async original => ({ ...(await original<typeof import('./aiSaveNameHint')>()), findByName: mocks.byName }));
+// By default the shared lookup is unavailable, so AI Save behaves exactly as before it existed (own saves only).
+vi.mock('./knownVenues', async original => ({
+  ...(await original<typeof import('./knownVenues')>()),
+  knownVenueLookup: (...args: unknown[]) => mocks.known(...args) ?? Promise.reject(new Error('not deployed')),
+  venuesForHandles: (...args: unknown[]) => mocks.byAccount(...args) ?? Promise.resolve([]),
+  saveKnownVenue: mocks.saveKnown, rememberHandles: (...args: unknown[]) => mocks.remember(...args) ?? Promise.resolve(),
+  noteHandles: mocks.noteHandles,
+}));
 vi.mock('./geolocation', () => ({ quietLocation: async () => null }));
 vi.mock('./edgeAuth', () => ({ edgeAuthHeaders: async () => ({ Authorization: 'Bearer session' }) }));
 vi.mock('./supabase', () => ({
@@ -860,5 +870,102 @@ describe('a post that names only an area (the Thornleigh bushwalk, 1 Dec 2026)',
     expect(result.choices).toEqual([]);
     expect(result.issue?.areaOnly).toEqual({ area: 'Thornleigh', search: 'Thornleigh walk' });
     expect(mocks.search).not.toHaveBeenCalled();
+  });
+});
+
+describe('venues already known are reused before any AI (2 Dec 2026)', () => {
+  const appizza = { id: 'venue-appizza', name: 'Appizza', address: '191-195 Oxford St, Darlinghurst NSW 2010', suburb: 'Darlinghurst',
+    lat: -33.879, lon: 151.218, category: 'food' };
+  const westwood = { id: 'venue-westwood', name: 'Westwood', address: '245 Australia St, Newtown NSW 2042', suburb: 'Newtown',
+    lat: -33.89, lon: 151.17, category: 'cafe' };
+  const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  it('offers the venue someone saved from the same post, with no AI and no Google call', async () => {
+    mocks.known.mockResolvedValue({ mine: [], venues: [appizza] });
+    const result = await identifySharedVenue('https://www.instagram.com/p/DVdHLxKEjAP/');
+    expect(result).toMatchObject({ known: true, venue: { name: 'Appizza', knownVenueId: 'venue-appizza', lat: -33.879, type: 'food' } });
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.match).not.toHaveBeenCalled();
+    expect(mocks.caption).not.toHaveBeenCalled();
+  });
+
+  it('offers every venue of a post that names several, all ticked as confirmed', async () => {
+    mocks.known.mockResolvedValue({ mine: [], venues: [appizza, westwood] });
+    const result = await identifySharedVenue(link);
+    expect(result.rows?.map(row => [row.venue.knownVenueId, row.verified])).toEqual([['venue-appizza', true], ['venue-westwood', true]]);
+    expect(result.rows?.[1].venue.type).toBe('food');
+    expect(mocks.extract).not.toHaveBeenCalled();
+  });
+
+  it('still says "already saved" for the person\'s own save of the post', async () => {
+    const row = { ...venue, id: 'mine', venue_id: 'venue-appizza' };
+    mocks.known.mockResolvedValue({ mine: [row], venues: [appizza] });
+    await expect(identifySharedVenue(link)).resolves.toMatchObject({ saved: row });
+    expect(mocks.extract).not.toHaveBeenCalled();
+  });
+
+  it('finds a venue from the @account the caption tags, after reading the caption and before the AI', async () => {
+    mocks.known.mockResolvedValue({ mine: [], venues: [] });
+    mocks.caption.mockResolvedValue(['sydneyfoodie', 'westwood.newtown']);
+    mocks.byAccount.mockResolvedValue([{ ...westwood, handle: 'westwood.newtown' }]);
+    const result = await identifySharedVenue('https://www.instagram.com/p/DeTPLiNkrss/');
+    expect(mocks.byAccount).toHaveBeenCalledWith(['sydneyfoodie', 'westwood.newtown']);
+    expect(mocks.noteHandles).toHaveBeenCalledWith('https://www.instagram.com/p/DeTPLiNkrss/', ['sydneyfoodie', 'westwood.newtown']);
+    expect(result).toMatchObject({ known: true, venue: { name: 'Westwood', knownVenueId: 'venue-westwood' } });
+    expect(mocks.extract).not.toHaveBeenCalled();
+  });
+
+  it('asks the AI as before for a post and accounts it has never seen', async () => {
+    mocks.known.mockResolvedValue({ mine: [], venues: [] });
+    mocks.caption.mockResolvedValue(['sydneyfoodie']);
+    mocks.byAccount.mockResolvedValue([]);
+    mocks.extract.mockResolvedValue([{ name: 'New Place', address: '1 New St, Sydney NSW 2000', type: 'food', order: 1, tags: [] }]);
+    mocks.match.mockResolvedValue({ name: 'New Place', address: '1 New St, Sydney NSW 2000', lat: 1, lon: 2, venueToken: 'stamp' });
+    const result = await identifySharedVenue(link);
+    expect(mocks.extract).toHaveBeenCalledTimes(1);
+    expect(result.known).toBeUndefined();
+    expect(result.venue).toMatchObject({ name: 'New Place', venueToken: 'stamp' });
+  });
+
+  it('"Not right? Search with AI" skips the known venues and asks the AI', async () => {
+    mocks.known.mockResolvedValue({ mine: [], venues: [appizza] });
+    const progress = {};
+    await identifySharedVenue(link, progress);
+    Object.assign(progress, { known: undefined, skipKnown: true });
+    mocks.extract.mockResolvedValue([{ name: 'Other', address: '2 Other St, Sydney NSW 2000', type: 'food', order: 1, tags: [] }]);
+    mocks.match.mockResolvedValue({ name: 'Other', address: '2 Other St, Sydney NSW 2000', lat: 1, lon: 2 });
+    const result = await identifySharedVenue(link, progress);
+    expect(mocks.extract).toHaveBeenCalledTimes(1);
+    expect(mocks.byAccount).not.toHaveBeenCalled();
+    expect(result.venue?.name).toBe('Other');
+  });
+
+  it('a failed account lookup never stops AI Save', async () => {
+    quiet();
+    mocks.known.mockResolvedValue({ mine: [], venues: [] });
+    mocks.caption.mockResolvedValue(['westwood.newtown']);
+    mocks.byAccount.mockRejectedValue(new Error('offline'));
+    mocks.extract.mockResolvedValue([{ name: 'Westwood', address: '245 Australia St, Newtown NSW 2042', type: 'food', order: 1, tags: [] }]);
+    mocks.match.mockResolvedValue({ name: 'Westwood', address: '245 Australia St, Newtown NSW 2042', lat: 1, lon: 2 });
+    await expect(identifySharedVenue(link)).resolves.toMatchObject({ venue: { name: 'Westwood' } });
+  });
+
+  it('saves a known venue onto the shared venue, with no Google call, and remembers its account', async () => {
+    const row = { ...venue, id: 'saved-b', venue_id: 'venue-appizza', tags: [] };
+    mocks.saveKnown.mockResolvedValue(row);
+    const saved = await saveSharedVenue({ ...venue, lat: 1, lon: 2, knownVenueId: 'venue-appizza' }, link + '?igsh=x');
+    expect(mocks.saveKnown).toHaveBeenCalledWith('venue-appizza', link, 'food');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.remember).toHaveBeenCalledWith(link, row);
+    expect(saved).toEqual(row);
+  });
+
+  it('a known venue that cannot be saved that way is still saved the usual way', async () => {
+    quiet();
+    const row = { ...venue, id: 'fallback', tags: [] };
+    mocks.saveKnown.mockRejectedValue(new Error('function missing'));
+    mocks.rpc.mockResolvedValue({ data: row, error: null });
+    await expect(saveSharedVenue({ ...venue, lat: 1, lon: 2, knownVenueId: 'venue-appizza' }, link)).resolves.toEqual(row);
+    expect(mocks.rpc).toHaveBeenCalledWith('save_shared_venue', expect.anything());
   });
 });

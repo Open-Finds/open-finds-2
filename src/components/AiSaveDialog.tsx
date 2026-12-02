@@ -42,6 +42,7 @@ const serviceProblem = {
   duplicate: 'These exact details were already checked. Change something and verify again, or save them as entered.',
   limit: 'AI Save has reached its limit for now. Try again later, or enter the details yourself.',
   unavailable: 'AI Save is temporarily unavailable. Try again, or enter the details yourself.',
+  unreachable: "Can't reach The Unsaved's server. Check your internet connection and try again, or enter the details yourself.",
   attempt_expired: 'This attempt timed out. Try again to start a fresh one, or enter the details yourself.',
   attempt_limit: 'This attempt made too many requests. Try again to start a fresh one, or enter the details yourself.',
 } as const;
@@ -111,6 +112,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [message, setMessage] = useState('');
   /** A post that names several venues: each one, to tick and save. */
   const [rows, setRows] = useState<VenueRow[]>();
+  /** What is shown came from The Unsaved's own venues (same post, or the venue's account), with no AI. */
+  const [known, setKnown] = useState(false);
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   /** In a browser, closed while still searching: out of the way until the result is ready. */
   const [hidden, setHidden] = useState(false);
@@ -243,6 +246,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       progressListener.current?.(progress.current);
       void writeProgress(link, progress.current);
       setRows(result.rows);
+      setKnown(!!result.known);
       // Venues Google confirmed, and that the post itself names, start ticked; the rest are the user's choice.
       setTicked(new Set((result.rows ?? []).flatMap((row, index) => row.verified && row.mentioned !== false && row.venue.address.trim() ? [index] : [])));
       setVenue(result.venue);
@@ -376,6 +380,15 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const readTags = (venueName: string, fromGoogle: boolean): string[] => {
     const first = progress.current.candidates?.[0];
     return first && (fromGoogle || first.name.trim().toLowerCase() === venueName.trim().toLowerCase()) ? first.tags : [];
+  };
+
+  /** The venues already known are not what the post is about: ask the AI, as for a post never saved before. */
+  const searchWithAi = () => {
+    progress.current = { ...progress.current, known: undefined, skipKnown: true };
+    setKnown(false);
+    setRows(undefined);
+    setVenue(undefined);
+    retryLookup();
   };
 
   const verifyCorrection = () => {
@@ -851,6 +864,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           {saved && <AddToCollection venueId={saved.id} />}
         </div>
       </>}
+      {known && !busy && !sharing && !saved && Object.keys(savedRows).length === 0 && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
+        <p className="min-w-0 text-small text-muted-foreground">Already in The Unsaved, so this was found without AI.</p>
+        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={searchWithAi}>Not right? Search with AI</Button>
+      </div>}
       {shotsHint && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
         <p className="min-w-0 text-small text-muted-foreground">Wrong venue, or one missing? If it's only shown in the {postWord}, add screenshots.</p>
         <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={readingShots || saving} onClick={() => shotInput.current?.click()}>
