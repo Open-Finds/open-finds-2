@@ -51,8 +51,8 @@ const serviceProblem = {
 /** The one line under an unverified venue, in plain words. A venue with no street gets a different line. */
 function unverifiedNote(venue: { address: string }): string {
   return hasStreetNumber(venue.address)
-    ? 'AI Save might not be accurate. Check the address before you go.'
-    : 'AI Save found the area only. Tap Edit to add the street address.';
+    ? 'Address not checked on Google. Verify before you go!'
+    : 'Area only, not checked on Google. Verify before you go!';
 }
 
 /** Shown on a venue Google found that the post itself never names: the AI found it somewhere else, so it may be the wrong place. */
@@ -707,7 +707,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             const hasAddress = !!row.venue.address.trim();
             // The whole card is the tap target (not just the tick box). A saved venue's actions sit under it, outside the button.
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
-            const uncertain = !done && (!row.verified || row.mentioned === false);
+            // The overlay stays fast: an unchecked address is saved as it is and fixed later on the venue's page.
+            // Edit is offered only where nothing could be saved without it.
+            const needsAddress = !done && !hasAddress;
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
@@ -740,7 +742,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
               </div>}
               <div className="relative mt-3">
                 <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
-                  {uncertain && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                  {needsAddress && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                     onClick={() => setEditingRow(index)}>Edit</Button>}
                 </AiSaveFeedback>
               </div>

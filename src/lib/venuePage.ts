@@ -5,6 +5,8 @@ import { recommendationPath, stagingSupabase } from './publicRecommendation.js';
 
 /** Shown wherever a venue's address has not been matched on Google Maps (founder wording, 2 Dec 2026). */
 export const UNCHECKED_ADDRESS_NOTICE = 'Address not checked yet. Confirm it before you go.';
+/** The same warning on the person's own saved venue (founder wording, 2 Dec 2026). */
+export const OWN_UNCHECKED_ADDRESS_NOTICE = 'Verify before you go!';
 
 /** A saved venue gets coordinates only from a Google match, so no coordinates means nobody has checked the address. */
 export const addressUnchecked = (venue: { lat?: number | null; lon?: number | null }) => venue.lat == null || venue.lon == null;

@@ -489,15 +489,15 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(screen.getByRole('button', { name: 'Saved to My Venues' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Quick Share' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Create Plan' })).toBeEnabled();
-    expect(screen.getByText('AI Save might not be accurate. Check the address before you go.')).toBeInTheDocument();
+    expect(screen.getByText('Address not checked on Google. Verify before you go!')).toBeInTheDocument();
   });
 
   it('tells the user when only the area is known, and does not call that accurate', async () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, address: 'Chatswood, NSW', lat: null, lon: null });
     await start({ ...review, candidates: [{ ...unconfirmed, address: 'Chatswood, NSW' }] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
-    expect(screen.getByText('AI Save found the area only. Tap Edit to add the street address.')).toBeInTheDocument();
-    expect(screen.queryByText(/might not be accurate/)).not.toBeInTheDocument();
+    expect(screen.getByText('Area only, not checked on Google. Verify before you go!')).toBeInTheDocument();
+    expect(screen.queryByText(/^Address not checked/)).not.toBeInTheDocument();
   });
 
   it('warns when the venue Google confirmed is not named in the post', async () => {
@@ -508,7 +508,7 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
 
   it('shows no warning for a Google-verified venue', async () => {
     await start();
-    expect(screen.queryByText(/might not be accurate|area only/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not checked on Google/)).not.toBeInTheDocument();
   });
 
   it('flags an unverified venue on the shared page, not in the chat message', async () => {
@@ -617,7 +617,7 @@ describe('A post that names several venues', () => {
     expect(box('Beta')).toHaveAttribute('aria-checked', 'false');
     expect(box('Gamma')).toBeDisabled();
     expect(screen.getByText('Confirmed on Google Maps')).toBeInTheDocument();
-    expect(screen.getByText('AI Save might not be accurate. Check the address before you go.')).toBeInTheDocument();
+    expect(screen.getByText('Address not checked on Google. Verify before you go!')).toBeInTheDocument();
     expect(screen.getByText('This venue cannot be saved without an address.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
@@ -693,7 +693,7 @@ describe('A post that names several venues', () => {
   });
 
   // The screen said "Tap Edit to add the street address" with no Edit button (1 Dec).
-  it('offers Edit on uncertain venues only, and saves what was typed', async () => {
+  it('offers Edit only on a venue with no address, and saves what was typed', async () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     await startRows();
     expect(screen.queryByRole('button', { name: 'Edit Alpha' })).not.toBeInTheDocument();
@@ -709,13 +709,19 @@ describe('A post that names several venues', () => {
 
   it('leaves a venue as it was when editing is cancelled or nothing changed', async () => {
     await startRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Beta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Gamma' }));
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'Somewhere else' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByText('2 Test St, Sydney NSW')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Beta' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(box('Beta')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('No address found')).toBeInTheDocument();
+    expect(box('Gamma')).toBeDisabled();
+  });
+
+  // The overlay is meant to be fast (2 Dec): an unchecked address is saved as it is, and fixed later on the venue page.
+  it('lets an unchecked venue be saved without editing it', async () => {
+    await startRows();
+    expect(screen.queryByRole('button', { name: 'Edit Beta' })).not.toBeInTheDocument();
+    fireEvent.click(box('Beta'));
+    expect(screen.getByRole('button', { name: 'Save selected (2)' })).toBeEnabled();
   });
 
   it('rates each venue on its own, and sends every rating with the result', async () => {

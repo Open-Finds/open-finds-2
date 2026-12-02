@@ -12,8 +12,9 @@ import { formatTime, parseLocalDate } from '../lib/time';
 import { VenueDetails } from '../components/VenueDetails';
 import { HeaderActions } from '../components/HeaderActions';
 import { VenueThumb } from '../components/VenueThumb';
+import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
-import { addressUnchecked, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
+import { addressUnchecked, OWN_UNCHECKED_ADDRESS_NOTICE, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -92,7 +93,7 @@ export function HomeDashboard({
   return (
     <main className="ux-page reference-home">
       {detail && <VenueDetails venue={detail} owned={detail.user_id === session?.user.id}
-        notice={addressUnchecked(detail) ? UNCHECKED_ADDRESS_NOTICE : undefined}
+        notice={addressUnchecked(detail) ? (detail.user_id === session?.user.id ? OWN_UNCHECKED_ADDRESS_NOTICE : UNCHECKED_ADDRESS_NOTICE) : undefined}
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
@@ -177,7 +178,7 @@ export function HomeDashboard({
                     </div>
                     <div className="reference-venue-body">
                       <button type="button" className="reference-venue-name" onClick={() => setDetail(venue)}>{venue.name}</button>
-                      <p>{venue.address}</p>
+                      <p>{venue.address}{addressUnchecked(venue) && <> <UnconfirmedAddressMark /></>}</p>
                       <button type="button" className="reference-plan" aria-label={`Plan it at ${venue.name}`} onClick={() => onPlan('saved', venue)}>
                         Plan It <ArrowRight size={16} aria-hidden />
                       </button>
