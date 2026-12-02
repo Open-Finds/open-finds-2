@@ -3,6 +3,12 @@ import { recommendationPath, stagingSupabase } from './publicRecommendation.js';
 
 /** Small readers for the venue page. */
 
+/** Shown wherever a venue's address has not been matched on Google Maps (founder wording, 2 Dec 2026). */
+export const UNCHECKED_ADDRESS_NOTICE = 'Address not checked yet. Confirm it before you go.';
+
+/** A saved venue gets coordinates only from a Google match, so no coordinates means nobody has checked the address. */
+export const addressUnchecked = (venue: { lat?: number | null; lon?: number | null }) => venue.lat == null || venue.lon == null;
+
 /** "12 Liverpool Rd, Ashfield NSW 2131, Australia" → "Ashfield, NSW". */
 export function suburbOf(address: string): string {
   const parts = address.split(',').map((p) => p.trim()).filter((p) => p && !/^australia$/i.test(p));

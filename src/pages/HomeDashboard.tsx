@@ -13,6 +13,7 @@ import { VenueDetails } from '../components/VenueDetails';
 import { HeaderActions } from '../components/HeaderActions';
 import { VenueThumb } from '../components/VenueThumb';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
+import { addressUnchecked, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -91,6 +92,7 @@ export function HomeDashboard({
   return (
     <main className="ux-page reference-home">
       {detail && <VenueDetails venue={detail} owned={detail.user_id === session?.user.id}
+        notice={addressUnchecked(detail) ? UNCHECKED_ADDRESS_NOTICE : undefined}
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}

@@ -23,7 +23,7 @@ it('opens a Quick Share link as the venue page, which shares the same link on', 
   const props = mocks.details.mock.lastCall![0];
   expect(props.owned).toBe(false);
   expect(props.venue.link).toBeNull();
-  expect(props.notice).toContain('Address not confirmed');
+  expect(props.notice).toBe('Address not checked yet. Confirm it before you go.');
   expect(props.shareUrl).toMatch(new RegExp(`^https://share\\.example/v(enue)?/${id}\\?u=1$`));
   // Logging in from here comes back to this link, not to a saved venue's page.
   props.onLoginRequired('save');
@@ -39,4 +39,18 @@ it('says so when the Quick Share link no longer exists', async () => {
 it('only returns to a Quick Share path, never another address', () => {
   rememberVenueAction(id, 'plan', 'https://evil.example');
   expect(pendingVenueAction()).toEqual({ id, action: 'plan' });
+});
+
+it('warns on a shared venue page when the address was never matched on Google', async () => {
+  mocks.place.mockResolvedValue({ id, name: 'Wildflower track', address: 'Fitzroy Falls, New South Wales', type: 'outdoors', link: null, lat: null, lon: null, tags: [], photo_url: null, is_mine: false });
+  render(<VenuePage id={id} signedIn={false} onClose={() => {}} />);
+  expect(await screen.findByRole('heading', { name: 'Wildflower track' })).toBeInTheDocument();
+  expect(mocks.details.mock.lastCall![0].notice).toBe('Address not checked yet. Confirm it before you go.');
+});
+
+it('shows no warning when the address was matched on Google', async () => {
+  mocks.place.mockResolvedValue({ id, name: 'Visitor Centre', address: '1301 Nowra Rd, Fitzroy Falls NSW 2577', type: 'outdoors', link: null, lat: -34.6, lon: 150.5, tags: [], photo_url: null, is_mine: false });
+  render(<VenuePage id={id} signedIn={false} onClose={() => {}} />);
+  expect(await screen.findByRole('heading', { name: 'Visitor Centre' })).toBeInTheDocument();
+  expect(mocks.details.mock.lastCall![0].notice).toBeUndefined();
 });
