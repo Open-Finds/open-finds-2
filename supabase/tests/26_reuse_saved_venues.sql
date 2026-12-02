@@ -115,8 +115,11 @@ SELECT rep('R19 an account shared by branches finds nothing',
 
 -- c already had an unlinked save with the same name and address: it is linked, not repeated.
 SELECT set_config('request.jwt.claim.sub', '26000000-0000-4000-8000-0000000000c1', true);
+-- Save first, check after: one statement cannot see its own function's changes.
+SELECT set_config('test.c_name',
+  (public.save_known_venue(current_setting('test.venue')::uuid, 'https://www.instagram.com/p/DVdHLxKEjAP/', NULL)).name, true);
 SELECT rep('R20 an unlinked save of the venue is linked, not repeated',
-  (public.save_known_venue(current_setting('test.venue')::uuid, 'https://www.instagram.com/p/DVdHLxKEjAP/', NULL)).name = 'appizza'
+  current_setting('test.c_name') = 'appizza'
   AND (SELECT count(*) FROM saved_venues) = 1
   AND (SELECT venue_id FROM saved_venues) = current_setting('test.venue')::uuid);
 
