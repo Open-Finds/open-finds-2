@@ -261,20 +261,22 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setChoice(choosable && !result.issue?.weak ? 0 : undefined);
       // A search box that starts with the name we read, and is empty when we read none. The creator's handle is
       // who posted it, not what it is about, so it is never used to fill the box.
-      setPlaceQuery(progress.current.candidates?.[0]?.name ?? '');
+      // A post that names only an area: the search starts from "<area> walk", never the area itself (see areaResult).
+      const areaOnly = result.issue?.areaOnly;
+      setPlaceQuery(areaOnly ? areaOnly.search : progress.current.candidates?.[0]?.name ?? '');
       // Nothing confirmed and no Google places to pick from, but the post named a venue: ask Google once, by that name and
       // whatever place the post gave, and show the results to tap. Never from the creator's handle (that finds unrelated places),
       // and never when the service itself is the problem.
       const named = progress.current.candidates?.[0];
       const serviceDown = !!result.issue?.reason && (result.issue.reason in serviceProblem || result.issue.reason === 'testing_limit');
-      if (!result.venue && !result.rows && !result.saved && !result.choices?.length && named?.name && !serviceDown && !autoSearched.current) {
+      if (!areaOnly && !result.venue && !result.rows && !result.saved && !result.choices?.length && named?.name && !serviceDown && !autoSearched.current) {
         autoSearched.current = true;
         const query = [named.name, named.address].filter(Boolean).join(', ');
         setPlaceQuery(query);
         autoSearch.current?.(query);
       }
       // Only when nothing at all was read: a venue the AI did read keeps its own message and the search box.
-      const offer = !found.current && !serviceDown && !result.saved && !result.candidates.some(item => item.name?.trim());
+      const offer = !areaOnly && !found.current && !serviceDown && !result.saved && !result.candidates.some(item => item.name?.trim());
       setOfferShots(offer && (isNoCaption(result.issue?.cause) ? 'no_caption' : 'not_found'));
       if (searchStarted.current !== undefined && progress.current.attemptId) {
         const reason = result.issue?.reason;
@@ -301,6 +303,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         ? `You've reached the testing limit. Try again in ${waitText(retryAfterSeconds)}.`
         : "You've reached the testing limit. Try again later.");
       else if (reason && reason in serviceProblem) setError(serviceProblem[reason as keyof typeof serviceProblem]);
+      else if (areaOnly) setError(result.choices?.length ? '' : `This post doesn't name the place, only the area (${areaOnly.area}). Search for it below, or enter the details yourself.`);
       else if (reason === 'needs_review') setError('We found this from the link but could not confirm it automatically. Check the details, then tap Verify details.');
       // With choices to show, the Confirm the venue list says what happened; no error line is needed.
       else if (reason === 'ambiguous' || (reason === 'no_match' && result.choices?.length)) setError('');
@@ -627,7 +630,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setName('');
     setAddress('');
     setPosition(undefined);
-    setPlaceQuery('');
+    setPlaceQuery(issue?.areaOnly?.search ?? '');
     setCandidates([]);
     setChoices([]);
     setChoice(undefined);
@@ -680,10 +683,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </button>
         {compact && <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />}
         <div className="sm:pr-10">
-        <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
+        <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
         <DialogDescription aria-live="polite">{busy ? (issue?.stage === 'verify' ? 'Verifying venue…' : 'Finding the venue…')
           : sharing ? 'Recommend this venue to a friend.'
           : rows ? `We found ${rows.length} venues. Tick the ones to save.`
+          : choosing && issue?.areaOnly ? `This post doesn't name the place, only the area (${issue.areaOnly.area}). It says where the walk starts, so you can save that instead.`
           : choosing ? (issue?.weak ? "We couldn't find an exact match. These are the closest Google results."
             : 'We found a few possible matches on Google Maps. Choose the correct one to save.')
           : editing ? 'Check the venue details.' : 'Choose what to do with this venue.'}</DialogDescription>

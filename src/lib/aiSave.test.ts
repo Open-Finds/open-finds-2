@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { guestSave, identifySharedVenue, keepEveryVenue, regionOnly, searchableName, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
+import { guestSave, identifySharedVenue, keepEveryVenue, regionOnly, searchableName, startPointFrom, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
 import { ProviderUnavailableError } from './providerErrors';
 
 const mocks = vi.hoisted(() => ({
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('./openai', () => ({
   extractVenuesFromLink: mocks.extract, hasSourceAddress: () => false,
+  captionPlainText: (meta?: { ogDescription?: string }) => meta?.ogDescription ?? '', captionFromShare: (text?: string) => text ?? '',
   mentionedInSource: (_progress: unknown, ...names: string[]) => !mocks.mentioned.names || names.some(name => mocks.mentioned.names!.includes(name)),
 }));
 vi.mock('./apiKeys', () => ({
@@ -812,5 +813,52 @@ describe('regionOnly', () => {
     expect(regionOnly('Sphinx memorial track', 'Bobbin Head Rd, North Turramurra NSW 2074')).toBe(false);
     expect(regionOnly('Dee Why Beach', 'Dee Why, Northern Beaches, Sydney')).toBe(false);
     expect(regionOnly('Palmer & Co.', 'Abercrombie Lane, Sydney NSW 2000')).toBe(false);
+    expect(regionOnly('Thornleigh walk', '1 Morgan St, Thornleigh NSW 2120')).toBe(false);
+  });
+  // 1 Dec 2026: Google's suburb "Thornleigh NSW 2120, Australia" was saved as a venue; a postcode is still only an area.
+  it('is a region when the address adds only a postcode and the country', () => {
+    expect(regionOnly('Thornleigh', 'Thornleigh NSW 2120, Australia')).toBe(true);
+  });
+});
+
+describe('startPointFrom', () => {
+  it('reads where a walk starts from the caption', () => {
+    expect(startPointFrom('A beginner walk\n📍 Start: Thornleigh Train Station\n🥾 Beginner-friendly | Easy walk')).toBe('Thornleigh Train Station');
+    expect(startPointFrom('Starting point - Spit Bridge #sydney')).toBe('Spit Bridge');
+    expect(startPointFrom('The loop starts at Bondi Beach, then heads south.')).toBe('Bondi Beach');
+  });
+  it('finds nothing when the caption never says where it starts', () => {
+    expect(startPointFrom('Start your day with the best croissant in Sydney')).toBeNull();
+    expect(startPointFrom('No car needed for this hidden city trail')).toBeNull();
+  });
+});
+
+describe('a post that names only an area (the Thornleigh bushwalk, 1 Dec 2026)', () => {
+  const caption = 'No car needed for this hidden city trail\n📍 Start: Thornleigh Train Station\n🥾 Beginner-friendly | Easy walk\n#sydney #hiking #bushwalk';
+  const suburb = { name: 'Thornleigh', address: 'Thornleigh NSW 2120, Australia', type: 'activity', lat: -33.73, lon: 151.08 };
+  const setUp = () => {
+    mocks.lookup.mockResolvedValue({ data: [], error: null });
+    mocks.extract.mockResolvedValue([{ name: 'Thornleigh', address: 'Thornleigh NSW 2120', type: 'activity', order: 1, tags: [] }]);
+    mocks.byName.mockResolvedValue(null);
+    mocks.match.mockResolvedValue(suburb);
+  };
+
+  it('never offers the suburb as the venue, and offers where the walk starts instead, unpicked', async () => {
+    setUp();
+    mocks.search.mockResolvedValue([{ name: 'Thornleigh', address: 'Station St, Thornleigh NSW 2120', lat: -33.732, lon: 151.079 }]);
+    const result = await identifySharedVenue(link, { identification: { sharedText: caption } });
+    expect(result.venue).toBeUndefined();
+    expect(mocks.search.mock.calls[0][0]).toBe('Thornleigh Train Station');
+    expect(result.choices).toEqual([expect.objectContaining({ name: 'Walk from Thornleigh Train Station', address: 'Station St, Thornleigh NSW 2120', lat: -33.732 })]);
+    expect(result.issue).toMatchObject({ reason: 'no_match', weak: true, areaOnly: { area: 'Thornleigh', search: 'Thornleigh walk' } });
+  });
+
+  it('offers nothing to pick when the caption does not say where it starts', async () => {
+    setUp();
+    const result = await identifySharedVenue(link, { identification: { sharedText: 'A lovely bushwalk near the city #hiking' } });
+    expect(result.venue).toBeUndefined();
+    expect(result.choices).toEqual([]);
+    expect(result.issue?.areaOnly).toEqual({ area: 'Thornleigh', search: 'Thornleigh walk' });
+    expect(mocks.search).not.toHaveBeenCalled();
   });
 });

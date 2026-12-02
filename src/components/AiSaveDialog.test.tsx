@@ -283,6 +283,30 @@ describe('Confirm the venue choices', () => {
     expect(screen.getByRole('button', { name: 'Confirm & Save' })).toBeDisabled();
   });
 
+  // 1 Dec 2026: a bushwalk post that named only the suburb Thornleigh saved the suburb as the venue.
+  describe('a post that names only an area', () => {
+    const areaOnly = { area: 'Thornleigh', search: 'Thornleigh walk' };
+    const start_ = { name: 'Walk from Thornleigh Train Station', address: 'Station St, Thornleigh NSW 2120', type: 'activity' as const, order: 1, tags: ['walk'], lat: -33.73, lon: 151.08 };
+
+    it('offers where the walk starts, unpicked, and says the post names only the area', async () => {
+      await start({ candidates: [start_], choices: [start_], issue: { ...noMatch, weak: true, areaOnly } });
+      expect(screen.getByText('Where the walk starts')).toBeInTheDocument();
+      expect(screen.getByText(/doesn't name the place, only the area \(Thornleigh\)/)).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /Walk from Thornleigh Train Station/ })).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Confirm & Save' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'None of these match' }));
+      expect(screen.getByLabelText(/search Google Places/)).toHaveValue('Thornleigh walk');
+    });
+
+    it('with no start point, shows empty details and a search box starting with "<area> walk", never the suburb as a venue', async () => {
+      await start({ candidates: [], choices: [], issue: { ...noMatch, weak: true, areaOnly } });
+      expect(screen.getByRole('alert')).toHaveTextContent(/doesn't name the place, only the area \(Thornleigh\)/);
+      expect(screen.getByLabelText('Venue name')).toHaveValue('');
+      expect(screen.getByLabelText(/search Google Places/)).toHaveValue('Thornleigh walk');
+      expect(screen.queryByRole('button', { name: 'Save Venue' })).not.toBeInTheDocument();
+    });
+  });
+
   it('None of these match opens an empty details form, with only a search box that says what to type', async () => {
     mocks.saveSharedVenue.mockResolvedValue(saved);
     await start({ candidates: choices, choices, issue: noMatch });

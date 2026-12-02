@@ -5,7 +5,7 @@ import { findByName, onlyExactName, sameName } from './aiSaveNameHint';
 import { quietLocation } from './geolocation';
 import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
-import { extractVenuesFromLink, hasSourceAddress, mentionedInSource, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
+import { captionFromShare, captionPlainText, extractVenuesFromLink, hasSourceAddress, mentionedInSource, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
 import { supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
 import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
@@ -215,6 +215,11 @@ export type SharedVenueIssue = {
   retryAfterSeconds?: number;
   /** For 'no_match': the offered places are only Google's closest results, not name matches. */
   weak?: boolean;
+  /**
+   * The post names only an area ("Thornleigh"), never the place itself: the area is not offered as a venue. The choices,
+   * if any, are where the post says a walk starts ("Start: Thornleigh Train Station"), never ticked.
+   */
+  areaOnly?: { area: string; search: string };
 };
 
 export type SharedVenueResult = {
@@ -248,7 +253,19 @@ const VENUE_REASONS = new Set(['needs_review', 'no_match', 'ambiguous']);
 export function regionOnly(name: string, address: string): boolean {
   const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const n = key(name);
-  return n.length >= 3 && !/\d/.test(address) && key(address).startsWith(n);
+  // A postcode is still an area ("Thornleigh NSW 2120, Australia"); any other number is a street address.
+  return n.length >= 3 && !/\d/.test(address.replace(/\b\d{4}\b/g, '')) && key(address).startsWith(n);
+}
+
+/**
+ * Where the caption says a walk starts: "📍 Start: Thornleigh Train Station", "Starting point - Spit Bridge",
+ * "starts at Bondi Beach". Only the place name, without anything after a line break, "|" or "#".
+ */
+export function startPointFrom(text: string): string | null {
+  const found = /(?:^|[^\p{L}])(?:start(?:ing)?(?:\s+point)?|trail\s?head)\s*[:\-–]\s*([^\n|#]+)/iu.exec(text)
+    ?? /(?:^|[^\p{L}])(?:starts?|begins?)\s+(?:at|from)\s+([^\n|#.,!]+)/iu.exec(text);
+  const place = found?.[1].replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/[\s.,;:!-]+$/u, '').trim();
+  return place && place.length >= 3 && place.length <= 80 ? place : null;
 }
 
 /** Something with an address that is a real place, not just a region. */
@@ -256,11 +273,34 @@ const placeToSave = (name: string, address: string | undefined) => !!address?.tr
 
 /** Nothing in the result can be saved as it is: no venue, no choice, and no venue with an address (a region does not count). */
 export function nothingToSave(result: SharedVenueResult): boolean {
-  if (result.saved || result.choices?.length) return false;
+  if (result.saved || (result.choices?.length && !result.issue?.areaOnly)) return false;
   if (result.venue && placeToSave(result.venue.name, result.venue.address)) return false;
   if (result.issue?.reason && !VENUE_REASONS.has(result.issue.reason)) return false;
   return !result.candidates.some(item => placeToSave(item.name, item.address))
     && !result.rows?.some(row => placeToSave(row.venue.name, row.venue.address));
+}
+
+/**
+ * The post named only an area (1 Dec 2026: a Thornleigh bushwalk saved as the suburb "Thornleigh NSW 2120"). The area is
+ * never offered as the venue. When the caption says where the walk starts, that place is offered (one Google search),
+ * as "Walk from ...", for the user to pick; the search box starts with "<area> walk" for outdoor posts.
+ */
+async function areaResult(area: string, progress: SharedVenueProgress, type: VenueType | undefined): Promise<SharedVenueResult> {
+  const identification = progress.identification;
+  const text = [captionPlainText(identification?.metadata), captionFromShare(identification?.sharedText)].join('\n');
+  const outdoor = type === 'activity' || /\b(?:walk|walks|hike|hikes|hiking|bushwalk|bushwalking|trail|track|trek)\b/i.test(text);
+  const search = outdoor ? `${area} walk` : area;
+  const start = startPointFrom(text);
+  let choices: ExtractedVenueItem[] = [];
+  if (start) {
+    try {
+      const place = (await searchGooglePlaces(start, progress.attemptId)).find(found => sameName(start, found));
+      if (place) choices = [{ name: `Walk from ${start}`, address: place.address, type: 'activity', order: 1, tags: ['walk'], lat: place.lat, lon: place.lon }];
+    } catch (cause) {
+      console.warn('[ai-save] start point search failed', cause);
+    }
+  }
+  return { candidates: choices, choices, issue: { stage: 'verify', retryable: false, reason: 'no_match', weak: true, areaOnly: { area, search } } };
 }
 
 export async function identifySharedVenue(input: string, progress: SharedVenueProgress = {}): Promise<SharedVenueResult> {
@@ -327,6 +367,9 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
             console.warn('[ai-save] name search failed; carrying on as before', cause);
           }
           stage = 'identify';
+          if (byName && 'venue' in byName && regionOnly(byName.venue.name, byName.venue.address)) {
+            return areaResult(byName.venue.name, progress, progress.candidates[0]?.type);
+          }
           if (byName && 'venue' in byName) {
             progress.verified = byName.venue;
             progress.candidates = [{ ...byName.venue, order: 1, tags: byName.venue.tags ?? [] }];
@@ -391,6 +434,7 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
             issue: { stage, retryable: false, reason: check.reason ?? 'no_match', ...(check.weak ? { weak: true } : {}) },
           };
         }
+        if (regionOnly(match.name, match.address)) return areaResult(match.name, progress, candidate?.type);
         // Google confirms the place exists; whether the post names it is a separate question.
         const mentioned = mentionedInSource(progress.identification, candidate?.name ?? match.name, match.name);
         progress.verified = {
