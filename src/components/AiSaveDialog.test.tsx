@@ -1053,3 +1053,35 @@ describe('tracking the success rate', () => {
     expect(record()).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('a venue already known, found without AI (2 Dec 2026)', () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it('says so, saves it onto the shared venue, and offers to search with AI instead', async () => {
+    const known = { ...venue, knownVenueId: 'venue-1' };
+    await start({ venue: known, candidates: [candidate], known: true });
+    expect(screen.getByText('Already in The Unsaved, so this was found without AI.')).toBeTruthy();
+    mocks.identifySharedVenue.mockResolvedValueOnce({ venue: { ...venue, name: 'Other cafe' }, candidates: [candidate] });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Not right? Search with AI' })); });
+    const progress = mocks.identifySharedVenue.mock.calls[1][1];
+    expect(progress).toMatchObject({ skipKnown: true });
+    expect(progress.known).toBeUndefined();
+    expect(screen.queryByText('Already in The Unsaved, so this was found without AI.')).toBeNull();
+    expect(screen.getByText('Other cafe')).toBeTruthy();
+  });
+
+  it('saves the known venue with its shared venue id', async () => {
+    const known = { ...venue, knownVenueId: 'venue-1' };
+    mocks.saveSharedVenue.mockResolvedValue(saved);
+    await start({ venue: known, candidates: [candidate], known: true });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })); });
+    expect(mocks.saveSharedVenue).toHaveBeenCalledWith(known, link);
+    expect(screen.queryByText('Already in The Unsaved, so this was found without AI.')).toBeNull();
+  });
+
+  it('says it cannot reach the server when the request never got there', async () => {
+    const { ProviderUnavailableError } = await import('../lib/providerErrors');
+    await start({ candidates: [], issue: { stage: 'identify', retryable: true, reason: 'unreachable', cause: new ProviderUnavailableError('unreachable') } });
+    expect(screen.getByRole('alert').textContent).toContain("Can't reach The Unsaved's server");
+  });
+});

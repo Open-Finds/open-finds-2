@@ -5,7 +5,8 @@ import { findByName, onlyExactName, sameName } from './aiSaveNameHint';
 import { quietLocation } from './geolocation';
 import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
-import { captionFromShare, captionPlainText, extractVenuesFromLink, hasSourceAddress, mentionedInSource, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
+import { captionFromShare, captionPlainText, extractVenuesFromLink, hasSourceAddress, mentionedInSource, readPostCaption, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
+import { knownVenueLookup, noteHandles, rememberHandles, saveKnownVenue, typeForCategory, venuesForHandles, type KnownVenue } from './knownVenues';
 import { supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
 import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
@@ -52,10 +53,15 @@ async function saveVerifiedVenue(venue: SharedVenue, link: string): Promise<Save
 }
 
 export async function saveSharedVenue(venue: SharedVenue, link: string, position?: { lat: number; lon: number }): Promise<SavedVenue> {
-  const { tags, venueToken, ...details } = venue;
-  // A Google place with its stamp is saved linked to the shared venue; anything else, or any failure there,
+  const { tags, venueToken, knownVenueId, ...details } = venue;
+  // A venue The Unsaved already knows (same post or the venue's own account) is saved onto that shared venue, with no
+  // Google call. A Google place with its stamp is saved linked to the shared venue; anything else, or any failure there,
   // is saved exactly as before (unlinked), so a venue is never lost.
-  const linked = venueToken && !position ? await saveVerifiedVenue(venue, sourceUrl(link)) : null;
+  const known = knownVenueId && !position ? await saveKnownVenue(knownVenueId, sourceUrl(link), details.type).catch(cause => {
+    console.warn('[ai-save] saving the known venue failed; saving it the usual way', cause);
+    return null;
+  }) : null;
+  const linked = known ?? (venueToken && !position ? await saveVerifiedVenue(venue, sourceUrl(link)) : null);
   const { data, error } = linked ? { data: linked, error: null } : await supabase.rpc('save_shared_venue', {
     p_venue: { name: details.name, address: details.address, type: details.type, lat: details.lat ?? null, lon: details.lon ?? null, ...position, link: sourceUrl(link) },
   });
@@ -63,6 +69,8 @@ export async function saveSharedVenue(venue: SharedVenue, link: string, position
   // The save ends this AI Save attempt: the next intentional save of the link starts a new one.
   await forgetAttempt(sourceUrl(link));
   const row = data as SavedVenue;
+  // A confirmed save teaches the server which of the post's @accounts is this venue's (see knownVenues).
+  if (linked) void rememberHandles(sourceUrl(link), linked);
   // The tags AI Save read (cuisine, dietary, category) are what make "dessert" or "pho" find this venue later.
   // They are added after the save; if that fails the venue is still saved.
   const have = new Set((row.tags ?? []).map(tag => tag.toLowerCase()));
@@ -79,12 +87,20 @@ export async function saveSharedVenue(venue: SharedVenue, link: string, position
 
 export type SharedVenue = PublicVenue & {
   lat?: number | null; lon?: number | null; tags?: string[]; venueToken?: string;
+  /** A shared venue The Unsaved already knows (same post, or the venue's own account): saved onto it without Google. */
+  knownVenueId?: string;
   /** false: Google found this place, but the post never names it (the AI found it elsewhere). Missing means named or unknown. */
   mentioned?: boolean;
 };
 
 export type SharedVenueProgress = {
   checkedSaved?: boolean;
+  /** Venues already known for this post (same post or the venue's account), found before any AI. Kept for a reopened screen. */
+  known?: SharedVenue[];
+  /** The user said the known venues are not what the post is about: the AI runs as before. */
+  skipKnown?: boolean;
+  /** The post's @accounts were checked against known venues. */
+  checkedHandles?: boolean;
   identification?: VenueExtractionProgress;
   candidates?: ExtractedVenueItem[];
   verified?: SharedVenue;
@@ -231,7 +247,25 @@ export type SharedVenueResult = {
   /** A post that names several venues (up to MAX_VENUES), each checked against Google. */
   rows?: VenueRow[];
   issue?: SharedVenueIssue;
+  /** Found in The Unsaved's own venues, with no AI: the screen offers "Not right? Search with AI". */
+  known?: boolean;
 };
+
+/** A shared venue as AI Save offers it: Google-confirmed, so it carries its coordinates. */
+function asSharedVenue(venue: KnownVenue, link: string): SharedVenue {
+  return { name: venue.name, address: venue.address, type: typeForCategory(venue.category), link, lat: venue.lat, lon: venue.lon,
+    tags: [], knownVenueId: venue.id };
+}
+
+/** Known venues as a result: one is offered on its own, several as a list to tick (all Google-confirmed). */
+function knownResult(venues: SharedVenue[], progress: SharedVenueProgress): SharedVenueResult {
+  progress.known = venues;
+  const candidates = venues.map((venue, index): ExtractedVenueItem => ({
+    name: venue.name, address: venue.address, type: venue.type, order: index + 1, tags: [], lat: venue.lat, lon: venue.lon,
+  }));
+  if (venues.length === 1) return { venue: venues[0], candidates, known: true };
+  return { rows: venues.map(venue => ({ venue, verified: true })), candidates, known: true };
+}
 
 async function previouslySaved(link: string): Promise<SavedVenue | undefined> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -332,18 +366,42 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
   try {
     link = sourceUrl(input);
     const mapsLink = isGoogleMapsLink(link);
+    if (progress.known?.length && !progress.skipKnown) return knownResult(progress.known, progress);
     if (!progress.checkedSaved) {
-      // An exact-source hit is the current account's previous choice.
+      // Free, before any AI: this person's own save of the post, then a venue anyone saved from the same post.
       stage = 'lookup';
-      const saved = await previouslySaved(link);
-      if (saved) {
-        const { name, address, type, lat, lon, tags } = saved;
-        return { saved, venue: { name, address, type, link, lat, lon, tags: tags ?? [] }, candidates: [] };
+      let lookup: Awaited<ReturnType<typeof knownVenueLookup>> | null = null;
+      try {
+        lookup = await knownVenueLookup(link);
+      } catch (cause) {
+        // The shared lookup is not there yet (or failed): the person's own saves are still checked, as before.
+        console.warn('[ai-save] shared venue lookup failed; checking only your saves', cause);
+      }
+      const mine = lookup ? (lookup.mine.length === 1 ? lookup.mine[0] : undefined) : await previouslySaved(link);
+      const others = lookup?.venues ?? [];
+      if (mine && others.length <= 1) {
+        const { name, address, type, lat, lon, tags } = mine;
+        return { saved: mine, venue: { name, address, type, link, lat, lon, tags: tags ?? [] }, candidates: [] };
       }
       progress.checkedSaved = true;
+      if (others.length && !progress.skipKnown) return knownResult(others.map(venue => asSharedVenue(venue, link as string)), progress);
     }
     stage = 'identify';
     progress.attemptId ??= await attemptIdFor(link);
+    // Free, before any AI: read the caption, and look for a venue whose own @account it tags.
+    if (!mapsLink && !progress.candidates) {
+      progress.identification ??= {};
+      const handles = await readPostCaption(link, progress.identification, progress.attemptId);
+      noteHandles(link, handles);
+      if (!progress.checkedHandles && !progress.skipKnown) {
+        progress.checkedHandles = true;
+        const byAccount = await venuesForHandles(handles).catch(cause => {
+          console.warn('[ai-save] venue account lookup failed; asking the AI as before', cause);
+          return [];
+        });
+        if (byAccount.length) return knownResult(byAccount.map(venue => asSharedVenue(venue, link as string)), progress);
+      }
+    }
     const url = link;
     // Cheapest first: the plain AI reads the evidence; the AI with web search runs only when needed.
     const identify = (search: boolean) => extractVenuesFromLink(url, {

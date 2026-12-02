@@ -60,7 +60,7 @@ describe('AI Save provider failures', () => {
 
   it('reports an unreachable metadata service as a provider problem', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(extractVenuesFromLink(link, strict)).rejects.toMatchObject({ name: 'ProviderUnavailableError', reason: 'unavailable' });
+    await expect(extractVenuesFromLink(link, strict)).rejects.toMatchObject({ name: 'ProviderUnavailableError', reason: 'unreachable' });
   });
 
   it('reports an AI refusal as a provider problem instead of a generic error', async () => {
@@ -797,4 +797,13 @@ it('reports the staging testing limit from the AI step as that limit, with the w
     .mockResolvedValueOnce(Response.json({ code: 'testing_limit', retry_after_seconds: 300 }, { status: 429 }));
   await expect(extractVenuesFromLink('https://www.instagram.com/reel/limit/', { verifySeparately: true, search: false }))
     .rejects.toMatchObject({ name: 'ProviderUnavailableError', reason: 'testing_limit', retryAfterSeconds: 300 });
+});
+
+describe('captionHandles', () => {
+  it('lists the accounts a caption tags and the account that posted it, once each', async () => {
+    const { captionHandles } = await import('./openai');
+    const meta = { ogDescription: 'Best pizza 🍕 @AppizzaBar. Thanks @sydneyfoodie! email me@x.com #pizza @appizzabar', handle: '@eatwithjo' } as never;
+    expect(captionHandles(meta)).toEqual(['appizzabar', 'sydneyfoodie', 'eatwithjo']);
+    expect(captionHandles(null, 'via @westwood.newtown https://vt.tiktok.com/x')).toEqual(['westwood.newtown']);
+  });
 });

@@ -561,6 +561,33 @@ function withSharedCaption(meta: MetaResult | null, sharedText: string | undefin
   return platform === 'tiktok' ? { ...base, oembedTitle: shared } : { ...base, ogDescription: shared };
 }
 
+/**
+ * The @accounts a post mentions: those its caption tags, and the account that posted it. Lower case, without "@",
+ * in the order they appear. Whether one belongs to a venue is decided by the server (venues_for_handles).
+ */
+export function captionHandles(meta: MetaResult | null | undefined, sharedText?: string): string[] {
+  const text = [captionPlainText(meta), captionFromShare(sharedText)].join('\n');
+  const found = [...text.matchAll(/(?:^|[^\w.@])@([A-Za-z0-9._]{2,30})/g)].map(match => match[1].replace(/\.+$/, ''));
+  if (meta?.handle) found.push(meta.handle.replace(/^@+/, ''));
+  return [...new Set(found.map(handle => handle.toLowerCase()).filter(handle => /^[a-z0-9._]{2,30}$/.test(handle)))].slice(0, 20);
+}
+
+/**
+ * Reads the post (its caption, no AI) into `progress.metadata`, so AI Save can look for a venue it already knows before
+ * asking the AI. The AI step then reuses what was read. A failure is left for the AI step, which reads again and reports it.
+ */
+export async function readPostCaption(link: string, progress: VenueExtractionProgress, attemptId?: string): Promise<string[]> {
+  if (!progress.metadata) {
+    try {
+      const meta = withSharedCaption(await fetchPageMeta(link, true, attemptId), progress.sharedText, link);
+      if (meta && (meta.fetched || meta.oembedTitle || meta.ogDescription || meta.metaDescription)) progress.metadata = meta;
+    } catch (cause) {
+      console.warn('[ai-save] could not read the post before the AI step', cause);
+    }
+  }
+  return captionHandles(progress.metadata ?? withSharedCaption(null, progress.sharedText, link), progress.sharedText);
+}
+
 export function hasSourceAddress(progress: VenueExtractionProgress | undefined, address: string): boolean {
   if (progress?.structuredAddress) return true;
   if (progress?.sourceAddresses?.some(found => addressKey(found) === addressKey(address))) return true;
