@@ -5,6 +5,9 @@ SET client_min_messages TO notice;
 -- and when it counts as confirmed (Yes leads No by 10).
 
 BEGIN;
+-- 01_write_policies grants every table to anon and authenticated; undo that here so this
+-- table has the same grants as on Supabase (the migration's REVOKE ran before that grant).
+REVOKE ALL ON public.address_checks FROM PUBLIC, anon, authenticated;
 -- Owner (trusted code): people and venues. a1 saved the track; v01..v11 are other people; c1 joined an hour ago.
 INSERT INTO auth.users (id, created_at)
   SELECT ('25000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, now() - interval '30 days'
