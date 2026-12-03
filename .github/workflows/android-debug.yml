@@ -170,7 +170,7 @@ jobs:
             if [[ "$actual" != "$expected" ]]; then echo "::error::The APK signing key does not match the approved staging key."; exit 1; fi
           fi
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
-          grep -q "package: name='com.example.openfinds2.staging'" "$RUNNER_TEMP/badging.txt"
+          grep -q "package: name='com.example.openfinds2.michael'" "$RUNNER_TEMP/badging.txt"
           grep -o "versionCode='[0-9]*'" "$RUNNER_TEMP/badging.txt"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android.intent.action.SEND' "$RUNNER_TEMP/manifest.txt"

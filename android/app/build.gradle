@@ -36,8 +36,9 @@ android {
     buildTypes {
         debug {
             if (System.getenv("ANDROID_KEYSTORE_PATH")) signingConfig signingConfigs.staging
-            applicationIdSuffix ".staging"
-            manifestPlaceholders = [appLabel: "The Unsaved Staging"]
+            // michael-apk: its own app ID and name, so it installs beside The Unsaved Staging instead of replacing it.
+            applicationIdSuffix ".michael"
+            manifestPlaceholders = [appLabel: "The Unsaved MD"]
         }
         release {
             minifyEnabled false
