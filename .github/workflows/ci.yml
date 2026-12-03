@@ -11,6 +11,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  never-merge-michael-apk:
+    # michael-apk is a test branch for Michael's features on staging. It must never reach main.
+    name: michael-apk must not merge into main
+    if: github.event_name == 'pull_request' && github.head_ref == 'michael-apk' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::michael-apk is a staging test branch and must never be merged into main."
+          exit 1
+
   verify:
     name: typecheck · lint · test · build
     runs-on: ubuntu-latest
