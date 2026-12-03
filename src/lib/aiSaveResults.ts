@@ -201,6 +201,8 @@ export async function recordAiSaveStart(input: { attemptId: string; link: string
 export async function recordAiSaveSearch(input: {
   attemptId: string; searchOutcome: SearchOutcome; foundBy: FoundBy; aiVenueName?: string; aiVenueAddress?: string;
   venueCount: number; durationMs: number;
+  /** Venues found among our own (no Google, no web search), and whether the AI with web search ran: to measure the saving. */
+  fromOurVenues?: number; usedWebSearch?: boolean;
 }): Promise<boolean> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
@@ -212,6 +214,9 @@ export async function recordAiSaveSearch(input: {
       ai_venue_address: clip(input.aiVenueAddress, 500) ?? null,
       venue_count: Math.max(0, Math.min(20, input.venueCount)),
       duration_ms: Math.max(0, Math.min(3_600_000, Math.round(input.durationMs))),
+      // Written only when there is something to say, so an app running before migration 20261203150000 still records the rest.
+      ...(input.fromOurVenues ? { from_our_venues: Math.max(0, Math.min(20, input.fromOurVenues)) } : {}),
+      ...(input.usedWebSearch ? { used_web_search: true } : {}),
     }).eq('user_id', session.user.id).eq('attempt_id', input.attemptId);
     if (error) { console.warn('[ai-save] search not recorded', error.code ?? error.message); return false; }
     return true;
