@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
+import { AdvancedSettings } from '../components/MdSettingsPanel';
 import { ThemeSwitch } from '../components/ThemeProvider';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -447,6 +448,8 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         )}
 
         <ShareIntoApp />
+
+        <AdvancedSettings />
 
         {/* Replay onboarding */}
         <section className="mb-6 rounded-lg border border-border bg-card p-5">

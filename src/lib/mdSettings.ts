@@ -1,0 +1,225 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './supabase';
+import { resolveMessage } from './shareMessage';
+
+/**
+ * MD's Settings (michael-apk only): Michael's requested features, each behind its own toggle under
+ * Settings → Advanced settings → Developer options → MD's Settings. Everything is off by default, for new accounts
+ * and before anyone signs in, so the base app is unchanged until a feature is switched on.
+ *
+ * Saved per account in the staging `md_settings` table (supabase/staging-only/md_settings.sql) and cached on the phone,
+ * so the share screen can read them at once and an app update never switches anything back off.
+ */
+export type MdFeatureKey =
+  | 'keepSignedOutShares'
+  | 'backgroundSave'
+  | 'planWhileReading'
+  | 'collectionWhileReading'
+  | 'quickShareFormat'
+  | 'advancedQuickShare';
+
+export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
+
+/** Listed in this order, grouped by category. `tracker` is the row on Michael's project tracker. */
+export const MD_FEATURES: readonly MdFeature[] = [
+  { key: 'keepSignedOutShares', category: 'Share to app', tracker: '2', label: 'Keep shares when signed out',
+    description: "A post shared before you're signed in is kept on this phone, then added to your account under Notifications once you sign in." },
+  { key: 'backgroundSave', category: 'Share to app', tracker: '3', label: 'Save in the background',
+    description: 'Swipe down or tap X while the venue is being found to keep scrolling. A confirmed venue is saved for you and you get a notification.' },
+  { key: 'planWhileReading', category: 'Share to app', tracker: '5', label: 'Create a plan while reading',
+    description: 'Adds a Create plan button while the venue is being found. The planner opens with the venue as soon as it is found.' },
+  { key: 'collectionWhileReading', category: 'Share to app', tracker: '6', label: 'Pick a collection while reading',
+    description: 'Choose collections while the venue is being found. The venue is saved into them once it is found, even if you closed the pop-up.' },
+  { key: 'quickShareFormat', category: 'Quick Share', tracker: '4', label: "Michael's Quick Share format",
+    description: 'Quick Share sends one message: your message, the venue name and address, the original post link and "Quick Shared using The Unsaved".' },
+  { key: 'advancedQuickShare', category: 'Quick Share', tracker: '4', label: 'Advanced Quick Share layouts',
+    description: 'An Advanced Quick Share button (or swipe up) in the share pop-up to pick one of your saved layouts, plus Create plan and Share.' },
+];
+
+export type QuickShareLayout = { id: string; name: string; template: string };
+
+/** The tokens a layout can use. {message} is what you type; the rest are filled once the venue is found. */
+export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}'] as const;
+
+/** Always first, and cannot be changed or removed. */
+export const DEFAULT_LAYOUT: QuickShareLayout = {
+  id: 'default',
+  name: 'Default',
+  template: '{message}\n\n• {name}\n• {address}\n\n{link}\n\nQuick Shared using The Unsaved',
+};
+
+export type MdSettings = {
+  features: Partial<Record<MdFeatureKey, boolean>>;
+  /** Your own layouts. The default layout is not stored: it is always added first. */
+  layouts: QuickShareLayout[];
+};
+
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [] };
+
+const CACHE = 'unsaved:md-settings:';
+/** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
+const LAST = CACHE + 'last-account';
+const CHANGED = 'md-settings';
+const MAX_LAYOUTS = 20;
+
+/** Keeps only what we know, so a damaged or hand-edited export can never break the app. */
+export function cleanSettings(value: unknown): MdSettings {
+  const input = (value && typeof value === 'object' ? value : {}) as Partial<MdSettings>;
+  const features: MdSettings['features'] = {};
+  const given = (input.features && typeof input.features === 'object' ? input.features : {}) as Record<string, unknown>;
+  for (const { key } of MD_FEATURES) if (given[key] === true) features[key] = true;
+  const layouts = (Array.isArray(input.layouts) ? input.layouts : [])
+    .filter((item): item is QuickShareLayout => !!item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.template === 'string')
+    .filter(item => item.id !== DEFAULT_LAYOUT.id)
+    .slice(0, MAX_LAYOUTS)
+    .map(item => ({ id: item.id.slice(0, 64), name: item.name.trim().slice(0, 40) || 'Layout', template: item.template.slice(0, 1000) }));
+  return { features, layouts };
+}
+
+/** Every layout in order: the default first, then your own. */
+export const allLayouts = (settings: MdSettings): QuickShareLayout[] => [DEFAULT_LAYOUT, ...settings.layouts];
+
+export function readCached(owner?: string): MdSettings {
+  try {
+    const raw = localStorage.getItem(owner ? CACHE + owner : LAST);
+    return raw ? cleanSettings(JSON.parse(raw)) : EMPTY_SETTINGS;
+  } catch {
+    return EMPTY_SETTINGS;
+  }
+}
+
+function writeCached(owner: string, settings: MdSettings) {
+  try {
+    const raw = JSON.stringify(settings);
+    localStorage.setItem(CACHE + owner, raw);
+    localStorage.setItem(LAST, raw);
+    window.dispatchEvent(new Event(CHANGED));
+  } catch { /* storage unavailable: the account copy still holds them */ }
+}
+
+export async function loadSettings(owner: string): Promise<MdSettings> {
+  const { data, error } = await supabase.from('md_settings').select('settings').eq('user_id', owner).maybeSingle();
+  if (error) throw error;
+  const settings = data ? cleanSettings(data.settings) : EMPTY_SETTINGS;
+  writeCached(owner, settings);
+  return settings;
+}
+
+export async function saveSettings(owner: string, settings: MdSettings): Promise<void> {
+  const clean = cleanSettings(settings);
+  writeCached(owner, clean);
+  const { error } = await supabase.from('md_settings')
+    .upsert({ user_id: owner, settings: clean, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
+/**
+ * This account's settings: the phone's copy at once, then the account's copy. Signed out, the last account on this phone
+ * (used only by the share screen; the Settings menu needs an account).
+ */
+export function useMdSettings(owner: string | undefined) {
+  const [settings, setSettings] = useState<MdSettings>(() => readCached(owner));
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setSettings(readCached(owner));
+    if (owner) void loadSettings(owner).then(value => { if (active) setSettings(value); }).catch(() => undefined);
+    const refresh = () => { if (active) setSettings(readCached(owner)); };
+    window.addEventListener(CHANGED, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener(CHANGED, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [owner]);
+  const update = useCallback(async (next: MdSettings) => {
+    if (!owner) return;
+    setSettings(cleanSettings(next));
+    setError('');
+    try {
+      await saveSettings(owner, next);
+    } catch {
+      setError("Couldn't save to your account. It's kept on this phone; try again when you're online.");
+    }
+  }, [owner]);
+  return { settings, update, error };
+}
+
+export const isOn = (settings: MdSettings, key: MdFeatureKey): boolean => settings.features[key] === true;
+
+/** Export: plain JSON, the same on staging and production, so it can be restored on either. */
+export function exportSettings(settings: MdSettings): string {
+  return JSON.stringify({ app: 'the-unsaved', kind: 'md-settings', version: 1, exportedAt: new Date().toISOString(), settings: cleanSettings(settings) }, null, 2);
+}
+
+export function importSettings(text: string): MdSettings {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("That isn't an MD's Settings export.");
+  }
+  const file = parsed as { kind?: unknown; settings?: unknown };
+  if (!file || file.kind !== 'md-settings') throw new Error("That isn't an MD's Settings export.");
+  return cleanSettings(file.settings);
+}
+
+/**
+ * A layout filled in. Tokens with nothing to fill them are dropped with their bullet, and the blank lines left behind are
+ * tidied, so an empty message never leaves a gap at the top.
+ */
+export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string }): string {
+  const venue = { name: values.name, address: values.address };
+  const fill: Record<string, string> = {
+    '{message}': resolveMessage(values.message ?? '', venue),
+    '{name}': (values.name ?? '').trim(),
+    '{address}': (values.address ?? '').trim(),
+    '{link}': (values.link ?? '').trim(),
+  };
+  return template
+    .split('\n')
+    .map(line => {
+      const tokens = LAYOUT_TOKENS.filter(token => line.includes(token));
+      if (tokens.length && tokens.every(token => !fill[token])) return null;
+      return tokens.reduce((text, token) => text.split(token).join(fill[token]), line).trimEnd();
+    })
+    .filter((line): line is string => line !== null)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/* ── Shares kept while signed out (tracker 2) ── */
+
+export type PendingShare = { link: string; sharedText?: string; at: number };
+const PENDING = 'unsaved:md-pending-shares';
+
+export function readPendingShares(): PendingShare[] {
+  try {
+    const items = JSON.parse(localStorage.getItem(PENDING) ?? '[]');
+    return Array.isArray(items) ? items.filter(item => typeof item?.link === 'string' && typeof item.at === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePending(items: PendingShare[]) {
+  try { localStorage.setItem(PENDING, JSON.stringify(items.slice(0, 20))); } catch { /* storage unavailable */ }
+}
+
+export function keepPendingShare(share: PendingShare) {
+  writePending([share, ...readPendingShares().filter(item => item.link !== share.link)]);
+}
+
+export function dropPendingShare(link: string) {
+  const rest = readPendingShares().filter(item => item.link !== link);
+  writePending(rest);
+}
+
+/** Every kept share, removed from the phone's list (the caller adds them to the account). */
+export function takePendingShares(): PendingShare[] {
+  const items = readPendingShares();
+  if (items.length) writePending([]);
+  return items;
+}

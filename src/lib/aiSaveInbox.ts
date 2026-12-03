@@ -28,6 +28,8 @@ export type AiSaveItem = {
   ratings?: Record<number, VenueRating>;
   /** The AI Save results row these ratings belong to, so reopening a draft updates it instead of adding another. */
   resultId?: string;
+  /** MD's Settings (tracker 2): shared while signed out, kept on the phone, added after signing in. */
+  pending?: boolean;
 };
 
 /** Android lets a search run in the background for about three minutes; after that an unfinished one has stopped. */
@@ -98,6 +100,7 @@ export function storedResult({ result, message }: AiSaveItem): SharedVenueResult
 }
 
 export function describeItem(item: AiSaveItem, now = Date.now()): { title: string; body: string; ready: boolean } {
+  if (!item.finished && item.pending) return { title: 'Shared while signed out', body: 'Tap to find the venue.', ready: true };
   if (!item.finished) {
     return now - item.at < SEARCH_LIMIT_MS
       ? { title: 'AI Save is searching', body: 'The result will appear here.', ready: false }

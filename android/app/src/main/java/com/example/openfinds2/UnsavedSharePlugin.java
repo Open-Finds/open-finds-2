@@ -199,7 +199,8 @@ public class UnsavedSharePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             if (getActivity() instanceof ShareActivity activity
                     && activity.getShareId().equals(call.getString("id"))) {
-                AiSaveNotifications.ready(activity, activity.getTaskId(), Boolean.TRUE.equals(call.getBoolean("found", false)));
+                AiSaveNotifications.ready(activity, activity.getTaskId(), Boolean.TRUE.equals(call.getBoolean("found", false)),
+                        Boolean.TRUE.equals(call.getBoolean("saved", false)));
                 AiSaveService.stop(activity, activity.getShareId());
             }
             call.resolve();

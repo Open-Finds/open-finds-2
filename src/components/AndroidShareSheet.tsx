@@ -6,6 +6,7 @@ import { LoginPage } from '../pages/Login';
 import { useAuth } from '../context/AuthContext';
 import { nativeShare, sourceUrl, type AndroidShare, type SharedVenue, type SharedVenueProgress } from '../lib/aiSave';
 import { linkFromShare } from '../lib/shareTarget';
+import { dropPendingShare, isOn, keepPendingShare, readCached } from '../lib/mdSettings';
 
 const title = 'AI Save or Create Plan';
 
@@ -35,6 +36,15 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
   const link = parseShareLink(share.text);
   const initialProgress = useMemo(() => restoreProgress(share.checkpoint, owner), [share.checkpoint, owner]);
   const dismiss = () => { void nativeShare.dismiss({ id: share.id }).catch(() => {}); };
+  /** MD's Settings, tracker 2: before anyone is signed in, the last account on this phone decides. Off by default. */
+  const keepSignedOut = isOn(readCached(owner), 'keepSignedOutShares');
+
+  // Kept on the phone while the session is checked or nobody is signed in; once signed in, AI Save keeps it under Notifications.
+  useEffect(() => {
+    if (!link) return;
+    if (owner) dropPendingShare(link);
+    else if (keepSignedOut) keepPendingShare({ link, sharedText: share.text, at: Date.now() });
+  }, [link, owner, keepSignedOut, share.text]);
 
   useEffect(() => {
     let active = true;
@@ -67,7 +77,7 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     <AiSaveDialog key={share.id + ':' + owner} compact link={link} sharedText={share.text} onClose={dismiss} closeRequest={closeRequest}
       onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
       onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
-      onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }}
+      onReady={(found, saved) => { void nativeShare.ready({ id: share.id, found, saved }).catch(() => {}); }}
       initialProgress={initialProgress}
       onProgress={({ candidates, verified, identification }) => {
         if (!candidates && !verified && !identification?.metadata) return;
@@ -94,7 +104,8 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
       <img className="size-8 rounded-lg" src="/icon-512.png" alt="The Unsaved" />
       <DialogTitle>{title}</DialogTitle>
       <DialogDescription>{!link && !share.images ? 'Share a venue link or screenshots of a post to continue.'
-        : loading ? 'Checking your session…' : link ? 'Sign in to continue with this link.' : 'Sign in to continue with these screenshots.'}</DialogDescription>
+        : loading ? (keepSignedOut && link ? 'Checking your session… This link is kept on this phone.' : 'Checking your session…')
+        : link && keepSignedOut ? "Saved on this phone. Sign in now, or later in the app, and it's added to your account." : link ? 'Sign in to continue with this link.' : 'Sign in to continue with these screenshots.'}</DialogDescription>
       {(link || !!share.images) && !loading && <LoginPage compact />}
     </DialogContent>
   </Dialog>;

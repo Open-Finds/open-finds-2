@@ -27,7 +27,7 @@ final class AiSaveNotifications {
                 .build();
     }
 
-    static void ready(Context context, int taskId, boolean found) {
+    static void ready(Context context, int taskId, boolean found, boolean saved) {
         channel(context, READY, "AI Save results", NotificationManager.IMPORTANCE_HIGH);
         Intent open = new Intent(context, AiSaveReturnActivity.class);
         open.putExtra(AiSaveReturnActivity.TASK_ID, taskId);
@@ -36,8 +36,8 @@ final class AiSaveNotifications {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new NotificationCompat.Builder(context, READY)
                 .setSmallIcon(R.drawable.ic_stat_unsaved)
-                .setContentTitle(found ? "Your AI Save is ready" : "No venue found")
-                .setContentText(found ? "Tap to check it and save." : "Tap to search for it yourself.")
+                .setContentTitle(saved ? "Venue saved" : found ? "Your AI Save is ready" : "No venue found")
+                .setContentText(saved ? "Saved in the background. Tap to open it." : found ? "Tap to check it and save." : "Tap to search for it yourself.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(tap)
                 .setAutoCancel(true)

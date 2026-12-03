@@ -6,7 +6,7 @@ import { HomeDashboard } from './pages/HomeDashboard';
 import { UnifiedPlanner } from './pages/UnifiedPlanner';
 import { EventsPage } from './pages/Events';
 import { DashboardPage } from './pages/Dashboard';
-import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
+import { putInInbox, useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
 import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
+import { takePendingShares } from './lib/mdSettings';
 import { Capacitor } from '@capacitor/core';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
@@ -130,7 +131,14 @@ function AppInner() {
   const [unreadCount, setUnreadCount] = useState(0);
   /** An AI Save result opened from Notifications. */
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
-  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished).length;
+  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished || item.pending).length;
+  // MD's Settings, tracker 2: posts shared while signed out wait under Notifications once you sign in.
+  useEffect(() => {
+    if (!session) return;
+    void (async () => {
+      for (const share of takePendingShares()) await putInInbox({ link: share.link, sharedText: share.sharedText, at: share.at, finished: false, pending: true });
+    })().catch(() => undefined);
+  }, [session]);
   const bellCount = unreadCount + aiSaveWaiting;
   const { onboardingCompleted, setOnboardingCompleted, profileLoaded, passwordRecovery, username, dietaryPreferences, refreshProfile, premiumUnlocked } = useAuth();
   useEffect(() => {
