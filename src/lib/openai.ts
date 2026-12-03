@@ -578,10 +578,16 @@ export function captionHandles(meta: MetaResult | null | undefined, sharedText?:
  * again a second later, with the same attempt id, is refused by staging as a double tap ("AI Save is busy").
  */
 /**
- * What readPostCaption last read for an AI Save, kept for the AI step that follows it, used once. Held in memory only
- * (never saved with the progress), so a later Retry reads the post afresh.
+ * What readPostCaption read for an AI Save, kept for every AI step of the same run (the plain try and the try with
+ * web search). Held in memory only, never saved with the progress, and forgotten when a new run starts (Retry), so a
+ * retry reads the post afresh.
  */
 const lastRead = new WeakMap<VenueExtractionProgress, { link: string; fetched: MetaResult | null; error?: unknown }>();
+
+/** A new AI Save run is starting (the first try, or a Retry): read the post again instead of reusing the last read. */
+export function forgetPostRead(progress: VenueExtractionProgress | undefined): void {
+  if (progress) lastRead.delete(progress);
+}
 
 export async function readPostCaption(link: string, progress: VenueExtractionProgress, attemptId?: string): Promise<string[]> {
   if (!progress.metadata) {
@@ -651,7 +657,6 @@ export async function extractVenuesFromLink(
   try {
     const progress = options?.progress;
     const read = progress ? lastRead.get(progress) : undefined;
-    if (progress && read) lastRead.delete(progress);
     if (progress?.metadata) fetched = progress.metadata;
     else if (read?.link === link) {
       if (read.error !== undefined) throw read.error;

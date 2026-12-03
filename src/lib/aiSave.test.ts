@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   mentioned: { names: null as string[] | null },
 }));
 vi.mock('./openai', () => ({
-  extractVenuesFromLink: mocks.extract, hasSourceAddress: () => false,
+  extractVenuesFromLink: mocks.extract, hasSourceAddress: () => false, forgetPostRead: () => undefined,
   readPostCaption: (...args: unknown[]) => mocks.caption(...args) ?? Promise.resolve([]),
   captionPlainText: (meta?: { ogDescription?: string }) => meta?.ogDescription ?? '', captionFromShare: (text?: string) => text ?? '',
   mentionedInSource: (_progress: unknown, ...names: string[]) => !mocks.mentioned.names || names.some(name => mocks.mentioned.names!.includes(name)),

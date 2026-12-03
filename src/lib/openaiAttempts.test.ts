@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { extractVenuesFromLink, NO_CAPTION_MESSAGE, readPostCaption } from './openai';
+import { extractVenuesFromLink, forgetPostRead, NO_CAPTION_MESSAGE, readPostCaption } from './openai';
 
 vi.mock('./edgeAuth', () => ({ edgeAuthHeaders: async () => ({}) }));
 
@@ -78,7 +78,23 @@ describe('attempt ids in AI Save requests', () => {
     const attemptId = '66666666-6666-4666-8666-666666666666';
     await readPostCaption(link, progress, attemptId);
     await expect(extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId })).rejects.toThrow(NO_CAPTION_MESSAGE);
+    forgetPostRead(progress); // Retry starts a new run
     await extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId });
     expect(sent('/extract-venue-meta')).toHaveLength(2);
+  });
+
+  // A Facebook post with nothing read does not stop the run, so the AI is asked twice (plain, then with web search).
+  it('reads an unreadable Facebook post once across the plain and web-search tries', async () => {
+    const fb = 'https://www.facebook.com/share/r/1DwDJL1e8h/';
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ platform: 'facebook', contentType: 'profile', url: fb, handle: 'share', fetched: false }))
+      .mockResolvedValueOnce(aiAnswer()).mockResolvedValueOnce(aiAnswer());
+    const progress = {};
+    const attemptId = '77777777-7777-4777-8777-777777777777';
+    await readPostCaption(fb, progress, attemptId);
+    await extractVenuesFromLink(fb, { verifySeparately: true, progress, attemptId, search: false });
+    await extractVenuesFromLink(fb, { verifySeparately: true, progress, attemptId, search: true });
+    expect(sent('/extract-venue-meta')).toHaveLength(1);
+    expect(sent('/ai-proxy')).toHaveLength(2);
   });
 });

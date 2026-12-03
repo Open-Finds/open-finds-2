@@ -5,7 +5,7 @@ import { findByName, onlyExactName, sameName } from './aiSaveNameHint';
 import { quietLocation } from './geolocation';
 import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
-import { captionFromShare, captionPlainText, extractVenuesFromLink, hasSourceAddress, mentionedInSource, readPostCaption, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
+import { captionFromShare, captionPlainText, extractVenuesFromLink, forgetPostRead, hasSourceAddress, mentionedInSource, readPostCaption, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
 import { knownVenueLookup, noteHandles, rememberHandles, saveKnownVenue, typeForCategory, venuesForHandles, type KnownVenue } from './knownVenues';
 import { supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
 import { shareOrCopy, shareTextOnly } from './invite';
@@ -363,6 +363,8 @@ export async function identifySharedVenue(input: string, progress: SharedVenuePr
 async function identifyFromPost(input: string, progress: SharedVenueProgress): Promise<SharedVenueResult> {
   let stage: SharedVenueIssue['stage'] = 'identify';
   let link: string | undefined;
+  // Each run (the first try, or a Retry) reads the post afresh; within a run it is read once.
+  forgetPostRead(progress.identification);
   try {
     link = sourceUrl(input);
     const mapsLink = isGoogleMapsLink(link);
