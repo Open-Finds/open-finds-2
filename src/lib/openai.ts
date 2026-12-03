@@ -574,14 +574,24 @@ export function captionHandles(meta: MetaResult | null | undefined, sharedText?:
 
 /**
  * Reads the post (its caption, no AI) into `progress.metadata`, so AI Save can look for a venue it already knows before
- * asking the AI. The AI step then reuses what was read. A failure is left for the AI step, which reads again and reports it.
+ * asking the AI. The AI step then reuses what was read, including an empty read or a failure: reading the same post
+ * again a second later, with the same attempt id, is refused by staging as a double tap ("AI Save is busy").
  */
+/**
+ * What readPostCaption last read for an AI Save, kept for the AI step that follows it, used once. Held in memory only
+ * (never saved with the progress), so a later Retry reads the post afresh.
+ */
+const lastRead = new WeakMap<VenueExtractionProgress, { link: string; fetched: MetaResult | null; error?: unknown }>();
+
 export async function readPostCaption(link: string, progress: VenueExtractionProgress, attemptId?: string): Promise<string[]> {
   if (!progress.metadata) {
     try {
-      const meta = withSharedCaption(await fetchPageMeta(link, true, attemptId), progress.sharedText, link);
+      const fetched = await fetchPageMeta(link, true, attemptId);
+      lastRead.set(progress, { link, fetched });
+      const meta = withSharedCaption(fetched, progress.sharedText, link);
       if (meta && (meta.fetched || meta.oembedTitle || meta.ogDescription || meta.metaDescription)) progress.metadata = meta;
     } catch (cause) {
+      lastRead.set(progress, { link, fetched: null, error: cause });
       console.warn('[ai-save] could not read the post before the AI step', cause);
     }
   }
@@ -639,7 +649,14 @@ export async function extractVenuesFromLink(
   const sharedText = options?.progress?.sharedText;
   let fetched: MetaResult | null;
   try {
-    fetched = options?.progress?.metadata ?? await fetchPageMeta(link, !!options?.verifySeparately, attemptId);
+    const progress = options?.progress;
+    const read = progress ? lastRead.get(progress) : undefined;
+    if (progress && read) lastRead.delete(progress);
+    if (progress?.metadata) fetched = progress.metadata;
+    else if (read?.link === link) {
+      if (read.error !== undefined) throw read.error;
+      fetched = read.fetched;
+    } else fetched = await fetchPageMeta(link, !!options?.verifySeparately, attemptId);
   } catch (error) {
     // The server could not read the post, but the phone already has its caption: carry on with that.
     if (captionFromShare(sharedText).length < 3) throw error;
