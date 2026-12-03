@@ -114,6 +114,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [rows, setRows] = useState<VenueRow[]>();
   /** What is shown came from The Unsaved's own venues (same post, or the venue's account), with no AI. */
   const [known, setKnown] = useState(false);
+  /** How the known venue was found: by the venue's account (before any AI) or by the name the AI read; unsure: name alone. */
+  const [knownHow, setKnownHow] = useState<{ from: 'account' | 'name'; unsure: boolean }>({ from: 'account', unsure: false });
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   /** In a browser, closed while still searching: out of the way until the result is ready. */
   const [hidden, setHidden] = useState(false);
@@ -247,6 +249,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       void writeProgress(link, progress.current);
       setRows(result.rows);
       setKnown(!!result.known);
+      setKnownHow({ from: result.knownFrom ?? 'account', unsure: !!result.unsure });
       // Venues Google confirmed, and that the post itself names, start ticked; the rest are the user's choice.
       setTicked(new Set((result.rows ?? []).flatMap((row, index) => row.verified && row.mentioned !== false && row.venue.address.trim() ? [index] : [])));
       setVenue(result.venue);
@@ -295,6 +298,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           foundBy: foundByFrom(identification?.metadata, captionFromShare(identification?.sharedText ?? sharedText), false),
           aiVenueName: aiAnswer.current?.name, aiVenueAddress: aiAnswer.current?.address,
           venueCount: result.rows?.length ?? (candidate ? 1 : 0), durationMs: Date.now() - searchStarted.current,
+          fromOurVenues: progress.current.fromOurVenues ?? 0, usedWebSearch: !!progress.current.searched,
         })).catch(() => undefined);
         searchStarted.current = undefined;
       }
@@ -380,6 +384,22 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const readTags = (venueName: string, fromGoogle: boolean): string[] => {
     const first = progress.current.candidates?.[0];
     return first && (fromGoogle || first.name.trim().toLowerCase() === venueName.trim().toLowerCase()) ? first.tags : [];
+  };
+
+  /**
+   * "Not here? Search by name": the venue we have was found by its name alone, and it is not the one. The search box opens with
+   * the name already in it and runs once; nothing is saved until the user picks a place.
+   */
+  const searchByName = () => {
+    const query = venue?.name ?? '';
+    signals.current.edited = true;
+    setKnown(false);
+    setVenue(undefined);
+    setPosition(undefined);
+    setEditing(true);
+    setError('');
+    setPlaceQuery(query);
+    if (query) autoSearch.current?.(query);
   };
 
   /** The venues already known are not what the post is about: ask the AI, as for a post never saved before. */
@@ -654,6 +674,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     (issue?.reason === 'ambiguous' || issue?.reason === 'no_match');
   /** Only Google places are offered to pick from. What the AI read is shown in the fields, never as a choice. */
   const googlePlaces = candidates.filter(candidate => candidate.lat != null && candidate.lon != null);
+  /** The first venue in the list with no address, offered through "Search by name" instead of its own card. */
+  const unsureIndex = rows?.findIndex((row, index) => !savedRows[index] && !row.venue.address.trim()) ?? -1;
+  const unsureRow = unsureIndex >= 0 ? unsureIndex : undefined;
+  /** Venues shown as cards: those with an address, and any already saved. */
+  const listedRows = rows?.filter((row, index) => !!savedRows[index] || !!row.venue.address.trim()).length ?? 0;
   /** Something here is still unsaved, so say where it waits. */
   const unfinished = !busy && !sharing && !saved && (!rows || rows.some((_, index) => !savedRows[index]));
   const validDetails = Boolean(name.trim() && address.trim());
@@ -699,7 +724,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
         <DialogDescription aria-live="polite">{busy ? (issue?.stage === 'verify' ? 'Verifying venue…' : 'Finding the venue…')
           : sharing ? 'Recommend this venue to a friend.'
-          : rows ? `We found ${rows.length} venues. Tick the ones to save.`
+          : rows ? (listedRows ? `We found ${listedRows} ${listedRows === 1 ? 'venue' : 'venues'}. Tick the ones to save.` : "We're unsure of the venues in this post.")
           : choosing && issue?.areaOnly ? `This post doesn't name the place, only the area (${issue.areaOnly.area}). It says where the walk starts, so you can save that instead.`
           : choosing ? (issue?.weak ? "We couldn't find an exact match. These are the closest Google results."
             : 'We found a few possible matches on Google Maps. Choose the correct one to save.')
@@ -727,6 +752,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             // The overlay stays fast: an unchecked address is saved as it is and fixed later on the venue's page.
             // Edit is offered only where nothing could be saved without it.
             const needsAddress = !done && !hasAddress;
+            // Venues with no address are not listed one by one: one line under the list offers to search for them (founder, 3 Dec 2026).
+            if (needsAddress && editingRow !== index) return null;
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
@@ -766,6 +793,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             </div>;
           })}
         </div>
+        {unsureRow !== undefined && editingRow === undefined && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border p-3">
+          <p className="min-w-0 text-small text-muted-foreground">We're unsure of the rest of the venues, try searching by name.</p>
+          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={() => setEditingRow(unsureRow)}>Search by name</Button>
+        </div>}
         <Button disabled={saving || editingRow !== undefined || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${[...ticked].filter(index => !savedRows[index]).length})`}
         </Button>
@@ -865,8 +896,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </div>
       </>}
       {known && !busy && !sharing && !saved && Object.keys(savedRows).length === 0 && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
-        <p className="min-w-0 text-small text-muted-foreground">Already in The Unsaved, so this was found without AI.</p>
-        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={searchWithAi}>Not right? Search with AI</Button>
+        {/* Kept basic (founder, 3 Dec 2026): a venue we already have reads like any Google-confirmed venue. */}
+        <p className="min-w-0 text-small text-muted-foreground">{knownHow.unsure ? 'Please verify with Google.' : 'Confirmed on Google Maps'}</p>
+        {knownHow.unsure && venue
+          ? <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={searchByName}>Not here? Search by name</Button>
+          : <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={searchWithAi}>Not right? Search again</Button>}
       </div>}
       {shotsHint && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
         <p className="min-w-0 text-small text-muted-foreground">Wrong venue, or one missing? If it's only shown in the {postWord}, add screenshots.</p>

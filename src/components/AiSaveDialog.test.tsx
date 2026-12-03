@@ -634,15 +634,18 @@ describe('A post that names several venues', () => {
   };
   const box = (name: string) => screen.getByRole('checkbox', { name: `Save ${name}` });
 
-  it('lists every venue, with the ones Google confirmed ticked and the rest left to the user', async () => {
+  // Founder, 3 Dec 2026: a venue with no address is not a card of its own; one line offers to search for the rest.
+  it('lists the venues with an address, confirmed ones ticked, and one line for the rest', async () => {
     await startRows();
-    expect(screen.getByText('We found 3 venues. Tick the ones to save.')).toBeInTheDocument();
+    expect(screen.getByText('We found 2 venues. Tick the ones to save.')).toBeInTheDocument();
     expect(box('Alpha')).toHaveAttribute('aria-checked', 'true');
     expect(box('Beta')).toHaveAttribute('aria-checked', 'false');
-    expect(box('Gamma')).toBeDisabled();
+    expect(screen.queryByRole('checkbox', { name: 'Save Gamma' })).not.toBeInTheDocument();
     expect(screen.getByText('Confirmed on Google Maps')).toBeInTheDocument();
     expect(screen.getByText('Address not checked on Google. Verify before you go!')).toBeInTheDocument();
-    expect(screen.getByText('This venue cannot be saved without an address.')).toBeInTheDocument();
+    expect(screen.queryByText('This venue cannot be saved without an address.')).not.toBeInTheDocument();
+    expect(screen.getByText("We're unsure of the rest of the venues, try searching by name.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search by name' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
   });
@@ -684,9 +687,6 @@ describe('A post that names several venues', () => {
     expect(box('Beta')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByText('Beta'));
     expect(box('Beta')).toHaveAttribute('aria-checked', 'false');
-    // A venue with no address cannot be ticked from its card either.
-    fireEvent.click(screen.getByText('This venue cannot be saved without an address.'));
-    expect(box('Gamma')).toHaveAttribute('aria-checked', 'false');
   });
 
   it('saves only the ticked venues, then offers Quick Share for each saved one and comes back to the list', async () => {
@@ -716,12 +716,13 @@ describe('A post that names several venues', () => {
     expect(screen.getAllByRole('button', { name: 'Add to collection' }).map(button => button.dataset.venue)).toEqual(['id-Alpha', 'id-Beta']);
   });
 
-  // The screen said "Tap Edit to add the street address" with no Edit button (1 Dec).
-  it('offers Edit only on a venue with no address, and saves what was typed', async () => {
+  // "Search by name" opens the search we already have for the first venue with no address (founder, 3 Dec 2026).
+  it('searches by name for a venue with no address, and saves what was found or typed', async () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     await startRows();
     expect(screen.queryByRole('button', { name: 'Edit Alpha' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Gamma' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search by name' }));
+    expect(screen.getByRole('group', { name: 'Edit Gamma' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save selected/ })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '9 King St, Newtown NSW' } });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -731,13 +732,20 @@ describe('A post that names several venues', () => {
       expect.objectContaining({ name: 'Gamma', address: '9 King St, Newtown NSW', lat: null, lon: null }), link);
   });
 
-  it('leaves a venue as it was when editing is cancelled or nothing changed', async () => {
+  it('leaves a venue as it was when the search is cancelled', async () => {
     await startRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Gamma' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search by name' }));
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'Somewhere else' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByText('No address found')).toBeInTheDocument();
-    expect(box('Gamma')).toBeDisabled();
+    expect(screen.queryByRole('checkbox', { name: 'Save Gamma' })).not.toBeInTheDocument();
+    expect(screen.getByText("We're unsure of the rest of the venues, try searching by name.")).toBeInTheDocument();
+  });
+
+  it('says it is unsure when no venue in the list has an address', async () => {
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [gamma], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(screen.getByText("We're unsure of the venues in this post.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search by name' })).toBeEnabled();
   });
 
   // The overlay is meant to be fast (2 Dec): an unchecked address is saved as it is, and fixed later on the venue page.
@@ -1054,19 +1062,45 @@ describe('tracking the success rate', () => {
   });
 });
 
+describe('a venue found among ours by the name the AI read (3 Dec 2026)', () => {
+  beforeEach(() => vi.resetAllMocks());
+  const known = { ...venue, knownVenueId: 'venue-1' };
+
+  it('reads like any Google-confirmed venue and offers to search again', async () => {
+    await start({ venue: known, candidates: [candidate], known: true, knownFrom: 'name' });
+    expect(screen.getByText('Confirmed on Google Maps')).toBeTruthy();
+    mocks.identifySharedVenue.mockResolvedValueOnce({ venue: { ...venue, name: 'Other cafe' }, candidates: [candidate] });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Not right? Search again' })); });
+    expect(mocks.identifySharedVenue.mock.calls[1][1]).toMatchObject({ skipKnown: true });
+    expect(screen.getByText('Other cafe')).toBeTruthy();
+  });
+
+  it('found by name alone: asks to verify with Google and searches by name when it is not', async () => {
+    await start({ venue: known, candidates: [candidate], known: true, knownFrom: 'name', unsure: true });
+    expect(screen.getByText('Please verify with Google.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Not right? Search again' })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Not here? Search by name' })); });
+    expect(screen.getByLabelText('Change location: search Google Places')).toHaveValue(venue.name);
+    expect(screen.queryByText('Please verify with Google.')).toBeNull();
+    // Nothing was saved, and AI Save did not start again.
+    expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
+    expect(mocks.identifySharedVenue).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a venue already known, found without AI (2 Dec 2026)', () => {
   beforeEach(() => vi.resetAllMocks());
 
   it('says so, saves it onto the shared venue, and offers to search with AI instead', async () => {
     const known = { ...venue, knownVenueId: 'venue-1' };
     await start({ venue: known, candidates: [candidate], known: true });
-    expect(screen.getByText('Already in The Unsaved, so this was found without AI.')).toBeTruthy();
+    expect(screen.getByText('Confirmed on Google Maps')).toBeTruthy();
     mocks.identifySharedVenue.mockResolvedValueOnce({ venue: { ...venue, name: 'Other cafe' }, candidates: [candidate] });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Not right? Search with AI' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Not right? Search again' })); });
     const progress = mocks.identifySharedVenue.mock.calls[1][1];
     expect(progress).toMatchObject({ skipKnown: true });
     expect(progress.known).toBeUndefined();
-    expect(screen.queryByText('Already in The Unsaved, so this was found without AI.')).toBeNull();
+    expect(screen.queryByText('Confirmed on Google Maps')).toBeNull();
     expect(screen.getByText('Other cafe')).toBeTruthy();
   });
 
@@ -1076,7 +1110,7 @@ describe('a venue already known, found without AI (2 Dec 2026)', () => {
     await start({ venue: known, candidates: [candidate], known: true });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })); });
     expect(mocks.saveSharedVenue).toHaveBeenCalledWith(known, link);
-    expect(screen.queryByText('Already in The Unsaved, so this was found without AI.')).toBeNull();
+    expect(screen.queryByText('Confirmed on Google Maps')).toBeNull();
   });
 
   it('says it cannot reach the server when the request never got there', async () => {

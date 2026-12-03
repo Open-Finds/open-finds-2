@@ -6,7 +6,7 @@ import { quietLocation } from './geolocation';
 import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
 import { captionFromShare, captionPlainText, extractVenuesFromLink, forgetPostRead, hasSourceAddress, mentionedInSource, readPostCaption, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
-import { knownVenueLookup, noteHandles, rememberHandles, saveKnownVenue, typeForCategory, venuesForHandles, type KnownVenue } from './knownVenues';
+import { knownVenueLookup, noteHandles, rememberHandles, saveKnownVenue, typeForCategory, venuesForHandles, venuesForNames, type KnownVenue } from './knownVenues';
 import { supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
 import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
@@ -95,8 +95,15 @@ export type SharedVenue = PublicVenue & {
 
 export type SharedVenueProgress = {
   checkedSaved?: boolean;
-  /** Venues already known for this post (same post or the venue's account), found before any AI. Kept for a reopened screen. */
+  /** Venues The Unsaved already has for this post, kept for a reopened screen: from the venue's @account (before any AI) or
+   * from the names the AI read (venues_for_names). */
   known?: SharedVenue[];
+  /** How the known venues were found. Missing means the venue's account (saved before this field existed). */
+  knownFrom?: 'account' | 'name';
+  /** A known venue found by name alone (the post gave no place): the screen asks "Not here? Search by name". */
+  knownUnsure?: boolean;
+  /** How many of this attempt's venues came from our venues, with no Google check or web search. For the result log. */
+  fromOurVenues?: number;
   /** The user said the known venues are not what the post is about: the AI runs as before. */
   skipKnown?: boolean;
   /** The post's @accounts were checked against known venues. */
@@ -247,8 +254,12 @@ export type SharedVenueResult = {
   /** A post that names several venues (up to MAX_VENUES), each checked against Google. */
   rows?: VenueRow[];
   issue?: SharedVenueIssue;
-  /** Found in The Unsaved's own venues, with no AI: the screen offers "Not right? Search with AI". */
+  /** Found in The Unsaved's own venues: the screen offers to search again. */
   known?: boolean;
+  /** How the known venues were found: 'account' before any AI, 'name' from the names the AI read. */
+  knownFrom?: 'account' | 'name';
+  /** Found by name alone, with no place to confirm it: the screen asks "Not here? Search by name". */
+  unsure?: boolean;
 };
 
 /** A shared venue as AI Save offers it: Google-confirmed, so it carries its coordinates. */
@@ -258,13 +269,54 @@ function asSharedVenue(venue: KnownVenue, link: string): SharedVenue {
 }
 
 /** Known venues as a result: one is offered on its own, several as a list to tick (all Google-confirmed). */
-function knownResult(venues: SharedVenue[], progress: SharedVenueProgress): SharedVenueResult {
+function knownResult(venues: SharedVenue[], progress: SharedVenueProgress, from: 'account' | 'name' = progress.knownFrom ?? 'account',
+  unsure = progress.knownUnsure ?? false): SharedVenueResult {
   progress.known = venues;
+  progress.knownFrom = from;
+  progress.knownUnsure = unsure;
   const candidates = venues.map((venue, index): ExtractedVenueItem => ({
     name: venue.name, address: venue.address, type: venue.type, order: index + 1, tags: [], lat: venue.lat, lon: venue.lon,
   }));
-  if (venues.length === 1) return { venue: venues[0], candidates, known: true };
-  return { rows: venues.map(venue => ({ venue, verified: true })), candidates, known: true };
+  const flags = { known: true, knownFrom: from, ...(unsure ? { unsure: true } : {}) };
+  if (venues.length === 1) return { venue: venues[0], candidates, ...flags };
+  return { rows: venues.map(venue => ({ venue, verified: true })), candidates, ...flags };
+}
+
+/**
+ * Founder's order (3 Dec 2026): after the cheap AI reads the post, each venue it found is looked up among our Google-confirmed
+ * venues. Those are offered with no Google check and no web search; only the rest go on to Google. Returns null when none is
+ * ours (or the lookup failed), so AI Save carries on exactly as before.
+ *
+ * - One venue, ours: offered on its own ("Not here? Search by name" when the post gave no place to confirm it).
+ * - Several, all ours: a list to tick. Several, some ours: ours are confirmed, the rest are checked on Google as before.
+ */
+async function fromOurVenues(candidates: ExtractedVenueItem[], progress: SharedVenueProgress, link: string): Promise<SharedVenueResult | null> {
+  const asked = candidates.slice(0, MAX_VENUES).filter(item => item.name?.trim());
+  if (!asked.length) return null;
+  const found = await venuesForNames(asked).catch(cause => {
+    console.warn('[ai-save] our venue lookup failed; checking Google as before', cause);
+    return [] as Awaited<ReturnType<typeof venuesForNames>>;
+  });
+  // Several venues: only a sure match is used; a name with no place is checked on Google like any other.
+  const ours = asked.map((item, index) => {
+    const venue = found[index];
+    if (!venue || (asked.length > 1 && !venue.sure)) return null;
+    return { ...asSharedVenue(venue, link), tags: item.tags ?? [] } satisfies SharedVenue;
+  });
+  const count = ours.filter(Boolean).length;
+  if (!count) return null;
+  progress.fromOurVenues = count;
+  if (asked.length === 1) return knownResult([ours[0]!], progress, 'name', !found[0]!.sure);
+  if (count === asked.length) return knownResult(ours as SharedVenue[], progress, 'name', false);
+  const rest = asked.filter((_, index) => !ours[index]);
+  const checked = await findBranches(await verifyEach(rest, link, progress.attemptId, progress.identification),
+    progress.identification, link, progress.attemptId, MAX_VENUES);
+  let next = 0;
+  progress.rows = asked.map((_, index) => {
+    const venue = ours[index];
+    return venue ? { venue, verified: true } : checked[next++];
+  }).filter((row): row is VenueRow => !!row);
+  return { rows: progress.rows, candidates };
 }
 
 async function previouslySaved(link: string): Promise<SavedVenue | undefined> {
@@ -386,7 +438,8 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
         return { saved: mine, venue: { name, address, type, link, lat, lon, tags: tags ?? [] }, candidates: [] };
       }
       progress.checkedSaved = true;
-      if (others.length && !progress.skipKnown) return knownResult(others.map(venue => asSharedVenue(venue, link as string)), progress);
+      // Someone else's save of the same post is no longer reused (founder, 3 Dec 2026: one venue has many posts, so the venue
+      // names the AI reads are checked against our venues instead; see fromOurVenues). Only the user's own save counts here.
     }
     stage = 'identify';
     progress.attemptId ??= await attemptIdFor(link);
@@ -418,6 +471,13 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
       progress.identification ??= {};
       readByAI = true;
       progress.candidates = await identify(false);
+      // Our venues first: a venue The Unsaved already has needs no Google check and no web search.
+      if (!progress.skipKnown) {
+        stage = 'lookup';
+        const ours = await fromOurVenues(progress.candidates, progress, url);
+        stage = 'identify';
+        if (ours) return ours;
+      }
       if (!hasAddressEvidence(progress.candidates)) {
         // Name first: Google's search for the venue name (ranked near the phone) before any AI guess about where it is.
         if (!progress.nameSearched) {
