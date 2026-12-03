@@ -2,8 +2,11 @@ import { Capacitor } from '@capacitor/core';
 import { MAX_SCREENSHOTS } from './aiSaveScreenshots';
 import { NO_CAPTION_MESSAGE, UserFacingError } from './openai';
 
-/** What AI Save says when a post gave it no caption to read: screenshots are the way forward. */
-export const NO_CAPTION_SHOTS = "This post has no caption, so we couldn't save it. Add screenshots that show the venue and we'll try again!";
+/**
+ * What AI Save says when it could not read a post's caption: screenshots are the way forward. Usually the post has a caption
+ * and the platform did not let our server read it (3 Dec 2026), so it never says the post has none.
+ */
+export const NO_CAPTION_SHOTS = "We couldn't read this post's caption. Add screenshots that show the venue and we'll try again!";
 /** What AI Save says when it read the post but found no venue in it. */
 export const NOT_FOUND_SHOTS = "Sorry, we couldn't AI Save this. Add screenshots and we'll try again!";
 

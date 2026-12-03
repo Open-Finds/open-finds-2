@@ -138,6 +138,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const openedAt = useRef(Date.now());
   const shownMs = useRef<number>();
   const [savedRows, setSavedRows] = useState<Record<number, SavedVenue>>({});
+  /** Venues of the list found through "Search by name", in the order found: shown after the others, where the user searched. */
+  const [searchedRows, setSearchedRows] = useState<number[]>([]);
+  /** Places found by the user's own search that are ticked to save together (two or more: "Save selected"). */
+  const [pickedPlaces, setPickedPlaces] = useState<number[]>([]);
   /** The waiting result under Notifications: what AI Save found, plus what the user has since saved, edited or rated. */
   const draft = useRef<AiSaveItem | undefined>(stored);
   const shownResult = useRef<SharedVenueResult>();
@@ -248,12 +252,14 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       progressListener.current?.(progress.current);
       void writeProgress(link, progress.current);
       setRows(result.rows);
+      setSearchedRows([]);
       setKnown(!!result.known);
       setKnownHow({ from: result.knownFrom ?? 'account', unsure: !!result.unsure });
       // Venues Google confirmed, and that the post itself names, start ticked; the rest are the user's choice.
       setTicked(new Set((result.rows ?? []).flatMap((row, index) => row.verified && row.mentioned !== false && row.venue.address.trim() ? [index] : [])));
       setVenue(result.venue);
       setCandidates(result.candidates);
+      setPickedPlaces([]);
       const candidate = result.venue ?? result.candidates[0];
       if (!aiAnswer.current && candidate?.name?.trim()) aiAnswer.current = { name: candidate.name, address: candidate.address ?? '' };
       setName(candidate?.name ?? '');
@@ -502,6 +508,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       // Ranked near the phone when location is already allowed (never asks), so "Boulangerie de Saigon" finds the local one.
       const found = await searchGooglePlaces(query, progress.current.attemptId, await quietLocation());
       if (found.length || automatic === undefined) {
+        setPickedPlaces([]);
         setCandidates(found.map((place, index) => ({
           name: place.name, address: place.address, type: place.type ?? 'food', order: index + 1, tags: [], lat: place.lat, lon: place.lon,
           venueToken: place.venueToken,
@@ -609,6 +616,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   /** The user fixed a venue in the list (picked it on Google Maps, or typed it). It is ticked, ready to save. */
   const editRow = (index: number, row: VenueRow) => {
     if (!rows) return;
+    // A venue found through "Search by name" joins the list where the user searched, at the bottom (founder, 3 Dec 2026).
+    if (!rows[index]?.venue.address.trim() && row.venue.address.trim()) {
+      setSearchedRows(current => current.includes(index) ? current : [...current, index]);
+    }
     const next = rows.map((current, i) => i === index ? row : current);
     signals.current.edited = true;
     setRows(next);
@@ -646,6 +657,50 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setSaving(false);
   };
 
+  /**
+   * "Save selected": two or more places from the user's own search, saved together (a post naming two branches, 3 Dec 2026).
+   * Each is a Google place, so it is saved linked to the shared venue. The screen then shows them as a saved list.
+   */
+  const savePicked = async () => {
+    const picked = pickedPlaces.map(index => googlePlaces[index]).filter((place): place is ExtractedVenueItem => !!place);
+    if (picked.length < 2 || saving) return;
+    setSaving(true);
+    setError('');
+    const list: VenueRow[] = picked.map(place => ({ verified: true, venue: {
+      name: place.name, address: place.address, type: place.type, link, lat: place.lat, lon: place.lon,
+      tags: readTags(place.name, true), venueToken: place.venueToken,
+    } }));
+    const done: Record<number, SavedVenue> = {};
+    let failed = 0;
+    for (const [index, row] of list.entries()) {
+      try {
+        done[index] = await saveSharedVenue(row.venue, link);
+      } catch {
+        failed++;
+      }
+    }
+    setRows(list);
+    setSearchedRows([]);
+    setTicked(new Set(list.flatMap((_, index) => done[index] ? [] : [index])));
+    setSavedRows(done);
+    savedRef.current = done;
+    setPickedPlaces([]);
+    setEditing(false);
+    setManual(false);
+    setKnown(false);
+    setIssue(undefined);
+    setOfferShots(false);
+    const saved = Object.values(done);
+    if (saved.length) {
+      if (saved.length === list.length) dropDraft();
+      else keepDraft({ rows: list });
+      onSaved?.();
+      logResult('multiple', { name: saved[0].name, address: saved[0].address, count: saved.length, savedId: saved[0].id });
+    }
+    if (failed) setError(failed === 1 ? 'One venue could not be saved. Try again.' : `${failed} venues could not be saved. Try again.`);
+    setSaving(false);
+  };
+
   const startSharing = (forVenue?: SharedVenue) => {
     if (forVenue) setVenue(forVenue);
     setSharing(true);
@@ -677,6 +732,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   /** The first venue in the list with no address, offered through "Search by name" instead of its own card. */
   const unsureIndex = rows?.findIndex((row, index) => !savedRows[index] && !row.venue.address.trim()) ?? -1;
   const unsureRow = unsureIndex >= 0 ? unsureIndex : undefined;
+  /** Once anything in the list is saved, "Search by name" is no longer offered (founder, 3 Dec 2026). */
+  const anySaved = Object.keys(savedRows).length > 0;
+  /** The venue being searched for by name, shown in place of the "unsure" line, under the cards. */
+  const searchingRow = editingRow !== undefined && rows?.[editingRow] && !rows[editingRow].venue.address.trim() ? editingRow : undefined;
+  /** Cards in the order found by AI Save, then the ones found through "Search by name", where the user searched. */
+  const rowOrder = rows ? [...rows.keys()].filter(index => !searchedRows.includes(index)).concat(searchedRows.filter(index => index < rows.length)) : [];
   /** Venues shown as cards: those with an address, and any already saved. */
   const listedRows = rows?.filter((row, index) => !!savedRows[index] || !!row.venue.address.trim()).length ?? 0;
   /** Something here is still unsaved, so say where it waits. */
@@ -743,7 +804,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         <QuickSharePanel venue={venue} message={message} onMessage={setMessage} onBack={() => { setSharing(false); setError(''); }} />
       </> : rows ? <>
         <div role="group" aria-label="Venues found" className="grid gap-2">
-          {rows.map((row, index) => {
+          {rowOrder.map(index => {
+            const row = rows[index];
             const done = savedRows[index];
             const on = ticked.has(index) || !!done;
             const hasAddress = !!row.venue.address.trim();
@@ -752,8 +814,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             // The overlay stays fast: an unchecked address is saved as it is and fixed later on the venue's page.
             // Edit is offered only where nothing could be saved without it.
             const needsAddress = !done && !hasAddress;
-            // Venues with no address are not listed one by one: one line under the list offers to search for them (founder, 3 Dec 2026).
-            if (needsAddress && editingRow !== index) return null;
+            // Venues with no address are not listed one by one: one line under the list offers to search for them, and the
+            // search opens there, under the cards (founder, 3 Dec 2026).
+            if (needsAddress) return null;
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
@@ -793,7 +856,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             </div>;
           })}
         </div>
-        {unsureRow !== undefined && editingRow === undefined && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border p-3">
+        {searchingRow !== undefined ? <div className="rounded-lg border border-border bg-card p-3">
+          <VenueRowEditor row={rows[searchingRow]} attemptId={progress.current.attemptId} onDone={next => editRow(searchingRow, next)} onCancel={() => setEditingRow(undefined)} />
+        </div> : unsureRow !== undefined && !anySaved && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border p-3">
           <p className="min-w-0 text-small text-muted-foreground">We're unsure of the rest of the venues, try searching by name.</p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={() => setEditingRow(unsureRow)}>Search by name</Button>
         </div>}
@@ -838,16 +903,29 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </div>}
         {googlePlaces.length > 0 && !saved && <fieldset className="grid gap-2 text-sm">
           <legend className="text-label">Places found</legend>
+          {googlePlaces.length > 1 && <p className="text-small text-muted-foreground">Tap a place to use it. You can pick more than one.</p>}
           {googlePlaces.map((candidate, index) => {
-            const chosen = position?.lat === candidate.lat && position?.lon === candidate.lon && name === candidate.name && address === candidate.address;
+            const chosen = pickedPlaces.includes(index) || (pickedPlaces.length === 0 && position?.lat === candidate.lat
+              && position?.lon === candidate.lon && name === candidate.name && address === candidate.address);
             return <Button key={index} type="button" variant={chosen ? 'secondary' : 'outline'} aria-pressed={chosen}
               className="h-auto justify-start whitespace-normal py-2 text-left" onClick={() => {
-                setName(candidate.name); setAddress(candidate.address); setType(candidate.type);
-                setPosition(candidate.lat != null && candidate.lon != null ? { lat: candidate.lat, lon: candidate.lon } : undefined);
+                // Several places can be picked to save together (3 Dec 2026). With one picked, it fills the details as before.
+                const next = pickedPlaces.includes(index) ? pickedPlaces.filter(i => i !== index) : [...pickedPlaces, index];
+                setPickedPlaces(next);
+                const only = next.length === 1 ? googlePlaces[next[0]] : undefined;
+                if (only) {
+                  setName(only.name); setAddress(only.address); setType(only.type);
+                  setPosition(only.lat != null && only.lon != null ? { lat: only.lat, lon: only.lon } : undefined);
+                } else if (!next.length) {
+                  setPosition(undefined);
+                }
               }}>
               <span className="grid min-w-0"><span className="break-words font-semibold">{candidate.name}</span><span className="break-words text-muted-foreground">{candidate.address}</span></span>
             </Button>;
           })}
+          {pickedPlaces.length > 1 && <Button type="button" disabled={saving} onClick={() => void savePicked()}>
+            {saving ? 'Saving…' : `Save selected (${pickedPlaces.length})`}
+          </Button>}
         </fieldset>}
         <div className="grid gap-2 rounded-lg border p-3">
           <label className="grid gap-1 text-sm" htmlFor="ai-save-place-search">Change location: search Google Places</label>
@@ -863,9 +941,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         <label className="grid gap-1 text-sm">Address<Input required maxLength={500} value={address} onChange={event => { typed.current = true; setAddress(event.target.value); setPosition(undefined); }} /></label>
         {position && <p className="text-sm text-muted-foreground">Location chosen from Google Places. Editing the name or address removes it.</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || saving || !validDetails || correctionSaved}>
+          {/* Several places picked: "Save selected" above is the one main action. */}
+          {pickedPlaces.length < 2 && <Button type="submit" disabled={busy || saving || !validDetails || correctionSaved}>
             {correctionSaved ? 'Saved to My Venues' : saved ? 'Save changes manually' : position ? 'Save this place' : 'Save without verification'}
-          </Button>
+          </Button>}
           <Button type="button" variant="outline" disabled={busy || saving || !validDetails} onClick={verifyCorrection}>Verify details</Button>
           {issue?.retryable && <Button type="button" variant="outline" disabled={busy || saving} onClick={retryLookup}>
             {issue.stage === 'identify' ? 'Retry identification' : issue.stage === 'verify' ? 'Retry verification' : 'Retry lookup'}
