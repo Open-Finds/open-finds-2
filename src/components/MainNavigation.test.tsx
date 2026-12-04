@@ -30,3 +30,10 @@ it('Create a plan shows two people, not a + (+ means save)', () => {
   expect(create.querySelector('[data-icon="plan"]')).not.toBeNull();
   expect(create.querySelector('.lucide-plus')).toBeNull();
 });
+
+it('Quick Find has its name under the button', () => {
+  render(<MainNavigation view="home" onChange={vi.fn()} onQuickFind={vi.fn()} />);
+  const quick = screen.getAllByRole('button', { name: 'Quick Find' })[0];
+  expect(quick).toHaveTextContent('Quick Find');
+  expect(quick.querySelector('.ux-plan-button')).not.toBeNull();
+});

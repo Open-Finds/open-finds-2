@@ -64,7 +64,8 @@
 .reference-nav .ux-tab[aria-current=page] { color:hsl(var(--primary-text)); }
 .reference-nav .ux-tab[aria-current=page] > span:first-child:not(.ux-plan-button) { background:transparent; }
 .reference-nav .ux-tab[data-tour=tab-planner] { justify-content:center; }
-.reference-nav .ux-plan-button { position:relative; width:52px; height:52px; margin-top:-6px; border:0; border-radius:50%; background:var(--primary-gradient); }
+/* Quick Find (founder, 5 Dec): same size, raised so it sits over the top edge of the menu, its name underneath. */
+.reference-nav .ux-plan-button { position:relative; width:52px; height:52px; margin-top:-30px; border:0; border-radius:50%; background:var(--primary-gradient); }
 .reference-nav .ux-plan-button::before { right:-17px; top:-12px; transform:scaleX(-1); }
 .reference-home button:hover,.reference-nav button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {

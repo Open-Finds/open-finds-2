@@ -320,6 +320,8 @@ describe('QuickFind overlay', () => {
     await user.click(screen.getByRole('button', { name: 'Open Closer Diner' }));
     const page = screen.getByRole('dialog', { name: 'Venue page Closer Diner' });
     expect(page).toHaveAttribute('data-owned', 'true');
+    // Quick Find steps aside so the venue page is the normal full page (regression: it was cut off and wouldn't scroll).
+    expect(screen.queryByRole('region', { name: 'New from Google' })).not.toBeInTheDocument();
     await user.click(within(page).getByRole('button', { name: 'Back' }));
     expect(screen.queryByRole('dialog', { name: /Venue page/ })).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'New from Google' })).getByRole('heading', { name: 'Another New One' })).toBeInTheDocument();

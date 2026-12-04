@@ -19,7 +19,7 @@ export function MainNavigation({ view, onChange, onQuickFind }: { view: AppView;
     const current = id === view || (id === 'planner' && view === 'discover');
     return <button key={id} data-tour={`tab-${id}`} onClick={() => press(id)} aria-label={id === 'planner' ? 'Create a plan' : label} aria-current={current ? 'page' : undefined}
       className={`ux-tab ${current ? 'text-primary-text' : 'text-muted-foreground'}`}>
-      <span className={centre ? 'ux-plan-button' : 'flex h-8 items-center justify-center'}><Icon size={centre ? 26 : 21} /></span>{!centre && <span className="text-caption">{label}</span>}
+      <span className={centre ? 'ux-plan-button' : 'flex h-8 items-center justify-center'}><Icon size={centre ? 26 : 21} /></span><span className="text-caption">{label}</span>
     </button>;
   })}</div></nav>
     <aside className="ux-sidebar">

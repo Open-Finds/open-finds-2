@@ -74,11 +74,15 @@ const tidyLocationError = (e: unknown) =>
  * from Google. One Google search per category and place (rate-limited by resolve-place); "Another"
  * steps through what that search already returned.
  */
-export function QuickFind({ open, onClose, userId, onPlan }: {
+export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications, onSettings }: {
   open: boolean;
   onClose: () => void;
   userId: string | undefined;
   onPlan: (venue: PlannerVenue) => void;
+  /** Passed to the venue page so it has the same header as everywhere else. */
+  unreadCount?: number;
+  onNotifications?: () => void;
+  onSettings?: () => void;
 }) {
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   // Saved when Quick Find opened: a place saved from the Google card stays on that card (ticked), it doesn't vanish.
@@ -236,7 +240,10 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   const CatIcon = label?.Icon ?? MapPin;
 
   return (
-    <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
+    <>
+    {/* While a venue page is open, Quick Find steps aside (its suggestions stay in this component) so the venue page is
+        the same full page as everywhere else and scrolls normally; Back brings Quick Find straight back. */}
+    <Sheet open={open && !detail} onOpenChange={(value) => !value && onClose()}>
       <SheetContent side="bottom" closeButton={false} style={swipe.style} className="h-[92dvh] pt-2 lg:mx-auto lg:max-w-2xl">
         <div {...swipe.handlers} data-testid="quick-find-grab" className="-mx-5 -mt-2 cursor-grab select-none px-5 pt-2 active:cursor-grabbing">
         <div className="flex flex-col items-center gap-1 pb-3" aria-hidden>
@@ -336,17 +343,19 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
             </div>
           </>
         )}
-        {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl}
-          onClose={() => setDetail(null)}
-          onPlan={() => { const venue = detail.plan(); setDetail(null); onPlan(venue); }}
-          onSaved={(updated) => { setDetail((d) => d && { ...d, venue: updated }); setSaved((rows) => rows.map((r) => r.id === updated.id ? updated : r)); }}
-          onCopied={(row) => {
-            setSaved((rows) => rows.some((r) => r.id === row.id) ? rows : [...rows, row]);
-            if (detail.google) setSaving({ key: `${detail.google.name}|${detail.google.address}`, state: 'saved' });
-          }}
-          related={saved} onOpenVenue={(v) => openSaved(v)} />}
       </SheetContent>
     </Sheet>
+    {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl} checkAddress={detail.owned}
+      unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings}
+      onClose={() => setDetail(null)}
+      onPlan={() => { const venue = detail.plan(); setDetail(null); onPlan(venue); }}
+      onSaved={(updated) => { setDetail((d) => d && { ...d, venue: updated }); setSaved((rows) => rows.map((r) => r.id === updated.id ? updated : r)); }}
+      onCopied={(row) => {
+        setSaved((rows) => rows.some((r) => r.id === row.id) ? rows : [...rows, row]);
+        if (detail.google) setSaving({ key: `${detail.google.name}|${detail.google.address}`, state: 'saved' });
+      }}
+      related={saved} onOpenVenue={(v) => openSaved(v)} />}
+    </>
   );
 }
 
