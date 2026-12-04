@@ -70,6 +70,19 @@ export function toSave(place: GooglePlaceChoice, category: Category): { venue: S
   return { venue: { name: place.name, address: place.address, type, link, lat: place.lat, lon: place.lon, tags, venueToken: place.venueToken }, link };
 }
 
+/** A Google place in the shape the venue page takes (not saved: no owner). Share sends its Google Maps link. */
+export function googleVenuePage(place: GooglePlaceChoice, category: Category, photoUrl: string | null): { venue: SavedVenue; shareUrl: string } {
+  const { venue, link } = toSave(place, category);
+  return {
+    venue: {
+      id: `quickfind:${venueKey(place)}`, name: place.name, address: place.address, type: venue.type, link, lat: place.lat, lon: place.lon,
+      tags: venue.tags ?? [], photo_url: photoUrl, photo_checked_at: 'public',
+      user_id: '', created_at: '', collection: null, visited: false, personal_note: null, rating: null,
+    },
+    shareUrl: link,
+  };
+}
+
 /** "450 m" under a kilometre, "2.3 km" under ten, "14 km" beyond. */
 export function distanceLabel(km: number | null): string | null {
   if (km === null || !Number.isFinite(km)) return null;

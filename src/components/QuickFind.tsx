@@ -8,7 +8,8 @@ import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { QUICK_CATEGORIES, distanceLabel, googlePicks, googleVenuePage, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
@@ -77,6 +78,8 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   // Saved when Quick Find opened: a place saved from the Google card stays on that card (ticked), it doesn't vanish.
   const [savedAtOpen, setSavedAtOpen] = useState<SavedVenue[]>([]);
+  // The venue page opened from a card's photo, over Quick Find: Back returns to the same suggestions.
+  const [detail, setDetail] = useState<{ venue: SavedVenue; owned: boolean; shareUrl?: string; plan: () => PlannerVenue; google?: GooglePlaceChoice } | null>(null);
   const [saving, setSaving] = useState<{ key: string; state: 'saving' | 'saved' | 'error' } | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [origin, setOrigin] = useState<Origin | null>(null);
@@ -93,7 +96,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   const swipe = useSwipeDown(onClose);
 
   useEffect(() => {
-    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); return; }
+    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); return; }
     const last = readPlace(userId);
     if (last?.source === 'suburb') {
       setOrigin({ coord: last.coord, label: last.label, source: 'suburb', query: last.query });
@@ -178,6 +181,13 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     } catch {
       setSaving({ key, state: 'error' });
     }
+  };
+
+  const openSaved = (venue: SavedVenue) => setDetail({ venue, owned: venue.user_id === userId, plan: () => planFromSaved(venue) });
+  const openGoogle = async (place: GooglePlaceChoice, id: Category) => {
+    const photo = place.venueToken ? await (photos.current.get(place.venueToken) ?? Promise.resolve(null)).catch(() => null) : null;
+    const { venue, shareUrl } = googleVenuePage(place, id, photo);
+    setDetail({ venue, owned: false, shareUrl, plan: () => planFromGoogle(place, id), google: place });
   };
 
   const pick = async (id: Category) => {
@@ -276,6 +286,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                     image={<VenueThumb venueId={mySpot.id} type={mySpot.type} photoUrl={mySpot.photo_url} checked={!!mySpot.photo_checked_at}
                       canFetch={mySpot.user_id === userId} className="size-full rounded-none" />}
                     fallback={<CatIcon size={36} className="text-info" aria-hidden />}
+                    onOpen={() => openSaved(mySpot)}
                     more={savedList.length > 1 ? () => setSavedIndex((i) => i + 1) : undefined}
                     extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromSaved(mySpot))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                   />
@@ -299,6 +310,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                     extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromGoogle(newSpot, category))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                     image={newSpot.venueToken ? <GooglePhoto key={newSpot.venueToken} token={newSpot.venueToken} cache={photos.current} /> : undefined}
                     fallback={<CatIcon size={36} className="text-info" aria-hidden />}
+                    onOpen={() => void openGoogle(newSpot, category)}
                     more={googleList.length > 1 ? () => setGoogleIndex((i) => i + 1) : undefined}
                   />
                 ) : <Empty text="Nothing new found nearby." />}
@@ -306,6 +318,15 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
             </div>
           </>
         )}
+        {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl}
+          onClose={() => setDetail(null)}
+          onPlan={() => { const venue = detail.plan(); setDetail(null); onPlan(venue); }}
+          onSaved={(updated) => { setDetail((d) => d && { ...d, venue: updated }); setSaved((rows) => rows.map((r) => r.id === updated.id ? updated : r)); }}
+          onCopied={(row) => {
+            setSaved((rows) => rows.some((r) => r.id === row.id) ? rows : [...rows, row]);
+            if (detail.google) setSaving({ key: `${detail.google.name}|${detail.google.address}`, state: 'saved' });
+          }}
+          related={saved} onOpenVenue={(v) => openSaved(v)} />}
       </SheetContent>
     </Sheet>
   );
@@ -347,17 +368,20 @@ function Empty({ text }: { text: string }) {
   return <p className="p-3 text-small text-muted-foreground">{text}</p>;
 }
 
-function PlaceCard({ name, address, distance, image, fallback, more, extra, action }: {
+function PlaceCard({ name, address, distance, image, fallback, more, extra, action, onOpen }: {
   name: string; address: string; distance: string | null; image?: React.ReactNode; fallback: React.ReactNode; action?: React.ReactNode;
+  /** Tapping the photo opens the venue page. */
+  onOpen?: () => void;
   more?: () => void; extra?: React.ReactNode;
 }) {
   const directions = mapsDirectionsUrl([`${name}, ${address}`]);
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted">
+      <button type="button" onClick={onOpen} disabled={!onOpen} aria-label={`Open ${name}`}
+        className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         {fallback}
-        {image && <div className="absolute inset-0">{image}</div>}
-      </div>
+        {image && <span className="absolute inset-0">{image}</span>}
+      </button>
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1">
           <h3 className="min-w-0 text-subheading break-words">{name}</h3>

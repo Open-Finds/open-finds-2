@@ -11,6 +11,15 @@ vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save }));
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate, quietLocation: mocks.quiet }));
 vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
+// The real venue page has its own tests; here only what Quick Find hands it and does with its buttons.
+vi.mock('./VenueDetails', () => ({
+  VenueDetails: ({ venue, owned, shareUrl, onClose, onPlan }: { venue: SavedVenue; owned: boolean; shareUrl?: string; onClose: () => void; onPlan: () => void }) => (
+    <div role="dialog" aria-label={`Venue page ${venue.name}`} data-owned={String(owned)} data-share={shareUrl ?? ''} data-photo={venue.photo_url ?? ''}>
+      <button type="button" onClick={onClose}>Back</button>
+      <button type="button" onClick={onPlan}>Add to plan</button>
+    </div>
+  ),
+}));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: async () => saved }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: mocks.attempt, forgetAttempt: mocks.forget }));
 
@@ -299,5 +308,37 @@ describe('QuickFind overlay', () => {
     await user.type(box, 'Liverpool{Enter}');
     await screen.findByText('Near Liverpool NSW 2170');
     expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.03 });
+  });
+
+  it('tapping a saved photo opens its venue page; Back returns to the same suggestions without searching again', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
+    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
+    await user.click(screen.getByRole('button', { name: 'Open Closer Diner' }));
+    const page = screen.getByRole('dialog', { name: 'Venue page Closer Diner' });
+    expect(page).toHaveAttribute('data-owned', 'true');
+    await user.click(within(page).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog', { name: /Venue page/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'New from Google' })).getByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('tapping a Google photo opens a venue page for it, with its photo and a Maps link to share; Add to plan plans it', async () => {
+    const user = userEvent.setup();
+    const onPlan = show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
+    await waitFor(() => expect(fresh.querySelector('img')).not.toBeNull());
+    await user.click(within(fresh).getByRole('button', { name: 'Open New Noodle Bar' }));
+    const page = await screen.findByRole('dialog', { name: 'Venue page New Noodle Bar' });
+    expect(page).toHaveAttribute('data-owned', 'false');
+    expect(page).toHaveAttribute('data-photo', 'https://lh3.example/noodle.jpg');
+    expect(page.getAttribute('data-share')).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
+    await user.click(within(page).getByRole('button', { name: 'Add to plan' }));
+    expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Noodle Bar', source: 'external', category: 'food' }));
   });
 });
