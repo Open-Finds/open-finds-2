@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
@@ -8,7 +8,8 @@ import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks } from '../lib/quickFind';
+import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import { useSwipeDown } from '../lib/useSwipeDown';
@@ -74,6 +75,9 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   onPlan: (venue: PlannerVenue) => void;
 }) {
   const [saved, setSaved] = useState<SavedVenue[]>([]);
+  // Saved when Quick Find opened: a place saved from the Google card stays on that card (ticked), it doesn't vanish.
+  const [savedAtOpen, setSavedAtOpen] = useState<SavedVenue[]>([]);
+  const [saving, setSaving] = useState<{ key: string; state: 'saving' | 'saved' | 'error' } | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [finding, setFinding] = useState<Finding>({ status: 'idle' });
@@ -100,7 +104,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
       setSuburb('');
     }
     let live = true;
-    void fetchSavedVenues().then((rows) => { if (live) setSaved(rows); }, () => {});
+    void fetchSavedVenues().then((rows) => { if (live) { setSaved(rows); setSavedAtOpen(rows); } }, () => {});
     return () => { live = false; };
   }, [open, userId]);
 
@@ -160,6 +164,19 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     }
   };
 
+  const saveNew = async (place: GooglePlaceChoice, id: Category) => {
+    const key = `${place.name}|${place.address}`;
+    setSaving({ key, state: 'saving' });
+    try {
+      const { venue, link } = toSave(place, id);
+      const row = await saveSharedVenue(venue, link);
+      setSaved((rows) => rows.some((r) => r.id === row.id) ? rows : [...rows, row]);
+      setSaving({ key, state: 'saved' });
+    } catch {
+      setSaving({ key, state: 'error' });
+    }
+  };
+
   const pick = async (id: Category) => {
     let from = origin;
     if (typedSuburbPending()) {
@@ -181,7 +198,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
 
   const coord = origin?.coord ?? null;
   const savedList = category ? savedPicks(saved, category, coord) : [];
-  const googleList = google.status === 'ready' ? googlePicks(google.places, saved, coord) : [];
+  const googleList = google.status === 'ready' ? googlePicks(google.places, savedAtOpen, coord) : [];
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
   const newSpot = googleList.length ? googleList[googleIndex % googleList.length] : null;
   const label = QUICK_CATEGORIES.find((c) => c.id === category);
@@ -249,7 +266,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
               : finding.status === 'error' && <p role="status" className="mt-3 text-small text-muted-foreground">{finding.message} Showing your saved spots without distances.</p>}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <section aria-label="From your saved places" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
-                <SideLabel text="Your saved" />
+                <SideLabel text="Your saves" />
                 {mySpot ? (
                   <PlaceCard
                     name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}
@@ -263,7 +280,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
               </section>
 
               <section aria-label="New from Google" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
-                <SideLabel text="New on Google" />
+                <SideLabel text="The Unsaved" />
                 {google.status === 'loading' || google.status === 'idle' ? (
                   <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>
                 ) : google.status === 'error' ? (
@@ -273,6 +290,8 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                   </div>
                 ) : newSpot ? (
                   <PlaceCard
+                    action={<SaveButton name={newSpot.name} state={saving?.key === `${newSpot.name}|${newSpot.address}` ? saving.state : null}
+                      onSave={() => void saveNew(newSpot, category)} />}
                     name={newSpot.name} address={newSpot.address} distance={distanceLabel(kmFrom(coord, newSpot))}
                     extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromGoogle(newSpot, category))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                     image={newSpot.venueToken ? <GooglePhoto key={newSpot.venueToken} token={newSpot.venueToken} cache={photos.current} /> : undefined}
@@ -302,6 +321,21 @@ function GooglePhoto({ token, cache }: { token: string; cache: Map<string, Promi
   return <img src={url} alt="" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setUrl(null)} />;
 }
 
+/** The orange + beside a new place's name: saves it to your venues. Ticks once saved. */
+function SaveButton({ name, state, onSave }: { name: string; state: 'saving' | 'saved' | 'error' | null; onSave: () => void }) {
+  if (state === 'saved') {
+    return <span role="status" aria-label={`${name} saved`} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success-soft text-success"><Check size={18} aria-hidden /></span>;
+  }
+  return (
+    <button type="button" onClick={onSave} disabled={state === 'saving'} aria-label={state === 'error' ? `Couldn't save ${name}. Try again` : `Save ${name}`}
+      className="-my-1 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+      <span className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-1">
+        {state === 'saving' ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Plus size={20} aria-hidden />}
+      </span>
+    </button>
+  );
+}
+
 function SideLabel({ text }: { text: string }) {
   return <p className="border-b border-border px-3 py-2 text-caption text-muted-foreground">{text}</p>;
 }
@@ -310,8 +344,8 @@ function Empty({ text }: { text: string }) {
   return <p className="p-3 text-small text-muted-foreground">{text}</p>;
 }
 
-function PlaceCard({ name, address, distance, image, fallback, more, extra }: {
-  name: string; address: string; distance: string | null; image?: React.ReactNode; fallback: React.ReactNode;
+function PlaceCard({ name, address, distance, image, fallback, more, extra, action }: {
+  name: string; address: string; distance: string | null; image?: React.ReactNode; fallback: React.ReactNode; action?: React.ReactNode;
   more?: () => void; extra?: React.ReactNode;
 }) {
   const directions = mapsDirectionsUrl([`${name}, ${address}`]);
@@ -322,7 +356,10 @@ function PlaceCard({ name, address, distance, image, fallback, more, extra }: {
         {image && <div className="absolute inset-0">{image}</div>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
-        <h3 className="text-subheading break-words">{name}</h3>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1">
+          <h3 className="min-w-0 text-subheading break-words">{name}</h3>
+          {action}
+        </div>
         {distance && <p className="text-label tabular-nums text-primary-text">{distance} away</p>}
         <p className="line-clamp-2 text-small text-muted-foreground">{address}</p>
         <div className="mt-auto flex flex-col gap-2 pt-2">

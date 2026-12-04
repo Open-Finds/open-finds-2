@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
 import type { SavedVenue } from '../lib/supabase';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn() }));
+vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save }));
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate }));
 vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
@@ -238,5 +239,41 @@ describe('QuickFind overlay', () => {
     expect(screen.getByLabelText('Suburb or postcode')).toHaveValue('Bankstown');
     expect(screen.queryByText(/Tap a category to search near/)).not.toBeInTheDocument();
     expect(mocks.search).not.toHaveBeenCalled();
+  });
+
+  it('labels the cards Your saves and The Unsaved', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    expect(screen.getByText('Your saves')).toBeInTheDocument();
+    expect(screen.getByText('The Unsaved')).toBeInTheDocument();
+  });
+
+  it('saves the new place with the orange + beside its name, and keeps it on the card', async () => {
+    const user = userEvent.setup();
+    mocks.save.mockImplementation(async (place: { name: string; address: string }) => place.name === 'New Noodle Bar'
+      ? venue("n1", 'New Noodle Bar', 'food', -33.872, 151.21) : null);
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
+    const plus = within(fresh).getByRole('button', { name: 'Save New Noodle Bar' });
+    expect(plus.closest('div')).toContainElement(within(fresh).getByRole('heading', { name: 'New Noodle Bar' }));
+    await user.click(plus);
+    expect(await within(fresh).findByRole('status', { name: 'New Noodle Bar saved' })).toBeInTheDocument();
+    expect(within(fresh).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    const [saved, link] = mocks.save.mock.calls[0];
+    expect(saved).toMatchObject({ name: 'New Noodle Bar', address: '9 New St', type: 'food', tags: ['category:food'], venueToken: 'noodle' });
+    expect(link).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
+  });
+
+  it('lets you try saving again when it fails', async () => {
+    const user = userEvent.setup();
+    mocks.save.mockRejectedValue(new Error('down'));
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await user.click(await within(fresh).findByRole('button', { name: 'Save New Noodle Bar' }));
+    expect(await within(fresh).findByRole('button', { name: "Couldn't save New Noodle Bar. Try again" })).toBeEnabled();
   });
 });
