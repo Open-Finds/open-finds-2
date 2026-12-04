@@ -11,10 +11,11 @@
  */
 import { searchGooglePlaces, type GooglePlaceChoice } from './apiKeys';
 import { quietLocation } from './geolocation';
+import { venueNameKey } from './venueNameKey';
 import type { ExtractedVenueItem, VenueExtractionProgress } from './openai';
 import type { SharedVenue } from './aiSave';
 
-const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const key = venueNameKey;
 
 export type NameHint = { name: string; fromHandle: boolean };
 export type NameHintResult = { venue: SharedVenue } | { choices: ExtractedVenueItem[] } | null;

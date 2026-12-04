@@ -800,6 +800,26 @@ describe('A post that names several venues', () => {
     expect(screen.getByRole('button', { name: 'Search by name' })).toBeEnabled();
   });
 
+  // 4 Dec 2026: a food truck Google had found was hidden because the venue had no address, along with Google's match.
+  it("shows Google's match for a venue with no address, and saves it once accepted", async () => {
+    const suggestion = { name: 'Marble & Flame', address: '1 Test Rd, Bankstown NSW 2200', lat: 3, lon: 4, venueToken: 'token' };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [{ ...gamma, suggestion }], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(screen.getByText('We found 1 venue. Tick the ones to save.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search by name' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, use this: Marble & Flame' }));
+    expect(box('Marble & Flame')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
+  });
+
+  it('opens Edit inside the card, once, for a venue with a Google match and no address', async () => {
+    const suggestion = { name: 'Marble & Flame', address: '1 Test Rd, Bankstown NSW 2200', lat: 3, lon: 4, venueToken: 'token' };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [{ ...gamma, suggestion }], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Gamma' }));
+    expect(screen.getAllByRole('group', { name: 'Edit Gamma' })).toHaveLength(1);
+  });
+
   // The overlay is meant to be fast (2 Dec): an unchecked address is saved as it is, and fixed later on the venue page.
   it('lets an unchecked venue be saved without editing it', async () => {
     await startRows();

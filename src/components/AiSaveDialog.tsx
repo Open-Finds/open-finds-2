@@ -729,17 +729,22 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     (issue?.reason === 'ambiguous' || issue?.reason === 'no_match');
   /** Only Google places are offered to pick from. What the AI read is shown in the fields, never as a choice. */
   const googlePlaces = candidates.filter(candidate => candidate.lat != null && candidate.lon != null);
-  /** The first venue in the list with no address, offered through "Search by name" instead of its own card. */
-  const unsureIndex = rows?.findIndex((row, index) => !savedRows[index] && !row.venue.address.trim()) ?? -1;
+  /**
+   * A venue with no address still gets its own card when Google offered a close match ("Is this it?"): hiding it threw
+   * away a food truck Google had found (4 Dec 2026). Without a match it is left to "Search by name".
+   */
+  const hasCard = (row: VenueRow, index: number) => !!savedRows[index] || !!row.venue.address.trim() || (!row.verified && !!row.suggestion);
+  /** The first venue in the list with no card, offered through "Search by name" instead. */
+  const unsureIndex = rows?.findIndex((row, index) => !hasCard(row, index)) ?? -1;
   const unsureRow = unsureIndex >= 0 ? unsureIndex : undefined;
   /** Once anything in the list is saved, "Search by name" is no longer offered (founder, 3 Dec 2026). */
   const anySaved = Object.keys(savedRows).length > 0;
   /** The venue being searched for by name, shown in place of the "unsure" line, under the cards. */
-  const searchingRow = editingRow !== undefined && rows?.[editingRow] && !rows[editingRow].venue.address.trim() ? editingRow : undefined;
+  const searchingRow = editingRow !== undefined && rows?.[editingRow] && !hasCard(rows[editingRow], editingRow) ? editingRow : undefined;
   /** Cards in the order found by AI Save, then the ones found through "Search by name", where the user searched. */
   const rowOrder = rows ? [...rows.keys()].filter(index => !searchedRows.includes(index)).concat(searchedRows.filter(index => index < rows.length)) : [];
-  /** Venues shown as cards: those with an address, and any already saved. */
-  const listedRows = rows?.filter((row, index) => !!savedRows[index] || !!row.venue.address.trim()).length ?? 0;
+  /** Venues shown as cards: those with an address or a Google match to confirm, and any already saved. */
+  const listedRows = rows?.filter(hasCard).length ?? 0;
   /** Something here is still unsaved, so say where it waits. */
   const unfinished = !busy && !sharing && !saved && (!rows || rows.some((_, index) => !savedRows[index]));
   const validDetails = Boolean(name.trim() && address.trim());
@@ -816,7 +821,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             const needsAddress = !done && !hasAddress;
             // Venues with no address are not listed one by one: one line under the list offers to search for them, and the
             // search opens there, under the cards (founder, 3 Dec 2026).
-            if (needsAddress) return null;
+            if (!hasCard(row, index)) return null;
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
