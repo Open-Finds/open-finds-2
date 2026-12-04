@@ -215,16 +215,17 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                 <MapPin size={16} aria-hidden className="shrink-0 text-primary-text" />
                 <span className="min-w-0 truncate">{origin ? `Near ${origin.label}` : 'Near you'}</span>
               </p>
-              <button type="button" className="btn-outline w-full" aria-pressed={origin?.source === 'device'}
-                disabled={finding.status === 'finding'} onClick={() => void locateDevice()}>
-                <LocateFixed size={17} aria-hidden />Use my current location
-              </button>
-              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void findSuburb(); }}>
+              <form className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void findSuburb(); }}>
                 <label htmlFor="quick-find-suburb" className="sr-only">Suburb or postcode</label>
-                <Input id="quick-find-suburb" value={suburb} onChange={(e) => setSuburb(e.target.value)} placeholder="Or search a suburb or postcode"
+                <Input id="quick-find-suburb" value={suburb} onChange={(e) => setSuburb(e.target.value)} placeholder="Search a suburb or postcode"
                   maxLength={100} autoComplete="off" enterKeyHint="search" />
-                <button type="submit" className="btn-outline shrink-0" disabled={!suburb.trim() || finding.status === 'finding'} aria-label="Search suburb">
+                <button type="submit" className="btn-outline min-w-11 shrink-0 px-3" disabled={!suburb.trim() || finding.status === 'finding'} aria-label="Search suburb">
                   <Search size={17} aria-hidden />
+                </button>
+                <button type="button" className={`btn-outline min-w-11 shrink-0 px-3 ${origin?.source === 'device' ? 'border-primary bg-primary-soft text-primary-text' : ''}`}
+                  aria-label="Use my current location" title="Use my current location" aria-pressed={origin?.source === 'device'}
+                  disabled={finding.status === 'finding'} onClick={() => void locateDevice()}>
+                  <LocateFixed size={17} aria-hidden />
                 </button>
               </form>
               {finding.status !== 'finding' && typedSuburbPending() && <p className="text-small text-muted-foreground">Tap a category to search near “{suburb.trim()}”.</p>}

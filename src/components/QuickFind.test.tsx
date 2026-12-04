@@ -137,6 +137,8 @@ describe('QuickFind overlay', () => {
   it('uses the current location when asked', async () => {
     const user = userEvent.setup();
     show();
+    // Small, beside the suburb box (founder, 5 Dec), not a full-width button above it.
+    expect(screen.getByRole('button', { name: 'Use my current location' }).closest('form')).toBe(screen.getByLabelText('Suburb or postcode').closest('form'));
     await user.click(screen.getByRole('button', { name: 'Use my current location' }));
     expect(await screen.findByText('Near Your current location')).toBeInTheDocument();
     expect(mocks.locate).toHaveBeenCalledTimes(1);
