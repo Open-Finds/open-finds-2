@@ -1,6 +1,6 @@
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
@@ -171,5 +171,26 @@ describe('QuickFind overlay', () => {
     for (const name of ['Food', 'Dessert', 'Cafe', 'Bar', 'Nightlife', 'Activity', 'Nature']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${name}$`) })).toBeInTheDocument();
     }
+  });
+
+  it('closes by sliding down, with a hint and no X button', () => {
+    const onClose = vi.fn();
+    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
+    expect(screen.getByText('Slide down to close')).toBeInTheDocument();
+    expect(document.querySelector('.lucide-x')).toBeNull();
+    const grab = screen.getByTestId('quick-find-grab');
+    fireEvent.pointerDown(grab, { button: 0, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(grab, { clientY: 120, pointerId: 1 });
+    fireEvent.pointerUp(grab, { clientY: 120, pointerId: 1 });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerDown(grab, { button: 0, clientY: 100, pointerId: 2 });
+    fireEvent.pointerMove(grab, { clientY: 260, pointerId: 2 });
+    fireEvent.pointerUp(grab, { clientY: 260, pointerId: 2 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a Close button for screen readers', () => {
+    render(<QuickFind open onClose={vi.fn()} userId="me" onPlan={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('sr-only');
   });
 });

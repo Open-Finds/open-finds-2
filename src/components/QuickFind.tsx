@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
@@ -10,6 +10,7 @@ import { locateUser, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, roughOrigin, savedPicks } from '../lib/quickFind';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
+import { useSwipeDown } from '../lib/useSwipeDown';
 import type { Category } from '../lib/taxonomy';
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
@@ -68,6 +69,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   // Google photos already fetched this visit (one paid lookup per place shown, never repeated).
   const photos = useRef(new Map<string, Promise<string | null>>());
   const request = useRef(0);
+  const swipe = useSwipeDown(onClose);
 
   useEffect(() => {
     if (!open) { setCategory(null); setGoogle({ status: 'idle' }); return; }
@@ -147,8 +149,13 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
 
   return (
     <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
-      <SheetContent side="bottom" className="h-[92dvh] lg:mx-auto lg:max-w-2xl">
-        <SheetHeader className="pr-10 text-left">
+      <SheetContent side="bottom" closeButton={false} style={swipe.style} className="h-[92dvh] pt-2 lg:mx-auto lg:max-w-2xl">
+        <div {...swipe.handlers} data-testid="quick-find-grab" className="-mx-5 -mt-2 cursor-grab select-none px-5 pt-2 active:cursor-grabbing">
+        <div className="flex flex-col items-center gap-1 pb-3" aria-hidden>
+          <span className="h-1.5 w-12 rounded-full bg-border" />
+          <span className="flex items-center gap-1 text-caption text-muted-foreground"><ChevronDown size={14} />Slide down to close</span>
+        </div>
+        <SheetHeader className="pr-0 text-left">
           {category ? (
             <button type="button" className="btn-ghost btn-sm -ml-2 w-fit" onClick={() => { request.current++; setCategory(null); }}>
               <ArrowLeft size={16} aria-hidden />Categories
@@ -159,6 +166,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
             {category ? 'One of yours, one new. Tap Another to see the next one.' : 'Where are you, and what are you after?'}
           </SheetDescription>
         </SheetHeader>
+        </div>
 
         {!category ? (
           <>
