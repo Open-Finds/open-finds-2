@@ -357,10 +357,10 @@ describe('Confirm the venue choices', () => {
     expect(mocks.saveSharedVenue.mock.calls[0][0]).toMatchObject({ name: 'Kiddo Coffee (edited)', lat: null, lon: null });
   });
 
-  it('says the post has no caption, offers screenshots and a retry, instead of guessing', async () => {
+  it('says it could not read the caption, offers screenshots and a retry, instead of guessing', async () => {
     const message = "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.";
     await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error(message) } });
-    expect(screen.getByRole('alert')).toHaveTextContent("This post has no caption, so we couldn't save it. Add screenshots that show the venue and we'll try again!");
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't read this post's caption. Add screenshots that show the venue and we'll try again!");
     expect(screen.getByText(/Tip: you can pick up to 6 screenshots at once/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add screenshots' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry identification' })).toBeInTheDocument();
@@ -485,6 +485,37 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save this place' })));
     expect(mocks.saveSharedVenue.mock.calls[0][0]).toMatchObject({ address: found.address, lat: -37.9, lon: 145.1 });
+  });
+
+  // A post naming two branches could only save one of them (phone test, 3 Dec 2026).
+  it('saves two picked places together, with one main button', async () => {
+    const bassHill = { ...found, name: 'Sugar Drip - Bass Hill', address: '786 Hume Hwy, Bass Hill NSW 2197', lat: -33.9, lon: 151.02, venueToken: 't1' };
+    const belmore = { ...found, name: 'Sugar Drip - Belmore', address: '104 Kingsgrove Rd, Belmore NSW 2192', lat: -33.91, lon: 151.09, venueToken: 't2' };
+    places.search.mockResolvedValue([bassHill, belmore]);
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, id: `id-${details.name}`, name: details.name }));
+    await startNoStreet();
+    expect(screen.getByText('Tap a place to use it. You can pick more than one.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sugar Drip - Bass Hill/ }));
+    expect(screen.getByLabelText('Address')).toHaveValue(bassHill.address);
+    expect(screen.queryByRole('button', { name: /Save selected/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Sugar Drip - Belmore/ }));
+    expect(screen.queryByRole('button', { name: 'Save this place' })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    expect(mocks.saveSharedVenue.mock.calls.map(([details]) => [details.name, details.venueToken]))
+      .toEqual([['Sugar Drip - Bass Hill', 't1'], ['Sugar Drip - Belmore', 't2']]);
+    expect(screen.getAllByText('Saved to My Venues')).toHaveLength(2);
+  });
+
+  it('a second tap on a picked place unpicks it', async () => {
+    const other = { ...found, name: 'Another branch', address: '2 Other St, Testville VIC 3000', lat: -37.8, lon: 145.2 };
+    places.search.mockResolvedValue([found, other]);
+    await startNoStreet();
+    fireEvent.click(screen.getByRole('button', { name: /Another branch/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Test cafe/ }));
+    expect(screen.getByRole('button', { name: 'Save selected (2)' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /Test cafe/ }));
+    expect(screen.queryByRole('button', { name: /Save selected/ })).toBeNull();
+    expect(screen.getByLabelText('Address')).toHaveValue(other.address);
   });
 
   it('leaves the address empty when two places share the name', async () => {
@@ -741,11 +772,52 @@ describe('A post that names several venues', () => {
     expect(screen.getByText("We're unsure of the rest of the venues, try searching by name.")).toBeInTheDocument();
   });
 
+  // The search opened above the cards and the venue found popped back to the top (founder, 3 Dec 2026).
+  it('opens the search under the cards, and adds the venue found at the bottom', async () => {
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [gamma, alpha, beta], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Search by name' }));
+    const editor = screen.getByRole('group', { name: 'Edit Gamma' });
+    expect(box('Beta').compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '9 King St, Newtown NSW' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getAllByRole('checkbox').map(item => item.getAttribute('aria-label'))).toEqual(['Save Alpha', 'Save Beta', 'Save Gamma']);
+    expect(box('Gamma')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('stops offering Search by name once something in the list is saved', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    await startRows();
+    expect(screen.getByRole('button', { name: 'Search by name' })).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
+    expect(screen.queryByRole('button', { name: 'Search by name' })).toBeNull();
+  });
+
   it('says it is unsure when no venue in the list has an address', async () => {
     mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [gamma], candidates: [] });
     await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
     expect(screen.getByText("We're unsure of the venues in this post.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Search by name' })).toBeEnabled();
+  });
+
+  // 4 Dec 2026: a food truck Google had found was hidden because the venue had no address, along with Google's match.
+  it("shows Google's match for a venue with no address, and saves it once accepted", async () => {
+    const suggestion = { name: 'Marble & Flame', address: '1 Test Rd, Bankstown NSW 2200', lat: 3, lon: 4, venueToken: 'token' };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [{ ...gamma, suggestion }], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(screen.getByText('We found 1 venue. Tick the ones to save.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search by name' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, use this: Marble & Flame' }));
+    expect(box('Marble & Flame')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
+  });
+
+  it('opens Edit inside the card, once, for a venue with a Google match and no address', async () => {
+    const suggestion = { name: 'Marble & Flame', address: '1 Test Rd, Bankstown NSW 2200', lat: 3, lon: 4, venueToken: 'token' };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [{ ...gamma, suggestion }], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Gamma' }));
+    expect(screen.getAllByRole('group', { name: 'Edit Gamma' })).toHaveLength(1);
   });
 
   // The overlay is meant to be fast (2 Dec): an unchecked address is saved as it is, and fixed later on the venue page.

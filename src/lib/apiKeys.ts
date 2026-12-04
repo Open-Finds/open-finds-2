@@ -344,14 +344,14 @@ export async function verifyVenuePlace(
  * "Change location": Google places matching what the user typed. Nothing is
  * verified or saved by this; the user picks one place and then confirms the save.
  */
-export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null): Promise<GooglePlaceChoice[]> {
+export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null, limit?: number): Promise<GooglePlaceChoice[]> {
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
       // `near`: the phone's rough position, only to rank nearby places first.
-      body: JSON.stringify({ search: true, query, ...(near ? { near } : {}), ...(attemptId ? { attempt_id: attemptId } : {}) }),
+      body: JSON.stringify({ search: true, query, ...(near ? { near } : {}), ...(attemptId ? { attempt_id: attemptId } : {}), ...(limit ? { limit } : {}) }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {
@@ -427,6 +427,22 @@ export async function suggestAddresses(
  */
 const photoQueue: (() => void)[] = [];
 let photoRunning = 0;
+/** Quick Find: a photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
+export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+      method: 'POST',
+      headers: await edgeAuthHeaders(),
+      body: JSON.stringify({ venue_token: venueToken }),
+    });
+    if (!res.ok) return null;
+    const url = (await res.json())?.url;
+    return typeof url === 'string' && url.startsWith('https://') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchVenuePhoto(venueId: string, refresh = false): Promise<string | null> {
   if (photoRunning >= 3) await new Promise<void>((resolve) => photoQueue.push(resolve));
   photoRunning++;

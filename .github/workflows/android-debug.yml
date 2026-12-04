@@ -2,7 +2,7 @@ name: Android staging APK
 
 on:
   push:
-    branches: [feature/ai-save-quick-share, feature/staging-reconciliation, feature/universal-venues-phase-1, public-venue-page-staging, staging-combined, michael-apk]
+    branches: [feature/ai-save-quick-share, feature/staging-reconciliation, feature/universal-venues-phase-1, public-venue-page-staging, staging-combined, quick-find, michael-apk]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   apk:
-    if: github.ref == 'refs/heads/feature/ai-save-quick-share' || github.ref == 'refs/heads/feature/staging-reconciliation' || github.ref == 'refs/heads/feature/universal-venues-phase-1' || github.ref == 'refs/heads/public-venue-page-staging' || github.ref == 'refs/heads/staging-combined' || github.ref == 'refs/heads/michael-apk'
+    if: github.ref == 'refs/heads/feature/ai-save-quick-share' || github.ref == 'refs/heads/feature/staging-reconciliation' || github.ref == 'refs/heads/feature/universal-venues-phase-1' || github.ref == 'refs/heads/public-venue-page-staging' || github.ref == 'refs/heads/staging-combined' || github.ref == 'refs/heads/quick-find' || github.ref == 'refs/heads/michael-apk'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -175,6 +175,7 @@ jobs:
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android.intent.action.SEND' "$RUNNER_TEMP/manifest.txt"
           grep -q 'text/plain' "$RUNNER_TEMP/manifest.txt"
+          grep -q 'android.permission.ACCESS_COARSE_LOCATION' "$RUNNER_TEMP/manifest.txt"
           python - "$apk" <<'PY'
           import base64
           import json

@@ -7,11 +7,12 @@
 import { searchGooglePlaces } from './apiKeys';
 import { captionPlainText, type VenueExtractionProgress } from './openai';
 import type { VenueRow } from './aiSave';
+import { venueNameKey } from './venueNameKey';
 
 /** Hosts that say nothing about who the business is. */
 const NOT_A_BRAND = new Set(['instagram', 'tiktok', 'facebook', 'youtube', 'google', 'linktr', 'bit', 'tinyurl', 'beacons', 'opentable', 'sevenrooms', 'nowbookit', 'resy']);
 
-const key = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const key = venueNameKey;
 const words = (value: string) => ` ${value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 
 /** The suburbs written under a "Locations:" heading, in the post's order. */

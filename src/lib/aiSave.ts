@@ -12,6 +12,7 @@ import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
 import { attemptIdFor, forgetAttempt } from './attemptId';
 import { recommendationOrigin, recommendationPath, stagingSupabase } from './publicRecommendation.js';
+import { venueNameKey } from './venueNameKey';
 
 export type PublicVenue = { name: string; address: string; type: VenueType; link: string | null };
 
@@ -180,7 +181,7 @@ async function byName(item: ExtractedVenueItem, venue: SharedVenue, near: { lat:
   attemptId: string | undefined, identification?: VenueExtractionProgress): Promise<VenueRow> {
   const name = searchableName(item.name);
   const places = (await searchGooglePlaces(name, attemptId, near)).filter(place => sameName(name, place));
-  const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const key = venueNameKey;
   const exact = places.filter(place => key(place.name) === key(name));
   const mentioned = mentionedInSource(identification, item.name);
   const flag = mentioned ? {} : { mentioned: false as const };
@@ -199,7 +200,7 @@ async function byName(item: ExtractedVenueItem, venue: SharedVenue, near: { lat:
  */
 export function keepEveryVenue(read: ExtractedVenueItem[], searched: ExtractedVenueItem[]): ExtractedVenueItem[] {
   if (read.length < 2) return searched;
-  const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const key = venueNameKey;
   const same = (a: string, b: string) => { const x = key(a); const y = key(b); return x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x)); };
   const used = new Set<ExtractedVenueItem>();
   const kept = read.map(item => {
