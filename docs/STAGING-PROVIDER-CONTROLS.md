@@ -149,6 +149,19 @@ guessing. The 5-second duplicate window is fixed.
    Keep `premium_unlocked` on during testing, or the functions' own free tier (3 a day) applies.
 6. Smoke test with a test account only.
 
+### Allowed websites (`ALLOWED_ORIGINS`)
+Supabase never shows a saved secret's value, and editing it **replaces the whole list**. On 2 Dec 2026
+it held only a local address (`http://127.0.0.1:5176`), so the Vercel test site could not save
+anything: the browser blocked every request ("AI Save is temporarily unavailable"; the app now says
+it can't reach the server). Whenever it is edited, paste the full list, comma-separated:
+
+- `https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app` (the public test site)
+- `https://localhost` (the Android app)
+- any local address still in use for testing, e.g. `http://127.0.0.1:5176`
+
+Check without any paid call (204 and the site's own address back means it is allowed):
+`curl -s -o /dev/null -D - -X OPTIONS https://crpkzysdtnoomzimibhe.supabase.co/functions/v1/extract-venue-meta -H "Origin: <site>" -H "Access-Control-Request-Method: POST"`
+
 **Switching it off:** unset `STAGING_PROVIDER_ACCESS` (back to the test-account list and the
 ledger above, exactly as before), or set a function's flag to `false` to stop one function. The
 migration is additive: the table and function can be dropped without affecting anything else.

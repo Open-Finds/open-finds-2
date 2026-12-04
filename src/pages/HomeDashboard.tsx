@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { ArrowRight, Bell, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
 import {
   fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps,
   sortStops, updateSavedVenue, type SavedVenue, type Plan, type Rsvp,
@@ -10,10 +10,11 @@ import { useAuth } from '../context/AuthContext';
 import { LoadError } from '../components/LoadError';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { VenueDetails } from '../components/VenueDetails';
-import { SavedVenueCard } from '../components/SavedVenueCard';
+import { HeaderActions } from '../components/HeaderActions';
 import { VenueThumb } from '../components/VenueThumb';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../components/ui/sheet';
+import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
+import { addressUnchecked } from '../lib/venuePage';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -32,7 +33,6 @@ export function HomeDashboard({
 }) {
   const { displayName, session } = useAuth();
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [editing, setEditing] = useState<SavedVenue | null>(null);
   const [venues, setVenues] = useState<SavedVenue[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -93,23 +93,15 @@ export function HomeDashboard({
   return (
     <main className="ux-page reference-home">
       {detail && <VenueDetails venue={detail} owned={detail.user_id === session?.user.id}
+        checkAddress
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
-        onEdit={() => { setEditing(detail); setDetail(null); }}
-        onSaved={updated => { setDetail(updated); updateVenue(updated); }} />}
-      <Sheet open={!!editing} onOpenChange={open => { if (!open) setEditing(null); }}>
-        <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
-          <SheetHeader><SheetTitle>Edit saved venue</SheetTitle><SheetDescription>Changes update your saved library.</SheetDescription></SheetHeader>
-          {editing && <SavedVenueCard venue={editing} isEditing onEditStart={() => {}} onEditEnd={() => setEditing(null)} onSaved={updateVenue} />}
-        </SheetContent>
-      </Sheet>
+        onSaved={updated => { setDetail(updated); updateVenue(updated); }}
+        related={venues} onOpenVenue={setDetail}
+        unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
 
       <header className="reference-header">
         <BrandWordmark className="reference-wordmark" />
-        <button type="button" onClick={onNotifications} className="reference-bell"
-          aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
-          <Bell size={23} />
-          {unreadCount > 0 && <span className="reference-unread">{unreadCount > 9 ? '9+' : unreadCount}</span>}
-        </button>
+        <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} tour />
       </header>
 
       <div className="reference-greeting">
@@ -117,10 +109,11 @@ export function HomeDashboard({
           <h1>Hi, <span className="reference-stroke">{firstName}</span></h1>
           <p>{new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
-        <button type="button" data-tour="tab-settings" className="reference-avatar" onClick={onSettings} aria-label="Profile and settings">
-          <span aria-hidden>{firstName.slice(0, 1).toUpperCase()}</span>
+        {/* Just the person's picture: Settings is the menu button above. */}
+        <span className="reference-avatar" aria-hidden>
+          <span>{firstName.slice(0, 1).toUpperCase()}</span>
           {typeof avatar === 'string' && /^https:\/\//i.test(avatar) && <img src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
-        </button>
+        </span>
       </div>
 
       {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
@@ -185,7 +178,7 @@ export function HomeDashboard({
                     </div>
                     <div className="reference-venue-body">
                       <button type="button" className="reference-venue-name" onClick={() => setDetail(venue)}>{venue.name}</button>
-                      <p>{venue.address}</p>
+                      <p>{venue.address}{addressUnchecked(venue) && <> <UnconfirmedAddressMark /></>}</p>
                       <button type="button" className="reference-plan" aria-label={`Plan it at ${venue.name}`} onClick={() => onPlan('saved', venue)}>
                         Plan It <ArrowRight size={16} aria-hidden />
                       </button>

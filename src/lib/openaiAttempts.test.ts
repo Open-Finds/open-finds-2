@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { extractVenuesFromLink } from './openai';
+import { extractVenuesFromLink, forgetPostRead, NO_CAPTION_MESSAGE, readPostCaption } from './openai';
 
 vi.mock('./edgeAuth', () => ({ edgeAuthHeaders: async () => ({}) }));
 
@@ -47,5 +47,54 @@ describe('attempt ids in AI Save requests', () => {
     await extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId: '33333333-3333-4333-8333-333333333333' });
     expect(sent('/extract-venue-meta')).toHaveLength(0);
     expect(sent('/ai-proxy')[0].attempt_id).toBe('33333333-3333-4333-8333-333333333333');
+  });
+
+  // Reading the same post twice within seconds, with one attempt id, is refused by staging as a double tap, which the
+  // app showed as "AI Save is busy with another request" (3 Dec, Facebook and Instagram links the server could not read).
+  it('reads a post once when the caption read before the AI step comes back empty', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ platform: 'instagram', contentType: 'post', url: link, fetched: false }));
+    const progress = {};
+    const attemptId = '44444444-4444-4444-8444-444444444444';
+    await readPostCaption(link, progress, attemptId);
+    await expect(extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId })).rejects.toThrow(NO_CAPTION_MESSAGE);
+    expect(sent('/extract-venue-meta')).toHaveLength(1);
+    expect(sent('/ai-proxy')).toHaveLength(0);
+  });
+
+  it('reports the failure of the first read instead of reading again', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'Upstream unavailable', code: 'provider_unavailable' }, { status: 503 }));
+    const progress = {};
+    const attemptId = '55555555-5555-4555-8555-555555555555';
+    await readPostCaption(link, progress, attemptId);
+    await expect(extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId })).rejects.toBeTruthy();
+    expect(sent('/extract-venue-meta')).toHaveLength(1);
+  });
+
+  it('reads the post afresh on a later retry', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ platform: 'instagram', contentType: 'post', url: link, fetched: false }))
+      .mockResolvedValueOnce(metaAnswer()).mockResolvedValueOnce(aiAnswer());
+    const progress = {};
+    const attemptId = '66666666-6666-4666-8666-666666666666';
+    await readPostCaption(link, progress, attemptId);
+    await expect(extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId })).rejects.toThrow(NO_CAPTION_MESSAGE);
+    forgetPostRead(progress); // Retry starts a new run
+    await extractVenuesFromLink(link, { verifySeparately: true, progress, attemptId });
+    expect(sent('/extract-venue-meta')).toHaveLength(2);
+  });
+
+  // A Facebook post with nothing read does not stop the run, so the AI is asked twice (plain, then with web search).
+  it('reads an unreadable Facebook post once across the plain and web-search tries', async () => {
+    const fb = 'https://www.facebook.com/share/r/1DwDJL1e8h/';
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ platform: 'facebook', contentType: 'profile', url: fb, handle: 'share', fetched: false }))
+      .mockResolvedValueOnce(aiAnswer()).mockResolvedValueOnce(aiAnswer());
+    const progress = {};
+    const attemptId = '77777777-7777-4777-8777-777777777777';
+    await readPostCaption(fb, progress, attemptId);
+    await extractVenuesFromLink(fb, { verifySeparately: true, progress, attemptId, search: false });
+    await extractVenuesFromLink(fb, { verifySeparately: true, progress, attemptId, search: true });
+    expect(sent('/extract-venue-meta')).toHaveLength(1);
+    expect(sent('/ai-proxy')).toHaveLength(2);
   });
 });

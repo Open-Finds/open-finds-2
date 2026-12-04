@@ -1052,6 +1052,44 @@ async function findSavedVenueByNameAndAddress(name: string, address: string): Pr
   return rows.find((row) => sameText(row.name, name) && sameText(row.address, address)) ?? null;
 }
 
+/** One of my own saved venues, or null (deleted, or not mine). */
+export async function fetchSavedVenue(id: string): Promise<SavedVenue | null> {
+  const { data, error } = await supabase.from('saved_venues').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return (data ?? null) as SavedVenue | null;
+}
+
+/** A venue's public page: the place, without anything personal to whoever saved it. */
+export type PublicVenue = Pick<SavedVenue, 'id' | 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'> & { is_mine: boolean };
+
+/** Works signed in or out (get_public_venue). Null when there's no such venue. */
+export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabase.rpc('get_public_venue', { p_id: id });
+  if (error) throw error;
+  return ((data as PublicVenue[] | null)?.[0]) ?? null;
+}
+
+/**
+ * Saves someone else's venue into my library (and a collection, if one is
+ * picked). When I already have it (same name and address), that one is used,
+ * so saving twice never makes a duplicate.
+ */
+export async function copyVenueToLibrary(
+  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>,
+  collectionId: string | null,
+): Promise<{ venue: SavedVenue; existed: boolean }> {
+  const key = (v: { name: string; address: string }) => `${v.name.trim().toLowerCase()}|${v.address.trim().toLowerCase()}`;
+  const mine = (await fetchSavedVenues()).find((v) => key(v) === key(venue));
+  const saved = mine ?? await insertSavedVenue({
+    name: venue.name, address: venue.address, type: venue.type, link: venue.link,
+    lat: venue.lat, lon: venue.lon, tags: venue.tags ?? [], photo_url: venue.photo_url ?? null,
+    ...(venue.photo_url ? { photo_checked_at: new Date().toISOString() } : {}),
+  });
+  if (collectionId) await addVenueToCollection(collectionId, saved.id);
+  return { venue: saved, existed: !!mine };
+}
+
 export async function deleteSavedVenue(id: string) {
   const { error } = await supabase
     .from('saved_venues')
@@ -2060,6 +2098,22 @@ export type TeamMember = {
   sales: SalesSummary;
 };
 
+export type AiUsageSummary = {
+  totals: { calls: number; tokens: number; cost_usd: number; users: number };
+  by_purpose: { purpose: string; model: string; calls: number; tokens: number; cost_usd: number }[];
+};
+
+/** Admin only: AI call totals for the last N days (ai_usage). Estimates; check against OpenRouter. */
+export async function fetchAiUsageSummary(days = 30): Promise<AiUsageSummary> {
+  const { data, error } = await supabase.rpc('admin_ai_usage_summary', { p_days: days });
+  if (error) throw error;
+  const summary = (data ?? {}) as Partial<AiUsageSummary>;
+  return {
+    totals: { calls: 0, tokens: 0, cost_usd: 0, users: 0, ...summary.totals },
+    by_purpose: summary.by_purpose ?? [],
+  };
+}
+
 export async function fetchAdminPartners(): Promise<AdminPartner[]> {
   const { data, error } = await supabase.rpc('admin_partner_overview');
   if (error) throw error;
@@ -2602,4 +2656,37 @@ export async function startCardUpdate(): Promise<string> {
 
 export function saveCard(setupIntentId: string): Promise<BillingSummary> {
   return callBilling('stripe-billing', { action: 'card-save', setupIntentId });
+}
+
+/**
+ * "Is this address correct?" for a venue Google has not confirmed: whether it is confirmed (Yes leads No by ten,
+ * counted per place in the database) and my own answer. No totals: the page does not show a count.
+ */
+export type AddressCheck = { my_answer: boolean | null; confirmed: boolean };
+
+/** Works signed in or out (get_address_check). Null when there's no such venue. */
+export async function fetchAddressCheck(venueId: string): Promise<AddressCheck | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(venueId)) return null;
+  const { data, error } = await supabase.rpc('get_address_check', { p_venue: venueId });
+  if (error) throw error;
+  return ((data as AddressCheck[] | null)?.[0]) ?? null;
+}
+
+/** Why an answer was refused, in words the person can read. */
+export const ADDRESS_CHECK_REFUSALS: Record<string, string> = {
+  account_too_new: 'New accounts can answer after their first day.',
+  already_confirmed: 'Google Maps has already confirmed this address.',
+  sign_in_required: 'Log in to answer.',
+};
+
+/** Signed in only (answer_address_check). Answering again changes the earlier answer. */
+export async function answerAddressCheck(venueId: string, correct: boolean): Promise<AddressCheck> {
+  const { data, error } = await supabase.rpc('answer_address_check', { p_venue: venueId, p_correct: correct });
+  if (error) {
+    const refusal = Object.keys(ADDRESS_CHECK_REFUSALS).find((key) => error.message?.includes(key));
+    throw new Error(refusal ? ADDRESS_CHECK_REFUSALS[refusal] : 'Could not send your answer. Try again.');
+  }
+  const row = (data as AddressCheck[] | null)?.[0];
+  if (!row) throw new Error('Could not send your answer. Try again.');
+  return row;
 }
