@@ -41,4 +41,15 @@ describe('Quick Find', () => {
   it('sends Google only a rough position', () => {
     expect(roughOrigin({ lat: -33.868712, lon: 151.209291 })).toEqual({ lat: -33.87, lon: 151.21 });
   });
+
+  it('with nothing saved in the searched suburb, shows the closest saved place nearby, never a far one first', () => {
+    const liverpoolNsw = { lat: -33.92, lon: 150.92 };
+    const saved = [
+      venue('birmingham', 'food', 52.48, -1.9),
+      venue('bankstown', 'food', -33.917, 151.035),
+      venue('cabramatta', 'food', -33.894, 150.936),
+      venue('no-position', 'food', null, null),
+    ];
+    expect(savedPicks(saved, 'food', liverpoolNsw).map((v) => v.id)).toEqual(['cabramatta', 'bankstown', 'birmingham', 'no-position']);
+  });
 });
