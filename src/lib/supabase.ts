@@ -3,6 +3,9 @@ import { normalizeTags } from './taxonomy';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const stagingEmailRedirect = supabaseUrl === 'https://crpkzysdtnoomzimibhe.supabase.co'
+  ? 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app/'
+  : undefined;
 
 // Catches Safari private-mode SecurityError so the app never crashes on startup,
 // while still persisting sessions normally in regular browsers.
@@ -112,8 +115,15 @@ let signingUp = false;
 export const isSigningUp = () => signingUp;
 export const setSigningUp = (on: boolean) => { signingUp = on; };
 
-export async function signUp(email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({ email, password });
+export async function signUp(email: string, password: string, displayName: string, username: string) {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      emailRedirectTo: stagingEmailRedirect,
+      data: { signup_display_name: displayName, signup_username: username },
+    },
+  });
   if (error) throw error;
   return data;
 }
@@ -128,7 +138,7 @@ export async function signIn(email: string, password: string) {
 export async function sendPasswordReset(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     // No hash route here: the reset link appends its own #access_token=….
-    redirectTo: `${window.location.origin}/`,
+    redirectTo: stagingEmailRedirect ?? `${window.location.origin}/`,
   });
   if (error) throw error;
 }
@@ -1012,8 +1022,72 @@ export async function insertSavedVenue(
     .insert({ ...venue, tags: normalizeTags(venue.tags ?? []) })
     .select()
     .single();
+  if (error?.code === DUPLICATE_VENUE_CODE) {
+    // The database allows one saved venue per person per name and address
+    // (migration 20261118130000). Saving it again is not an error: return the one they have.
+    const existing = await findSavedVenueByNameAndAddress(venue.name, venue.address);
+    if (existing) return existing;
+    throw new Error(DUPLICATE_VENUE_MESSAGE);
+  }
   if (error) throw error;
   return data as SavedVenue;
+}
+
+const DUPLICATE_VENUE_CODE = '23505';
+export const DUPLICATE_VENUE_MESSAGE = 'You already have a venue with that name and address.';
+
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The caller's saved venue with this name and address, ignoring capitals and edge spaces. */
+async function findSavedVenueByNameAndAddress(name: string, address: string): Promise<SavedVenue | null> {
+  const exact = (text: string) => text.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data, error } = await supabase
+    .from('saved_venues')
+    .select('*')
+    .ilike('name', exact(name))
+    .ilike('address', exact(address))
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  const rows = (data ?? []) as SavedVenue[];
+  return rows.find((row) => sameText(row.name, name) && sameText(row.address, address)) ?? null;
+}
+
+/** One of my own saved venues, or null (deleted, or not mine). */
+export async function fetchSavedVenue(id: string): Promise<SavedVenue | null> {
+  const { data, error } = await supabase.from('saved_venues').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return (data ?? null) as SavedVenue | null;
+}
+
+/** A venue's public page: the place, without anything personal to whoever saved it. */
+export type PublicVenue = Pick<SavedVenue, 'id' | 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'> & { is_mine: boolean };
+
+/** Works signed in or out (get_public_venue). Null when there's no such venue. */
+export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabase.rpc('get_public_venue', { p_id: id });
+  if (error) throw error;
+  return ((data as PublicVenue[] | null)?.[0]) ?? null;
+}
+
+/**
+ * Saves someone else's venue into my library (and a collection, if one is
+ * picked). When I already have it (same name and address), that one is used,
+ * so saving twice never makes a duplicate.
+ */
+export async function copyVenueToLibrary(
+  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>,
+  collectionId: string | null,
+): Promise<{ venue: SavedVenue; existed: boolean }> {
+  const key = (v: { name: string; address: string }) => `${v.name.trim().toLowerCase()}|${v.address.trim().toLowerCase()}`;
+  const mine = (await fetchSavedVenues()).find((v) => key(v) === key(venue));
+  const saved = mine ?? await insertSavedVenue({
+    name: venue.name, address: venue.address, type: venue.type, link: venue.link,
+    lat: venue.lat, lon: venue.lon, tags: venue.tags ?? [], photo_url: venue.photo_url ?? null,
+    ...(venue.photo_url ? { photo_checked_at: new Date().toISOString() } : {}),
+  });
+  if (collectionId) await addVenueToCollection(collectionId, saved.id);
+  return { venue: saved, existed: !!mine };
 }
 
 export async function deleteSavedVenue(id: string) {
@@ -1026,7 +1100,7 @@ export async function deleteSavedVenue(id: string) {
 
 export async function updateSavedVenue(
   id: string,
-  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating'>>
+  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'lat' | 'lon'>>
 ) {
   const { data, error } = await supabase
     .from('saved_venues')
@@ -1034,6 +1108,7 @@ export async function updateSavedVenue(
     .eq('id', id)
     .select()
     .single();
+  if (error?.code === DUPLICATE_VENUE_CODE) throw new Error(DUPLICATE_VENUE_MESSAGE);
   if (error) throw error;
   return data as SavedVenue;
 }
@@ -2023,6 +2098,22 @@ export type TeamMember = {
   sales: SalesSummary;
 };
 
+export type AiUsageSummary = {
+  totals: { calls: number; tokens: number; cost_usd: number; users: number };
+  by_purpose: { purpose: string; model: string; calls: number; tokens: number; cost_usd: number }[];
+};
+
+/** Admin only: AI call totals for the last N days (ai_usage). Estimates; check against OpenRouter. */
+export async function fetchAiUsageSummary(days = 30): Promise<AiUsageSummary> {
+  const { data, error } = await supabase.rpc('admin_ai_usage_summary', { p_days: days });
+  if (error) throw error;
+  const summary = (data ?? {}) as Partial<AiUsageSummary>;
+  return {
+    totals: { calls: 0, tokens: 0, cost_usd: 0, users: 0, ...summary.totals },
+    by_purpose: summary.by_purpose ?? [],
+  };
+}
+
 export async function fetchAdminPartners(): Promise<AdminPartner[]> {
   const { data, error } = await supabase.rpc('admin_partner_overview');
   if (error) throw error;
@@ -2565,4 +2656,37 @@ export async function startCardUpdate(): Promise<string> {
 
 export function saveCard(setupIntentId: string): Promise<BillingSummary> {
   return callBilling('stripe-billing', { action: 'card-save', setupIntentId });
+}
+
+/**
+ * "Is this address correct?" for a venue Google has not confirmed: whether it is confirmed (Yes leads No by ten,
+ * counted per place in the database) and my own answer. No totals: the page does not show a count.
+ */
+export type AddressCheck = { my_answer: boolean | null; confirmed: boolean };
+
+/** Works signed in or out (get_address_check). Null when there's no such venue. */
+export async function fetchAddressCheck(venueId: string): Promise<AddressCheck | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(venueId)) return null;
+  const { data, error } = await supabase.rpc('get_address_check', { p_venue: venueId });
+  if (error) throw error;
+  return ((data as AddressCheck[] | null)?.[0]) ?? null;
+}
+
+/** Why an answer was refused, in words the person can read. */
+export const ADDRESS_CHECK_REFUSALS: Record<string, string> = {
+  account_too_new: 'New accounts can answer after their first day.',
+  already_confirmed: 'Google Maps has already confirmed this address.',
+  sign_in_required: 'Log in to answer.',
+};
+
+/** Signed in only (answer_address_check). Answering again changes the earlier answer. */
+export async function answerAddressCheck(venueId: string, correct: boolean): Promise<AddressCheck> {
+  const { data, error } = await supabase.rpc('answer_address_check', { p_venue: venueId, p_correct: correct });
+  if (error) {
+    const refusal = Object.keys(ADDRESS_CHECK_REFUSALS).find((key) => error.message?.includes(key));
+    throw new Error(refusal ? ADDRESS_CHECK_REFUSALS[refusal] : 'Could not send your answer. Try again.');
+  }
+  const row = (data as AddressCheck[] | null)?.[0];
+  if (!row) throw new Error('Could not send your answer. Try again.');
+  return row;
 }
