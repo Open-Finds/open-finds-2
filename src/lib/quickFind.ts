@@ -83,6 +83,32 @@ export function googleVenuePage(place: GooglePlaceChoice, category: Category, ph
   };
 }
 
+/**
+ * Places shown recently go to the back of the queue, so a new search doesn't open on the same place each time
+ * (founder, 5 Dec: Collingwood Hotel three times running). Nearest-first otherwise; nothing is ever dropped.
+ */
+export const SEEN_HOURS = 6;
+const seenKey = (userId: string | undefined) => `unsaved:quick-find:seen:${userId ?? 'signed-out'}`;
+export function placeKey(place: { name: string; address: string }): string {
+  return `${nameKey(place.name)}|${nameKey(place.address)}`;
+}
+export function recentlySeen(userId: string | undefined, now = Date.now()): Set<string> {
+  try {
+    const rows = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]') as { k: string; at: number }[];
+    return new Set(rows.filter((r) => typeof r.k === 'string' && now - r.at < SEEN_HOURS * 3600_000).map((r) => r.k));
+  } catch { return new Set(); }
+}
+export function markSeen(userId: string | undefined, place: { name: string; address: string }, now = Date.now()): void {
+  try {
+    const rows = (JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]') as { k: string; at: number }[])
+      .filter((r) => r.k !== placeKey(place) && now - r.at < SEEN_HOURS * 3600_000);
+    localStorage.setItem(seenKey(userId), JSON.stringify([...rows, { k: placeKey(place), at: now }].slice(-60)));
+  } catch { /* storage unavailable: no rotation */ }
+}
+export function freshFirst<T extends { name: string; address: string }>(items: T[], seen: Set<string>): T[] {
+  return [...items.filter((p) => !seen.has(placeKey(p))), ...items.filter((p) => seen.has(placeKey(p)))];
+}
+
 /** "450 m" under a kilometre, "2.3 km" under ten, "14 km" beyond. */
 export function distanceLabel(km: number | null): string | null {
   if (km === null || !Number.isFinite(km)) return null;

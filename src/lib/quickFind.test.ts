@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceLabel, googlePicks, roughOrigin, savedPicks } from './quickFind';
+import { distanceLabel, freshFirst, googlePicks, markSeen, recentlySeen, roughOrigin, savedPicks, SEEN_HOURS } from './quickFind';
 import type { SavedVenue } from './supabase';
 
 const here = { lat: -33.87, lon: 151.21 };
@@ -51,5 +51,16 @@ describe('Quick Find', () => {
       venue('no-position', 'food', null, null),
     ];
     expect(savedPicks(saved, 'food', liverpoolNsw).map((v) => v.id)).toEqual(['cabramatta', 'bankstown', 'birmingham', 'no-position']);
+  });
+
+  it('puts places shown recently at the back, so a new search does not open on the same place (regression: Collingwood Hotel three times)', () => {
+    localStorage.clear();
+    const places = [{ name: 'Collingwood Hotel', address: '321 Hume Hwy' }, { name: 'Next Door', address: '1 Main St' }, { name: 'Third', address: '2 Main St' }];
+    const now = 1_000_000_000;
+    markSeen('me', places[0], now);
+    expect(freshFirst(places, recentlySeen('me', now + 60_000)).map((p) => p.name)).toEqual(['Next Door', 'Third', 'Collingwood Hotel']);
+    expect(recentlySeen('someone-else', now).size).toBe(0);
+    // After a while it comes back to its nearest-first spot.
+    expect(freshFirst(places, recentlySeen('me', now + SEEN_HOURS * 3600_000 + 1)).map((p) => p.name)).toEqual(['Collingwood Hotel', 'Next Door', 'Third']);
   });
 });

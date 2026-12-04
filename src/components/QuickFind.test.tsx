@@ -1,6 +1,6 @@
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
@@ -340,5 +340,34 @@ describe('QuickFind overlay', () => {
     expect(page.getAttribute('data-share')).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
     await user.click(within(page).getByRole('button', { name: 'Add to plan' }));
     expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Noodle Bar', source: 'external', category: 'food' }));
+  });
+
+  it("opens on a different place than last time's first pick", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    await screen.findByRole('heading', { name: 'New Noodle Bar' });
+    unmount();
+    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    expect(await within(fresh).findByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
+  });
+
+  it("the phone's Back closes the venue page first, then Quick Find (regression: Back left the app)", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Open Closer Diner' }));
+    expect(screen.getByRole('dialog', { name: 'Venue page Closer Diner' })).toBeInTheDocument();
+    // Two entries: Quick Find, then the venue page on top.
+    const top = (window.history.state as { overlayDepth: number }).overlayDepth;
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
+    expect(screen.queryByRole('dialog', { name: /Venue page/ })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 2 } })); });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

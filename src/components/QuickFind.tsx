@@ -8,7 +8,8 @@ import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, googlePicks, googleVenuePage, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { QUICK_CATEGORIES, distanceLabel, freshFirst, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { useBackToClose } from '../lib/useBackToClose';
 import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
@@ -94,6 +95,8 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   const photos = useRef(new Map<string, Promise<string | null>>());
   const request = useRef(0);
   const swipe = useSwipeDown(onClose);
+  // Places shown recently, read once per category picked, so Another keeps a steady order while browsing.
+  const [seen, setSeen] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); return; }
@@ -197,6 +200,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
       if (!from) return;
     }
     const mine = ++request.current;
+    setSeen(recentlySeen(userId));
     setCategory(id);
     setSavedIndex(0);
     setGoogleIndex(0);
@@ -210,11 +214,20 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   };
 
   const coord = origin?.coord ?? null;
-  const savedList = category ? savedPicks(saved, category, coord) : [];
-  const googleList = google.status === 'ready' ? googlePicks(google.places, savedAtOpen, coord) : [];
+  const savedList = category ? freshFirst(savedPicks(saved, category, coord), seen) : [];
+  const googleList = google.status === 'ready' ? freshFirst(googlePicks(google.places, savedAtOpen, coord), seen) : [];
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
   const newSpot = googleList.length ? googleList[googleIndex % googleList.length] : null;
   const label = QUICK_CATEGORIES.find((c) => c.id === category);
+  const myKey = mySpot && `${mySpot.name}|${mySpot.address}`;
+  const newKey = newSpot && `${newSpot.name}|${newSpot.address}`;
+  // Counted as shown only once the search has settled (not the brief pick before the location is known).
+  const settled = google.status === 'ready' || google.status === 'error';
+  useEffect(() => { if (mySpot && settled) markSeen(userId, mySpot); }, [myKey, settled]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (newSpot) markSeen(userId, newSpot); }, [newKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The phone's Back closes the venue page first, then Quick Find.
+  useBackToClose(open, onClose);
+  useBackToClose(!!detail, () => setDetail(null));
   const CatIcon = label?.Icon ?? MapPin;
 
   return (
@@ -383,9 +396,9 @@ function PlaceCard({ name, address, distance, image, fallback, more, extra, acti
         {image && <span className="absolute inset-0">{image}</span>}
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1">
-          <h3 className="min-w-0 text-subheading break-words">{name}</h3>
-          {action}
+        <div className="flow-root">
+          {action && <span className="float-right -mr-1 ml-1">{action}</span>}
+          <h3 lang="en" className="text-subheading hyphens-auto break-words">{name}</h3>
         </div>
         {distance && <p className="text-label tabular-nums text-primary-text">{distance} away</p>}
         <p className="line-clamp-2 text-small text-muted-foreground">{address}</p>
