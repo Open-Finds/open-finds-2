@@ -29,6 +29,7 @@ describe('QuickFind overlay', () => {
     mocks.search.mockReset();
     mocks.locate.mockReset();
     mocks.photo.mockReset();
+    localStorage.clear();
     let attempt = 0;
     mocks.attempt.mockReset();
     mocks.attempt.mockImplementation(async () => `attempt-${attempt}`);
@@ -205,5 +206,35 @@ describe('QuickFind overlay', () => {
     expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({
       name: 'New Noodle Bar', address: '9 New St', category: 'food', source: 'external', lat: -33.872, lon: 151.21,
     }));
+  });
+
+  it('uses what is typed in the suburb box when a category is tapped, without pressing search', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockImplementation(async (query: string) => query === 'Newtown'
+      ? [{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 }]
+      : [{ name: 'Inner West Diner', address: '1 King St', lat: -33.898, lon: 151.18, venueToken: 'iw' }]);
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown');
+    expect(screen.getByText('Tap a category to search near “Newtown”.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
+    expect(screen.getByText('Near Newtown NSW 2042')).toBeInTheDocument();
+    expect(mocks.search.mock.calls.map((call) => call[0])).toEqual(['Newtown', 'restaurant']);
+    expect(mocks.locate).not.toHaveBeenCalled();
+  });
+
+  it('remembers the last suburb as the default next time, without searching it again', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockResolvedValueOnce([{ name: 'Bankstown', address: 'Bankstown NSW 2200', lat: -33.917, lon: 151.035 }]);
+    const { unmount } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Bankstown{Enter}');
+    await screen.findByText('Near Bankstown NSW 2200');
+    unmount();
+    mocks.search.mockClear();
+    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    expect(await screen.findByText('Near Bankstown NSW 2200')).toBeInTheDocument();
+    expect(screen.getByLabelText('Suburb or postcode')).toHaveValue('Bankstown');
+    expect(screen.queryByText(/Tap a category to search near/)).not.toBeInTheDocument();
+    expect(mocks.search).not.toHaveBeenCalled();
   });
 });

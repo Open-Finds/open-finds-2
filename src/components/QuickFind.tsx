@@ -16,7 +16,23 @@ import type { Category } from '../lib/taxonomy';
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
 /** Where to search from: the phone's position, or a suburb the user typed. */
-type Origin = { coord: Coord; label: string; source: 'device' | 'suburb' };
+type Origin = { coord: Coord; label: string; source: 'device' | 'suburb'; query?: string };
+
+/** The last place searched from is the default next time (founder, 4 Dec). Kept on this phone only. */
+type Remembered = { source: 'device' } | { source: 'suburb'; query: string; label: string; coord: Coord };
+const placeKey = (userId: string | undefined) => `unsaved:quick-find:place:${userId ?? 'signed-out'}`;
+function readPlace(userId: string | undefined): Remembered | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(placeKey(userId)) ?? 'null') as Remembered | null;
+    if (value?.source === 'device') return value;
+    if (value?.source === 'suburb' && typeof value.query === 'string' && typeof value.label === 'string'
+      && Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon)) return value;
+  } catch { /* unreadable or unavailable storage: no default */ }
+  return null;
+}
+function rememberPlace(userId: string | undefined, value: Remembered) {
+  try { localStorage.setItem(placeKey(userId), JSON.stringify(value)); } catch { /* storage unavailable */ }
+}
 type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: string };
 
 /**
@@ -74,10 +90,19 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
 
   useEffect(() => {
     if (!open) { setCategory(null); setGoogle({ status: 'idle' }); return; }
+    const last = readPlace(userId);
+    if (last?.source === 'suburb') {
+      setOrigin({ coord: last.coord, label: last.label, source: 'suburb', query: last.query });
+      setSuburb(last.query);
+    } else if (last?.source === 'device') {
+      // The phone may have moved: located again when a category is picked.
+      setOrigin((current) => current?.source === 'device' ? current : null);
+      setSuburb('');
+    }
     let live = true;
     void fetchSavedVenues().then((rows) => { if (live) setSaved(rows); }, () => {});
     return () => { live = false; };
-  }, [open]);
+  }, [open, userId]);
 
   const locateDevice = async (): Promise<Origin | null> => {
     setFinding({ status: 'finding' });
@@ -85,6 +110,8 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
       const coord = await locateUser();
       const next: Origin = { coord, label: 'Your current location', source: 'device' };
       setOrigin(next);
+      setSuburb('');
+      rememberPlace(userId, { source: 'device' });
       setFinding({ status: 'idle' });
       return next;
     } catch (e) {
@@ -93,19 +120,27 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     }
   };
 
-  const findSuburb = async () => {
+  const findSuburb = async (): Promise<Origin | null> => {
     const text = suburb.trim();
-    if (!text) return;
+    if (!text) return null;
     setFinding({ status: 'finding' });
     try {
       const [place] = await googleSearch(text);
-      if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return; }
-      setOrigin({ coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb' });
+      if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return null; }
+      const next: Origin = { coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb', query: text };
+      setOrigin(next);
       setFinding({ status: 'idle' });
-      setSuburb('');
+      rememberPlace(userId, { source: 'suburb', query: text, label: next.label, coord: next.coord });
+      return next;
     } catch (e) {
       setFinding({ status: 'error', message: searchFailure(e, 'Suburb search') });
+      return null;
     }
+  };
+  /** The typed suburb, when it is not the place already found: no need to press search first. */
+  const typedSuburbPending = () => {
+    const text = suburb.trim();
+    return !!text && !(origin?.source === 'suburb' && origin.query?.toLowerCase() === text.toLowerCase());
   };
 
   const search = async (id: Category, from: Origin) => {
@@ -126,11 +161,15 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   };
 
   const pick = async (id: Category) => {
+    let from = origin;
+    if (typedSuburbPending()) {
+      from = await findSuburb();
+      if (!from) return;
+    }
     const mine = ++request.current;
     setCategory(id);
     setSavedIndex(0);
     setGoogleIndex(0);
-    let from = origin;
     if (!from) {
       setGoogle({ status: 'loading' });
       from = await locateDevice();
@@ -188,6 +227,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                   <Search size={17} aria-hidden />
                 </button>
               </form>
+              {finding.status !== 'finding' && typedSuburbPending() && <p className="text-small text-muted-foreground">Tap a category to search near “{suburb.trim()}”.</p>}
               {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
               {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
             </section>
