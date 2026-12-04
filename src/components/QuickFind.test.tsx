@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,5 +100,11 @@ describe('QuickFind overlay', () => {
     await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/noodle.jpg'));
     expect(mocks.photo).toHaveBeenCalledTimes(2);
     expect(container).toBeTruthy();
+  });
+
+  it('the Android app declares location, so the phone can ask for it (regression: Quick Find had no way to get location)', () => {
+    const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+    expect(manifest).toContain('android.permission.ACCESS_COARSE_LOCATION');
+    expect(manifest).toContain('android.permission.ACCESS_FINE_LOCATION');
   });
 });

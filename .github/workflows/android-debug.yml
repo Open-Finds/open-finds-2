@@ -175,6 +175,7 @@ jobs:
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android.intent.action.SEND' "$RUNNER_TEMP/manifest.txt"
           grep -q 'text/plain' "$RUNNER_TEMP/manifest.txt"
+          grep -q 'android.permission.ACCESS_COARSE_LOCATION' "$RUNNER_TEMP/manifest.txt"
           python - "$apk" <<'PY'
           import base64
           import json
