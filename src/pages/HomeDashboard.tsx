@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils, Zap } from 'lucide-react';
+import { QuickFind } from '../components/QuickFind';
 import {
   fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps,
   sortStops, updateSavedVenue, type SavedVenue, type Plan, type Rsvp,
@@ -41,6 +42,7 @@ export function HomeDashboard({
   const [going, setGoing] = useState<Rsvp[] | null>(null);
   const [savingFavourite, setSavingFavourite] = useState<string | null>(null);
   const [favouriteError, setFavouriteError] = useState(false);
+  const [quickFind, setQuickFind] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -115,6 +117,12 @@ export function HomeDashboard({
           {typeof avatar === 'string' && /^https:\/\//i.test(avatar) && <img src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
         </span>
       </div>
+
+      <button type="button" className="btn-brand btn-lg mb-4 w-full" onClick={() => setQuickFind(true)}>
+        <Zap size={18} aria-hidden />Quick Find
+      </button>
+      <QuickFind open={quickFind} onClose={() => setQuickFind(false)} saved={venues} userId={session?.user.id}
+        onPlan={venue => { setQuickFind(false); onPlan('saved', venue); }} />
 
       {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>

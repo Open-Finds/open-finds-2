@@ -427,6 +427,22 @@ export async function suggestAddresses(
  */
 const photoQueue: (() => void)[] = [];
 let photoRunning = 0;
+/** Quick Find: a photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
+export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+      method: 'POST',
+      headers: await edgeAuthHeaders(),
+      body: JSON.stringify({ venue_token: venueToken }),
+    });
+    if (!res.ok) return null;
+    const url = (await res.json())?.url;
+    return typeof url === 'string' && url.startsWith('https://') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchVenuePhoto(venueId: string, refresh = false): Promise<string | null> {
   if (photoRunning >= 3) await new Promise<void>((resolve) => photoQueue.push(resolve));
   photoRunning++;

@@ -1,0 +1,103 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { QuickFind } from './QuickFind';
+import type { SavedVenue } from '../lib/supabase';
+
+const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn() }));
+vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
+vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate }));
+vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
+
+const venue = (id: string, name: string, type: string, lat: number, lon: number): SavedVenue => ({
+  id, name, address: `${id} Street`, type: type as SavedVenue['type'], link: null, user_id: 'me', created_at: '',
+  lat, lon, tags: [], collection: null, visited: false, personal_note: null, rating: null,
+});
+const saved = [venue('a', 'Old Faithful', 'food', -33.88, 151.21), venue('b', 'Closer Diner', 'food', -33.871, 151.21), venue('c', 'Sweet Spot', 'dessert', -33.87, 151.21)];
+
+function show(onPlan = vi.fn()) {
+  render(<QuickFind open onClose={() => {}} saved={saved} userId="me" onPlan={onPlan} />);
+  return onPlan;
+}
+
+describe('QuickFind overlay', () => {
+  beforeEach(() => {
+    mocks.search.mockReset();
+    mocks.locate.mockReset();
+    mocks.photo.mockReset();
+    mocks.photo.mockImplementation(async (token: string) => `https://lh3.example/${token}.jpg`);
+    mocks.locate.mockResolvedValue({ lat: -33.8701, lon: 151.2101 });
+    mocks.search.mockResolvedValue([
+      { name: 'Closer Diner', address: 'already saved', lat: -33.871, lon: 151.21 },
+      { name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' },
+      { name: 'Another New One', address: '10 New St', lat: -33.9, lon: 151.21, venueToken: 'another' },
+    ]);
+  });
+
+  it('shows one saved and one new place side by side for the chosen category', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    const mine = screen.getByRole('region', { name: 'From your saved places' });
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    expect(within(mine).getByRole('heading', { name: 'Closer Diner' })).toBeInTheDocument();
+    expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(mocks.search).toHaveBeenCalledWith('restaurant', undefined, { lat: -33.87, lon: 151.21 });
+  });
+
+  it('steps to the next place on each side without another Google search', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
+    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
+    expect(within(fresh).getByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
+    const mine = screen.getByRole('region', { name: 'From your saved places' });
+    await user.click(within(mine).getByRole('button', { name: 'Another' }));
+    expect(within(mine).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Categories' }));
+    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('still shows saved spots when location is refused', async () => {
+    const user = userEvent.setup();
+    mocks.locate.mockRejectedValue(new Error('Location permission denied. Enter a suburb or postcode instead.'));
+    show();
+    await user.click(screen.getByRole('button', { name: /Dessert/ }));
+    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('heading', { name: 'Sweet Spot' })).toBeInTheDocument();
+    expect(await screen.findByText('Turn on location to find new places near you.')).toBeInTheDocument();
+    expect(mocks.search).not.toHaveBeenCalled();
+  });
+
+  it('says so when there is no saved place in that category', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /Cafe/ }));
+    expect(screen.getByText('No saved cafe spots yet.')).toBeInTheDocument();
+  });
+
+  it('Plan it hands the saved place to the planner', async () => {
+    const user = userEvent.setup();
+    const onPlan = show();
+    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /Plan it/ }));
+    expect(onPlan).toHaveBeenCalledWith(saved[1]);
+  });
+
+  it('shows the Google place photo, fetched once per place', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<QuickFind open onClose={() => {}} saved={saved} userId="me" onPlan={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
+    await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/noodle.jpg'));
+    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
+    await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/another.jpg'));
+    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
+    await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/noodle.jpg'));
+    expect(mocks.photo).toHaveBeenCalledTimes(2);
+    expect(container).toBeTruthy();
+  });
+});
