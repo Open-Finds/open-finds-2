@@ -1,6 +1,6 @@
 import type { GooglePlaceChoice } from './apiKeys';
 import type { SavedVenue } from './supabase';
-import { distanceKm } from './planner';
+import { distanceKm, savedCandidate, venueKey, type PlannerVenue } from './planner';
 import { Coffee, Compass, IceCream, Mountain, Music2, Utensils, Wine, type LucideIcon } from 'lucide-react';
 import { CATEGORY_LABELS, categoryOf, type Category } from './taxonomy';
 import type { Coord } from './geolocation';
@@ -49,6 +49,17 @@ export function googlePicks(found: GooglePlaceChoice[], saved: SavedVenue[], ori
     seen.add(key);
     return true;
   }), origin);
+}
+
+/** A place from either card, ready for the planner. A Google one keeps the category the user picked. */
+export function planFromSaved(venue: SavedVenue): PlannerVenue {
+  return savedCandidate(venue);
+}
+export function planFromGoogle(place: GooglePlaceChoice, category: Category): PlannerVenue {
+  return {
+    id: `quickfind:${venueKey(place)}`, name: place.name, address: place.address, category, link: null,
+    source: 'external', lat: place.lat, lon: place.lon, tags: [`category:${category}`], entityKind: 'venue',
+  };
 }
 
 /** "450 m" under a kilometre, "2.3 km" under ten, "14 km" beyond. */

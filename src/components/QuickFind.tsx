@@ -8,7 +8,8 @@ import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, roughOrigin, savedPicks } from '../lib/quickFind';
+import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks } from '../lib/quickFind';
+import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import { useSwipeDown } from '../lib/useSwipeDown';
 import type { Category } from '../lib/taxonomy';
@@ -54,7 +55,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   open: boolean;
   onClose: () => void;
   userId: string | undefined;
-  onPlan: (venue: SavedVenue) => void;
+  onPlan: (venue: PlannerVenue) => void;
 }) {
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
@@ -215,7 +216,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                       canFetch={mySpot.user_id === userId} className="size-full rounded-none" />}
                     fallback={<CatIcon size={36} className="text-info" aria-hidden />}
                     more={savedList.length > 1 ? () => setSavedIndex((i) => i + 1) : undefined}
-                    extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(mySpot)}>Plan it <ArrowRight size={15} aria-hidden /></button>}
+                    extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromSaved(mySpot))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                   />
                 ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
@@ -232,6 +233,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                 ) : newSpot ? (
                   <PlaceCard
                     name={newSpot.name} address={newSpot.address} distance={distanceLabel(kmFrom(coord, newSpot))}
+                    extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromGoogle(newSpot, category))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                     image={newSpot.venueToken ? <GooglePhoto key={newSpot.venueToken} token={newSpot.venueToken} cache={photos.current} /> : undefined}
                     fallback={<CatIcon size={36} className="text-info" aria-hidden />}
                     more={googleList.length > 1 ? () => setGoogleIndex((i) => i + 1) : undefined}

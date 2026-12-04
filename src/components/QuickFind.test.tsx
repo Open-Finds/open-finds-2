@@ -92,8 +92,9 @@ describe('QuickFind overlay', () => {
     const user = userEvent.setup();
     const onPlan = show();
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    await user.click(await screen.findByRole('button', { name: /Plan it/ }));
-    expect(onPlan).toHaveBeenCalledWith(saved[1]);
+    const mine = screen.getByRole('region', { name: 'From your saved places' });
+    await user.click(await within(mine).findByRole('button', { name: /Plan it/ }));
+    expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'b', name: 'Closer Diner', source: 'saved' }));
   });
 
   it('shows the Google place photo, fetched once per place', async () => {
@@ -192,5 +193,17 @@ describe('QuickFind overlay', () => {
   it('keeps a Close button for screen readers', () => {
     render(<QuickFind open onClose={vi.fn()} userId="me" onPlan={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('sr-only');
+  });
+
+  it('Plan it on the Google card hands the new place to the planner (regression: only the saved card had it)', async () => {
+    const user = userEvent.setup();
+    const onPlan = show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
+    await user.click(within(fresh).getByRole('button', { name: /Plan it/ }));
+    expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'New Noodle Bar', address: '9 New St', category: 'food', source: 'external', lat: -33.872, lon: 151.21,
+    }));
   });
 });
