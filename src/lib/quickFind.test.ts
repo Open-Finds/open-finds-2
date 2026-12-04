@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceLabel, freshFirst, googlePicks, markSeen, recentlySeen, roughOrigin, savedPicks, SEEN_HOURS } from './quickFind';
+import { distanceLabel, freshFirst, googlePicks, markSeen, pickSuburb, recentlySeen, roughOrigin, savedPicks, SEEN_LIMIT } from './quickFind';
 import type { SavedVenue } from './supabase';
 
 const here = { lat: -33.87, lon: 151.21 };
@@ -53,14 +53,35 @@ describe('Quick Find', () => {
     expect(savedPicks(saved, 'food', liverpoolNsw).map((v) => v.id)).toEqual(['cabramatta', 'bankstown', 'birmingham', 'no-position']);
   });
 
-  it('puts places shown recently at the back, so a new search does not open on the same place (regression: Collingwood Hotel three times)', () => {
+  it('rotates through the last 200 places shown, with no time limit (regression: Collingwood Hotel three times)', () => {
     localStorage.clear();
     const places = [{ name: 'Collingwood Hotel', address: '321 Hume Hwy' }, { name: 'Next Door', address: '1 Main St' }, { name: 'Third', address: '2 Main St' }];
-    const now = 1_000_000_000;
-    markSeen('me', places[0], now);
-    expect(freshFirst(places, recentlySeen('me', now + 60_000)).map((p) => p.name)).toEqual(['Next Door', 'Third', 'Collingwood Hotel']);
-    expect(recentlySeen('someone-else', now).size).toBe(0);
-    // After a while it comes back to its nearest-first spot.
-    expect(freshFirst(places, recentlySeen('me', now + SEEN_HOURS * 3600_000 + 1)).map((p) => p.name)).toEqual(['Collingwood Hotel', 'Next Door', 'Third']);
+    markSeen('me', places[0]);
+    expect(freshFirst(places, recentlySeen('me')).map((p) => p.name)).toEqual(['Next Door', 'Third', 'Collingwood Hotel']);
+    expect(recentlySeen('someone-else').size).toBe(0);
+    // All shown: the one shown longest ago comes first, so it never repeats the last opener.
+    markSeen('me', places[1]);
+    markSeen('me', places[2]);
+    expect(freshFirst(places, recentlySeen('me')).map((p) => p.name)).toEqual(['Collingwood Hotel', 'Next Door', 'Third']);
+    markSeen('me', places[0]);
+    expect(freshFirst(places, recentlySeen('me'))[0].name).toBe('Next Door');
+  });
+
+  it('forgets a place only after 200 newer ones', () => {
+    localStorage.clear();
+    markSeen('me', { name: 'Collingwood Hotel', address: '321 Hume Hwy' });
+    for (let i = 0; i < SEEN_LIMIT - 1; i++) markSeen('me', { name: `Place ${i}`, address: 'x' });
+    expect(recentlySeen('me').has('collingwood hotel|321 hume hwy')).toBe(true);
+    markSeen('me', { name: 'One more', address: 'x' });
+    expect(recentlySeen('me').has('collingwood hotel|321 hume hwy')).toBe(false);
+    expect(recentlySeen('me').size).toBe(SEEN_LIMIT);
+  });
+
+  it('picks the suburb nearest you, never another country; with no position, the Australian one', () => {
+    const uk = { name: 'Liverpool', address: 'Liverpool, UK', lat: 53.41, lon: -2.98 };
+    const nsw = { name: 'Liverpool', address: 'Liverpool NSW 2170, Australia', lat: -33.92, lon: 150.92 };
+    expect(pickSuburb([uk, nsw], { lat: -33.87, lon: 151.21 })).toBe(nsw);
+    expect(pickSuburb([uk, nsw], null)).toBe(nsw);
+    expect(pickSuburb([], null)).toBeNull();
   });
 });

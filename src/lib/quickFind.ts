@@ -84,29 +84,46 @@ export function googleVenuePage(place: GooglePlaceChoice, category: Category, ph
 }
 
 /**
- * Places shown recently go to the back of the queue, so a new search doesn't open on the same place each time
- * (founder, 5 Dec: Collingwood Hotel three times running). Nearest-first otherwise; nothing is ever dropped.
+ * Rotation (founder, 5 Dec): the last 200 places shown are remembered on the phone, with no time limit.
+ * Places not among them come first (nearest first); remembered ones follow, the longest-ago shown first,
+ * so a search never opens on the place it opened on last time. Nothing is ever dropped.
  */
-export const SEEN_HOURS = 6;
+export const SEEN_LIMIT = 200;
 const seenKey = (userId: string | undefined) => `unsaved:quick-find:seen:${userId ?? 'signed-out'}`;
 export function placeKey(place: { name: string; address: string }): string {
   return `${nameKey(place.name)}|${nameKey(place.address)}`;
 }
-export function recentlySeen(userId: string | undefined, now = Date.now()): Set<string> {
+function readSeen(userId: string | undefined): string[] {
   try {
-    const rows = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]') as { k: string; at: number }[];
-    return new Set(rows.filter((r) => typeof r.k === 'string' && now - r.at < SEEN_HOURS * 3600_000).map((r) => r.k));
-  } catch { return new Set(); }
+    const rows = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]') as unknown[];
+    return rows.map((r) => (typeof r === 'string' ? r : (r as { k?: unknown })?.k)).filter((k): k is string => typeof k === 'string');
+  } catch { return []; }
 }
-export function markSeen(userId: string | undefined, place: { name: string; address: string }, now = Date.now()): void {
+/** Shown places, oldest first: the position is how long ago (0 = longest ago). */
+export function recentlySeen(userId: string | undefined): Map<string, number> {
+  return new Map(readSeen(userId).map((k, i) => [k, i]));
+}
+export function markSeen(userId: string | undefined, place: { name: string; address: string }): void {
   try {
-    const rows = (JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]') as { k: string; at: number }[])
-      .filter((r) => r.k !== placeKey(place) && now - r.at < SEEN_HOURS * 3600_000);
-    localStorage.setItem(seenKey(userId), JSON.stringify([...rows, { k: placeKey(place), at: now }].slice(-60)));
+    const key = placeKey(place);
+    const rows = [...readSeen(userId).filter((k) => k !== key), key].slice(-SEEN_LIMIT);
+    localStorage.setItem(seenKey(userId), JSON.stringify(rows));
   } catch { /* storage unavailable: no rotation */ }
 }
-export function freshFirst<T extends { name: string; address: string }>(items: T[], seen: Set<string>): T[] {
-  return [...items.filter((p) => !seen.has(placeKey(p))), ...items.filter((p) => seen.has(placeKey(p)))];
+export function freshFirst<T extends { name: string; address: string }>(items: T[], seen: Map<string, number>): T[] {
+  const fresh = items.filter((p) => !seen.has(placeKey(p)));
+  const shown = items.filter((p) => seen.has(placeKey(p))).sort((a, b) => seen.get(placeKey(a))! - seen.get(placeKey(b))!);
+  return [...fresh, ...shown];
+}
+
+/**
+ * The suburb someone typed, among Google's matches: the one nearest to them, so "Liverpool" is Liverpool NSW for
+ * someone in Sydney, never the UK. With no idea where they are, an Australian match is preferred (the app's home).
+ */
+export function pickSuburb<T extends { address: string; lat: number; lon: number }>(matches: T[], near: Coord | null): T | null {
+  if (!matches.length) return null;
+  if (near) return [...matches].sort((a, b) => distanceKm(near, a) - distanceKm(near, b))[0];
+  return matches.find((m) => /\b(Australia|NSW|VIC|QLD|ACT|TAS|SA|WA|NT)\b/.test(m.address)) ?? matches[0];
 }
 
 /** "450 m" under a kilometre, "2.3 km" under ten, "14 km" beyond. */

@@ -8,7 +8,7 @@ import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, freshFirst, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
 import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
@@ -22,12 +22,14 @@ type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: G
 type Origin = { coord: Coord; label: string; source: 'device' | 'suburb'; query?: string };
 
 /** The last place searched from is the default next time (founder, 4 Dec). Kept on this phone only. */
-type Remembered = { source: 'device' } | { source: 'suburb'; query: string; label: string; coord: Coord };
+type Remembered = { source: 'device'; coord?: Coord } | { source: 'suburb'; query: string; label: string; coord: Coord };
 const placeKey = (userId: string | undefined) => `unsaved:quick-find:place:${userId ?? 'signed-out'}`;
 function readPlace(userId: string | undefined): Remembered | null {
   try {
     const value = JSON.parse(localStorage.getItem(placeKey(userId)) ?? 'null') as Remembered | null;
-    if (value?.source === 'device') return value;
+    if (value?.source === 'device') {
+      return Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon) ? value : { source: 'device' };
+    }
     if (value?.source === 'suburb' && typeof value.query === 'string' && typeof value.label === 'string'
       && Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon)) return value;
   } catch { /* unreadable or unavailable storage: no default */ }
@@ -96,7 +98,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   const request = useRef(0);
   const swipe = useSwipeDown(onClose);
   // Places shown recently, read once per category picked, so Another keeps a steady order while browsing.
-  const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  const [seen, setSeen] = useState<Map<string, number>>(() => new Map());
 
   useEffect(() => {
     if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); return; }
@@ -121,7 +123,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
       const next: Origin = { coord, label: 'Your current location', source: 'device' };
       setOrigin(next);
       setSuburb('');
-      rememberPlace(userId, { source: 'device' });
+      rememberPlace(userId, { source: 'device', coord: roughOrigin(coord) });
       setFinding({ status: 'idle' });
       return next;
     } catch (e) {
@@ -137,8 +139,9 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     try {
       // Ranked near the phone (if location is already allowed) or the last place used, so "Liverpool" finds the
       // one nearby (NSW), not the famous one (UK). A hint, not a filter: a faraway suburb typed in full still works.
-      const near = await quietLocation() ?? (origin ? roughOrigin(origin.coord) : null);
-      const [place] = await googleSearch(text, near ?? undefined);
+      const last = readPlace(userId);
+      const near = await quietLocation() ?? (origin ? roughOrigin(origin.coord) : null) ?? (last?.coord ?? null);
+      const place = pickSuburb(await googleSearch(text, near ?? undefined), near);
       if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return null; }
       const next: Origin = { coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb', query: text };
       setOrigin(next);

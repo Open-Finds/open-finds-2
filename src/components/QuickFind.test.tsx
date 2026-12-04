@@ -370,4 +370,17 @@ describe('QuickFind overlay', () => {
     act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 2 } })); });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('finds Liverpool NSW even when Google lists the UK first and location is off, using the last place you were', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('unsaved:quick-find:place:me', JSON.stringify({ source: 'device', coord: { lat: -33.87, lon: 151.21 } }));
+    mocks.search.mockResolvedValueOnce([
+      { name: 'Liverpool', address: 'Liverpool, UK', lat: 53.41, lon: -2.98 },
+      { name: 'Liverpool', address: 'Liverpool NSW 2170, Australia', lat: -33.92, lon: 150.92 },
+    ]);
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Liverpool{Enter}');
+    expect(await screen.findByText('Near Liverpool NSW 2170, Australia')).toBeInTheDocument();
+    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 });
+  });
 });
