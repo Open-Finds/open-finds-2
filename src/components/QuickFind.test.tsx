@@ -64,7 +64,7 @@ describe('QuickFind overlay', () => {
     const fresh = screen.getByRole('region', { name: 'New from Google' });
     expect(await within(mine).findByRole('heading', { name: 'Closer Diner' })).toBeInTheDocument();
     expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 });
+    expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
   });
 
   it('steps to the next place on each side without another Google search', async () => {
@@ -142,7 +142,7 @@ describe('QuickFind overlay', () => {
     expect(await screen.findByText('Near Newtown NSW 2042')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
     expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenLastCalledWith('restaurant', 'attempt-0', { lat: -33.9, lon: 151.18 });
+    expect(mocks.search).toHaveBeenLastCalledWith('restaurant', 'attempt-0', { lat: -33.9, lon: 151.18 }, 20);
     expect(mocks.locate).not.toHaveBeenCalled();
   });
 
@@ -295,7 +295,7 @@ describe('QuickFind overlay', () => {
     show();
     await user.type(screen.getByLabelText('Suburb or postcode'), 'Liverpool{Enter}');
     expect(await screen.findByText('Near Liverpool NSW 2170')).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.04 });
+    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.04 }, undefined);
   });
 
   it('without location, ranks the suburb near the last place used', async () => {
@@ -307,7 +307,7 @@ describe('QuickFind overlay', () => {
     await user.clear(box);
     await user.type(box, 'Liverpool{Enter}');
     await screen.findByText('Near Liverpool NSW 2170');
-    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.03 });
+    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.03 }, undefined);
   });
 
   it('tapping a saved photo opens its venue page; Back returns to the same suggestions without searching again', async () => {
@@ -381,6 +381,6 @@ describe('QuickFind overlay', () => {
     show();
     await user.type(screen.getByLabelText('Suburb or postcode'), 'Liverpool{Enter}');
     expect(await screen.findByText('Near Liverpool NSW 2170, Australia')).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 });
+    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
   });
 });

@@ -288,6 +288,19 @@ describe('resolve-place Phase 4 verification', () => {
     expect(sent).toMatchObject({ textQuery: 'Sculpture by the Sea Bondi', pageSize: 5 });
   });
 
+  it('returns up to 20 places when asked (Quick Find), and only 1 to 20', async () => {
+    places(...Array.from({ length: 20 }, (_, i) => park({ id: `p${i}`, formattedAddress: `${i} Marine Dr, Bondi Beach NSW 2026, Australia` })));
+    const body = await (await request({ search: true, query: 'cafe', limit: 20 })).json();
+    expect(body.candidates).toHaveLength(20);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 20 });
+    for (const limit of [50, 0, '20', 2.5]) {
+      vi.mocked(fetch).mockClear();
+      places(park());
+      await request({ search: true, query: 'cafe', limit });
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 5 });
+    }
+  });
+
   it('ranks a search near the phone (rounded to about 1 km) instead of Australia when a position is sent', async () => {
     places(place());
     await request({ search: true, query: 'boulangerie de saigon', near: { lat: 52.953123, lon: -1.149876 } });

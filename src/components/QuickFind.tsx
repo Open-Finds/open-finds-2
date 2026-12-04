@@ -45,14 +45,16 @@ type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: stri
  * One Quick Find visit is one attempt, reused for its searches; a spent or expired one is replaced once.
  */
 const ATTEMPT_KEY = 'quick-find';
+/** Places per category search (founder, 5 Dec): Another steps through these before repeating. Same price as 5. */
+const PLACES_PER_SEARCH = 20;
 const SPENT = new Set(['attempt_expired', 'attempt_request_limit']);
-async function googleSearch(query: string, near?: Coord): Promise<GooglePlaceChoice[]> {
+async function googleSearch(query: string, near?: Coord, limit?: number): Promise<GooglePlaceChoice[]> {
   try {
-    return await searchGooglePlaces(query, await attemptIdFor(ATTEMPT_KEY), near);
+    return await searchGooglePlaces(query, await attemptIdFor(ATTEMPT_KEY), near, limit);
   } catch (e) {
     if (!(e instanceof ProviderUnavailableError) || !SPENT.has(e.code ?? '')) throw e;
     await forgetAttempt(ATTEMPT_KEY);
-    return searchGooglePlaces(query, await attemptIdFor(ATTEMPT_KEY), near);
+    return searchGooglePlaces(query, await attemptIdFor(ATTEMPT_KEY), near, limit);
   }
 }
 function searchFailure(e: unknown, what: string): string {
@@ -166,7 +168,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     if (cached) { setGoogle({ status: 'ready', places: cached }); return; }
     setGoogle({ status: 'loading' });
     try {
-      const places = await googleSearch(QUICK_CATEGORIES.find((c) => c.id === id)!.search, roughOrigin(from.coord));
+      const places = await googleSearch(QUICK_CATEGORIES.find((c) => c.id === id)!.search, roughOrigin(from.coord), PLACES_PER_SEARCH);
       if (mine !== request.current) return;
       cache.current.set(key, places);
       setGoogle({ status: 'ready', places });
