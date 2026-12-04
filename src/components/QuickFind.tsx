@@ -8,14 +8,14 @@ import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { QUICK_CATEGORIES, distanceLabel, freshFirst, nearbySaves, pickSuburb, shortPlace, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
 import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import { useSwipeDown } from '../lib/useSwipeDown';
-import type { Category } from '../lib/taxonomy';
+import { categoryOf, type Category } from '../lib/taxonomy';
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
 /** Where to search from: the phone's position, or a suburb the user typed. */
@@ -223,6 +223,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   };
 
   const coord = origin?.coord ?? null;
+  const nearby = nearbySaves(saved, coord);
   const savedList = category ? freshFirst(savedPicks(saved, category, coord), seen) : [];
   const googleList = google.status === 'ready' ? freshFirst(googlePicks(google.places, savedAtOpen, coord), seen) : [];
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
@@ -296,6 +297,35 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 </button>
               ))}
             </div>
+            {nearby.length > 0 && (
+              <section aria-labelledby="quick-find-nearby" className="mt-6">
+                <h3 id="quick-find-nearby" className="text-subheading">
+                  {!origin ? 'Your latest saves' : origin.source === 'device' ? 'Your saves near you' : `Your saves near ${shortPlace(origin.label)}`}
+                </h3>
+                <ul className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-2">
+                  {nearby.map((v) => {
+                    const CatIcon2 = QUICK_CATEGORIES.find((c) => c.id === categoryOf(v))?.Icon ?? MapPin;
+                    const km = distanceLabel(kmFrom(coord, v));
+                    return (
+                      <li key={v.id} className="w-36 shrink-0 snap-start">
+                        <button type="button" onClick={() => openSaved(v)} aria-label={`Open ${v.name}`}
+                          className="flex w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left shadow-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <span className="relative flex aspect-[4/3] items-center justify-center bg-muted">
+                            <CatIcon2 size={26} className="text-info" aria-hidden />
+                            <span className="absolute inset-0"><VenueThumb venueId={v.id} type={v.type} photoUrl={v.photo_url} checked={!!v.photo_checked_at}
+                              canFetch={v.user_id === userId} className="size-full rounded-none" /></span>
+                          </span>
+                          <span className="flex min-w-0 flex-col gap-0.5 p-2">
+                            <span className="line-clamp-2 text-small font-semibold">{v.name}</span>
+                            {km && <span className="text-caption normal-case tabular-nums text-primary-text">{km} away</span>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
           </>
         ) : (
           <>

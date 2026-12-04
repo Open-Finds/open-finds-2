@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceLabel, freshFirst, googlePicks, markSeen, pickSuburb, recentlySeen, roughOrigin, savedPicks, SEEN_LIMIT } from './quickFind';
+import { distanceLabel, freshFirst, nearbySaves, shortPlace, googlePicks, markSeen, pickSuburb, recentlySeen, roughOrigin, savedPicks, SEEN_LIMIT } from './quickFind';
 import type { SavedVenue } from './supabase';
 
 const here = { lat: -33.87, lon: 151.21 };
@@ -83,5 +83,22 @@ describe('Quick Find', () => {
     expect(pickSuburb([uk, nsw], { lat: -33.87, lon: 151.21 })).toBe(nsw);
     expect(pickSuburb([uk, nsw], null)).toBe(nsw);
     expect(pickSuburb([], null)).toBeNull();
+  });
+
+  it('lists your saves nearest the chosen area, any category, or your newest with no area', () => {
+    const saved = [
+      { ...venue('far', 'food', 52.48, -1.9), created_at: '2026-12-01' },
+      { ...venue('bar-near', 'bar', -33.921, 150.921), created_at: '2026-11-01' },
+      { ...venue('food-mid', 'food', -33.894, 150.936), created_at: '2026-12-03' },
+      { ...venue('unplaced', 'food', null, null), created_at: '2026-12-04' },
+    ];
+    expect(nearbySaves(saved, { lat: -33.92, lon: 150.92 }, 2).map((v) => v.id)).toEqual(['bar-near', 'food-mid']);
+    expect(nearbySaves(saved, null, 2).map((v) => v.id)).toEqual(['unplaced', 'food-mid']);
+  });
+
+  it('shortens a place for the heading', () => {
+    expect(shortPlace('Liverpool NSW 2170, Australia')).toBe('Liverpool');
+    expect(shortPlace('Newtown NSW 2042')).toBe('Newtown');
+    expect(shortPlace('Anfield Rd, Liverpool L4 0TH, UK')).toBe('Anfield Rd');
   });
 });

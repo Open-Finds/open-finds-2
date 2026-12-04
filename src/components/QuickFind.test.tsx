@@ -385,4 +385,16 @@ describe('QuickFind overlay', () => {
     expect(await screen.findByText('Near Liverpool NSW 2170, Australia')).toBeInTheDocument();
     expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
   });
+
+  it('fills the space under the categories with your saves near the chosen area; tapping one opens it', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockResolvedValueOnce([{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.87, lon: 151.21 }]);
+    show();
+    expect(await screen.findByRole('heading', { name: 'Your latest saves' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown{Enter}');
+    const row = await screen.findByRole('region', { name: 'Your saves near Newtown' });
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Open Sweet Spot', 'Open Closer Diner', 'Open Old Faithful']);
+    await user.click(within(row).getByRole('button', { name: 'Open Sweet Spot' }));
+    expect(screen.getByRole('dialog', { name: 'Venue page Sweet Spot' })).toBeInTheDocument();
+  });
 });

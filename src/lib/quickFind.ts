@@ -126,6 +126,20 @@ export function pickSuburb<T extends { address: string; lat: number; lon: number
   return matches.find((m) => /\b(Australia|NSW|VIC|QLD|ACT|TAS|SA|WA|NT)\b/.test(m.address)) ?? matches[0];
 }
 
+/**
+ * Under the categories (founder, 5 Dec): your saved places nearest the chosen area, any category. With no
+ * area yet, your newest saves. Your own saves only, so it costs nothing.
+ */
+export function nearbySaves(saved: SavedVenue[], origin: Coord | null, count = 6): SavedVenue[] {
+  if (!origin) return [...saved].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, count);
+  return saved.filter((v) => hasCoords(v)).sort((a, b) => (kmFrom(origin, a) ?? Infinity) - (kmFrom(origin, b) ?? Infinity)).slice(0, count);
+}
+
+/** "Liverpool NSW 2170, Australia" → "Liverpool". */
+export function shortPlace(label: string): string {
+  return label.split(',')[0].replace(/\s+(NSW|VIC|QLD|ACT|TAS|SA|WA|NT)\b.*$/, '').trim() || label;
+}
+
 /** "450 m" under a kilometre, "2.3 km" under ten, "14 km" beyond. */
 export function distanceLabel(km: number | null): string | null {
   if (km === null || !Number.isFinite(km)) return null;
