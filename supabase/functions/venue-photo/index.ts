@@ -145,6 +145,27 @@ async function sharePhoto(req: Request, userId: string, id: string, venueToken: 
   return json(req, { url });
 }
 
+/**
+ * Quick Find: a photo for a Google place the caller was just shown by resolve-place's search, not saved.
+ * Only a signed, unexpired place issued to this caller is looked up, so this cannot fetch photos for
+ * arbitrary place ids. Place Details for `photos` is in Google's free tier; the photo itself is paid,
+ * so it shares the hourly cap. Nothing is stored: no database access, no service role.
+ */
+async function placePhoto(req: Request, userId: string, venueToken: unknown): Promise<Response> {
+  const place = await verifyVenueToken(venueToken, userId);
+  if (!place) return json(req, { error: "Not found" }, 404);
+  const limit = await consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS);
+  if (!limit.allowed) return json(req, { url: null }, 429, { "Retry-After": String(limit.retryAfter) });
+  const apiKey = await photoMapsKey();
+  const photoName = await photoNameForPlace(place.google_place_id, apiKey);
+  if (!photoName) return json(req, { url: null });
+  const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=800&skipHttpRedirect=true`, {
+    headers: { "X-Goog-Api-Key": apiKey },
+  });
+  if (!media.ok) return json(req, { url: null });
+  return json(req, { url: ((await media.json())?.photoUri as string | undefined) ?? null });
+}
+
 Deno.serve(async (req: Request) => {
   const pre = preflight(req);
   if (pre) return pre;
@@ -156,6 +177,7 @@ Deno.serve(async (req: Request) => {
 
     const { venue_id, refresh, recommendation_id, venue_token } = await req.json().catch(() => ({}));
     if (typeof recommendation_id === "string") return await sharePhoto(req, auth.user.id, recommendation_id, venue_token);
+    if (typeof venue_id !== "string" && typeof venue_token === "string") return await placePhoto(req, auth.user.id, venue_token);
     if (typeof venue_id !== "string") return json(req, { error: "venue_id is required" }, 400);
 
     const db = serviceClient();

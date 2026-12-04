@@ -1,4 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
+import { PlanIcon } from '../components/PlanIcon';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown } from 'lucide-react';
 import {
@@ -40,8 +41,11 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
 
-export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
-  initialAdd?: boolean; sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
+  initialAdd?: boolean;
+  /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
+  initialSearch?: string;
+  sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
   unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
@@ -50,7 +54,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
   const [memberships, setMemberships] = useCachedState<Record<string, string[]>>('venues:memberships', {});
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch ?? '');
   const [dietaryFilter, setDietaryFilter] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
@@ -424,7 +428,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
                 <MapPin size={16} /> Plan a Trip <Crown size={13} aria-label="Premium" />
               </button>}
             </div>
-            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><Plus size={16} />Plan from this collection</button>
+            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><PlanIcon size={16} />Plan from this collection</button>
             <div className="relative mb-4">
               <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
               <input

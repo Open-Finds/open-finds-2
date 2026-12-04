@@ -16,6 +16,7 @@ import { DeclinedPage } from './pages/Declined';
 import { FriendsPage } from './pages/Friends';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
+import { QuickFind } from './components/QuickFind';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './components/ui/dialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
@@ -66,6 +67,7 @@ function Shell({
   isEditingItinerary = false,
   guard,
   inlineNotifications = false,
+  onQuickFind,
 }: {
   children: React.ReactNode;
   view: View;
@@ -75,6 +77,7 @@ function Shell({
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
   inlineNotifications?: boolean;
+  onQuickFind: () => void;
 }) {
   return (
     <>
@@ -99,7 +102,7 @@ function Shell({
       </button>}
 
       {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Menu size={19} /></button>}
-      <MainNavigation view={view} onChange={onChangeView} />
+      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} />
       {guard}
     </>
   );
@@ -125,6 +128,10 @@ function AppInner() {
   const [pendingView, setPendingView] = useState<View | null>(null);
   const [pendingPlannerVenue, setPendingPlannerVenue] = useState<PlannerVenue>();
   const [openSave, setOpenSave] = useState(false);
+  const [quickFind, setQuickFind] = useState(false);
+  // Quick Find's See more: Saved opens with this search filled in, once.
+  const [savedSearch, setSavedSearch] = useState<string | null>(null);
+  useEffect(() => { if (view !== 'venues') setSavedSearch(null); }, [view]);
   const [venueSaveVersion, setVenueSaveVersion] = useState(0);
   const [incomingShare, setIncomingShare] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -374,7 +381,13 @@ function AppInner() {
     onChangeView: switchView,
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
+    onQuickFind: () => setQuickFind(true),
     guard: <>
+      <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
+        onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
+        unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }}
+        onSettings={() => { setQuickFind(false); switchView('settings'); }}
+        onSeeSaved={(search) => { setQuickFind(false); setSavedSearch(search); switchView('venues'); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
@@ -480,7 +493,7 @@ function AppInner() {
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')} onFriends={() => switchView('friends')} />
         ) : (
-          <VenuesPage saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
         )}

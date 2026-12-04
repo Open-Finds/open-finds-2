@@ -757,7 +757,7 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near } = await req.json();
+    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted } = await req.json();
     // Verification and search gate what gets saved, so if the limit cannot be checked they fail closed.
     const gated = verify === true || search === true;
     const limit = await consumeRateLimit(
@@ -784,9 +784,12 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
       // `near` (optional, the phone's rough position) only ranks nearby places first; it never filters. With it, the
       // Australia bias is dropped, so a user in the UK sees the UK branch first.
       const hint = nearHint(near);
-      const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), 5, hint ? null : "AU", 50_000);
+      // Five by default (AI Save's "Change location" list); Quick Find asks for up to 20 so Another has more to show.
+      // Google charges per search, not per place, so a longer list costs the same.
+      const size = Number.isInteger(wanted) && wanted >= 1 && wanted <= 20 ? wanted : 5;
+      const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000);
       stageLog("resolve-place", "search", started, places.length ? "found" : "none", { count: places.length });
-      return json(req, { candidates: await stampAll(toCandidates(places, 5), auth.user.id) }, 200, { "Cache-Control": "no-store" });
+      return json(req, { candidates: await stampAll(toCandidates(places, size), auth.user.id) }, 200, { "Cache-Control": "no-store" });
     }
 
     if (verify === true) {

@@ -182,3 +182,36 @@ describe('venue-photo for a Quick Share link', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('venue-photo for a Quick Find Google place', () => {
+  const google = () => vi.fn()
+    .mockResolvedValueOnce(Response.json({ photos: [{ name: 'places/p1/photos/x' }] }))
+    .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' }));
+
+  it('looks up the signed place by id, with no paid search, and stores nothing', async () => {
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
+    vi.stubGlobal('fetch', google());
+    expect(await (await request({ venue_token: 't' })).json()).toEqual({ url: 'https://lh3.example/photo.jpg' });
+    expect(mocks.token).toHaveBeenCalledWith('t', 'user-1');
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls[0]).toContain('/places/ChIJ_quick_place');
+    expect(urls.some((url) => url.includes('searchText'))).toBe(false);
+    expect(mocks.db).not.toHaveBeenCalled();
+  });
+
+  it('refuses a token that is forged, expired or issued to someone else', async () => {
+    mocks.token.mockResolvedValue(null);
+    vi.stubGlobal('fetch', vi.fn());
+    expect((await request({ venue_token: 'forged' })).status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.limit).not.toHaveBeenCalled();
+  });
+
+  it('stops at the hourly limit', async () => {
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
+    mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });
+    vi.stubGlobal('fetch', vi.fn());
+    expect((await request({ venue_token: 't' })).status).toBe(429);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

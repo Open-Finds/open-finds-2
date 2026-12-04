@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddressCheck } from './AddressCheck';
+import { PlanIcon } from './PlanIcon';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, Bookmark, BookmarkCheck, CalendarPlus, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
+  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
 } from 'lucide-react';
 import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { SavedVenueCard } from './SavedVenueCard';
@@ -138,7 +139,7 @@ export function VenueDetails({
         </button>
       )}
       <button type="button" className={`${pill} bg-ai text-ai-foreground hover:bg-ai/90`} onClick={plan} tabIndex={dock && !showDock ? -1 : undefined}>
-        <CalendarPlus size={22} strokeWidth={2.2} />Add to plan
+        <PlanIcon size={22} strokeWidth={2.2} />Add to plan
       </button>
     </div>
   );
