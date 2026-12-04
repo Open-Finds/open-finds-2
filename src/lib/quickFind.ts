@@ -1,17 +1,21 @@
 import type { GooglePlaceChoice } from './apiKeys';
 import type { SavedVenue } from './supabase';
 import { distanceKm } from './planner';
-import { categoryOf, type Category } from './taxonomy';
+import { Coffee, Compass, IceCream, Mountain, Music2, Utensils, Wine, type LucideIcon } from 'lucide-react';
+import { CATEGORY_LABELS, categoryOf, type Category } from './taxonomy';
 import type { Coord } from './geolocation';
 
 /** Quick Find: pick one category, see one saved place and one new Google place side by side. */
-export const QUICK_CATEGORIES: { id: Category; label: string; emoji: string; search: string }[] = [
-  { id: 'food', label: 'Dinner', emoji: '🍔', search: 'restaurant' },
-  { id: 'cafe', label: 'Cafe', emoji: '☕', search: 'cafe' },
-  { id: 'dessert', label: 'Dessert', emoji: '🍰', search: 'dessert' },
-  { id: 'bar', label: 'Drinks', emoji: '🍸', search: 'bar' },
-  { id: 'activity', label: 'Activity', emoji: '🎯', search: 'things to do' },
-  { id: 'outdoors', label: 'Nature', emoji: '🏞️', search: 'park' },
+
+// The planner's seven categories and icons (founder, 4 Dec: they fit the theme better than emoji).
+export const QUICK_CATEGORIES: { id: Category; label: string; Icon: LucideIcon; search: string }[] = [
+  { id: 'food', label: CATEGORY_LABELS.food, Icon: Utensils, search: 'restaurant' },
+  { id: 'dessert', label: CATEGORY_LABELS.dessert, Icon: IceCream, search: 'dessert' },
+  { id: 'cafe', label: CATEGORY_LABELS.cafe, Icon: Coffee, search: 'cafe' },
+  { id: 'bar', label: CATEGORY_LABELS.bar, Icon: Wine, search: 'bar' },
+  { id: 'nightlife', label: CATEGORY_LABELS.nightlife, Icon: Music2, search: 'night club' },
+  { id: 'activity', label: CATEGORY_LABELS.activity, Icon: Compass, search: 'things to do' },
+  { id: 'outdoors', label: CATEGORY_LABELS.outdoors, Icon: Mountain, search: 'park' },
 ];
 
 const nameKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

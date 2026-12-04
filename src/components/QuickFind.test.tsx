@@ -1,3 +1,4 @@
+import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,11 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
 import type { SavedVenue } from '../lib/supabase';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate }));
 vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: async () => saved }));
+vi.mock('../lib/attemptId', () => ({ attemptIdFor: mocks.attempt, forgetAttempt: mocks.forget }));
 
 const venue = (id: string, name: string, type: string, lat: number, lon: number): SavedVenue => ({
   id, name, address: `${id} Street`, type: type as SavedVenue['type'], link: null, user_id: 'me', created_at: '',
@@ -27,6 +29,11 @@ describe('QuickFind overlay', () => {
     mocks.search.mockReset();
     mocks.locate.mockReset();
     mocks.photo.mockReset();
+    let attempt = 0;
+    mocks.attempt.mockReset();
+    mocks.attempt.mockImplementation(async () => `attempt-${attempt}`);
+    mocks.forget.mockReset();
+    mocks.forget.mockImplementation(async () => { attempt++; });
     mocks.photo.mockImplementation(async (token: string) => `https://lh3.example/${token}.jpg`);
     mocks.locate.mockResolvedValue({ lat: -33.8701, lon: 151.2101 });
     mocks.search.mockResolvedValue([
@@ -39,18 +46,18 @@ describe('QuickFind overlay', () => {
   it('shows one saved and one new place side by side for the chosen category', async () => {
     const user = userEvent.setup();
     show();
-    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
     const mine = screen.getByRole('region', { name: 'From your saved places' });
     const fresh = screen.getByRole('region', { name: 'New from Google' });
     expect(await within(mine).findByRole('heading', { name: 'Closer Diner' })).toBeInTheDocument();
     expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('restaurant', undefined, { lat: -33.87, lon: 151.21 });
+    expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 });
   });
 
   it('steps to the next place on each side without another Google search', async () => {
     const user = userEvent.setup();
     show();
-    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
     const fresh = screen.getByRole('region', { name: 'New from Google' });
     await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
     await user.click(within(fresh).getByRole('button', { name: 'Another' }));
@@ -60,7 +67,7 @@ describe('QuickFind overlay', () => {
     await user.click(within(mine).getByRole('button', { name: 'Another' }));
     expect(within(mine).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Categories' }));
-    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
     expect(mocks.search).toHaveBeenCalledTimes(1);
   });
 
@@ -84,7 +91,7 @@ describe('QuickFind overlay', () => {
   it('Plan it hands the saved place to the planner', async () => {
     const user = userEvent.setup();
     const onPlan = show();
-    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
     await user.click(await screen.findByRole('button', { name: /Plan it/ }));
     expect(onPlan).toHaveBeenCalledWith(saved[1]);
   });
@@ -92,7 +99,7 @@ describe('QuickFind overlay', () => {
   it('shows the Google place photo, fetched once per place', async () => {
     const user = userEvent.setup();
     const { container } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
     const fresh = screen.getByRole('region', { name: 'New from Google' });
     await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
     await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/noodle.jpg'));
@@ -119,9 +126,9 @@ describe('QuickFind overlay', () => {
     await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown NSW');
     await user.click(screen.getByRole('button', { name: 'Search suburb' }));
     expect(await screen.findByText('Near Newtown NSW 2042')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
     expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenLastCalledWith('restaurant', undefined, { lat: -33.9, lon: 151.18 });
+    expect(mocks.search).toHaveBeenLastCalledWith('restaurant', 'attempt-0', { lat: -33.9, lon: 151.18 });
     expect(mocks.locate).not.toHaveBeenCalled();
   });
 
@@ -139,5 +146,30 @@ describe('QuickFind overlay', () => {
     show();
     await user.type(screen.getByLabelText('Suburb or postcode'), 'Nowhereville{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't find \"Nowhereville\"");
+  });
+
+  it('sends a staging attempt id with every Google search, and replaces a spent one once (regression: staging refused searches without one)', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockRejectedValueOnce(new ProviderUnavailableError('limit', 429, 'attempt_request_limit'));
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(mocks.search.mock.calls.map((call) => call[1])).toEqual(['attempt-0', 'attempt-1']);
+    expect(mocks.forget).toHaveBeenCalledWith('quick-find');
+  });
+
+  it('explains the staging testing limit', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockRejectedValue(new ProviderUnavailableError('testing_limit', 429, 'testing_limit', undefined, 600));
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    expect(await screen.findByText(/testing limit for Google searches. Try again in 10 min/)).toBeInTheDocument();
+  });
+
+  it("offers the planner's seven categories", () => {
+    show();
+    for (const name of ['Food', 'Dessert', 'Cafe', 'Bar', 'Nightlife', 'Activity', 'Nature']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${name}$`) })).toBeInTheDocument();
+    }
   });
 });

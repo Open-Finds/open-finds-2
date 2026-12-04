@@ -4,6 +4,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
 import { fetchPlacePhoto, searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
+import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
+import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, roughOrigin, savedPicks } from '../lib/quickFind';
@@ -14,6 +16,29 @@ type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: G
 /** Where to search from: the phone's position, or a suburb the user typed. */
 type Origin = { coord: Coord; label: string; source: 'device' | 'suburb' };
 type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: string };
+
+/**
+ * Staging only lets Google searches through as part of a counted test "attempt" (the AI Save allowance).
+ * One Quick Find visit is one attempt, reused for its searches; a spent or expired one is replaced once.
+ */
+const ATTEMPT_KEY = 'quick-find';
+const SPENT = new Set(['attempt_expired', 'attempt_request_limit']);
+async function googleSearch(query: string, near?: Coord): Promise<GooglePlaceChoice[]> {
+  try {
+    return await searchGooglePlaces(query, await attemptIdFor(ATTEMPT_KEY), near);
+  } catch (e) {
+    if (!(e instanceof ProviderUnavailableError) || !SPENT.has(e.code ?? '')) throw e;
+    await forgetAttempt(ATTEMPT_KEY);
+    return searchGooglePlaces(query, await attemptIdFor(ATTEMPT_KEY), near);
+  }
+}
+function searchFailure(e: unknown, what: string): string {
+  if (e instanceof ProviderUnavailableError && e.reason === 'testing_limit') {
+    const minutes = Math.max(1, Math.ceil((e.retryAfterSeconds ?? 60) / 60));
+    return `You've hit the testing limit for Google searches. Try again in ${minutes} min.`;
+  }
+  return `${what} is busy right now. Try again in a minute.`;
+}
 
 const tidyLocationError = (e: unknown) =>
   e instanceof Error ? e.message.replace(/ Enter a suburb or postcode instead\.?| or enter a suburb or postcode\.?/, '') : 'Could not get your location.';
@@ -70,13 +95,13 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     if (!text) return;
     setFinding({ status: 'finding' });
     try {
-      const [place] = await searchGooglePlaces(text);
+      const [place] = await googleSearch(text);
       if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return; }
       setOrigin({ coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb' });
       setFinding({ status: 'idle' });
       setSuburb('');
-    } catch {
-      setFinding({ status: 'error', message: 'Suburb search is busy right now. Try again in a minute.' });
+    } catch (e) {
+      setFinding({ status: 'error', message: searchFailure(e, 'Suburb search') });
     }
   };
 
@@ -87,13 +112,13 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     if (cached) { setGoogle({ status: 'ready', places: cached }); return; }
     setGoogle({ status: 'loading' });
     try {
-      const places = await searchGooglePlaces(QUICK_CATEGORIES.find((c) => c.id === id)!.search, undefined, roughOrigin(from.coord));
+      const places = await googleSearch(QUICK_CATEGORIES.find((c) => c.id === id)!.search, roughOrigin(from.coord));
       if (mine !== request.current) return;
       cache.current.set(key, places);
       setGoogle({ status: 'ready', places });
-    } catch {
+    } catch (e) {
       if (mine !== request.current) return;
-      setGoogle({ status: 'error', message: 'Google search is busy right now. Try again in a minute.' });
+      setGoogle({ status: 'error', message: searchFailure(e, 'Google search') });
     }
   };
 
@@ -118,6 +143,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
   const newSpot = googleList.length ? googleList[googleIndex % googleList.length] : null;
   const label = QUICK_CATEGORIES.find((c) => c.id === category);
+  const CatIcon = label?.Icon ?? MapPin;
 
   return (
     <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
@@ -128,7 +154,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
               <ArrowLeft size={16} aria-hidden />Categories
             </button>
           ) : null}
-          <SheetTitle className="text-title">{label ? `${label.emoji} ${label.label} near you` : 'Quick Find'}</SheetTitle>
+          <SheetTitle className="flex items-center gap-2 text-title">{label ? <><CatIcon size={26} className="shrink-0 text-info" aria-hidden />{label.label} near you</> : 'Quick Find'}</SheetTitle>
           <SheetDescription className="text-small text-muted-foreground">
             {category ? 'One of yours, one new. Tap Another to see the next one.' : 'Where are you, and what are you after?'}
           </SheetDescription>
@@ -156,12 +182,12 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
               {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
               {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
             </section>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="mt-5 grid grid-cols-4 gap-2">
               {QUICK_CATEGORIES.map((c) => (
                 <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'}
-                  className="flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-card p-3 text-body shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
-                  <span className="text-[28px] leading-none" aria-hidden>{c.emoji}</span>
-                  <span className="text-label">{c.label}</span>
+                  className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                  <c.Icon size={23} className="text-info" aria-hidden />
+                  <span className="text-small font-semibold">{c.label}</span>
                 </button>
               ))}
             </div>
@@ -179,7 +205,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                     name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}
                     image={<VenueThumb venueId={mySpot.id} type={mySpot.type} photoUrl={mySpot.photo_url} checked={!!mySpot.photo_checked_at}
                       canFetch={mySpot.user_id === userId} className="size-full rounded-none" />}
-                    emoji={label!.emoji}
+                    fallback={<CatIcon size={36} className="text-info" aria-hidden />}
                     more={savedList.length > 1 ? () => setSavedIndex((i) => i + 1) : undefined}
                     extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(mySpot)}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                   />
@@ -199,7 +225,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
                   <PlaceCard
                     name={newSpot.name} address={newSpot.address} distance={distanceLabel(kmFrom(coord, newSpot))}
                     image={newSpot.venueToken ? <GooglePhoto key={newSpot.venueToken} token={newSpot.venueToken} cache={photos.current} /> : undefined}
-                    emoji={label!.emoji}
+                    fallback={<CatIcon size={36} className="text-info" aria-hidden />}
                     more={googleList.length > 1 ? () => setGoogleIndex((i) => i + 1) : undefined}
                   />
                 ) : <Empty text="Nothing new found nearby." />}
@@ -212,7 +238,7 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
   );
 }
 
-/** The Google place's photo, fetched only when its card is shown. The emoji stays underneath if there is none. */
+/** The Google place's photo, fetched only when its card is shown. The category icon stays underneath if there is none. */
 function GooglePhoto({ token, cache }: { token: string; cache: Map<string, Promise<string | null>> }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -233,15 +259,15 @@ function Empty({ text }: { text: string }) {
   return <p className="p-3 text-small text-muted-foreground">{text}</p>;
 }
 
-function PlaceCard({ name, address, distance, image, emoji, more, extra }: {
-  name: string; address: string; distance: string | null; image?: React.ReactNode; emoji: string;
+function PlaceCard({ name, address, distance, image, fallback, more, extra }: {
+  name: string; address: string; distance: string | null; image?: React.ReactNode; fallback: React.ReactNode;
   more?: () => void; extra?: React.ReactNode;
 }) {
   const directions = mapsDirectionsUrl([`${name}, ${address}`]);
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted">
-        <span className="text-[36px]" aria-hidden>{emoji}</span>
+        {fallback}
         {image && <div className="absolute inset-0">{image}</div>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
