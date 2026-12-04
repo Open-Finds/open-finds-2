@@ -146,6 +146,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     setSavedAtOpen(saved);
     void fetchSavedVenues().then((rows) => { if (live) { setSaved(rows); setSavedAtOpen(rows); } }, () => {});
     return () => { live = false; };
+    // Only when Quick Find opens: `saved` is read once here as the starting list, not watched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, userId]);
 
   const locateDevice = async (): Promise<Origin | null> => {
