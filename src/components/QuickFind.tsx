@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
@@ -74,7 +74,7 @@ const tidyLocationError = (e: unknown) =>
  * from Google. One Google search per category and place (rate-limited by resolve-place); "Another"
  * steps through what that search already returned.
  */
-export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications, onSettings }: {
+export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications, onSettings, onSeeSaved }: {
   open: boolean;
   onClose: () => void;
   userId: string | undefined;
@@ -83,6 +83,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   unreadCount?: number;
   onNotifications?: () => void;
   onSettings?: () => void;
+  /** See more: your saved venues, searching for the place chosen here (empty for current location). */
+  onSeeSaved?: (search: string) => void;
 }) {
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   // Saved when Quick Find opened: a place saved from the Google card stays on that card (ticked), it doesn't vanish.
@@ -245,7 +247,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     {/* While a venue page is open, Quick Find steps aside (its suggestions stay in this component) so the venue page is
         the same full page as everywhere else and scrolls normally; Back brings Quick Find straight back. */}
     <Sheet open={open && !detail} onOpenChange={(value) => !value && onClose()}>
-      <SheetContent side="bottom" closeButton={false} style={swipe.style} className="h-[92dvh] pt-2 lg:mx-auto lg:max-w-2xl">
+      <SheetContent side="bottom" closeButton={false} style={swipe.style} className="pt-2 lg:mx-auto lg:max-w-2xl">
         <div {...swipe.handlers} data-testid="quick-find-grab" className="-mx-5 -mt-2 cursor-grab select-none px-5 pt-2 active:cursor-grabbing">
         <div className="flex flex-col items-center gap-1 pb-3" aria-hidden>
           <span className="h-1.5 w-12 rounded-full bg-border" />
@@ -299,9 +301,16 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
             </div>
             {nearby.length > 0 && (
               <section aria-labelledby="quick-find-nearby" className="mt-6">
-                <h3 id="quick-find-nearby" className="text-subheading">
-                  {!origin ? 'Your latest saves' : origin.source === 'device' ? 'Your saves near you' : `Your saves near ${shortPlace(origin.label)}`}
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 id="quick-find-nearby" className="min-w-0 text-subheading">
+                    {!origin ? 'Your latest saves' : origin.source === 'device' ? 'Your saves near you' : `Your saves near ${shortPlace(origin.label)}`}
+                  </h3>
+                  {onSeeSaved && (
+                    <button type="button" className="btn-ghost btn-sm -mr-2 shrink-0 text-info" onClick={() => onSeeSaved(origin?.source === 'suburb' ? origin.query ?? '' : '')}>
+                      See more <ChevronRight size={15} aria-hidden />
+                    </button>
+                  )}
+                </div>
                 <ul className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-2">
                   {nearby.map((v) => {
                     const CatIcon2 = QUICK_CATEGORIES.find((c) => c.id === categoryOf(v))?.Icon ?? MapPin;
@@ -317,7 +326,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                           </span>
                           <span className="flex min-w-0 flex-col gap-0.5 p-2">
                             <span className="line-clamp-2 text-small font-semibold">{v.name}</span>
-                            {km && <span className="text-caption normal-case tabular-nums text-primary-text">{km} away</span>}
+                            {km && <span className="text-small font-semibold tabular-nums text-primary-text">{km} away</span>}
                           </span>
                         </button>
                       </li>

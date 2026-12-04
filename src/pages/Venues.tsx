@@ -41,8 +41,11 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
 
-export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
-  initialAdd?: boolean; sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
+  initialAdd?: boolean;
+  /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
+  initialSearch?: string;
+  sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
   unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
@@ -51,7 +54,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
   const [memberships, setMemberships] = useCachedState<Record<string, string[]>>('venues:memberships', {});
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch ?? '');
   const [dietaryFilter, setDietaryFilter] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);

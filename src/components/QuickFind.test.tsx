@@ -397,4 +397,20 @@ describe('QuickFind overlay', () => {
     await user.click(within(row).getByRole('button', { name: 'Open Sweet Spot' }));
     expect(screen.getByRole('dialog', { name: 'Venue page Sweet Spot' })).toBeInTheDocument();
   });
+
+  it('See more opens your saved venues searching for the place chosen here', async () => {
+    const user = userEvent.setup();
+    const onSeeSaved = vi.fn();
+    mocks.search.mockResolvedValueOnce([{ name: 'Sydney', address: 'Sydney NSW, Australia', lat: -33.87, lon: 151.21 }]);
+    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} onSeeSaved={onSeeSaved} />);
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Sydney{Enter}');
+    const row = await screen.findByRole('region', { name: 'Your saves near Sydney' });
+    await user.click(within(row).getByRole('button', { name: /See more/ }));
+    expect(onSeeSaved).toHaveBeenCalledWith('Sydney');
+  });
+
+  it('fits its content instead of always filling the screen', () => {
+    show();
+    expect(screen.getByRole('dialog').className.split(/\s+/)).not.toContain('h-[92dvh]');
+  });
 });
