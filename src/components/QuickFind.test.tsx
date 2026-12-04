@@ -452,17 +452,27 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('shows the Quick Save loading ring round the new-place card while searching', async () => {
+  it('runs the Quick Save loading ring round the overlay (not the card) while searching', async () => {
     const user = userEvent.setup();
     let finish: (v: unknown) => void = () => {};
     mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
     show();
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    expect(await within(fresh).findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+    const ring = await screen.findByRole('progressbar', { name: 'Quick Find progress' });
+    expect(within(screen.getByRole('region', { name: 'New from Google' })).queryByRole('progressbar')).toBeNull();
+    expect(ring.parentElement).toBe(screen.getByRole('dialog'));
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
-    expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });
+
+  it('runs the ring while finding your location', async () => {
+    const user = userEvent.setup();
+    mocks.locate.mockImplementation(() => new Promise(() => {}));
+    show();
+    await user.click(screen.getByRole('button', { name: 'Use my current location' }));
+    expect(await screen.findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+  });
+
 
   it('with current location remembered, searches from it at once instead of waiting for the phone', async () => {
     const user = userEvent.setup();

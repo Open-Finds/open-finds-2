@@ -300,8 +300,10 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   }, [newKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The phone's Back closes the venue page first, then Quick Find.
   useBackToClose(open, onClose);
-  // The ring starts with each search and finishes its lap when the result is in.
-  useEffect(() => { if (google.status === 'loading') { setRingOn(true); setRingKey((k) => k + 1); } }, [google.status]);
+  // The Quick Save loading ring runs round the whole overlay while Quick Find is busy: finding where you are (your
+  // location or a suburb) or searching Google. It starts with each wait and finishes its lap when that is done.
+  const busy = google.status === 'loading' || finding.status === 'finding';
+  useEffect(() => { if (busy) { setRingOn(true); setRingKey((k) => k + 1); } }, [busy]);
   useBackToClose(!!detail, () => setDetail(null));
   const CatIcon = label?.Icon ?? MapPin;
 
@@ -311,6 +313,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
         the same full page as everywhere else and scrolls normally; Back brings Quick Find straight back. */}
     <Sheet open={open && !detail} onOpenChange={(value) => !value && onClose()}>
       <SheetContent side="bottom" closeButton={false} style={swipe.style} className="pt-2 lg:mx-auto lg:max-w-2xl">
+        {ringOn && <ProgressBorder key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} />}
         <div {...swipe.handlers} data-testid="quick-find-grab" className="-mx-5 -mt-2 cursor-grab select-none px-5 pt-2 active:cursor-grabbing">
         <div className="flex flex-col items-center gap-1 pb-3" aria-hidden>
           <span className="h-1.5 w-12 rounded-full bg-border" />
@@ -421,10 +424,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
 
-              <section aria-label="New from Google" className="relative flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
-                {/* The same loading ring as Quick Save, round this card while Google is searched. */}
-                {ringOn && <ProgressBorder key={ringKey} value={google.status === 'loading' ? 0.6 : 1} done={google.status !== 'loading'}
-                  label="Quick Find progress" onFilled={() => setRingOn(false)} />}
+              <section aria-label="New from Google" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
                 <SideLabel text="The Unsaved" />
                 {google.status === 'loading' || google.status === 'idle' ? (
                   <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>
