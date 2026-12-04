@@ -9,15 +9,16 @@ const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate }));
 vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
+vi.mock('../lib/supabase', () => ({ fetchSavedVenues: async () => saved }));
 
 const venue = (id: string, name: string, type: string, lat: number, lon: number): SavedVenue => ({
   id, name, address: `${id} Street`, type: type as SavedVenue['type'], link: null, user_id: 'me', created_at: '',
   lat, lon, tags: [], collection: null, visited: false, personal_note: null, rating: null,
 });
-const saved = [venue('a', 'Old Faithful', 'food', -33.88, 151.21), venue('b', 'Closer Diner', 'food', -33.871, 151.21), venue('c', 'Sweet Spot', 'dessert', -33.87, 151.21)];
+const saved: SavedVenue[] = [venue('a', 'Old Faithful', 'food', -33.88, 151.21), venue('b', 'Closer Diner', 'food', -33.871, 151.21), venue('c', 'Sweet Spot', 'dessert', -33.87, 151.21)];
 
 function show(onPlan = vi.fn()) {
-  render(<QuickFind open onClose={() => {}} saved={saved} userId="me" onPlan={onPlan} />);
+  render(<QuickFind open onClose={() => {}} userId="me" onPlan={onPlan} />);
   return onPlan;
 }
 
@@ -41,7 +42,7 @@ describe('QuickFind overlay', () => {
     await user.click(screen.getByRole('button', { name: /Dinner/ }));
     const mine = screen.getByRole('region', { name: 'From your saved places' });
     const fresh = screen.getByRole('region', { name: 'New from Google' });
-    expect(within(mine).getByRole('heading', { name: 'Closer Diner' })).toBeInTheDocument();
+    expect(await within(mine).findByRole('heading', { name: 'Closer Diner' })).toBeInTheDocument();
     expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
     expect(mocks.search).toHaveBeenCalledWith('restaurant', undefined, { lat: -33.87, lon: 151.21 });
   });
@@ -55,6 +56,7 @@ describe('QuickFind overlay', () => {
     await user.click(within(fresh).getByRole('button', { name: 'Another' }));
     expect(within(fresh).getByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
     const mine = screen.getByRole('region', { name: 'From your saved places' });
+    await within(mine).findByRole('heading', { name: 'Closer Diner' });
     await user.click(within(mine).getByRole('button', { name: 'Another' }));
     expect(within(mine).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Categories' }));
@@ -67,8 +69,8 @@ describe('QuickFind overlay', () => {
     mocks.locate.mockRejectedValue(new Error('Location permission denied. Enter a suburb or postcode instead.'));
     show();
     await user.click(screen.getByRole('button', { name: /Dessert/ }));
-    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('heading', { name: 'Sweet Spot' })).toBeInTheDocument();
-    expect(await screen.findByText('Turn on location to find new places near you.')).toBeInTheDocument();
+    expect(await within(screen.getByRole('region', { name: 'From your saved places' })).findByRole('heading', { name: 'Sweet Spot' })).toBeInTheDocument();
+    expect(await screen.findByText('Choose a suburb or turn on location to find new places near you.')).toBeInTheDocument();
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
@@ -76,20 +78,20 @@ describe('QuickFind overlay', () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByRole('button', { name: /Cafe/ }));
-    expect(screen.getByText('No saved cafe spots yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No saved cafe spots yet.')).toBeInTheDocument();
   });
 
   it('Plan it hands the saved place to the planner', async () => {
     const user = userEvent.setup();
     const onPlan = show();
     await user.click(screen.getByRole('button', { name: /Dinner/ }));
-    await user.click(screen.getByRole('button', { name: /Plan it/ }));
+    await user.click(await screen.findByRole('button', { name: /Plan it/ }));
     expect(onPlan).toHaveBeenCalledWith(saved[1]);
   });
 
   it('shows the Google place photo, fetched once per place', async () => {
     const user = userEvent.setup();
-    const { container } = render(<QuickFind open onClose={() => {}} saved={saved} userId="me" onPlan={vi.fn()} />);
+    const { container } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /Dinner/ }));
     const fresh = screen.getByRole('region', { name: 'New from Google' });
     await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
@@ -106,5 +108,36 @@ describe('QuickFind overlay', () => {
     const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
     expect(manifest).toContain('android.permission.ACCESS_COARSE_LOCATION');
     expect(manifest).toContain('android.permission.ACCESS_FINE_LOCATION');
+  });
+
+  it('searches near a suburb instead of the phone, without asking for location', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockImplementation(async (query: string) => query === 'Newtown NSW'
+      ? [{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 }]
+      : [{ name: 'Inner West Diner', address: '1 King St', lat: -33.898, lon: 151.18, venueToken: 'iw' }]);
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown NSW');
+    await user.click(screen.getByRole('button', { name: 'Search suburb' }));
+    expect(await screen.findByText('Near Newtown NSW 2042')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Dinner/ }));
+    expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
+    expect(mocks.search).toHaveBeenLastCalledWith('restaurant', undefined, { lat: -33.9, lon: 151.18 });
+    expect(mocks.locate).not.toHaveBeenCalled();
+  });
+
+  it('uses the current location when asked', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: 'Use my current location' }));
+    expect(await screen.findByText('Near Your current location')).toBeInTheDocument();
+    expect(mocks.locate).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when a suburb cannot be found', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockResolvedValue([]);
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Nowhereville{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't find \"Nowhereville\"");
   });
 });

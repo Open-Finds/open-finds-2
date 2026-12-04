@@ -1,74 +1,95 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Navigation, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
 import { fetchPlacePhoto, searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
 import { locateUser, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, roughOrigin, savedPicks } from '../lib/quickFind';
-import type { SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import type { Category } from '../lib/taxonomy';
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
+/** Where to search from: the phone's position, or a suburb the user typed. */
+type Origin = { coord: Coord; label: string; source: 'device' | 'suburb' };
+type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: string };
+
+const tidyLocationError = (e: unknown) =>
+  e instanceof Error ? e.message.replace(/ Enter a suburb or postcode instead\.?| or enter a suburb or postcode\.?/, '') : 'Could not get your location.';
 
 /**
- * Quick Find: an overlay over Home. Pick one category; the left card is the nearest place you saved,
- * the right card is the nearest new place from Google. One Google search per category (rate-limited
- * by resolve-place); "Another" steps through what that search already returned.
+ * Quick Find: an overlay opened from the middle of the bottom menu. Choose current location or a suburb,
+ * pick one category; the left card is the nearest place you saved, the right card the nearest new place
+ * from Google. One Google search per category and place (rate-limited by resolve-place); "Another"
+ * steps through what that search already returned.
  */
-export function QuickFind({ open, onClose, saved, userId, onPlan }: {
+export function QuickFind({ open, onClose, userId, onPlan }: {
   open: boolean;
   onClose: () => void;
-  saved: SavedVenue[];
   userId: string | undefined;
   onPlan: (venue: SavedVenue) => void;
 }) {
+  const [saved, setSaved] = useState<SavedVenue[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
-  const [origin, setOrigin] = useState<Coord | null>(null);
-  const [locationError, setLocationError] = useState<string | null>(null);
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const [finding, setFinding] = useState<Finding>({ status: 'idle' });
+  const [suburb, setSuburb] = useState('');
   const [google, setGoogle] = useState<GoogleState>({ status: 'idle' });
   const [savedIndex, setSavedIndex] = useState(0);
   const [googleIndex, setGoogleIndex] = useState(0);
-  // Searches already made this visit, so switching back to a category costs nothing.
-  const cache = useRef(new Map<Category, GooglePlaceChoice[]>());
-  const request = useRef(0);
+  // Searches already made this visit, per category and place, so going back costs nothing.
+  const cache = useRef(new Map<string, GooglePlaceChoice[]>());
   // Google photos already fetched this visit (one paid lookup per place shown, never repeated).
   const photos = useRef(new Map<string, Promise<string | null>>());
+  const request = useRef(0);
 
   useEffect(() => {
-    if (open) return;
-    setCategory(null);
-    setGoogle({ status: 'idle' });
+    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); return; }
+    let live = true;
+    void fetchSavedVenues().then((rows) => { if (live) setSaved(rows); }, () => {});
+    return () => { live = false; };
   }, [open]);
 
-  const pick = async (id: Category) => {
+  const locateDevice = async (): Promise<Origin | null> => {
+    setFinding({ status: 'finding' });
+    try {
+      const coord = await locateUser();
+      const next: Origin = { coord, label: 'Your current location', source: 'device' };
+      setOrigin(next);
+      setFinding({ status: 'idle' });
+      return next;
+    } catch (e) {
+      setFinding({ status: 'error', message: `${tidyLocationError(e)} Search a suburb instead.` });
+      return null;
+    }
+  };
+
+  const findSuburb = async () => {
+    const text = suburb.trim();
+    if (!text) return;
+    setFinding({ status: 'finding' });
+    try {
+      const [place] = await searchGooglePlaces(text);
+      if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return; }
+      setOrigin({ coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb' });
+      setFinding({ status: 'idle' });
+      setSuburb('');
+    } catch {
+      setFinding({ status: 'error', message: 'Suburb search is busy right now. Try again in a minute.' });
+    }
+  };
+
+  const search = async (id: Category, from: Origin) => {
     const mine = ++request.current;
-    setCategory(id);
-    setSavedIndex(0);
-    setGoogleIndex(0);
-    const cached = cache.current.get(id);
+    const key = `${id}|${from.coord.lat.toFixed(3)},${from.coord.lon.toFixed(3)}`;
+    const cached = cache.current.get(key);
     if (cached) { setGoogle({ status: 'ready', places: cached }); return; }
     setGoogle({ status: 'loading' });
-    let here = origin;
-    if (!here) {
-      try {
-        here = await locateUser();
-        if (mine !== request.current) return;
-        setOrigin(here);
-        setLocationError(null);
-      } catch (e) {
-        if (mine !== request.current) return;
-        const message = e instanceof Error ? e.message.replace(/ Enter a suburb or postcode instead\.?| or enter a suburb or postcode\.?/, '') : 'Could not get your location.';
-        setLocationError(message);
-        setGoogle({ status: 'error', message: 'Turn on location to find new places near you.' });
-        return;
-      }
-    }
-    const search = QUICK_CATEGORIES.find((c) => c.id === id)!.search;
     try {
-      const places = await searchGooglePlaces(search, undefined, roughOrigin(here));
+      const places = await searchGooglePlaces(QUICK_CATEGORIES.find((c) => c.id === id)!.search, undefined, roughOrigin(from.coord));
       if (mine !== request.current) return;
-      cache.current.set(id, places);
+      cache.current.set(key, places);
       setGoogle({ status: 'ready', places });
     } catch {
       if (mine !== request.current) return;
@@ -76,8 +97,24 @@ export function QuickFind({ open, onClose, saved, userId, onPlan }: {
     }
   };
 
-  const savedList = category ? savedPicks(saved, category, origin) : [];
-  const googleList = google.status === 'ready' ? googlePicks(google.places, saved, origin) : [];
+  const pick = async (id: Category) => {
+    const mine = ++request.current;
+    setCategory(id);
+    setSavedIndex(0);
+    setGoogleIndex(0);
+    let from = origin;
+    if (!from) {
+      setGoogle({ status: 'loading' });
+      from = await locateDevice();
+      if (mine !== request.current) return;
+      if (!from) { setGoogle({ status: 'error', message: 'Choose a suburb or turn on location to find new places near you.' }); return; }
+    }
+    await search(id, from);
+  };
+
+  const coord = origin?.coord ?? null;
+  const savedList = category ? savedPicks(saved, category, coord) : [];
+  const googleList = google.status === 'ready' ? googlePicks(google.places, saved, coord) : [];
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
   const newSpot = googleList.length ? googleList[googleIndex % googleList.length] : null;
   const label = QUICK_CATEGORIES.find((c) => c.id === category);
@@ -93,29 +130,53 @@ export function QuickFind({ open, onClose, saved, userId, onPlan }: {
           ) : null}
           <SheetTitle className="text-title">{label ? `${label.emoji} ${label.label} near you` : 'Quick Find'}</SheetTitle>
           <SheetDescription className="text-small text-muted-foreground">
-            {category ? 'One of yours, one new. Tap Another to see the next one.' : 'What are you after?'}
+            {category ? 'One of yours, one new. Tap Another to see the next one.' : 'Where are you, and what are you after?'}
           </SheetDescription>
         </SheetHeader>
 
         {!category ? (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {QUICK_CATEGORIES.map((c) => (
-              <button key={c.id} type="button" onClick={() => void pick(c.id)}
-                className="flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-card p-3 text-body shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span className="text-[28px] leading-none" aria-hidden>{c.emoji}</span>
-                <span className="text-label">{c.label}</span>
+          <>
+            <section aria-label="Search near" className="mt-5 space-y-3">
+              <p className="flex min-w-0 items-center gap-2 text-label">
+                <MapPin size={16} aria-hidden className="shrink-0 text-primary-text" />
+                <span className="min-w-0 truncate">{origin ? `Near ${origin.label}` : 'Near you'}</span>
+              </p>
+              <button type="button" className="btn-outline w-full" aria-pressed={origin?.source === 'device'}
+                disabled={finding.status === 'finding'} onClick={() => void locateDevice()}>
+                <LocateFixed size={17} aria-hidden />Use my current location
               </button>
-            ))}
-          </div>
+              <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void findSuburb(); }}>
+                <label htmlFor="quick-find-suburb" className="sr-only">Suburb or postcode</label>
+                <Input id="quick-find-suburb" value={suburb} onChange={(e) => setSuburb(e.target.value)} placeholder="Or search a suburb or postcode"
+                  maxLength={100} autoComplete="off" enterKeyHint="search" />
+                <button type="submit" className="btn-outline shrink-0" disabled={!suburb.trim() || finding.status === 'finding'} aria-label="Search suburb">
+                  <Search size={17} aria-hidden />
+                </button>
+              </form>
+              {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
+              {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
+            </section>
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {QUICK_CATEGORIES.map((c) => (
+                <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'}
+                  className="flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-card p-3 text-body shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                  <span className="text-[28px] leading-none" aria-hidden>{c.emoji}</span>
+                  <span className="text-label">{c.label}</span>
+                </button>
+              ))}
+            </div>
+          </>
         ) : (
           <>
-            {locationError && <p role="status" className="mt-3 text-small text-muted-foreground">{locationError} Showing your saved spots without distances.</p>}
+            {origin
+              ? <p className="mt-3 flex min-w-0 items-center gap-2 text-small text-muted-foreground"><MapPin size={14} aria-hidden className="shrink-0" /><span className="truncate">Near {origin.label}</span></p>
+              : finding.status === 'error' && <p role="status" className="mt-3 text-small text-muted-foreground">{finding.message} Showing your saved spots without distances.</p>}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <section aria-label="From your saved places" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
                 <SideLabel text="Your saved" />
                 {mySpot ? (
                   <PlaceCard
-                    name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(origin, mySpot))}
+                    name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}
                     image={<VenueThumb venueId={mySpot.id} type={mySpot.type} photoUrl={mySpot.photo_url} checked={!!mySpot.photo_checked_at}
                       canFetch={mySpot.user_id === userId} className="size-full rounded-none" />}
                     emoji={label!.emoji}
@@ -136,7 +197,7 @@ export function QuickFind({ open, onClose, saved, userId, onPlan }: {
                   </div>
                 ) : newSpot ? (
                   <PlaceCard
-                    name={newSpot.name} address={newSpot.address} distance={distanceLabel(kmFrom(origin, newSpot))}
+                    name={newSpot.name} address={newSpot.address} distance={distanceLabel(kmFrom(coord, newSpot))}
                     image={newSpot.venueToken ? <GooglePhoto key={newSpot.venueToken} token={newSpot.venueToken} cache={photos.current} /> : undefined}
                     emoji={label!.emoji}
                     more={googleList.length > 1 ? () => setGoogleIndex((i) => i + 1) : undefined}
