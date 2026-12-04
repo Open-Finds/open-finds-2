@@ -413,4 +413,14 @@ describe('QuickFind overlay', () => {
     show();
     expect(screen.getByRole('dialog').className.split(/\s+/)).not.toContain('h-[92dvh]');
   });
+
+  it('makes every card in the saves row the same size', async () => {
+    show();
+    const row = await screen.findByRole('region', { name: 'Your latest saves' });
+    for (const card of within(row).getAllByRole('button', { name: /^Open / })) {
+      expect(card.className).toContain('h-full');
+      expect(card.closest('li')!.className).toContain('flex');
+      expect(card.querySelector('.line-clamp-2')!.className).toContain('min-h-[2.5rem]');
+    }
+  });
 });

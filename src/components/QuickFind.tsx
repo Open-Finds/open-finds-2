@@ -316,16 +316,17 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                     const CatIcon2 = QUICK_CATEGORIES.find((c) => c.id === categoryOf(v))?.Icon ?? MapPin;
                     const km = distanceLabel(kmFrom(coord, v));
                     return (
-                      <li key={v.id} className="w-36 shrink-0 snap-start">
+                      <li key={v.id} className="flex w-36 shrink-0 snap-start">
                         <button type="button" onClick={() => openSaved(v)} aria-label={`Open ${v.name}`}
-                          className="flex w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left shadow-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left shadow-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           <span className="relative flex aspect-[4/3] items-center justify-center bg-muted">
                             <CatIcon2 size={26} className="text-info" aria-hidden />
                             <span className="absolute inset-0"><VenueThumb venueId={v.id} type={v.type} photoUrl={v.photo_url} checked={!!v.photo_checked_at}
                               canFetch={v.user_id === userId} className="size-full rounded-none" /></span>
                           </span>
                           <span className="flex min-w-0 flex-col gap-0.5 p-2">
-                            <span className="line-clamp-2 text-small font-semibold">{v.name}</span>
+                            {/* Always two lines tall, so every card is the same size (founder, 5 Dec). */}
+                            <span className="line-clamp-2 min-h-[2.5rem] text-small font-semibold">{v.name}</span>
                             {km && <span className="text-small font-semibold tabular-nums text-primary-text">{km} away</span>}
                           </span>
                         </button>
