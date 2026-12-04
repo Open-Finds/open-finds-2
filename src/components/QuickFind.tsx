@@ -15,6 +15,8 @@ import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import { useSwipeDown } from '../lib/useSwipeDown';
+import { useCachedState } from '../lib/cache';
+import { ProgressBorder } from './ProgressBorder';
 import { categoryOf, type Category } from '../lib/taxonomy';
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
@@ -34,6 +36,20 @@ function readPlace(userId: string | undefined): Remembered | null {
       && Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon)) return value;
   } catch { /* unreadable or unavailable storage: no default */ }
   return null;
+}
+const suburbKey = (userId: string | undefined) => `unsaved:quick-find:suburbs:${userId ?? 'signed-out'}`;
+function readSuburb(userId: string | undefined, query: string): { coord: Coord; label: string } | null {
+  try {
+    const hit = (JSON.parse(localStorage.getItem(suburbKey(userId)) ?? '{}') as Record<string, { coord: Coord; label: string }>)[query];
+    return hit && Number.isFinite(hit.coord?.lat) && Number.isFinite(hit.coord?.lon) && typeof hit.label === 'string' ? hit : null;
+  } catch { return null; }
+}
+function rememberSuburb(userId: string | undefined, query: string, found: { coord: Coord; label: string }) {
+  try {
+    const all = JSON.parse(localStorage.getItem(suburbKey(userId)) ?? '{}') as Record<string, unknown>;
+    const keys = Object.keys(all).filter((k) => k !== query).slice(-49);
+    localStorage.setItem(suburbKey(userId), JSON.stringify({ ...Object.fromEntries(keys.map((k) => [k, all[k]])), [query]: { coord: found.coord, label: found.label } }));
+  } catch { /* storage unavailable */ }
 }
 function rememberPlace(userId: string | undefined, value: Remembered) {
   try { localStorage.setItem(placeKey(userId), JSON.stringify(value)); } catch { /* storage unavailable */ }
@@ -86,7 +102,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   /** See more: your saved venues, searching for the place chosen here (empty for current location). */
   onSeeSaved?: (search: string) => void;
 }) {
-  const [saved, setSaved] = useState<SavedVenue[]>([]);
+  // Shared with the Saved page's cache: shown at once, refreshed behind it.
+  const [saved, setSaved] = useCachedState<SavedVenue[]>('venues', []);
   // Saved when Quick Find opened: a place saved from the Google card stays on that card (ticked), it doesn't vanish.
   const [savedAtOpen, setSavedAtOpen] = useState<SavedVenue[]>([]);
   // The venue page opened from a card's photo, over Quick Find: Back returns to the same suggestions.
@@ -104,6 +121,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   // Google photos already fetched this visit (one paid lookup per place shown, never repeated).
   const photos = useRef(new Map<string, Promise<string | null>>());
   const request = useRef(0);
+  const [ringOn, setRingOn] = useState(false);
+  const [ringKey, setRingKey] = useState(0);
   const swipe = useSwipeDown(onClose);
   // Places shown recently, read once per category picked, so Another keeps a steady order while browsing.
   const [seen, setSeen] = useState<Map<string, number>>(() => new Map());
@@ -115,11 +134,16 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
       setOrigin({ coord: last.coord, label: last.label, source: 'suburb', query: last.query });
       setSuburb(last.query);
     } else if (last?.source === 'device') {
-      // The phone may have moved: located again when a category is picked.
-      setOrigin((current) => current?.source === 'device' ? current : null);
+      // Speed: start from the last position at once, and refresh it quietly (the phone may have moved).
       setSuburb('');
+      if (last.coord) setOrigin((current) => current?.source === 'device' ? current : { coord: last.coord!, label: 'Your current location', source: 'device' });
+      void locateUser().then((coord) => {
+        setOrigin((current) => current?.source === 'device' ? { ...current, coord } : current);
+        rememberPlace(userId, { source: 'device', coord: roughOrigin(coord) });
+      }, () => {});
     }
     let live = true;
+    setSavedAtOpen(saved);
     void fetchSavedVenues().then((rows) => { if (live) { setSaved(rows); setSavedAtOpen(rows); } }, () => {});
     return () => { live = false; };
   }, [open, userId]);
@@ -140,18 +164,45 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     }
   };
 
-  const findSuburb = async (): Promise<Origin | null> => {
-    const text = suburb.trim();
-    if (!text) return null;
-    setFinding({ status: 'finding' });
-    try {
+  /**
+   * Where a typed suburb is. Speed: each suburb is looked up once and remembered on the phone, and the lookup starts
+   * while you type (after a short pause), so tapping a category usually needs only the one search.
+   */
+  const lookups = useRef(new Map<string, Promise<Origin | null>>());
+  const lookupSuburb = (text: string): Promise<Origin | null> => {
+    const key = text.toLowerCase();
+    const known = lookups.current.get(key);
+    if (known) return known;
+    const remembered = readSuburb(userId, key);
+    const job = remembered ? Promise.resolve<Origin>({ ...remembered, source: 'suburb', query: text }) : (async () => {
       // Ranked near the phone (if location is already allowed) or the last place used, so "Liverpool" finds the
       // one nearby (NSW), not the famous one (UK). A hint, not a filter: a faraway suburb typed in full still works.
       const last = readPlace(userId);
       const near = await quietLocation() ?? (origin ? roughOrigin(origin.coord) : null) ?? (last?.coord ?? null);
       const place = pickSuburb(await googleSearch(text, near ?? undefined), near);
-      if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return null; }
-      const next: Origin = { coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb', query: text };
+      if (!place) return null;
+      const found: Origin = { coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb', query: text };
+      rememberSuburb(userId, key, found);
+      return found;
+    })();
+    lookups.current.set(key, job);
+    job.catch(() => lookups.current.delete(key));
+    return job;
+  };
+  useEffect(() => {
+    const text = suburb.trim();
+    if (!open || text.length < 3 || (origin?.source === 'suburb' && origin.query?.toLowerCase() === text.toLowerCase())) return;
+    const timer = setTimeout(() => { void lookupSuburb(text).catch(() => {}); }, 700);
+    return () => clearTimeout(timer);
+  }, [suburb, open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const findSuburb = async (): Promise<Origin | null> => {
+    const text = suburb.trim();
+    if (!text) return null;
+    setFinding({ status: 'finding' });
+    try {
+      const next = await lookupSuburb(text);
+      if (!next) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return null; }
       setOrigin(next);
       setFinding({ status: 'idle' });
       rememberPlace(userId, { source: 'suburb', query: text, label: next.label, coord: next.coord });
@@ -206,15 +257,18 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
 
   const pick = async (id: Category) => {
     let from = origin;
-    if (typedSuburbPending()) {
-      from = await findSuburb();
-      if (!from) return;
-    }
     const mine = ++request.current;
     setSeen(recentlySeen(userId));
     setCategory(id);
     setSavedIndex(0);
     setGoogleIndex(0);
+    // Speed: the results screen opens straight away; the suburb (if typed) is found while the ring runs.
+    if (typedSuburbPending()) {
+      setGoogle({ status: 'loading' });
+      from = await findSuburb();
+      if (mine !== request.current) return;
+      if (!from) { setCategory(null); return; }
+    }
     if (!from) {
       setGoogle({ status: 'loading' });
       from = await locateDevice();
@@ -237,8 +291,15 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const settled = google.status === 'ready' || google.status === 'error';
   useEffect(() => { if (mySpot && settled) markSeen(userId, mySpot); }, [myKey, settled]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (newSpot) markSeen(userId, newSpot); }, [newKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Speed: the next place's photo is fetched in the background, so Another shows it at once.
+  useEffect(() => {
+    const next = googleList.length > 1 ? googleList[(googleIndex + 1) % googleList.length] : null;
+    if (next?.venueToken && !photos.current.has(next.venueToken)) photos.current.set(next.venueToken, fetchPlacePhoto(next.venueToken));
+  }, [newKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The phone's Back closes the venue page first, then Quick Find.
   useBackToClose(open, onClose);
+  // The ring starts with each search and finishes its lap when the result is in.
+  useEffect(() => { if (google.status === 'loading') { setRingOn(true); setRingKey((k) => k + 1); } }, [google.status]);
   useBackToClose(!!detail, () => setDetail(null));
   const CatIcon = label?.Icon ?? MapPin;
 
@@ -358,7 +419,10 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
 
-              <section aria-label="New from Google" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
+              <section aria-label="New from Google" className="relative flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
+                {/* The same loading ring as Quick Save, round this card while Google is searched. */}
+                {ringOn && <ProgressBorder key={ringKey} value={google.status === 'loading' ? 0.6 : 1} done={google.status !== 'loading'}
+                  label="Quick Find progress" onFilled={() => setRingOn(false)} />}
                 <SideLabel text="The Unsaved" />
                 {google.status === 'loading' || google.status === 'idle' ? (
                   <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>

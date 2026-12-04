@@ -423,4 +423,54 @@ describe('QuickFind overlay', () => {
       expect(card.querySelector('.line-clamp-2')!.className).toContain('min-h-[2.5rem]');
     }
   });
+
+  it('starts finding the suburb while you type, so tapping a category needs just the one search', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockImplementation(async (query: string) => query === 'Newtown'
+      ? [{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 }]
+      : [{ name: 'Inner West Diner', address: '1 King St', lat: -33.898, lon: 151.18, venueToken: 'iw' }]);
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown');
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledWith('Newtown', 'attempt-0', undefined, undefined), { timeout: 2000 });
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
+    expect(mocks.search.mock.calls.map((c) => c[0])).toEqual(['Newtown', 'restaurant']);
+  });
+
+  it('remembers suburbs it has found, so the same suburb next time costs no lookup', async () => {
+    const user = userEvent.setup();
+    mocks.search.mockResolvedValueOnce([{ name: 'Glebe', address: 'Glebe NSW 2037', lat: -33.88, lon: 151.18 }]);
+    const { unmount } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Glebe{Enter}');
+    await screen.findByText('Near Glebe NSW 2037');
+    unmount();
+    localStorage.removeItem('unsaved:quick-find:place:me');
+    mocks.search.mockClear();
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'glebe{Enter}');
+    expect(await screen.findByText('Near Glebe NSW 2037')).toBeInTheDocument();
+    expect(mocks.search).not.toHaveBeenCalled();
+  });
+
+  it('shows the Quick Save loading ring round the new-place card while searching', async () => {
+    const user = userEvent.setup();
+    let finish: (v: unknown) => void = () => {};
+    mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const fresh = screen.getByRole('region', { name: 'New from Google' });
+    expect(await within(fresh).findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+    finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
+    expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+  });
+
+  it('with current location remembered, searches from it at once instead of waiting for the phone', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('unsaved:quick-find:place:me', JSON.stringify({ source: 'device', coord: { lat: -33.87, lon: 151.21 } }));
+    mocks.locate.mockImplementation(() => new Promise(() => {}));
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
+  });
 });
