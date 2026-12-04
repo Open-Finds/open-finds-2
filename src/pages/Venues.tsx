@@ -1,4 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
+import { PlanIcon } from '../components/PlanIcon';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown } from 'lucide-react';
 import {
@@ -424,7 +425,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
                 <MapPin size={16} /> Plan a Trip <Crown size={13} aria-label="Premium" />
               </button>}
             </div>
-            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><Plus size={16} />Plan from this collection</button>
+            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><PlanIcon size={16} />Plan from this collection</button>
             <div className="relative mb-4">
               <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
               <input

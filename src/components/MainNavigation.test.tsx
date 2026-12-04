@@ -23,3 +23,10 @@ it('shows Create a plan as current on an old Discover link', () => {
   render(<MainNavigation view="discover" onChange={vi.fn()} onQuickFind={vi.fn()} />);
   expect(screen.getAllByRole('button', { name: 'Create a plan' })[0]).toHaveAttribute('aria-current', 'page');
 });
+
+it('Create a plan shows two people, not a + (+ means save)', () => {
+  render(<MainNavigation view="home" onChange={vi.fn()} onQuickFind={vi.fn()} />);
+  const create = screen.getAllByRole('button', { name: 'Create a plan' })[0];
+  expect(create.querySelector('[data-icon="plan"]')).not.toBeNull();
+  expect(create.querySelector('.lucide-plus')).toBeNull();
+});

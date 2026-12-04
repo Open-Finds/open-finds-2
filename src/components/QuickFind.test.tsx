@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
 import type { SavedVenue } from '../lib/supabase';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn(), quiet: vi.fn() }));
 vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save }));
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
-vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate }));
+vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate, quietLocation: mocks.quiet }));
 vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: async () => saved }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: mocks.attempt, forgetAttempt: mocks.forget }));
@@ -31,6 +31,8 @@ describe('QuickFind overlay', () => {
     mocks.locate.mockReset();
     mocks.photo.mockReset();
     localStorage.clear();
+    mocks.quiet.mockReset();
+    mocks.quiet.mockResolvedValue(null);
     let attempt = 0;
     mocks.attempt.mockReset();
     mocks.attempt.mockImplementation(async () => `attempt-${attempt}`);
@@ -275,5 +277,27 @@ describe('QuickFind overlay', () => {
     const fresh = screen.getByRole('region', { name: 'New from Google' });
     await user.click(await within(fresh).findByRole('button', { name: 'Save New Noodle Bar' }));
     expect(await within(fresh).findByRole('button', { name: "Couldn't save New Noodle Bar. Try again" })).toBeEnabled();
+  });
+
+  it('finds the suburb nearest you, not a famous one far away (regression: Liverpool went to the UK)', async () => {
+    const user = userEvent.setup();
+    mocks.quiet.mockResolvedValue({ lat: -33.92, lon: 151.04 });
+    mocks.search.mockResolvedValueOnce([{ name: 'Liverpool', address: 'Liverpool NSW 2170', lat: -33.92, lon: 150.92 }]);
+    show();
+    await user.type(screen.getByLabelText('Suburb or postcode'), 'Liverpool{Enter}');
+    expect(await screen.findByText('Near Liverpool NSW 2170')).toBeInTheDocument();
+    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.04 });
+  });
+
+  it('without location, ranks the suburb near the last place used', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('unsaved:quick-find:place:me', JSON.stringify({ source: 'suburb', query: 'Bankstown', label: 'Bankstown NSW 2200', coord: { lat: -33.9171, lon: 151.0346 } }));
+    mocks.search.mockResolvedValueOnce([{ name: 'Liverpool', address: 'Liverpool NSW 2170', lat: -33.92, lon: 150.92 }]);
+    show();
+    const box = await screen.findByDisplayValue('Bankstown');
+    await user.clear(box);
+    await user.type(box, 'Liverpool{Enter}');
+    await screen.findByText('Near Liverpool NSW 2170');
+    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.03 });
   });
 });

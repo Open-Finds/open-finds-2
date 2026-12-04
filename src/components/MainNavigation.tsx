@@ -1,14 +1,16 @@
-import { Home, CalendarDays, Plus, Bookmark, Users, Settings, Zap } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
 // (they opened the same planner). The 'discover' view still exists for old links.
-type Tab = { id: AppView | 'quickfind'; label: string; Icon: typeof Home };
+type Tab = { id: AppView | 'quickfind'; label: string; Icon: LucideIcon | typeof PlanIcon };
 const tabs: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'venues', label: 'Saved', Icon: Bookmark },
   { id: 'quickfind', label: 'Quick Find', Icon: Zap },
   { id: 'events', label: 'Plans', Icon: CalendarDays },
-  { id: 'planner', label: 'Create', Icon: Plus },
+  // Two people, not +: + means save (founder, 5 Dec).
+  { id: 'planner', label: 'Create', Icon: PlanIcon },
 ];
 export function MainNavigation({ view, onChange, onQuickFind }: { view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void }) {
   const press = (id: Tab['id']) => id === 'quickfind' ? onQuickFind() : onChange(id);

@@ -6,7 +6,7 @@ import { VenueThumb } from './VenueThumb';
 import { fetchPlacePhoto, searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
 import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
-import { locateUser, type Coord } from '../lib/geolocation';
+import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { QUICK_CATEGORIES, distanceLabel, googlePicks, kmFrom, planFromGoogle, planFromSaved, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
 import { saveSharedVenue } from '../lib/aiSave';
@@ -129,7 +129,10 @@ export function QuickFind({ open, onClose, userId, onPlan }: {
     if (!text) return null;
     setFinding({ status: 'finding' });
     try {
-      const [place] = await googleSearch(text);
+      // Ranked near the phone (if location is already allowed) or the last place used, so "Liverpool" finds the
+      // one nearby (NSW), not the famous one (UK). A hint, not a filter: a faraway suburb typed in full still works.
+      const near = await quietLocation() ?? (origin ? roughOrigin(origin.coord) : null);
+      const [place] = await googleSearch(text, near ?? undefined);
       if (!place) { setFinding({ status: 'error', message: `Couldn't find "${text}". Try a suburb and state, like Newtown NSW.` }); return null; }
       const next: Origin = { coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb', query: text };
       setOrigin(next);
