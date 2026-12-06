@@ -289,12 +289,13 @@ function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftSto
     className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} number={index + 1} />
     <div className="min-w-0">
-      {/* Category icon first, always in the same spot, so the address gets two lines (founder, 6 Dec). */}
-      <p className="flex min-w-0 items-center gap-1.5 text-label"><CategoryIcon category={stop.category} /><span className="truncate">{stop.name}</span></p>
+      <p className="truncate text-label">{stop.name}</p>
       <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
     </div>
+    {/* Category icon, then the grip close to the bin, on one line in the same spot on every row (founder, 7 Dec). */}
     <div className="-mr-1 flex shrink-0 items-center">
-      <button type="button" className="btn-ghost size-11 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
+      <span className="mr-1 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>
+      <button type="button" className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
         aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
       <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>
