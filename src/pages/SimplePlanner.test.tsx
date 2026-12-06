@@ -75,7 +75,9 @@ it('from your saves: tap venues, set the details, and finalise', async () => {
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Add Food Two' }));
   expect(screen.getByRole('button', { name: 'Remove Cafe One' })).toHaveAttribute('aria-pressed', 'true');
-  await user.click(screen.getByRole('button', { name: 'Move Food Two up' }));
+  expect(screen.getByText('Drag to reorder')).toBeInTheDocument();
+  screen.getByRole('button', { name: /^Reorder Food Two, stop 2 of 2/ }).focus();
+  await user.keyboard('{ArrowUp}');
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await user.type(screen.getByLabelText(/Event name/), 'Saturday');
   await user.type(screen.getByLabelText(/Start time/), '18:00');

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Check, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
-  readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category } from '../lib/planner';
+  readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop } from '../lib/planner';
 import { confirmPlannerEvent } from '../lib/plannerApi';
 import { CategoryChips, CategoryTag } from '../components/CategoryChips';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -135,18 +136,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   };
 
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
-    <div className="mb-3 flex items-center justify-between"><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
+    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
     {!stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap venues above to add them.'}</p>
-      : <ol className="space-y-1.5" aria-label="Itinerary stops">{stops.map((s, i) => <li key={venueKey(s)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
-        <StopPhoto stop={s} raw={rawById.get(s.id)} number={i + 1} />
-        <div className="min-w-0"><p className="truncate text-label">{s.name}</p><CategoryTag category={s.category} /></div>
-        <div className="-mr-1 flex shrink-0 items-center">
-          <button type="button" className="btn-ghost size-11 p-0" disabled={i === 0} aria-label={`Move ${s.name} up`} onClick={() => dispatch({ type: 'move', index: i, delta: -1 })}><ArrowUp size={16} /></button>
-          <button type="button" className="btn-ghost size-11 p-0" disabled={i === stops.length - 1} aria-label={`Move ${s.name} down`} onClick={() => dispatch({ type: 'move', index: i, delta: 1 })}><ArrowDown size={16} /></button>
-          <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${s.name} from the itinerary`} onClick={() => dispatch({ type: 'remove', key: venueKey(s) })}><Trash2 size={16} /></button>
-        </div>
-      </li>)}</ol>}
+      : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
+        {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
+          onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} />)}
+      </Reorder.Group>}
   </section>;
 
   return <main className="ux-page planner-page" data-bar={stops.length > 0}>
@@ -242,4 +238,21 @@ function StopPhoto({ stop, raw, number }: { stop: PlannerVenue; raw?: SavedVenue
     </span>
     <span className="absolute -left-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full border border-border bg-card text-small font-semibold tabular-nums shadow-1">{number}</span>
   </span>;
+}
+
+/** One itinerary stop: drag the grip to reorder (arrow keys on the grip with a keyboard), bin to remove. */
+function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftStop; raw?: SavedVenue; index: number; total: number; onMove: (delta: number) => void; onRemove: () => void }) {
+  const controls = useDragControls();
+  const reduced = useReducedMotion();
+  return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
+    className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
+    <StopPhoto stop={stop} raw={raw} number={index + 1} />
+    <div className="min-w-0"><p className="truncate text-label">{stop.name}</p><CategoryTag category={stop.category} /></div>
+    <div className="-mr-1 flex shrink-0 items-center">
+      <button type="button" className="btn-ghost size-11 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
+        onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
+        aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
+      <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>
+    </div>
+  </Reorder.Item>;
 }
