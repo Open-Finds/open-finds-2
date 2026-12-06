@@ -1,7 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
 import { PlanIcon } from '../components/PlanIcon';
-import { VenueLayoutPicker } from '../components/VenueLayout';
-import { useVenueLayout, venueLayoutClass } from '../lib/venueLayout';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown } from 'lucide-react';
 import {
@@ -74,7 +72,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
   // Venues chosen to plan with, in the order chosen; null when not choosing. Six stops is the planner's most.
   const [picking, setPicking] = useState<string[] | null>(null);
-  const [layout, setLayout] = useVenueLayout('saved');
   const togglePick = (id: string) => setPicking((ids) => { const list = ids ?? []; return list.includes(id) ? list.filter((x) => x !== id) : list.length >= 6 ? list : [...list, id]; });
   const startPick = (id: string) => setPicking((ids) => ids?.includes(id) ? ids : [...(ids ?? []), id].slice(0, 6));
   useEffect(() => { setPicking(null); }, [openCollectionId]);
@@ -83,9 +80,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(null); };
     window.addEventListener('keydown', cancel); return () => window.removeEventListener('keydown', cancel);
   }, [picking]);
-  const pickProps = (id: string) => ({ compact: layout !== 'list', ...(onPlanMany ? { onLongPress: () => startPick(id), selectOnly: picking !== null, isSelected: !!picking?.includes(id), onSelect: () => togglePick(id) } : {}) });
-  // Cards use the chosen layout; loading, empty and error messages keep the plain list.
-  const listClass = (showingCards: boolean) => showingCards ? venueLayoutClass[layout] : 'listing-grid';
+  const pickProps = (id: string) => onPlanMany ? { onLongPress: () => startPick(id), selectOnly: picking !== null, isSelected: !!picking?.includes(id), onSelect: () => togglePick(id) } : {};
   const { session, subscriptionTier, premiumUnlocked } = useAuth();
   const myId = session?.user.id ?? null;
 
@@ -470,7 +465,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               onOpenChange={setShowShare}
               onChanged={() => loadCollectionContents(openCollection.id)}
             />
-            <div className={listClass(!loading && filtered.length > 0)}>
+            <div className="listing-grid">
               {loading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 size={24} className="animate-spin text-muted-foreground" />
@@ -806,15 +801,10 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               <p className="text-sm text-muted-foreground">
                 {loading ? 'Loading...' : `${filtered.length} venue${filtered.length === 1 ? '' : 's'}`}
               </p>
-              {!loading && filtered.length > 0 && (
-                <div className="flex items-center gap-1">
-                  {onPlanMany && (
-                    <button className="btn-ghost btn-sm text-info" aria-pressed={picking !== null} onClick={() => setPicking((p) => (p === null ? [] : null))}>
-                      {picking === null ? 'Select to plan' : 'Cancel'}
-                    </button>
-                  )}
-                  <VenueLayoutPicker value={layout} onChange={setLayout} />
-                </div>
+              {onPlanMany && !loading && filtered.length > 0 && (
+                <button className="btn-ghost btn-sm text-info" aria-pressed={picking !== null} onClick={() => setPicking((p) => (p === null ? [] : null))}>
+                  {picking === null ? 'Select to plan' : 'Cancel'}
+                </button>
               )}
               {hasFilters && !loading && filtered.length === 0 && (
                 <button
@@ -827,7 +817,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
             </div>
 
             {/* Venue list */}
-            <div className={`${listClass(!loading && filtered.length > 0)} mt-3`}>
+            <div className="listing-grid mt-3">
               {loading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 size={24} className="animate-spin text-muted-foreground" />

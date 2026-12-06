@@ -36,8 +36,6 @@ type Props = {
   onLongPress?: () => void;
   /** Choosing venues: a tap anywhere on the card picks it, and the card's own controls are off. */
   selectOnly?: boolean;
-  /** In a row or two columns: photo on top, never beside the text. */
-  compact?: boolean;
   collections?: Collection[];
   venueCollectionIds?: string[];
   onToggleCollection?: (collectionId: string) => void;
@@ -64,7 +62,6 @@ export function SavedVenueCard({
   onSelect,
   onLongPress,
   selectOnly = false,
-  compact = false,
   collections = [],
   venueCollectionIds = [],
   onToggleCollection,
@@ -341,7 +338,7 @@ export function SavedVenueCard({
       } : undefined}
       style={onLongPress ? { WebkitTouchCallout: 'none' } : undefined}
       onClick={selectable && !selectOnly ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
-      className={`adventure-card group relative flex min-w-0 flex-col items-start rounded-lg border [overflow-wrap:anywhere] ${compact ? 'gap-3 p-3' : 'gap-4 p-4 sm:flex-row'} ${
+      className={`adventure-card group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
         selectable || selectOnly ? 'cursor-pointer active:scale-[0.98]' : ''
       } ${onLongPress ? 'select-none' : ''} ${
         isSelected
@@ -350,9 +347,9 @@ export function SavedVenueCard({
       }`}
     >
       {selectOnly && <span aria-hidden="true" className={`absolute right-3 top-3 z-10 flex size-7 items-center justify-center rounded-full border-2 ${isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`}>{isSelected && <Check size={16} strokeWidth={3} />}</span>}
-      <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly} className={compact ? 'h-32 w-full' : 'h-44 w-full sm:h-32 sm:w-32'} />
+      <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly} className="h-44 w-full sm:h-32 sm:w-32" />
       <div className="min-w-0 w-full flex-1">
-        <h3 className={`${compact ? 'pr-12' : 'pr-8'} font-semibold text-foreground`}>{onOpen ? <button className="text-left" onClick={onOpen}>{venue.name}</button> : venue.name}</h3>
+        <h3 className="pr-8 font-semibold text-foreground">{onOpen ? <button className="text-left" onClick={onOpen}>{venue.name}</button> : venue.name}</h3>
         <p className="mt-1 flex items-start gap-1 text-sm text-muted-foreground">
           <MapPin size={13} className="mt-1 shrink-0 text-muted-foreground" /> {venue.address}{(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}
         </p>
