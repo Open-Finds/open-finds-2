@@ -11,6 +11,7 @@ import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { matchesVenueSearch } from '../lib/venueSearch';
 import { geocodeAddress } from '../lib/apiKeys';
 import { estimateSeconds } from '../lib/travel';
+import { locateFromSaves, suburbsOf } from '../lib/suburbs';
 import { CategoryCounters } from '../components/CategoryCounters';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { VenueThumb } from '../components/VenueThumb';
@@ -63,6 +64,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   const [minutes, setMinutes] = useState(() => readStart(owner).minutes);
   const [finding, setFinding] = useState(false);
   const [placeNote, setPlaceNote] = useState('');
+  const suburbs = useMemo(() => suburbsOf(saved), [saved]);
   useEffect(() => { try { localStorage.setItem(startKey(owner), JSON.stringify({ place, minutes })); } catch { /* optional */ } }, [owner, place, minutes]);
   const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [notice, setNotice] = useState('');
@@ -124,9 +126,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
     const where = place.trim();
     if (where) {
       setFinding(true);
-      const origin = await geocodeAddress(where);
+      // From the saves in that suburb first (free, instant); only then a lookup.
+      const origin = locateFromSaves(where, saved) ?? await geocodeAddress(where);
       setFinding(false);
-      if (!origin) { setPlaceNote(`Couldn't find “${where}”. Try a suburb name, or clear it to use all your saves.`); return; }
+      if (!origin) { setPlaceNote(`Couldn't find “${where}”. Try a suburb where you've saved a venue, or clear it to use all your saves.`); return; }
       pool = pool.filter((v) => v.lat != null && v.lon != null && estimateSeconds(origin, { lat: v.lat, lon: v.lon }, 'driving') <= minutes * 60);
     }
     const picked = randomSaved(draft, pool);
@@ -186,9 +189,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
         <label className="block text-label" htmlFor="random-start">Starting from <span className="text-small font-normal text-muted-foreground">· optional</span></label>
         <div className="relative mt-2">
           <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-          <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder="Suburb, e.g. Bankstown"
+          <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder="Search location…" list="random-suburbs" autoComplete="off"
             onChange={(e) => { setPlace(e.target.value); setPlaceNote(''); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         </div>
+        <datalist id="random-suburbs">{suburbs.map((s) => <option key={s} value={s} />)}</datalist>
         {placeNote && <p role="status" className="mt-2 text-small text-destructive-text">{placeNote}</p>}
         <label className="mb-5 mt-3 block text-small" htmlFor="random-minutes">
           <span className="text-label tabular-nums">Within {minutes} min drive</span>

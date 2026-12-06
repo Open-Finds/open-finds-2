@@ -161,3 +161,15 @@ it("says when the starting place can't be found", async () => {
   await user.click(screen.getByRole('button', { name: /Randomise/ }));
   expect(await screen.findByText(/Couldn't find “Nowhereville”/)).toBeInTheDocument();
 });
+
+it('finds the starting suburb from your own saves, with no lookup', async () => {
+  mocks.saved.mockResolvedValue([{ ...venue('f0', 'Food One', 'food'), address: '9 Restwell St, Bankstown NSW 2200' }, { ...venue('f1', 'Food Two', 'food'), lat: -34.07 }]);
+  renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
+  await user.type(screen.getByLabelText(/Starting from/), 'bankstown');
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: /Randomise/ }));
+  expect(await itinerary().findByText('Food One')).toBeInTheDocument();
+  expect(mocks.geocode).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(/Starting from/)).toHaveAttribute('placeholder', 'Search location…');
+});
