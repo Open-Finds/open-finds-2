@@ -168,18 +168,3 @@ export function persistPlannerDraft(owner: string, draft: PlannerDraft | null): 
   try { if (draft) localStorage.setItem(`unsaved:planner:${owner}`, JSON.stringify(draft));
     else localStorage.removeItem(`unsaved:planner:${owner}`); } catch { /* optional persistence */ }
 }
-
-/** Where the person last planned from, so the next plan starts there (founder, 6 Dec). Kept on this device only. */
-export type PlannerStart = { location: string; origin: { lat: number; lon: number } | null; travelMode: TravelMode; maxTravelMinutes: number };
-export function readPlannerStart(owner: string): PlannerStart | null {
-  try {
-    const s = JSON.parse(localStorage.getItem(`unsaved:planner-start:${owner}`) ?? 'null') as PlannerStart | null;
-    if (!s || typeof s.location !== 'string' || !['driving', 'walking', 'transit'].includes(s.travelMode)
-      || !Number.isInteger(s.maxTravelMinutes) || s.maxTravelMinutes < 1 || s.maxTravelMinutes > 60) return null;
-    const origin = s.origin && Number.isFinite(s.origin.lat) && Number.isFinite(s.origin.lon) ? { lat: s.origin.lat, lon: s.origin.lon } : null;
-    return { location: s.location, origin, travelMode: s.travelMode, maxTravelMinutes: s.maxTravelMinutes };
-  } catch { return null; }
-}
-export function persistPlannerStart(owner: string, start: PlannerStart): void {
-  try { localStorage.setItem(`unsaved:planner-start:${owner}`, JSON.stringify(start)); } catch { /* optional persistence */ }
-}

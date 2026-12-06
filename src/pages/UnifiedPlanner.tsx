@@ -5,7 +5,7 @@ import { fetchSavedVenues, fetchCollections, fetchCollectionVenueIds, fetchSpons
   insertSavedVenue, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, recordSponsoredEvents, type SponsoredVenue, type Collection } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, MODES, emptyDraft, plannerReducer, savedCandidate, partnerCandidate,
-  readPlannerDraft, persistPlannerDraft, readPlannerStart, persistPlannerStart, randomSaved, venueKey, draftFromStops, distanceKm, type PlannerMode, type PlannerVenue } from '../lib/planner';
+  readPlannerDraft, persistPlannerDraft, randomSaved, venueKey, draftFromStops, distanceKm, type PlannerMode, type PlannerVenue } from '../lib/planner';
 import { confirmPlannerEvent, savePlannerEdits, validateEventDraft } from '../lib/plannerApi';
 import { rankExistingVenues } from '../lib/openai';
 import { discoverVenues } from '../lib/discovery';
@@ -20,7 +20,6 @@ import { scrollToSection } from '../lib/flow';
 import { matchesTaxonomy, categoriesOf, categoryStorage, VIBES, VIBE_GROUPS } from '../lib/taxonomy';
 import { nextDate, isDate } from '../lib/eventTiming';
 import { DiscoveryCard } from '../components/DiscoveryCard';
-import { AddressInput } from '../components/AddressInput';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 
@@ -36,10 +35,6 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     let d = editPlanId ? { ...emptyDraft(), editPlanId } : readPlannerDraft(owner);
     if (mode) d = { ...d, mode };
     if (collectionId) d = { ...d, collectionId, mode: 'saved' };
-    // Start where they last planned from; a current location is found afresh below.
-    const start = editPlanId || d.location.trim() || d.origin ? null : readPlannerStart(owner);
-    if (start) d = { ...d, travelMode: start.travelMode, maxTravelMinutes: start.maxTravelMinutes,
-      ...(start.location !== 'Current location' && start.origin ? { location: start.location, origin: start.origin } : {}) };
     for (const venue of seed) d = plannerReducer(d, { type: 'add', venue });
     return d;
   });
@@ -59,7 +54,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
   const hasLocation = !!draft.location.trim() || validCoordinate(draft.origin);
   const activateFilters = () => setUsedFilters(modes => modes.includes(draft.mode) ? modes : [...modes, draft.mode]);
   const [category, setCategory] = useState('all');
-  const filtersActive = draft.mode === 'saved' || usedFilters.includes(draft.mode) || !!search.trim() || category !== 'all' || !!draft.collectionId;
+  const filtersActive = usedFilters.includes(draft.mode) || !!search.trim() || category !== 'all' || !!draft.collectionId;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,9 +71,6 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
   const [fallback, setFallback] = useState(false);
   const [fallbackKm, setFallbackKm] = useState(10);
   const [locationBusy, setLocationBusy] = useState(false);
-  const [locationNote, setLocationNote] = useState('');
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
   const [savingVenue, setSavingVenue] = useState<string | null>(null);
   const locationRevision = useRef(0);
   const [randomIds, setRandomIds] = useState<string[]>([]);
@@ -137,8 +129,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
   const itineraryTravel = useItineraryTravel(owner, stopsWithCoordinates, supportedModes.includes(travelMode) ? travelMode : null);
   useEffect(() => { setFallback(false); }, [draft.origin?.lat, draft.origin?.lon, travelMode]);
   const eligible = (v: PlannerVenue) => {
-    // Saved venues show straight away; a location only adds travel times and the limit.
-    if (!validCoordinate(draft.origin)) return draft.mode === 'saved';
+    if (!validCoordinate(draft.origin)) return false;
     if (fallback) {
       const point = travel.coords[venueKey(v)] ?? (v.lat != null && v.lon != null ? { lat: v.lat, lon: v.lon } : null);
       return validCoordinate(point) && distanceKm(draft.origin, point) <= fallbackKm;
@@ -154,9 +145,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     .filter(v => !desired || !['picks', 'ai'].includes(draft.mode) || categoriesOf({ type: v.category, tags: v.tags }).some(c => draft.counts[c] > 0))
     .filter(eligible);
   // Both discovery surfaces and the selection handler use this same current pool.
-  const discoveryResults = draft.mode === 'saved' && validCoordinate(draft.origin)
-    ? filtered(routePool).sort((a, b) => (travel.seconds[venueKey(a)] ?? Infinity) - (travel.seconds[venueKey(b)] ?? Infinity))
-    : filtered(routePool);
+  const discoveryResults = filtered(routePool);
   const visiblePartnerIds = draft.mode === 'picks' && hasLocation && filtersActive && !loading && !chat && !leaving && !reviewing
     ? discoveryResults.flatMap(v => v.partnerId ? [v.partnerId] : []).sort().join(',') : '';
   useEffect(() => {
@@ -171,38 +160,12 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     else if (draft.stops.length < 6) dispatch({ type: 'add', venue: { ...venue, ...(travel.coords[venueKey(venue)] ?? {}) } });
     else setNotice('Your itinerary has six stops. Remove one before adding another.');
   };
-  useEffect(() => {
-    if (editPlanId || !validCoordinate(draft.origin) || !draft.location.trim()) return;
-    persistPlannerStart(owner, { location: draft.location.trim(), origin: draft.origin, travelMode: draft.travelMode, maxTravelMinutes: draft.maxTravelMinutes });
-  }, [owner, editPlanId, draft.location, draft.origin, draft.travelMode, draft.maxTravelMinutes]);
-  // Typing a place applies it by itself once typing pauses; picking a suggestion applies it at once.
-  useEffect(() => {
-    const text = draft.location.trim();
-    if (validCoordinate(draft.origin) || text.length < 3 || text === 'Current location') return;
-    const timer = window.setTimeout(async () => {
-      const revision = locationRevision.current;
-      setLocationBusy(true); setLocationNote('');
-      try {
-        const origin = await geocodeAddress(text);
-        if (revision !== locationRevision.current || validCoordinate(draftRef.current.origin)) return;
-        if (validCoordinate(origin)) dispatch({ type: 'patch', patch: { origin } });
-        else setLocationNote('Could not find that place. Pick a suggestion or try a suburb.');
-      } catch { if (revision === locationRevision.current) setLocationNote('Could not find that place. Pick a suggestion or try a suburb.'); }
-      finally { setLocationBusy(false); }
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [draft.location, draft.origin]);
   const locate = () => {
     if (!navigator.geolocation) { setError('Current location is unavailable. Enter a postcode instead.'); return; }
     const revision = ++locationRevision.current;
     navigator.geolocation.getCurrentPosition((p) => { if (revision !== locationRevision.current) return; patch({ type: 'patch', patch: { origin: { lat: p.coords.latitude, lon: p.coords.longitude },
       location: 'Current location' } }); }, () => setError('Location was not shared. You can enter a postcode instead.'), { timeout: 10000 });
   };
-  useEffect(() => {
-    if (editPlanId || draftRef.current.location.trim() || readPlannerStart(owner)?.location !== 'Current location') return;
-    void navigator.permissions?.query({ name: 'geolocation' as PermissionName }).then((p) => { if (p.state === 'granted' && !draftRef.current.location.trim()) locate(); }, () => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
-  }, []);
   const resolveOrigin = async () => {
     if (validCoordinate(draft.origin)) return draft.origin;
     if (!draft.location.trim()) throw new Error('Choose a starting location in discovery first.');
@@ -212,11 +175,6 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     if (revision !== locationRevision.current) throw new Error('Location changed. Apply the new starting location.');
     aiContextRef.current = JSON.stringify([owner, draft.location, origin]);
     dispatch({ type: 'patch', patch: { origin } }); return origin;
-  };
-  const applyNow = async () => {
-    if (!draft.location.trim() || validCoordinate(draft.origin)) return;
-    setLocationBusy(true); setLocationNote('');
-    try { await resolveOrigin(); } catch (e) { setLocationNote(e instanceof Error ? e.message : 'Location unavailable'); } finally { setLocationBusy(false); }
   };
   const shuffle = () => {
     setError(''); setNotice('');
@@ -263,14 +221,12 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     saving.current = true;
     setBusy(true); setError('');
     try {
-      // The name is optional: an unnamed plan takes the suggested one.
-      const named = draft.name.trim() ? draft : { ...draft, name: suggestedName };
-      validateEventDraft(named);
+      validateEventDraft(draft);
       if (draft.endTime && !await fetchPlannerTimingSupport()) throw new Error('Optional end times are not enabled on this backend yet. Your draft is kept. Clear the end time to create the event without one.');
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
       if (draft.stops.length > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`Six-stop planning is ready in the app, but this backend still has its previous ${legacyLimit}-stop limit. Your draft is kept until the approved backend update is applied.`);
-      const id = editPlanId ? await savePlannerEdits(named, owner) : await confirmPlannerEvent(named, displayName || 'You', (id) => {
-        const pending = { ...named, pendingPlanId: id }; dispatch({ type: 'patch', patch: { pendingPlanId: id } }); persistPlannerDraft(owner, pending);
+      const id = editPlanId ? await savePlannerEdits(draft, owner) : await confirmPlannerEvent(draft, displayName || 'You', (id) => {
+        const pending = { ...draft, pendingPlanId: id }; dispatch({ type: 'patch', patch: { pendingPlanId: id } }); persistPlannerDraft(owner, pending);
       });
       const partnerIds = [...new Set(draft.stops.flatMap(v => v.partnerId ? [v.partnerId] : []))]
         .filter(partnerId => !attributedSaves.current.has(owner + '|' + id + '|' + partnerId));
@@ -286,8 +242,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     selected={draft.stops.some((s) => venueKey(s) === venueKey(v))} disabled={draft.stops.length >= 6} onSelect={() => choose(v)}
     travelLabel={fallback ? 'Straight-line fallback · journey time not applied' : typeof travel.seconds[venueKey(v)] === 'number' ? journeyLabel(travel.seconds[venueKey(v)], travelMode) : undefined}
     onSave={v.source === 'external' ? () => saveDiscovered(v) : undefined} saved={saved.some((s) => venueKey(s) === venueKey(v) || !!v.providerId && s.tags.includes(`google-place:${v.providerId}`))} saving={savingVenue === v.id} />)}</div>;
-  const stopCount = draft.stops.length;
-  return <main className="ux-page planner-page" data-bar={stopCount > 0}>
+  return <main className="ux-page planner-page">
     <header className="mb-6 flex items-center justify-between pr-14"><div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit event' : 'Plan an adventure'}</h1></div><button className="ux-icon" onClick={() => setLeaving(true)} aria-label="Close planner"><X size={18} /></button></header>
     {error && !chat && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
     {notice && <p role="status" className="mb-4 rounded-lg bg-info-soft p-4 text-small text-info">{notice}</p>}
@@ -306,20 +261,13 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
       {draft.mode !== 'saved' && <CategoryCounters counts={draft.counts} onChange={(category, delta) => dispatch({ type: 'count', category, delta })} />}
       <div className="mb-6 rounded-lg border border-border bg-card p-4" aria-labelledby="travel-heading">
         <h3 id="travel-heading" className="text-heading">How far are you willing to go?</h3>
-        <label className="mt-4 block text-label" htmlFor="planner-start">Starting location</label>
-        {/* Enter (Go on a phone keyboard) applies it straight away. */}
-        <div className="mt-2" onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); void applyNow(); } }}><AddressInput id="planner-start" className="ux-field w-full" value={draft.location} placeholder="Suburb, city or address"
-          onChange={(value) => { locationRevision.current++; setLocationNote(''); patch({ type: 'patch', patch: { location: value, origin: null } }); }}
-          onPlace={(place) => { if (place.lat != null && place.lon != null) { locationRevision.current++; patch({ type: 'patch', patch: { origin: { lat: place.lat, lon: place.lon } } }); } }} /></div>
-        <div className="my-3 flex flex-wrap items-center gap-2"><button className="btn-outline" onClick={locate}><LocateFixed size={17} />Use My Location</button>
-          {locationBusy && <span role="status" className="text-small text-muted-foreground">Finding location…</span>}
-          {!locationBusy && validCoordinate(draft.origin) && <span className="inline-flex items-center gap-1 text-small text-success"><Check size={15} />Location set</span>}</div>
-        {locationNote && <p role="status" className="mb-3 text-small text-info">{locationNote}</p>}
+        <label className="mt-4 block text-label">Starting location<input className="ux-field mt-2 w-full" value={draft.location} placeholder="Suburb, city or address" onChange={(e) => { locationRevision.current++; patch({ type: 'patch', patch: { location: e.target.value, origin: null } }); }} /></label>
+        <div className="my-3 flex flex-wrap gap-2"><button className="btn-outline" disabled={locationBusy} onClick={async () => { setLocationBusy(true); setError(''); try { await resolveOrigin(); } catch (e) { setError(e instanceof Error ? e.message : 'Location unavailable'); } finally { setLocationBusy(false); } }}>{locationBusy ? 'Finding location…' : 'Apply location'}</button><button className="btn-outline" onClick={locate}><LocateFixed size={17} />Use My Location</button></div>
         <fieldset><legend className="mb-2 text-label">Travel mode</legend><div className="flex flex-wrap gap-2">{(['driving', 'walking', 'transit'] as const).map((m) => <button key={m} disabled={!supportedModes.includes(m)} aria-describedby={!supportedModes.includes(m) ? 'mode-help' : undefined} className={travelMode === m ? 'btn-secondary' : 'btn-outline'} aria-pressed={travelMode === m} onClick={() => patch({ type: 'patch', patch: { travelMode: m } })}>{m === 'driving' ? 'Drive' : m === 'walking' ? 'Walk' : 'Public Transport'}</button>)}</div>{supportedModes.length < 3 && <p id="mode-help" className="mt-2 text-small text-muted-foreground">Disabled modes are unavailable from the current routing service.</p>}</fieldset>
         <label className="mt-5 block text-title travel-value">Within {draft.maxTravelMinutes} min {MODE_LABELS[travelMode]}<input aria-label="Maximum travel time" aria-valuetext={`${draft.maxTravelMinutes} minutes ${MODE_LABELS[travelMode]}`} type="range" min={1} max={60} step={1} value={draft.maxTravelMinutes} onChange={(e) => patch({ type: 'patch', patch: { maxTravelMinutes: Number(e.target.value) } })} className="mt-3 min-h-11 w-full accent-primary" /></label>
         <div className="travel-ticks text-caption text-muted-foreground" aria-hidden="true">{TRAVEL_MINUTES.map((n) => <span key={n} style={{ left: `${(n - 1) / 59 * 100}%` }}>{n}</span>)}</div>
         <details className="mt-3 text-small text-muted-foreground"><summary>About travel estimates</summary>Estimated journey from your origin to each place, not total itinerary travel. Google Maps estimates; live traffic and opening hours are not confirmed.</details>
-        {!draft.origin ? <p role="status" className="mt-3 text-small text-info">{draft.mode === 'saved' ? 'Add a starting location to sort by travel time.' : 'Choose a starting location.'}</p> : travel.busy ? <p role="status" className="mt-3 text-small text-info">Checking journey estimates…</p> : routePool.slice(0, 50).some((v) => typeof travel.seconds[venueKey(v)] !== 'number') ? <p role="status" className="mt-3 text-small text-info">{routePool.slice(0, 50).filter((v) => typeof travel.seconds[venueKey(v)] !== 'number').length} places excluded: no route estimate.</p> : null}
+        {!draft.origin ? <p role="status" className="mt-3 text-small text-info">Choose a starting location.</p> : travel.busy ? <p role="status" className="mt-3 text-small text-info">Checking journey estimates…</p> : routePool.slice(0, 50).some((v) => typeof travel.seconds[venueKey(v)] !== 'number') ? <p role="status" className="mt-3 text-small text-info">{routePool.slice(0, 50).filter((v) => typeof travel.seconds[venueKey(v)] !== 'number').length} places excluded: no route estimate.</p> : null}
         {!!draft.origin && !travel.busy && routePool.length > 0 && Object.keys(travel.seconds).length === 0 && <p className="mt-3 text-small text-info">Routes unavailable. Try another origin or choose the labelled distance fallback.</p>}
         {routePool.length > 50 && <p className="mt-3 text-small">Checking the first 50 matching places to limit provider costs. Refine the search, category or collection to check others.</p>}
         {!!draft.origin && !travel.busy && routePool.some((v) => typeof travel.seconds[venueKey(v)] !== 'number') && !fallback && <button className="btn-outline mt-3" onClick={() => setFallback(true)}>Use straight-line distance fallback (not journey time)</button>}
@@ -335,13 +283,13 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
           <div className="mt-4 flex flex-wrap gap-2"><button className="btn-primary" onClick={findAI} disabled={busy}><Sparkles size={17} />{busy ? 'Finding…' : 'Find Places'}</button><button className="btn-outline" onClick={() => setChat(true)}>Expand discovery chat</button></div><p className="mt-3 text-small text-muted-foreground">Google Maps places · Check hours, prices and availability with the venue.</p>
         </div>}
         {draft.mode === 'picks' && <p className="mb-4 text-small text-muted-foreground">Onboarded partners · Paid placements are labelled.</p>}
-        <PlannerDisclosure open={hasLocation || draft.mode === 'saved'}><div onFocusCapture={activateFilters}><h3 className="mb-3 text-subheading">Search and filters</h3>
+        <PlannerDisclosure open={hasLocation}><div onFocusCapture={activateFilters}><h3 className="mb-3 text-subheading">Search and filters</h3>
         <label className="mb-3 flex items-center gap-2"><Search size={17} /><span className="sr-only">Search venues</span><input className="ux-field w-full" placeholder="Search name, suburb or tag" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
         <div className="mb-4 flex flex-wrap gap-2"><select aria-label="Venue category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="all">All categories</option>{CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}</select>
           {draft.mode === 'saved' && <select aria-label="Collection" value={draft.collectionId} onChange={(e) => patch({ type: 'patch', patch: { collectionId: e.target.value } })}><option value="">All collections</option>{collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
 </div>
         </div>
-        {!validCoordinate(draft.origin) && draft.mode !== 'saved' ? <p role="status" className="text-small text-muted-foreground">Add your starting location to see venues.</p> : !filtersActive ? <button type="button" className="btn-outline" onClick={activateFilters}>Show venues</button> : loading ? <p role="status">Loading your venues…</p> : (() => {
+        {!validCoordinate(draft.origin) ? <p role="status" className="text-small text-muted-foreground">Apply your starting location to see venues.</p> : !filtersActive ? <button type="button" className="btn-outline" onClick={activateFilters}>Show venues</button> : loading ? <p role="status">Loading your venues…</p> : (() => {
           const values = discoveryResults;
           return values.length ? cards(values) : <div className="rounded-lg border border-dashed border-border p-6 text-small text-muted-foreground">{travel.busy ? 'Checking journey estimates…' : draft.mode === 'picks' && picksError ? 'Our Picks could not be loaded. Your other planning modes are still available.' : draft.mode === 'ai' ? 'Choose a mood to find places within your travel limit.' : 'No venues match yet. Try another search or collection.'}</div>;
         })()}
@@ -363,10 +311,10 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
 
     <section ref={detailsRef} tabIndex={-1} className="plan-section" aria-labelledby="details-heading"><p className="text-caption text-info">03 — Details</p><h2 id="details-heading" className="mb-5 mt-1 text-title">Make it your event</h2>
 <div className="max-w-xl space-y-5">
-      <label className="block text-label">Event name <span className="text-small font-normal text-muted-foreground">· optional</span><input className="ux-field mt-2 w-full" value={draft.name} placeholder={suggestedName} onChange={(e) => patch({ type: 'patch', patch: { name: e.target.value } })} /></label>
+      <label className="block text-label">Event name<input className="ux-field mt-2 w-full" required value={draft.name} placeholder="Sunday brunch, birthday dinner…" onChange={(e) => patch({ type: 'patch', patch: { name: e.target.value } })} /></label>
       <div className="grid grid-cols-2 gap-3"><label className="text-label">Date<input type="date" required className="ux-field mt-2 w-full" value={draft.date} onChange={(e) => patch({ type: 'patch', patch: { date: e.target.value } })} /></label>
         <label className="text-label">Start time<input type="time" required className="ux-field mt-2 w-full" value={draft.startTime} onChange={(e) => patch({ type: 'patch', patch: { startTime: e.target.value } })} /></label></div>
-      {!draft.name && <p className="text-small text-muted-foreground">Leave it blank to call it “{suggestedName}”.</p>}
+      {!draft.name && <button type="button" className="btn-ghost text-primary-text" onClick={() => patch({ type: 'patch', patch: { name: suggestedName } })}>Use name: {suggestedName}</button>}
       <label className="block text-label">End time <span className="text-small font-normal text-muted-foreground">· optional</span><input type="time" className="ux-field mt-2 block w-full" value={draft.endTime} onChange={(e) => patch({ type: 'patch', patch: { endTime: e.target.value } })} /></label>
       {draft.endTime && <><label className="flex min-h-11 items-center gap-3 text-small"><input type="checkbox" checked={draft.endNextDay} onChange={(e) => patch({ type: 'patch', patch: { endNextDay: e.target.checked } })} />Ends the next day</label><p className="text-small text-muted-foreground">Ends {isDate(draft.date) ? (draft.endNextDay ? nextDate(draft.date) : draft.date) : 'choose a date'} at {draft.endTime}. We never estimate an end time from your stops.</p></>}
 
@@ -374,19 +322,13 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
 
     </section>
 
-    <section ref={createRef} tabIndex={-1} className="plan-section adventure-card rounded-lg border border-border bg-card p-5" aria-labelledby="create-heading"><p className="text-caption text-info">04 — Make it happen</p><h2 id="create-heading" className="mt-1 text-heading">{editPlanId ? 'Save your changes' : 'Ready for a good time?'}</h2><p className="my-3 text-small text-muted-foreground">{draft.stops.length} places · {draft.name || suggestedName} · {draft.date} · {draft.startTime || 'Set a start time'}</p>
-      {!stopCount && <button className="btn-primary w-full" disabled><Check size={17} />Create plan</button>}
-      {stopCount > 0 && <p className="text-small text-muted-foreground">Use the button at the bottom of the screen when you're ready.</p>}
+    <section ref={createRef} tabIndex={-1} className="plan-section adventure-card rounded-lg border border-border bg-card p-5" aria-labelledby="create-heading"><p className="text-caption text-info">04 — Make it happen</p><h2 id="create-heading" className="mt-1 text-heading">{editPlanId ? 'Save your changes' : 'Ready for a good time?'}</h2><p className="my-3 text-small text-muted-foreground">{draft.stops.length} places · {draft.name || 'Name your event above'} · {draft.date} · {draft.startTime || 'Set a start time'}</p>
+      <button className="btn-primary w-full" disabled={busy || !draft.stops.length} onClick={finish}><Check size={17} />{busy ? 'Saving…' : editPlanId ? 'Save event changes' : 'Create Event'}</button>
     </section>
-    {stopCount > 0 && <div className="ux-action-bar shadow-2" aria-label="Create this plan" role="region">
-      <div className="min-w-0"><p className="truncate text-label">{draft.name || suggestedName}</p><p className="truncate text-small text-muted-foreground tabular-nums">{stopCount} {stopCount === 1 ? 'stop' : 'stops'} · {draft.date} · {draft.startTime}</p>
-        {error && !chat && <p className="truncate text-small text-destructive-text">{error}</p>}</div>
-      <button className="btn-primary shrink-0" disabled={busy} onClick={finish}><Check size={17} />{busy ? 'Saving…' : editPlanId ? 'Save changes' : 'Create plan'}</button>
-    </div>}
     {reviewing && <Suspense fallback={<p role="status">Loading reviews…</p>}><VenueReviewsDialog venue={reviewing} onClose={() => setReviewing(null)} onChanged={() => {
       void fetchSponsoredVenues().then(records => { setPartnerRecords(records); setReviewing(current => records.find(p => p.id === current?.id) ?? current); }, () => setPicksError(true));
     }} /></Suspense>}
-    <WorkflowNavigator sections={workflowSections} blocked={chat || leaving || stopCount > 0} />
+    <WorkflowNavigator sections={workflowSections} blocked={chat || leaving} />
     <Sheet open={chat} onOpenChange={setChat}><SheetContent side="bottom" className="h-[60dvh] lg:mx-auto lg:max-w-2xl"><SheetHeader><SheetTitle>Find your kind of night</SheetTitle><SheetDescription>Refine the mood, budget or occasion. Search real new places; unavailable providers are reported clearly.</SheetDescription></SheetHeader><label className="mt-5 block text-label">Your discovery preferences<textarea className="ux-field mt-2 w-full" value={draft.mood} onChange={(e) => patch({ type: 'patch', patch: { mood: e.target.value } })} placeholder="A casual Japanese date night under $50…" /></label><button onClick={findAI} disabled={busy} className="btn-primary my-4"><Sparkles size={16} />{busy ? 'Finding…' : 'Refine recommendations'}</button>{error && <p role="alert" className="mb-3 text-small text-destructive-text">{error}</p>}{discoveryResults.length ? cards(discoveryResults) : <p role="status" className="text-small text-muted-foreground">{travel.busy ? 'Checking journey estimates…' : 'No places match your current discovery filters.'}</p>}</SheetContent></Sheet>
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent><DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle><DialogDescription>{editPlanId ? 'Unsaved edits will be discarded. The saved event will stay as it is.' : 'Keep your draft to pick up later, or discard it. No confirmed event will be deleted.'}</DialogDescription></DialogHeader><button className="btn-primary" onClick={onCancel}>{editPlanId ? 'Leave without saving' : 'Keep draft and leave'}</button><button className="btn-outline" onClick={() => setLeaving(false)}>Keep planning</button>{!editPlanId && <button className="btn-ghost text-destructive-text" onClick={() => { persistPlannerDraft(owner, null); savedSuccessfully.current = true; onCancel(); }}>Discard draft</button>}</DialogContent></Dialog>
   </main>;

@@ -10,7 +10,7 @@ vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, insertSavedVe
   hasPremium: mocks.premium, fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing }));
 vi.mock('../lib/plannerApi', async (original) => ({ ...await original<typeof import('../lib/plannerApi')>(), confirmPlannerEvent: mocks.confirm, savePlannerEdits: vi.fn() }));
 vi.mock('../lib/openai', () => ({ rankExistingVenues: async () => [] }));
-vi.mock('../lib/apiKeys', () => ({ geocodeAddress: async () => ({ lat: -33.8, lon: 151.2 }), suggestAddresses: async () => [], fetchPickedPlace: async () => null }));
+vi.mock('../lib/apiKeys', () => ({ geocodeAddress: async () => ({ lat: -33.8, lon: 151.2 }) }));
 vi.mock('../lib/discovery', () => ({ discoverVenues: mocks.discover }));
 vi.mock('../lib/useTravel', () => ({ useTravelModes: () => mocks.modes, useDiscoveryTravel: (_owner: string, _origin: unknown, venues: import('../lib/planner').PlannerVenue[]) => ({ busy: mocks.routesBusy, seconds: mocks.routesUnavailable ? {} : Object.fromEntries(venues.map((v, i) => [venueKey(v), mocks.routeSeconds[v.id] ?? (i === 6 ? 2400 : 600)])), coords: {} }), useItineraryTravel: () => ({ busy: false, legs: [480, 720, 300, 180, 400] }) }));
 import { emptyDraft, persistPlannerDraft, plannerReducer, venueKey, type PlannerVenue } from '../lib/planner';
@@ -50,10 +50,10 @@ it('keeps a full draft and lets the user make room for the shared venue', async 
 
 async function start() {
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText(/Event name/), 'QA night');
+  await user.type(screen.getByLabelText('Event name'), 'QA night');
 
   await user.type(screen.getByLabelText('Starting location'), 'Sydney');
-  await user.type(screen.getByLabelText('Starting location'), '{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Apply location' }));
   await user.click(screen.getByRole('textbox', { name: 'Search venues' }));
   await screen.findByText('Fixture Café 0'); return user;
 }
@@ -70,12 +70,9 @@ describe('unified planner interactions', () => {
     expect(screen.queryByRole('button', { name: /Next step|Continue|Review itinerary|Final review|Confirm event/ })).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);
     expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
-    // Once a stop is in, a pinned Create plan bar replaces the section shortcuts.
-    expect(screen.queryByRole('button', { name: 'Go to Itinerary' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Create this plan' })).getByRole('button', { name: 'Create plan' })).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Add stop' }));
+    await user.click(await screen.findByRole('button', { name: 'Go to Itinerary' }));
     expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-    expect(screen.getByLabelText(/Event name/)).toHaveValue('QA night');
+    expect(screen.getByLabelText('Event name')).toHaveValue('QA night');
   });
   it('rotates exactly three curated chips on demand and preserves selections across rotations/modes', async () => {
     renderPlanner(); const user = await start();
@@ -109,18 +106,18 @@ describe('unified planner interactions', () => {
     mocks.timing.mockResolvedValue(false); renderPlanner(); const user = await start();
     await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);
     await user.type(screen.getByLabelText(/End time/), '02:00');
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Create Event' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('next day');
     await user.click(screen.getByLabelText('Ends the next day'));
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Create Event' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('not enabled');
     expect(mocks.confirm).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(/Event name/)).toHaveValue('QA night');
+    expect(screen.getByLabelText('Event name')).toHaveValue('QA night');
   });
   it('prevents a second creation while the first request is pending', async () => {
     mocks.confirm.mockReturnValue(new Promise(() => {})); renderPlanner(); const user = await start();
     await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);
-    await user.dblClick(screen.getByRole('button', { name: 'Create plan' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Create Event' }));
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
   });
   it('allows a free account to confirm six stops when backend support is enabled', async () => {
@@ -130,7 +127,7 @@ describe('unified planner interactions', () => {
     for (let n = 0; n < 6; n++) await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' }).find((b) => !b.hasAttribute('disabled'))!);
 
 
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Create Event' }));
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ stops: expect.any(Array) }), 'QA', expect.any(Function)));
     expect(mocks.confirm.mock.calls[0][0].stops).toHaveLength(6);
   });
@@ -158,7 +155,7 @@ describe('unified planner interactions', () => {
 
 
     expect(mocks.confirm).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Create Event' }));
     await waitFor(() => expect(done).toHaveBeenCalledWith('new-event'));
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
   });
@@ -167,7 +164,7 @@ describe('unified planner interactions', () => {
     fireEvent.change(screen.getByRole('slider', { name: 'Maximum travel time' }), { target: { value: '45' } });
     for (let n = 0; n < 6; n++) await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' }).find((b) => !b.hasAttribute('disabled'))!);
 
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Create Event' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('backend still has its previous 5-stop limit');
     expect(mocks.confirm).not.toHaveBeenCalled(); expect(screen.getByText('6/6 stops')).toBeInTheDocument();
   });
@@ -256,21 +253,27 @@ describe('unified planner interactions', () => {
 
 });
 
-it('shows saved venues and their filters before any location, and hides empty-itinerary utilities', async () => {
+it('reveals filters with location text, mounts cards only on intent, and hides empty-itinerary utilities', async () => {
   renderPlanner(); const user = userEvent.setup();
+  expect(screen.queryByRole('textbox', { name: 'Search venues' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Venue category' })).not.toBeInTheDocument();
   expect(screen.queryByText(/^Drag to reorder/)).not.toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: 'Create this plan' })).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText('Starting location'), 'Sydney');
   expect(screen.getByRole('textbox', { name: 'Search venues' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Show venues' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Fixture Café 0')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Apply location' }));
+  expect(screen.queryByText('Fixture Café 0')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Show venues' }));
   await screen.findByText('Fixture Café 0');
   await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);
   expect(screen.getByText(/^Drag to reorder/)).toBeInTheDocument();
   expect(screen.getByLabelText('Time for Fixture Café 0')).toBeInTheDocument();
-  expect(screen.getByRole('region', { name: 'Create this plan' })).toHaveTextContent('1 stop');
   await user.click(screen.getByRole('button', { name: 'Remove Fixture Café 0' }));
   expect(screen.queryByText(/^Drag to reorder/)).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Time for Fixture Café 0')).not.toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: 'Create this plan' })).not.toBeInTheDocument();
+  await user.clear(screen.getByLabelText('Starting location'));
+  expect(screen.queryByRole('textbox', { name: 'Search venues' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Fixture Café 0')).not.toBeInTheDocument();
 });
 
 const externalPlaces = [
@@ -326,7 +329,7 @@ it('discards an in-flight AI response when its starting location changes', async
   await waitFor(() => expect(mocks.discover).toHaveBeenCalled());
   await user.clear(screen.getByLabelText('Starting location'));
   await user.type(screen.getByLabelText('Starting location'), 'Melbourne');
-  await user.type(screen.getByLabelText('Starting location'), '{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Apply location' }));
   await act(async () => { resolve(externalPlaces); });
   await user.click(screen.getByRole('button', { name: 'Expand discovery chat' }));
   expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Add to itinerary' })).not.toBeInTheDocument();
@@ -340,7 +343,7 @@ it('invalidates completed AI results after a new origin is applied and supports 
   await screen.findByRole('heading', { name: externalPlaces[0].name });
   await user.clear(screen.getByLabelText('Starting location'));
   await user.type(screen.getByLabelText('Starting location'), 'Melbourne');
-  await user.type(screen.getByLabelText('Starting location'), '{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Apply location' }));
   expect(screen.queryByRole('heading', { name: externalPlaces[0].name })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Expand discovery chat' }));
   expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Add to itinerary' })).not.toBeInTheDocument();
@@ -374,10 +377,10 @@ it('attributes a partner save once only after successful confirmation, not selec
   await user.click(screen.getByRole('button', { name: 'Add to itinerary' }));
   expect(mocks.track.mock.calls.filter(c => c[1] === 'saved')).toHaveLength(0);
   mocks.confirm.mockRejectedValueOnce(new Error('offline'));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await user.click(screen.getByRole('button', { name: 'Create Event' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('offline');
   expect(mocks.track.mock.calls.filter(c => c[1] === 'saved')).toHaveLength(0);
-  await user.dblClick(screen.getByRole('button', { name: 'Create plan' }));
+  await user.dblClick(screen.getByRole('button', { name: 'Create Event' }));
   await waitFor(() => expect(mocks.track.mock.calls.filter(c => c[1] === 'saved')).toEqual([[['p1'], 'saved', 'new-event']]));
 });
 it('does not count an impression for a partner excluded by the journey limit', async () => {
@@ -387,30 +390,4 @@ it('does not count an impression for a partner excluded by the journey limit', a
   await user.click(screen.getByRole('button', { name: 'Show venues' }));
   expect(screen.queryByRole('button', { name: 'Fixture partner: reviews' })).not.toBeInTheDocument();
   expect(mocks.track).not.toHaveBeenCalled();
-});
-
-describe('fewer taps to plan (6 Dec)', () => {
-  it('creates a plan with no name typed, using the suggested name', async () => {
-    renderPlanner(); const user = userEvent.setup();
-    await user.click((await screen.findAllByRole('button', { name: 'Add to itinerary' }))[0]);
-    await user.click(within(screen.getByRole('region', { name: 'Create this plan' })).getByRole('button', { name: 'Create plan' }));
-    await waitFor(() => expect(done).toHaveBeenCalledWith('new-event'));
-    expect(mocks.confirm.mock.calls[0][0].name).toBe('Out with Fixture Café 0');
-  });
-  it('applies a typed location by itself once typing pauses', async () => {
-    renderPlanner(); const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Starting location'), 'Sydney');
-    expect(await screen.findByText('Location set', {}, { timeout: 3000 })).toBeInTheDocument();
-  });
-  it('starts the next plan from the last location and travel settings', async () => {
-    const first = renderPlanner(); const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Walk' }));
-    await user.type(screen.getByLabelText('Starting location'), 'Sydney{Enter}');
-    await screen.findByText('Location set');
-    first.unmount(); persistPlannerDraft('qa', null);
-    renderPlanner();
-    expect(screen.getByLabelText('Starting location')).toHaveValue('Sydney');
-    expect(screen.getByText('Location set')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Walk' })).toHaveAttribute('aria-pressed', 'true');
-  });
 });

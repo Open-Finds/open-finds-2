@@ -332,9 +332,9 @@ function AppInner() {
     if (editPlanId || (plannerDirty && (view === 'planner' || view === 'discover') && v !== view)) { setPendingView(v); return; }
     applyView(v);
   };
-  const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue | PlannerVenue[], collection = '') => {
+  const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue, collection = '') => {
     applyView('planner');
-    setPlannerMode(mode); setPlannerSeed(Array.isArray(seed) ? seed : seed ? [seed] : []); setPlannerCollection(collection);
+    setPlannerMode(mode); setPlannerSeed(seed ? [seed] : []); setPlannerCollection(collection);
     setHomeResetKey((k) => k + 1);
   };
   const planFromShare = (venue: SharedVenue) => {
@@ -494,7 +494,6 @@ function AppInner() {
           <SettingsPage onBack={() => switchView('home')} onFriends={() => switchView('friends')} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
-            onPlanMany={(vs) => startPlanner('saved', vs.map(savedCandidate))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
         )}
