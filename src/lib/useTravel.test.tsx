@@ -5,9 +5,10 @@ vi.mock('./travel', async (load) => ({ ...await load<typeof import('./travel')>(
 vi.mock('./edgeAuth', () => ({ edgeAuthHeaders: async () => ({}) }));
 import { useDiscoveryTravel, useItineraryTravel, useTravelModes } from './useTravel';
 import type { PlannerVenue } from './planner';
+import { estimateSeconds, isTravelEstimated, setTravelEstimated } from './travel';
 const venue: PlannerVenue = { id: 'v', name: 'Fixture', address: '1 Test St', lat: -33.9, lon: 151.3, source: 'saved', category: 'food', tags: [], entityKind: 'venue', link: null };
 const origin = { lat: -33.8, lon: 151.2 };
-beforeEach(() => { vi.useFakeTimers(); api.routes.mockReset(); api.routes.mockResolvedValue([{ durationSeconds: 600, lat: -33.9, lon: 151.3 }]); });
+beforeEach(() => { setTravelEstimated(false); vi.useFakeTimers(); api.routes.mockReset(); api.routes.mockResolvedValue([{ durationSeconds: 600, lat: -33.9, lon: 151.3 }]); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe('debounced discovery and itinerary routing', () => {
   it('debounces location changes, never requests without origin, and ignores unrelated render/slider changes', async () => {
@@ -52,9 +53,22 @@ it('never requests routes for an unavailable mode and recalculates both discover
   rerender({ mode: 'walking' }); await act(() => vi.advanceTimersByTimeAsync(1000)); expect(api.routes.mock.calls.map(c => c[3])).toEqual(['walking', 'walking']);
   rerender({ mode: 'transit' }); await act(() => vi.advanceTimersByTimeAsync(1000)); expect(api.routes.mock.calls.slice(2).map(c => c[3])).toEqual(['transit', 'transit']);
 });
-it('exposes provider-declared modes and fails closed when capabilities cannot be verified', async () => {
+it('exposes provider-declared modes, and estimates every mode when routing is unavailable', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ modes: ['driving', 'walking', 'transit', 'flying'] }))));
   const first = renderHook(() => useTravelModes()); await act(async () => {}); expect(first.result.current).toEqual(['driving', 'walking', 'transit']); first.unmount();
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
-  const second = renderHook(() => useTravelModes()); await act(async () => {}); expect(second.result.current).toEqual([]);
+  const second = renderHook(() => useTravelModes()); await act(async () => {}); expect(second.result.current).toEqual(['driving', 'walking', 'transit']);
+  expect(isTravelEstimated()).toBe(true);
+  // Estimates: no routing request, and the 50-place cap does not apply.
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...venue, id: 'e' + i, name: 'E' + i, lat: -33.8 - i * 0.01, lon: 151.2 }));
+  const third = renderHook(() => useDiscoveryTravel('qa', origin, many, 'walking'));
+  await act(async () => {});
+  expect(api.routes).not.toHaveBeenCalled();
+  expect(Object.values(third.result.current.seconds)).toHaveLength(60);
+  expect(Math.min(...Object.values(third.result.current.seconds))).toBe(0);
+  setTravelEstimated(false);
+});
+it('estimates a 10 km drive at about half an hour, and no time to the same spot', () => {
+  expect(Math.round(estimateSeconds(origin, { lat: origin.lat - 0.09, lon: origin.lon }, 'driving') / 60)).toBe(32);
+  expect(estimateSeconds(origin, origin, 'walking')).toBe(0);
 });

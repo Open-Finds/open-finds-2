@@ -431,4 +431,13 @@ describe('fewer taps to plan (6 Dec)', () => {
     fireEvent.pointerDown(screen.getByRole('slider', { name: 'Maximum travel time' }));
     expect(screen.getByLabelText('Starting location')).not.toHaveFocus();
   });
+  it('shows ten venues at a time, with Show more for the rest', async () => {
+    mocks.saved.mockResolvedValue(Array.from({ length: 13 }, (_, i) => ({ ...saved[0], id: `m${i}`, name: `Many ${String(i).padStart(2, '0')}` })));
+    renderPlanner(); const user = userEvent.setup();
+    await screen.findByText('Many 00');
+    expect(screen.getAllByRole('button', { name: 'Add to itinerary' })).toHaveLength(10);
+    await user.click(screen.getByRole('button', { name: 'Show more (3 left)' }));
+    expect(screen.getAllByRole('button', { name: 'Add to itinerary' })).toHaveLength(13);
+    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
+  });
 });

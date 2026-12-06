@@ -6,7 +6,27 @@ export function validCoordinate(p: Coordinate | null | undefined): p is Coordina
   return !!p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
 }
 export function journeyLabel(seconds: number, mode: TravelMode): string {
-  return `${Math.max(1, Math.ceil(seconds / 60))} min ${MODE_LABELS[mode]}`;
+  return `${travelState.estimated ? 'About ' : ''}${Math.max(1, Math.ceil(seconds / 60))} min ${MODE_LABELS[mode]}`;
+}
+
+/**
+ * Estimated travel times, used when routing is not available (staging blocks it: no routing
+ * budget approved). No provider call: straight-line distance, a detour allowance and typical
+ * Sydney speeds, plus parking or waiting time (founder, 6 Dec: the travel limit must filter).
+ */
+const travelState = { estimated: false };
+export const isTravelEstimated = () => travelState.estimated;
+export function setTravelEstimated(on: boolean) { travelState.estimated = on; }
+const SPEED_KMH: Record<TravelMode, number> = { driving: 28, walking: 4.8, transit: 16 };
+const EXTRA_MINUTES: Record<TravelMode, number> = { driving: 3, walking: 0, transit: 6 };
+const DETOUR = 1.35;
+export function straightLineKm(a: Coordinate, b: Coordinate): number {
+  const rad = (d: number) => d * Math.PI / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+export function estimateSeconds(from: Coordinate, to: Coordinate, mode: TravelMode): number {
+  return Math.round((straightLineKm(from, to) * DETOUR / SPEED_KMH[mode] * 60 + EXTRA_MINUTES[mode]) * 60);
 }
 type Entry = { expires: number; result: VenueDistance };
 const cache = new Map<string, Entry>();
