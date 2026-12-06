@@ -1,6 +1,6 @@
 import { PlannerDisclosure } from '../components/PlannerDisclosure';
 import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { X, Plus, RotateCw, Shuffle, LocateFixed, Sparkles, Search, Check } from 'lucide-react';
+import { X, Plus, RotateCw, Shuffle, LocateFixed, Sparkles, Check } from 'lucide-react';
 import { fetchSavedVenues, fetchCollections, fetchCollectionVenueIds, fetchSponsoredVenues, fetchPlan, fetchStops, sortStops,
   insertSavedVenue, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, recordSponsoredEvents, type SponsoredVenue, type Collection } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -17,10 +17,12 @@ import { geocodeAddress } from '../lib/apiKeys';
 import { CategoryCounters } from '../components/CategoryCounters';
 import { WorkflowNavigator } from '../components/WorkflowNavigator';
 import { scrollToSection } from '../lib/flow';
-import { matchesTaxonomy, categoriesOf, categoryStorage, VIBES, VIBE_GROUPS } from '../lib/taxonomy';
+import { categoriesOf, categoryStorage, VIBES, VIBE_GROUPS } from '../lib/taxonomy';
 import { nextDate, isDate } from '../lib/eventTiming';
 import { DiscoveryCard } from '../components/DiscoveryCard';
 import { AddressInput } from '../components/AddressInput';
+import { VenueLayoutPicker } from '../components/VenueLayout';
+import { useVenueLayout, venueLayoutClass, type VenueLayout } from '../lib/venueLayout';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 
@@ -54,12 +56,12 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
   const attributedSaves = useRef(new Set<string>());
   const [collections, setCollections] = useState<Collection[]>([]);
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
-  const [search, setSearch] = useState('');
+  const [layout, setLayout] = useVenueLayout('planner');
   const [usedFilters, setUsedFilters] = useState<PlannerMode[]>([]);
   const hasLocation = !!draft.location.trim() || validCoordinate(draft.origin);
   const activateFilters = () => setUsedFilters(modes => modes.includes(draft.mode) ? modes : [...modes, draft.mode]);
   const [category, setCategory] = useState('all');
-  const filtersActive = draft.mode === 'saved' || usedFilters.includes(draft.mode) || !!search.trim() || category !== 'all' || !!draft.collectionId;
+  const filtersActive = draft.mode === 'saved' || usedFilters.includes(draft.mode) || category !== 'all' || !!draft.collectionId;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -128,10 +130,9 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     const base = draft.mode === 'ai' ? aiVenues : draft.mode === 'picks' ? partners : saved;
     // Refine before the bounded routing batch so large libraries remain searchable.
     return base.filter((v) => category === 'all' || categoriesOf({ type: v.category, tags: v.tags }).includes(category as typeof v.category))
-      .filter((v) => matchesTaxonomy(v, search))
       .filter((v) => draft.mode !== 'saved' || !draft.collectionId || collectionIds.includes(v.id))
       .sort((a, b) => venueKey(a).localeCompare(venueKey(b)));
-  }, [draft.mode, aiVenues, partners, saved, category, search, draft.collectionId, collectionIds]);
+  }, [draft.mode, aiVenues, partners, saved, category, draft.collectionId, collectionIds]);
   const travel = useDiscoveryTravel(owner, draft.origin, routePool, supportedModes.includes(travelMode) ? travelMode : null);
   const stopsWithCoordinates = useMemo(() => draft.stops.map((v) => ({ ...v, ...(travel.coords[venueKey(v)] ?? {}) })), [draft.stops, travel.coords]);
   const itineraryTravel = useItineraryTravel(owner, stopsWithCoordinates, supportedModes.includes(travelMode) ? travelMode : null);
@@ -150,7 +151,6 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
   const desired = Object.values(draft.counts).reduce((sum, n) => sum + n, 0);
   const filtered = (values: PlannerVenue[]) => values
     .filter(v => category === 'all' || categoriesOf({ type: v.category, tags: v.tags }).includes(category as typeof v.category))
-    .filter(v => matchesTaxonomy(v, search))
     .filter(v => !desired || !['picks', 'ai'].includes(draft.mode) || categoriesOf({ type: v.category, tags: v.tags }).some(c => draft.counts[c] > 0))
     .filter(eligible);
   // Both discovery surfaces and the selection handler use this same current pool.
@@ -213,6 +213,9 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     aiContextRef.current = JSON.stringify([owner, draft.location, origin]);
     dispatch({ type: 'patch', patch: { origin } }); return origin;
   };
+  // Android keeps the location box focused after its keyboard is hidden, and brings the keyboard back
+  // when the slider or a mode is touched (founder, 6 Dec). Touching those takes focus off the box.
+  const stopTyping = () => { const el = document.activeElement; if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) el.blur(); };
   const applyNow = async () => {
     if (!draft.location.trim() || validCoordinate(draft.origin)) return;
     setLocationBusy(true); setLocationNote('');
@@ -280,7 +283,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save this event. Your draft is kept.'); }
     finally { saving.current = false; setBusy(false); }
   };
-  const cards = (values: PlannerVenue[]) => <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{values.map((v) => <DiscoveryCard key={v.id} venue={v}
+  const cards = (values: PlannerVenue[], shape: VenueLayout | 'sheet' = layout) => <div data-testid="venue-cards" className={shape === 'sheet' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3' : venueLayoutClass[shape]}>{values.map((v) => <DiscoveryCard key={v.id} venue={v}
     reviewSummary={v.source === 'partner' ? (() => { const p = partnerRecords.find(p => p.id === v.partnerId); return p ? { average: p.average_rating, count: p.review_count } : undefined; })() : undefined}
     onReviews={v.source === 'partner' ? () => { const p = partnerRecords.find(p => p.id === v.partnerId); if (p) setReviewing(p); } : undefined}
     selected={draft.stops.some((s) => venueKey(s) === venueKey(v))} disabled={draft.stops.length >= 6} onSelect={() => choose(v)}
@@ -304,24 +307,26 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
         className={`min-h-20 rounded-lg border px-3 py-4 text-label ${draft.mode === m.id ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{m.label}</button>)}</div>
       <h3 className="text-subheading">{MODES.find((m) => m.id === draft.mode)?.label}</h3><p className="mb-5 mt-1 text-small text-muted-foreground">{MODES.find((m) => m.id === draft.mode)?.description}</p>
       {draft.mode !== 'saved' && <CategoryCounters counts={draft.counts} onChange={(category, delta) => dispatch({ type: 'count', category, delta })} />}
-      <div className="mb-6 rounded-lg border border-border bg-card p-4" aria-labelledby="travel-heading">
+      <div className="mb-6 rounded-lg border border-border bg-card p-4" aria-labelledby="travel-heading"
+        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('input[type="text"], textarea, [role="listbox"]')) stopTyping(); }}>
         <h3 id="travel-heading" className="text-heading">How far are you willing to go?</h3>
         <label className="mt-4 block text-label" htmlFor="planner-start">Starting location</label>
         {/* Enter (Go on a phone keyboard) applies it straight away. */}
-        <div className="mt-2" onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); void applyNow(); } }}><AddressInput id="planner-start" className="ux-field w-full" value={draft.location} placeholder="Suburb, city or address"
-          onChange={(value) => { locationRevision.current++; setLocationNote(''); patch({ type: 'patch', patch: { location: value, origin: null } }); }}
-          onPlace={(place) => { if (place.lat != null && place.lon != null) { locationRevision.current++; patch({ type: 'patch', patch: { origin: { lat: place.lat, lon: place.lon } } }); } }} /></div>
-        <div className="my-3 flex flex-wrap items-center gap-2"><button className="btn-outline" onClick={locate}><LocateFixed size={17} />Use My Location</button>
-          {locationBusy && <span role="status" className="text-small text-muted-foreground">Finding location…</span>}
-          {!locationBusy && validCoordinate(draft.origin) && <span className="inline-flex items-center gap-1 text-small text-success"><Check size={15} />Location set</span>}</div>
+        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2" onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); stopTyping(); void applyNow(); } }}>
+          <AddressInput id="planner-start" className="ux-field w-full" value={draft.location} placeholder="Suburb, city or address"
+            onChange={(value) => { locationRevision.current++; setLocationNote(''); patch({ type: 'patch', patch: { location: value, origin: null } }); }}
+            onPlace={(place) => { stopTyping(); if (place.lat != null && place.lon != null) { locationRevision.current++; patch({ type: 'patch', patch: { origin: { lat: place.lat, lon: place.lon } } }); } }} />
+          <button type="button" className="btn-outline size-11 shrink-0 p-0" onClick={() => { stopTyping(); locate(); }} aria-label="Use my location" title="Use my location"><LocateFixed size={18} /></button>
+        </div>
+        <p className="mb-3 mt-2 min-h-5 text-small" role="status">{locationBusy ? <span className="text-muted-foreground">Finding location…</span> : validCoordinate(draft.origin) ? <span className="inline-flex items-center gap-1 text-success"><Check size={15} />Location set</span> : null}</p>
         {locationNote && <p role="status" className="mb-3 text-small text-info">{locationNote}</p>}
-        <fieldset><legend className="mb-2 text-label">Travel mode</legend><div className="flex flex-wrap gap-2">{(['driving', 'walking', 'transit'] as const).map((m) => <button key={m} disabled={!supportedModes.includes(m)} aria-describedby={!supportedModes.includes(m) ? 'mode-help' : undefined} className={travelMode === m ? 'btn-secondary' : 'btn-outline'} aria-pressed={travelMode === m} onClick={() => patch({ type: 'patch', patch: { travelMode: m } })}>{m === 'driving' ? 'Drive' : m === 'walking' ? 'Walk' : 'Public Transport'}</button>)}</div>{supportedModes.length < 3 && <p id="mode-help" className="mt-2 text-small text-muted-foreground">Disabled modes are unavailable from the current routing service.</p>}</fieldset>
+        <fieldset><legend className="mb-2 text-label">Travel mode</legend><div className="grid grid-cols-3 gap-2">{(['driving', 'walking', 'transit'] as const).map((m) => <button key={m} disabled={!supportedModes.includes(m)} aria-describedby={!supportedModes.includes(m) ? 'mode-help' : undefined} className={`${travelMode === m ? 'btn-secondary' : 'btn-outline'} btn-sm min-h-11 px-2`} aria-pressed={travelMode === m} onClick={() => patch({ type: 'patch', patch: { travelMode: m } })}>{m === 'driving' ? 'Drive' : m === 'walking' ? 'Walk' : 'Transit'}</button>)}</div>{supportedModes.length < 3 && <p id="mode-help" className="mt-2 text-small text-muted-foreground">Greyed-out modes aren't available yet.</p>}</fieldset>
         <label className="mt-5 block text-title travel-value">Within {draft.maxTravelMinutes} min {MODE_LABELS[travelMode]}<input aria-label="Maximum travel time" aria-valuetext={`${draft.maxTravelMinutes} minutes ${MODE_LABELS[travelMode]}`} type="range" min={1} max={60} step={1} value={draft.maxTravelMinutes} onChange={(e) => patch({ type: 'patch', patch: { maxTravelMinutes: Number(e.target.value) } })} className="mt-3 min-h-11 w-full accent-primary" /></label>
         <div className="travel-ticks text-caption text-muted-foreground" aria-hidden="true">{TRAVEL_MINUTES.map((n) => <span key={n} style={{ left: `${(n - 1) / 59 * 100}%` }}>{n}</span>)}</div>
         <details className="mt-3 text-small text-muted-foreground"><summary>About travel estimates</summary>Estimated journey from your origin to each place, not total itinerary travel. Google Maps estimates; live traffic and opening hours are not confirmed.</details>
         {!draft.origin ? <p role="status" className="mt-3 text-small text-info">{draft.mode === 'saved' ? 'Add a starting location to sort by travel time.' : 'Choose a starting location.'}</p> : travel.busy ? <p role="status" className="mt-3 text-small text-info">Checking journey estimates…</p> : routePool.slice(0, 50).some((v) => typeof travel.seconds[venueKey(v)] !== 'number') ? <p role="status" className="mt-3 text-small text-info">{routePool.slice(0, 50).filter((v) => typeof travel.seconds[venueKey(v)] !== 'number').length} places excluded: no route estimate.</p> : null}
         {!!draft.origin && !travel.busy && routePool.length > 0 && Object.keys(travel.seconds).length === 0 && <p className="mt-3 text-small text-info">Routes unavailable. Try another origin or choose the labelled distance fallback.</p>}
-        {routePool.length > 50 && <p className="mt-3 text-small">Checking the first 50 matching places to limit provider costs. Refine the search, category or collection to check others.</p>}
+        {routePool.length > 50 && <p className="mt-3 text-small">Checking the first 50 matching places to limit provider costs. Choose a category or collection to check others.</p>}
         {!!draft.origin && !travel.busy && routePool.some((v) => typeof travel.seconds[venueKey(v)] !== 'number') && !fallback && <button className="btn-outline mt-3" onClick={() => setFallback(true)}>Use straight-line distance fallback (not journey time)</button>}
         {fallback && <div className="mt-3 rounded-md border border-border p-3"><p className="text-small">Distance fallback active by your choice. The travel-time limit is not applied. Only places with known coordinates are included.</p><label className="mt-2 block text-small">Straight-line distance<select aria-label="Fallback distance" className="ux-field ml-2" value={fallbackKm} onChange={(e) => setFallbackKm(Number(e.target.value))}>{[2, 5, 10, 20, 50].map((n) => <option key={n} value={n}>{n} km</option>)}</select></label><button className="btn-ghost" onClick={() => setFallback(false)}>Return to journey times</button></div>}
       </div>
@@ -335,15 +340,14 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
           <div className="mt-4 flex flex-wrap gap-2"><button className="btn-primary" onClick={findAI} disabled={busy}><Sparkles size={17} />{busy ? 'Finding…' : 'Find Places'}</button><button className="btn-outline" onClick={() => setChat(true)}>Expand discovery chat</button></div><p className="mt-3 text-small text-muted-foreground">Google Maps places · Check hours, prices and availability with the venue.</p>
         </div>}
         {draft.mode === 'picks' && <p className="mb-4 text-small text-muted-foreground">Onboarded partners · Paid placements are labelled.</p>}
-        <PlannerDisclosure open={hasLocation || draft.mode === 'saved'}><div onFocusCapture={activateFilters}><h3 className="mb-3 text-subheading">Search and filters</h3>
-        <label className="mb-3 flex items-center gap-2"><Search size={17} /><span className="sr-only">Search venues</span><input className="ux-field w-full" placeholder="Search name, suburb or tag" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <PlannerDisclosure open={hasLocation || draft.mode === 'saved'}><div onFocusCapture={activateFilters}><div className="mb-3 flex items-center justify-between gap-3"><h3 className="text-subheading">Venues</h3><VenueLayoutPicker value={layout} onChange={setLayout} /></div>
         <div className="mb-4 flex flex-wrap gap-2"><select aria-label="Venue category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="all">All categories</option>{CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}</select>
           {draft.mode === 'saved' && <select aria-label="Collection" value={draft.collectionId} onChange={(e) => patch({ type: 'patch', patch: { collectionId: e.target.value } })}><option value="">All collections</option>{collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
 </div>
         </div>
         {!validCoordinate(draft.origin) && draft.mode !== 'saved' ? <p role="status" className="text-small text-muted-foreground">Add your starting location to see venues.</p> : !filtersActive ? <button type="button" className="btn-outline" onClick={activateFilters}>Show venues</button> : loading ? <p role="status">Loading your venues…</p> : (() => {
           const values = discoveryResults;
-          return values.length ? cards(values) : <div className="rounded-lg border border-dashed border-border p-6 text-small text-muted-foreground">{travel.busy ? 'Checking journey estimates…' : draft.mode === 'picks' && picksError ? 'Our Picks could not be loaded. Your other planning modes are still available.' : draft.mode === 'ai' ? 'Choose a mood to find places within your travel limit.' : 'No venues match yet. Try another search or collection.'}</div>;
+          return values.length ? cards(values) : <div className="rounded-lg border border-dashed border-border p-6 text-small text-muted-foreground">{travel.busy ? 'Checking journey estimates…' : draft.mode === 'picks' && picksError ? 'Our Picks could not be loaded. Your other planning modes are still available.' : draft.mode === 'ai' ? 'Choose a mood to find places within your travel limit.' : 'No venues match yet. Try another category, collection or travel time.'}</div>;
         })()}
         </PlannerDisclosure>
       </>}
@@ -387,7 +391,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
       void fetchSponsoredVenues().then(records => { setPartnerRecords(records); setReviewing(current => records.find(p => p.id === current?.id) ?? current); }, () => setPicksError(true));
     }} /></Suspense>}
     <WorkflowNavigator sections={workflowSections} blocked={chat || leaving || stopCount > 0} />
-    <Sheet open={chat} onOpenChange={setChat}><SheetContent side="bottom" className="h-[60dvh] lg:mx-auto lg:max-w-2xl"><SheetHeader><SheetTitle>Find your kind of night</SheetTitle><SheetDescription>Refine the mood, budget or occasion. Search real new places; unavailable providers are reported clearly.</SheetDescription></SheetHeader><label className="mt-5 block text-label">Your discovery preferences<textarea className="ux-field mt-2 w-full" value={draft.mood} onChange={(e) => patch({ type: 'patch', patch: { mood: e.target.value } })} placeholder="A casual Japanese date night under $50…" /></label><button onClick={findAI} disabled={busy} className="btn-primary my-4"><Sparkles size={16} />{busy ? 'Finding…' : 'Refine recommendations'}</button>{error && <p role="alert" className="mb-3 text-small text-destructive-text">{error}</p>}{discoveryResults.length ? cards(discoveryResults) : <p role="status" className="text-small text-muted-foreground">{travel.busy ? 'Checking journey estimates…' : 'No places match your current discovery filters.'}</p>}</SheetContent></Sheet>
+    <Sheet open={chat} onOpenChange={setChat}><SheetContent side="bottom" className="h-[60dvh] lg:mx-auto lg:max-w-2xl"><SheetHeader><SheetTitle>Find your kind of night</SheetTitle><SheetDescription>Refine the mood, budget or occasion. Search real new places; unavailable providers are reported clearly.</SheetDescription></SheetHeader><label className="mt-5 block text-label">Your discovery preferences<textarea className="ux-field mt-2 w-full" value={draft.mood} onChange={(e) => patch({ type: 'patch', patch: { mood: e.target.value } })} placeholder="A casual Japanese date night under $50…" /></label><button onClick={findAI} disabled={busy} className="btn-primary my-4"><Sparkles size={16} />{busy ? 'Finding…' : 'Refine recommendations'}</button>{error && <p role="alert" className="mb-3 text-small text-destructive-text">{error}</p>}{discoveryResults.length ? cards(discoveryResults, 'sheet') : <p role="status" className="text-small text-muted-foreground">{travel.busy ? 'Checking journey estimates…' : 'No places match your current discovery filters.'}</p>}</SheetContent></Sheet>
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent><DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle><DialogDescription>{editPlanId ? 'Unsaved edits will be discarded. The saved event will stay as it is.' : 'Keep your draft to pick up later, or discard it. No confirmed event will be deleted.'}</DialogDescription></DialogHeader><button className="btn-primary" onClick={onCancel}>{editPlanId ? 'Leave without saving' : 'Keep draft and leave'}</button><button className="btn-outline" onClick={() => setLeaving(false)}>Keep planning</button>{!editPlanId && <button className="btn-ghost text-destructive-text" onClick={() => { persistPlannerDraft(owner, null); savedSuccessfully.current = true; onCancel(); }}>Discard draft</button>}</DialogContent></Dialog>
   </main>;
 }

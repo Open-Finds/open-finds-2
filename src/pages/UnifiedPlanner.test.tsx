@@ -54,13 +54,13 @@ async function start() {
 
   await user.type(screen.getByLabelText('Starting location'), 'Sydney');
   await user.type(screen.getByLabelText('Starting location'), '{Enter}');
-  await user.click(screen.getByRole('textbox', { name: 'Search venues' }));
+  await user.click(screen.getByRole('combobox', { name: 'Venue category' }));
   await screen.findByText('Fixture Café 0'); return user;
 }
 describe('unified planner interactions', () => {
   it('renders all four sections in one document and scrolls only on request', async () => {
     renderPlanner(); const user = await start();
-    expect(screen.getByRole('button', { name: 'Public Transport' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Transit' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /View itinerary/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar', { name: 'Itinerary stop count' })).not.toBeInTheDocument();
     expect(screen.getByRole('slider')).toHaveAttribute('min', '1');
@@ -203,7 +203,7 @@ describe('unified planner interactions', () => {
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: locate } });
     renderPlanner(); const user = await start(); expect(locate).not.toHaveBeenCalled();
     await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);
-    await user.click(screen.getByRole('button', { name: 'Use My Location' }));
+    await user.click(screen.getByRole('button', { name: 'Use my location' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Location was not shared');
     expect(screen.getByRole('button', { name: 'Remove Fixture Café 0' })).toBeInTheDocument();
   });
@@ -211,7 +211,7 @@ describe('unified planner interactions', () => {
     const locate = vi.fn((ok) => ok({ coords: { latitude: -34, longitude: 151 } }));
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: locate } });
     renderPlanner(); const user = await start();
-    await user.click(screen.getByRole('button', { name: 'Use My Location' }));
+    await user.click(screen.getByRole('button', { name: 'Use my location' }));
     expect(screen.getByLabelText('Starting location')).toHaveValue('Current location');
     expect(locate).toHaveBeenCalledTimes(1);
   });
@@ -260,7 +260,8 @@ it('shows saved venues and their filters before any location, and hides empty-it
   renderPlanner(); const user = userEvent.setup();
   expect(screen.queryByText(/^Drag to reorder/)).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Create this plan' })).not.toBeInTheDocument();
-  expect(screen.getByRole('textbox', { name: 'Search venues' })).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Venue category' })).toBeInTheDocument();
+  expect(screen.queryByPlaceholderText('Search name, suburb or tag')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Show venues' })).not.toBeInTheDocument();
   await screen.findByText('Fixture Café 0');
   await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);
@@ -412,5 +413,22 @@ describe('fewer taps to plan (6 Dec)', () => {
     expect(screen.getByLabelText('Starting location')).toHaveValue('Sydney');
     expect(screen.getByText('Location set')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Walk' })).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('lays venues side by side by default, and remembers another layout', async () => {
+    const first = renderPlanner(); const user = userEvent.setup();
+    await screen.findByText('Fixture Café 0');
+    expect(screen.getByTestId('venue-cards')).toHaveClass('venue-row');
+    await user.click(screen.getByRole('radio', { name: 'Two columns' }));
+    expect(screen.getByTestId('venue-cards')).toHaveClass('grid-cols-2');
+    first.unmount(); renderPlanner();
+    await screen.findByText('Fixture Café 0');
+    expect(screen.getByRole('radio', { name: 'Two columns' })).toHaveAttribute('aria-checked', 'true');
+  });
+  it('touching the travel controls takes focus off the location box, so its keyboard stays away', async () => {
+    renderPlanner(); const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Starting location'));
+    expect(screen.getByLabelText('Starting location')).toHaveFocus();
+    fireEvent.pointerDown(screen.getByRole('slider', { name: 'Maximum travel time' }));
+    expect(screen.getByLabelText('Starting location')).not.toHaveFocus();
   });
 });

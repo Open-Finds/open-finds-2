@@ -190,3 +190,6 @@ button.adventure-card:active { transform:scale(.99); }
 .ux-action-bar { position:fixed; z-index:40; left:12px; right:12px; bottom:calc(100px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:16px; padding:10px 10px 10px 16px; }
 .planner-page[data-bar="true"], .ux-page[data-bar="true"] { padding-bottom:180px; }
 @media(min-width:1024px) { .ux-action-bar { left:calc(256px + 32px); right:32px; bottom:24px; max-width:720px; margin:0 auto; } }
+/* Venue cards side by side, scrolled across (the default card layout, founder 6 Dec). */
+.venue-row { display:flex; gap:12px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; padding:2px 2px 10px; scrollbar-width:thin; }
+.venue-row > * { flex:0 0 min(78%, 300px); scroll-snap-align:start; }
