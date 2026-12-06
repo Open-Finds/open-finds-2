@@ -10,14 +10,15 @@ const tabs: Tab[] = [
   { id: 'quickfind', label: 'Quick Find', Icon: Zap },
   { id: 'events', label: 'Plans', Icon: CalendarDays },
   // Two people, not +: + means save (founder, 5 Dec).
-  { id: 'planner', label: 'Create', Icon: PlanIcon },
+  // "Create plan", not "Create" (founder, 6 Dec).
+  { id: 'planner', label: 'Create plan', Icon: PlanIcon },
 ];
 export function MainNavigation({ view, onChange, onQuickFind }: { view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void }) {
   const press = (id: Tab['id']) => id === 'quickfind' ? onQuickFind() : onChange(id);
   return <><nav className="ux-bottom reference-nav" aria-label="Primary"><div className="mx-auto flex max-w-xl items-end justify-around">{tabs.map(({ id, label, Icon }) => {
     const centre = id === 'quickfind';
     const current = id === view || (id === 'planner' && view === 'discover');
-    return <button key={id} data-tour={`tab-${id}`} onClick={() => press(id)} aria-label={id === 'planner' ? 'Create a plan' : label} aria-current={current ? 'page' : undefined}
+    return <button key={id} data-tour={`tab-${id}`} onClick={() => press(id)} aria-label={label} aria-current={current ? 'page' : undefined}
       className={`ux-tab ${current ? 'text-primary-text' : 'text-muted-foreground'}`}>
       <span className={centre ? 'ux-plan-button' : 'flex h-8 items-center justify-center'}><Icon size={centre ? 26 : 21} /></span><span className="text-caption">{label}</span>
     </button>;
@@ -29,7 +30,7 @@ export function MainNavigation({ view, onChange, onQuickFind }: { view: AppView;
       <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, { id: 'friends' as const, label: 'Friends', Icon: Users }, { id: 'settings' as const, label: 'Settings', Icon: Settings }].map(({ id, label, Icon }) => {
         const current = id === view || (id === 'planner' && view === 'discover');
         return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
-          className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{id === 'planner' ? 'Create a plan' : label}</button>;
+          className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;
       })}</nav>
     </aside></>;
 }

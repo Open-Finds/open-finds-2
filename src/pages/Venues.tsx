@@ -41,11 +41,13 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanMany, onPlanCollection, unreadCount, onNotifications, onSettings }: {
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+  /** Plan with several venues at once, chosen by holding a card down or with Select (founder, 6 Dec). */
+  onPlanMany?: (venues: SavedVenue[]) => void;
   unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
@@ -68,6 +70,17 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
+  // Venues chosen to plan with, in the order chosen; null when not choosing. Six stops is the planner's most.
+  const [picking, setPicking] = useState<string[] | null>(null);
+  const togglePick = (id: string) => setPicking((ids) => { const list = ids ?? []; return list.includes(id) ? list.filter((x) => x !== id) : list.length >= 6 ? list : [...list, id]; });
+  const startPick = (id: string) => setPicking((ids) => ids?.includes(id) ? ids : [...(ids ?? []), id].slice(0, 6));
+  useEffect(() => { setPicking(null); }, [openCollectionId]);
+  useEffect(() => {
+    if (picking === null) return;
+    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(null); };
+    window.addEventListener('keydown', cancel); return () => window.removeEventListener('keydown', cancel);
+  }, [picking]);
+  const pickProps = (id: string) => onPlanMany ? { onLongPress: () => startPick(id), selectOnly: picking !== null, isSelected: !!picking?.includes(id), onSelect: () => togglePick(id) } : {};
   const { session, subscriptionTier, premiumUnlocked } = useAuth();
   const myId = session?.user.id ?? null;
 
@@ -360,8 +373,15 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     }
   };
 
+  const picked = (picking ?? []).flatMap((id) => venues.filter((v) => v.id === id));
   return (
-    <div className="ux-page">
+    <div className="ux-page" data-bar={picking !== null}>
+      {picking !== null && onPlanMany && <div className="ux-action-bar shadow-2" role="region" aria-label="Plan with chosen venues">
+        <div className="min-w-0"><p className="truncate text-label tabular-nums">{picked.length ? `${picked.length} selected` : 'Choose venues'}</p>
+          <p className="truncate text-small text-muted-foreground">{picked.length >= 6 ? 'Six is the most for one plan.' : 'Tap venues to add them, up to 6.'}</p></div>
+        <div className="flex shrink-0 items-center gap-1"><button className="btn-ghost btn-sm" onClick={() => setPicking(null)}>Cancel</button>
+          <button className="btn-brand" disabled={!picked.length} onClick={() => { onPlanMany(picked); setPicking(null); }}><PlanIcon size={16} />Plan with {picked.length || ''}</button></div>
+      </div>}
       {detail && <VenueDetails venue={detail} owned={detail.user_id === myId} onClose={() => setDetail(null)}
         checkAddress
         onPlan={() => { onPlan?.(detail); setDetail(null); }}
@@ -460,6 +480,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                     onOpen={() => setDetail(v)}
                     key={v.id}
                     venue={v}
+                    {...pickProps(v.id)}
                     readOnly={v.user_id !== myId}
                     onSaveToMine={() => saveToMine(v)}
                     savedToMine={v.user_id !== myId && alreadyMine(v)}
@@ -780,6 +801,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               <p className="text-sm text-muted-foreground">
                 {loading ? 'Loading...' : `${filtered.length} venue${filtered.length === 1 ? '' : 's'}`}
               </p>
+              {onPlanMany && !loading && filtered.length > 0 && (
+                <button className="btn-ghost btn-sm text-info" aria-pressed={picking !== null} onClick={() => setPicking((p) => (p === null ? [] : null))}>
+                  {picking === null ? 'Select to plan' : 'Cancel'}
+                </button>
+              )}
               {hasFilters && !loading && filtered.length === 0 && (
                 <button
                   onClick={clearFilters}
@@ -828,6 +854,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                     onOpen={() => setDetail(v)}
                     key={v.id}
                     venue={v}
+                    {...pickProps(v.id)}
                     isEditing={editingId === v.id}
                     onEditStart={() => setEditingId(v.id)}
                     onEditEnd={() => setEditingId(null)}

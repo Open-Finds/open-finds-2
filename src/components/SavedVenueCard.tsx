@@ -1,6 +1,6 @@
 import { displayTags, tagLabel } from '../lib/taxonomy';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MapPin, Pencil, Save, X, Plus, Tag, Folder, Check, Star, CheckCircle2, Trash2 } from 'lucide-react';
 import {
   deleteSavedVenue,
@@ -32,6 +32,10 @@ type Props = {
   selectable?: boolean;
   isSelected?: boolean;
   onSelect?: () => void;
+  /** Holding the card down (about half a second) calls this: the Saved page starts choosing venues to plan with. */
+  onLongPress?: () => void;
+  /** Choosing venues: a tap anywhere on the card picks it, and the card's own controls are off. */
+  selectOnly?: boolean;
   collections?: Collection[];
   venueCollectionIds?: string[];
   onToggleCollection?: (collectionId: string) => void;
@@ -56,6 +60,8 @@ export function SavedVenueCard({
   selectable = false,
   isSelected = false,
   onSelect,
+  onLongPress,
+  selectOnly = false,
   collections = [],
   venueCollectionIds = [],
   onToggleCollection,
@@ -63,6 +69,8 @@ export function SavedVenueCard({
   savedToMine = false,
 }: Props) {
   const [savingToMine, setSavingToMine] = useState(false);
+  const press = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
+  const endPress = () => { if (press.current) window.clearTimeout(press.current.timer); };
   const [editName, setEditName] = useState(venue.name);
   const [editAddress, setEditAddress] = useState(venue.address);
   const [editType, setEditType] = useState<VenueType>(venue.type);
@@ -306,15 +314,39 @@ export function SavedVenueCard({
 
   return (
     <div
-      onClick={selectable ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
+      role={selectOnly ? 'button' : undefined}
+      tabIndex={selectOnly ? 0 : undefined}
+      aria-pressed={selectOnly ? isSelected : undefined}
+      aria-label={selectOnly ? `${isSelected ? 'Selected' : 'Select'} ${venue.name}` : undefined}
+      onKeyDown={selectOnly ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(); } } : undefined}
+      onPointerDown={onLongPress ? (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        endPress();
+        const state = { x: e.clientX, y: e.clientY, fired: false, timer: 0 };
+        state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); onLongPress(); }, 500);
+        press.current = state;
+      } : undefined}
+      onPointerMove={onLongPress ? (e) => { const p = press.current; if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress(); } : undefined}
+      onPointerUp={onLongPress ? endPress : undefined}
+      onPointerCancel={onLongPress ? endPress : undefined}
+      onPointerLeave={onLongPress ? endPress : undefined}
+      onContextMenu={onLongPress ? (e) => e.preventDefault() : undefined}
+      onClickCapture={onLongPress || selectOnly ? (e) => {
+        // The tap that ends a long press, or any tap while choosing, never opens the venue.
+        if (press.current?.fired) { press.current = null; e.preventDefault(); e.stopPropagation(); return; }
+        if (selectOnly) { e.preventDefault(); e.stopPropagation(); onSelect?.(); }
+      } : undefined}
+      style={onLongPress ? { WebkitTouchCallout: 'none' } : undefined}
+      onClick={selectable && !selectOnly ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
       className={`adventure-card group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
-        selectable ? 'cursor-pointer active:scale-[0.98]' : ''
-      } ${
+        selectable || selectOnly ? 'cursor-pointer active:scale-[0.98]' : ''
+      } ${onLongPress ? 'select-none' : ''} ${
         isSelected
           ? 'border-primary bg-primary-soft'
           : 'border-border bg-card hover:border-input'
       }`}
     >
+      {selectOnly && <span aria-hidden="true" className={`absolute right-3 top-3 z-10 flex size-7 items-center justify-center rounded-full border-2 ${isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`}>{isSelected && <Check size={16} strokeWidth={3} />}</span>}
       <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly} className="h-44 w-full sm:h-32 sm:w-32" />
       <div className="min-w-0 w-full flex-1">
         <h3 className="pr-8 font-semibold text-foreground">{onOpen ? <button className="text-left" onClick={onOpen}>{venue.name}</button> : venue.name}</h3>
@@ -373,7 +405,7 @@ export function SavedVenueCard({
           )
         )}
       </div>
-      {!readOnly && <button
+      {!readOnly && !selectOnly && <button
         onClick={(e) => {
           e.stopPropagation();
           handleEdit();
@@ -383,7 +415,7 @@ export function SavedVenueCard({
       >
         <Pencil size={14} />
       </button>}
-      {isSelected && (
+      {isSelected && !selectOnly && (
         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="20 6 9 17 4 12" />
