@@ -37,6 +37,7 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
   await user.click(screen.getByRole('button', { name: /Randomise/ }));
   expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
   expect(itinerary().getByText('Sweet One')).toBeInTheDocument();
+  expect(itinerary().getByText('d0 Test St')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /Reshuffle/ }));
   expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
   await user.click(screen.getByRole('button', { name: 'Create plan' }));

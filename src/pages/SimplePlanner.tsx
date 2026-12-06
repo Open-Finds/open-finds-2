@@ -250,7 +250,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
         <section aria-labelledby="summary-heading"><h2 id="summary-heading" className="mb-2 text-heading">Itinerary</h2>
           <ol className="space-y-2">{stops.map((s, i) => <li key={venueKey(s)} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
             <span className="w-16 shrink-0 text-small text-muted-foreground tabular-nums">{minutesAfter(startTime || DEFAULT_START, i * GAP_MINUTES)}</span>
-            <span className="min-w-0 truncate text-label">{s.name}</span></li>)}</ol>
+            <span className="min-w-0"><span className="block truncate text-label">{s.name}</span><span className="block truncate text-small text-muted-foreground">{s.address}</span></span></li>)}</ol>
           <p className="mt-2 text-small text-muted-foreground">Stops are 90 minutes apart. You can change times on the itinerary page.</p>
         </section>
       </div>
@@ -288,7 +288,7 @@ function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftSto
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
     className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} number={index + 1} />
-    <div className="min-w-0"><p className="truncate text-label">{stop.name}</p><CategoryTag category={stop.category} /></div>
+    <div className="min-w-0"><p className="truncate text-label">{stop.name}</p><p className="truncate text-small text-muted-foreground">{stop.address}</p><CategoryTag category={stop.category} /></div>
     <div className="-mr-1 flex shrink-0 items-center">
       <button type="button" className="btn-ghost size-11 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
