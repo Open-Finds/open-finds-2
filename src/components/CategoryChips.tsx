@@ -26,3 +26,9 @@ export function CategoryTag({ category, className }: { category: Category; class
   const Icon = CATEGORY_ICONS[category];
   return <span className={cn('inline-flex items-center gap-1 text-small text-muted-foreground', className)}><Icon size={14} className="shrink-0 text-info" aria-hidden />{CATEGORY_LABELS[category]}</span>;
 }
+
+/** Just the category's blue icon, with its name for screen readers. */
+export function CategoryIcon({ category, size = 16 }: { category: Category; size?: number }) {
+  const Icon = CATEGORY_ICONS[category];
+  return <span className="inline-flex shrink-0 text-info" title={CATEGORY_LABELS[category]}><Icon size={size} aria-hidden /><span className="sr-only">{CATEGORY_LABELS[category]}: </span></span>;
+}

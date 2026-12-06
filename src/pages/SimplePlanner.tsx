@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
   readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop } from '../lib/planner';
 import { confirmPlannerEvent } from '../lib/plannerApi';
-import { CategoryChips, CategoryTag } from '../components/CategoryChips';
+import { CategoryChips, CategoryIcon, CategoryTag } from '../components/CategoryChips';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { matchesVenueSearch } from '../lib/venueSearch';
 import { geocodeAddress } from '../lib/apiKeys';
@@ -288,7 +288,11 @@ function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftSto
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
     className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} number={index + 1} />
-    <div className="min-w-0"><p className="truncate text-label">{stop.name}</p><p className="truncate text-small text-muted-foreground">{stop.address}</p><CategoryTag category={stop.category} /></div>
+    <div className="min-w-0">
+      {/* Category icon first, always in the same spot, so the address gets two lines (founder, 6 Dec). */}
+      <p className="flex min-w-0 items-center gap-1.5 text-label"><CategoryIcon category={stop.category} /><span className="truncate">{stop.name}</span></p>
+      <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
+    </div>
     <div className="-mr-1 flex shrink-0 items-center">
       <button type="button" className="btn-ghost size-11 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
