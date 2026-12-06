@@ -1,0 +1,105 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), timing: vi.fn(), support: vi.fn() }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
+vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
+  fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true }));
+vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm }));
+vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
+import { SimplePlanner } from './SimplePlanner';
+import { localDate, type PlannerDraft } from '../lib/planner';
+
+const venue = (id: string, name: string, type: string) => ({ id, name, address: `${id} Test St`, type, tags: [], link: null, lat: -33.8, lon: 151.2,
+  user_id: 'qa', visited: false, personal_note: null, rating: null, collection: null, created_at: '', photo_url: null, photo_checked_at: null });
+const saves = [venue('f0', 'Food One', 'food'), venue('f1', 'Food Two', 'food'), venue('d0', 'Sweet One', 'dessert'), venue('c0', 'Cafe One', 'cafe')];
+const done = vi.fn();
+beforeEach(() => {
+  localStorage.clear(); done.mockReset();
+  mocks.saved.mockReset().mockResolvedValue(saves);
+  mocks.confirm.mockReset().mockResolvedValue('new-plan');
+  mocks.timing.mockReset().mockResolvedValue(true);
+  mocks.support.mockReset().mockResolvedValue(true);
+});
+const renderPlanner = (props: Partial<Parameters<typeof SimplePlanner>[0]> = {}) =>
+  render(<SimplePlanner onDone={done} onCancel={vi.fn()} onDirty={vi.fn()} {...props} />);
+const itinerary = () => within(screen.getByRole('list', { name: 'Itinerary stops' }));
+const sent = () => mocks.confirm.mock.calls[0][0] as PlannerDraft;
+
+it('random night: pick a mix, randomise, reshuffle, then finalise with every detail left blank', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(mocks.saved).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: /Randomise/ })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
+  await user.click(screen.getByRole('button', { name: /Randomise/ }));
+  expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
+  expect(itinerary().getByText('Sweet One')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /Reshuffle/ }));
+  expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  expect(screen.getByRole('heading', { name: 'Finalise plan' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
+  const plan = sent();
+  expect(plan.name).toMatch(/^Out with /);
+  expect(plan.date).toBe(localDate());
+  expect(plan.stops.map((s) => s.time)).toEqual(['19:00', '20:30']);
+  expect(plan.endTime).toBe('');
+});
+
+it('says when there are not enough saves for the mix', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(mocks.saved).toHaveBeenCalled());
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
+  await user.click(screen.getByRole('button', { name: /Randomise/ }));
+  expect(screen.getByText(/Not enough saved dessert venues/)).toHaveAttribute('role', 'status');
+});
+
+it('from your saves: tap venues, set the details, and finalise', async () => {
+  renderPlanner({ mode: 'saved' }); const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Add Food Two' }));
+  expect(screen.getByRole('button', { name: 'Remove Cafe One' })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(screen.getByRole('button', { name: 'Move Food Two up' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await user.type(screen.getByLabelText(/Event name/), 'Saturday');
+  await user.type(screen.getByLabelText(/Start time/), '18:00');
+  await user.type(screen.getByLabelText(/End time/), '01:00');
+  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  const plan = sent();
+  expect(plan.name).toBe('Saturday');
+  expect(plan.stops.map((s) => [s.name, s.time])).toEqual([['Food Two', '18:00'], ['Cafe One', '19:30']]);
+  expect(plan).toMatchObject({ startTime: '18:00', endTime: '01:00', endNextDay: true });
+});
+
+it('shows ten saves at a time, filters by category, and starts with a shared venue picked', async () => {
+  mocks.saved.mockResolvedValue(Array.from({ length: 13 }, (_, i) => venue(`m${i}`, `Many ${i}`, i < 12 ? 'bar' : 'food')));
+  renderPlanner({ seed: [{ id: 's', name: 'Shared Spot', address: '1 Share St', category: 'food', link: null, source: 'external', entityKind: 'venue', lat: null, lon: null, tags: [] }] });
+  const user = userEvent.setup();
+  await screen.findByRole('button', { name: 'Add Many 0' });
+  expect(itinerary().getByText('Shared Spot')).toBeInTheDocument();
+  expect(within(screen.getByRole('list', { name: 'Saved venues' })).getAllByRole('listitem')).toHaveLength(10);
+  await user.click(screen.getByRole('button', { name: 'Show more (3 left)' }));
+  expect(within(screen.getByRole('list', { name: 'Saved venues' })).getAllByRole('listitem')).toHaveLength(13);
+  await user.click(screen.getByRole('button', { name: /Food$/ }));
+  expect(within(screen.getByRole('list', { name: 'Saved venues' })).getAllByRole('listitem')).toHaveLength(1);
+});
+
+it('a collection plan only offers that collection', async () => {
+  renderPlanner({ collectionId: 'col' });
+  await screen.findByRole('button', { name: 'Add Food One' });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Add Cafe One' })).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: 'Add Sweet One' })).toBeInTheDocument();
+});
+
+it('keeps the venues and shows the problem when finalising fails', async () => {
+  mocks.confirm.mockRejectedValue(new Error('Network down'));
+  renderPlanner({ mode: 'saved' }); const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
+  expect(done).not.toHaveBeenCalled();
+});

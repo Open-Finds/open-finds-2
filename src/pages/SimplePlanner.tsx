@@ -1,0 +1,220 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Check, Plus, Shuffle, Trash2, X } from 'lucide-react';
+import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
+import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
+  readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category } from '../lib/planner';
+import { confirmPlannerEvent } from '../lib/plannerApi';
+import { CATEGORY_EMOJI } from '../lib/taxonomy';
+import { CategoryCounters } from '../components/CategoryCounters';
+import { SegmentedControl } from '../components/ui/segmented-control';
+import { VenueThumb } from '../components/VenueThumb';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
+
+/**
+ * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
+ * Random night: choose up to six categories, randomise, reshuffle until happy.
+ * From your saves: tap venues to add them.
+ * Then one details page (name, date, start and end time, all optional) and
+ * Finalise plan, which opens the existing itinerary page.
+ */
+type Way = 'random' | 'saved';
+const MAX_STOPS = 6;
+const PAGE = 10;
+const DEFAULT_START = '19:00';
+const GAP_MINUTES = 90;
+
+function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, mode?: PlannerMode): PlannerDraft {
+  let d = readPlannerDraft(owner);
+  // A fresh plan starts on Random night; an unfinished one keeps its way of picking.
+  if ((d.mode !== 'random' && d.mode !== 'saved') || !d.stops.length) d = { ...d, mode: 'random' };
+  if (mode === 'random' || mode === 'saved') d = { ...d, mode };
+  if (seed.length || collectionId) d = { ...d, mode: 'saved' };
+  for (const venue of seed) d = plannerReducer(d, { type: 'add', venue });
+  return d;
+}
+
+export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCancel, onDirty }: {
+  mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string;
+  onDone: (id: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
+}) {
+  const { session, displayName, subscriptionTier, premiumUnlocked } = useAuth();
+  const owner = session?.user.id ?? 'anonymous';
+  const [draft, dispatch] = useReducer(plannerReducer, undefined, () => startDraft(owner, seed, collectionId, mode));
+  const way: Way = draft.mode === 'saved' ? 'saved' : 'random';
+  const [saved, setSaved] = useState<SavedVenue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [collectionIds, setCollectionIds] = useState<string[] | null>(null);
+  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [shown, setShown] = useState(PAGE);
+  const [step, setStep] = useState<'pick' | 'details'>('pick');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // Details: blank means the default (today, 7 pm, suggested name).
+  const [name, setName] = useState(draft.name);
+  const [date, setDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const pendingPlanId = useRef<string | undefined>(draft.pendingPlanId);
+  const finished = useRef(false);
+  const itineraryRef = useRef<HTMLElement>(null);
+
+  const stops = draft.stops;
+  const dirty = stops.length > 0;
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
+  useEffect(() => { if (!finished.current) persistPlannerDraft(owner, draft); }, [draft, owner]);
+  useEffect(() => {
+    let live = true;
+    fetchSavedVenues().then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
+      .finally(() => { if (live) setLoading(false); });
+    if (collectionId) fetchCollectionVenueIds(collectionId).then((ids) => { if (live) setCollectionIds(ids); }, () => { if (live) setCollectionIds(null); });
+    return () => { live = false; };
+  }, [collectionId]);
+
+  const candidates = useMemo(() => saved.map(savedCandidate), [saved]);
+  const inCollection = (v: PlannerVenue) => !collectionIds || collectionIds.includes(v.id);
+  const listed = candidates.filter(inCollection).filter((v) => category === 'all' || v.category === category);
+  useEffect(() => { setShown(PAGE); }, [category]);
+  const isPicked = (v: PlannerVenue) => stops.some((s) => venueKey(s) === venueKey(v));
+  const counts = draft.counts;
+  const wanted = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const suggestedName = stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
+
+  const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
+  const toggle = (v: PlannerVenue) => {
+    setNotice('');
+    if (isPicked(v)) dispatch({ type: 'remove', key: venueKey(v) });
+    else if (stops.length >= MAX_STOPS) setNotice('Six stops is the most for one plan. Remove one to add another.');
+    else dispatch({ type: 'add', venue: v });
+  };
+  const randomise = () => {
+    setError('');
+    const pool = candidates.filter(inCollection);
+    const picked = randomSaved(draft, pool);
+    dispatch({ type: 'random', venues: picked });
+    // Show the result: the itinerary sits below the mix on a phone.
+    window.setTimeout(() => itineraryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
+    const short = CATEGORIES.filter((c) => counts[c] > 0 && picked.filter((v) => v.category === c).length + stops.filter((s) => s.addedFrom !== 'random' && s.category === c).length < counts[c]);
+    setNotice(short.length ? `Not enough saved ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} venues for that mix. Save more, or change the mix.` : '');
+  };
+
+  const finalise = async () => {
+    if (busy || finished.current) return;
+    setBusy(true); setError('');
+    try {
+      const start = startTime || DEFAULT_START;
+      const end = endTime;
+      const final: PlannerDraft = {
+        ...draft, name: name.trim() || suggestedName, date: date || localDate(), startTime: start,
+        endTime: end, endNextDay: !!end && end <= start, pendingPlanId: pendingPlanId.current,
+        stops: stops.map((s, i) => ({ ...s, time: minutesAfter(start, i * GAP_MINUTES) })),
+      };
+      if (end && !await fetchPlannerTimingSupport()) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
+      const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
+      if (stops.length > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`This server still allows ${legacyLimit} stops. Remove some stops to finalise.`);
+      const id = await confirmPlannerEvent(final, displayName || 'You', (created) => {
+        pendingPlanId.current = created; persistPlannerDraft(owner, { ...final, pendingPlanId: created });
+      });
+      finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onDone(id);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not finalise this plan. Your venues are kept.'); }
+    finally { setBusy(false); }
+  };
+
+  const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
+    <div className="mb-3 flex items-center justify-between"><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
+    {!stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap venues above to add them.'}</p>
+      : <ol className="space-y-2" aria-label="Itinerary stops">{stops.map((s, i) => <li key={venueKey(s)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-3">
+        <span className="flex size-8 items-center justify-center rounded-full bg-muted text-label tabular-nums" aria-hidden="true">{i + 1}</span>
+        <div className="min-w-0"><p className="truncate text-label">{s.name}</p><p className="truncate text-small text-muted-foreground">{CATEGORY_EMOJI[s.category]} {CATEGORY_LABELS[s.category]}</p></div>
+        <div className="flex shrink-0 items-center">
+          <button type="button" className="btn-ghost size-11 p-0" disabled={i === 0} aria-label={`Move ${s.name} up`} onClick={() => dispatch({ type: 'move', index: i, delta: -1 })}><ArrowUp size={16} /></button>
+          <button type="button" className="btn-ghost size-11 p-0" disabled={i === stops.length - 1} aria-label={`Move ${s.name} down`} onClick={() => dispatch({ type: 'move', index: i, delta: 1 })}><ArrowDown size={16} /></button>
+          <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${s.name} from the itinerary`} onClick={() => dispatch({ type: 'remove', key: venueKey(s) })}><Trash2 size={16} /></button>
+        </div>
+      </li>)}</ol>}
+  </section>;
+
+  return <main className="ux-page planner-page" data-bar={stops.length > 0}>
+    <header className="mb-6 flex items-center justify-between pr-14">
+      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{step === 'pick' ? 'Create plan' : 'Finalise plan'}</h1></div>
+      <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
+    </header>
+    {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
+
+    {step === 'pick' ? <>
+      <SegmentedControl ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full grid-cols-2"
+        options={[{ value: 'random', label: 'Random night', icon: Shuffle }, { value: 'saved', label: 'From your saves', icon: Bookmark }]} />
+      {notice && <p role="status" className="mt-4 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
+
+      {way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
+        <h2 id="mix-heading" className="text-heading">Pick your mix</h2>
+        <p className="mb-4 mt-1 text-small text-muted-foreground">Up to six, any combination: 1 food and 1 dessert, 2 nature and 1 cafe, or one of each.</p>
+        <CategoryCounters counts={counts} onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
+        <button type="button" className="btn-brand w-full" disabled={!wanted || loading} onClick={randomise}>
+          <Shuffle size={17} />{stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
+        </button>
+        {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
+      </section> : <section className="mt-6" aria-labelledby="saves-heading">
+        <h2 id="saves-heading" className="text-heading">Your saves</h2>
+        <div className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-2" role="group" aria-label="Category">
+          {(['all', ...CATEGORIES] as const).map((c) => <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+            className={`min-h-11 shrink-0 rounded-full border px-4 text-small ${category === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>
+            {c === 'all' ? 'All' : `${CATEGORY_EMOJI[c]} ${CATEGORY_LABELS[c]}`}</button>)}
+        </div>
+        {loading ? <p role="status" className="mt-3 text-small text-muted-foreground">Loading your saves…</p>
+          : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">No saved venues here yet.</p>
+          : <>
+            <ul className="mt-3 grid grid-cols-2 gap-3" aria-label="Saved venues">{listed.slice(0, shown).map((v) => {
+              const raw = saved.find((s) => s.id === v.id);
+              const picked = isPicked(v);
+              return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
+                className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
+                {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
+                <span className="block min-w-0 p-3"><span className="block truncate text-label">{v.name}</span><span className="block truncate text-small text-muted-foreground">{CATEGORY_EMOJI[v.category]} {CATEGORY_LABELS[v.category]}</span></span>
+                <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
+              </button></li>;
+            })}</ul>
+            {listed.length > shown && <button type="button" className="btn-outline mt-3 w-full" onClick={() => setShown((n) => n + PAGE)}>Show more ({listed.length - shown} left)</button>}
+          </>}
+      </section>}
+      {itinerary}
+      {stops.length > 0 && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
+        <p className="min-w-0 truncate text-label tabular-nums">{stops.length} {stops.length === 1 ? 'stop' : 'stops'}</p>
+        <button type="button" className="btn-primary shrink-0" onClick={() => { setError(''); setStep('details'); window.scrollTo({ top: 0 }); }}>Create plan</button>
+      </div>}
+    </> : <>
+      <button type="button" className="btn-ghost -ml-2 mb-4" onClick={() => setStep('pick')}><ArrowLeft size={16} />Back to venues</button>
+      <div className="max-w-xl space-y-5">
+        <label className="block text-label">Event name <span className="text-small font-normal text-muted-foreground">· optional</span>
+          <input className="ux-field mt-2 w-full" value={name} placeholder={suggestedName} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="block text-label">Date <span className="text-small font-normal text-muted-foreground">· optional, today if blank</span>
+          <input type="date" className="ux-field mt-2 w-full" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-label">Start time <span className="block text-small font-normal text-muted-foreground">optional, 7:00 pm if blank</span>
+            <input type="time" className="ux-field mt-2 w-full" value={startTime} onChange={(e) => setStartTime(e.target.value)} /></label>
+          <label className="block text-label">End time <span className="block text-small font-normal text-muted-foreground">optional</span>
+            <input type="time" className="ux-field mt-2 w-full" value={endTime} onChange={(e) => setEndTime(e.target.value)} /></label>
+        </div>
+        <section aria-labelledby="summary-heading"><h2 id="summary-heading" className="mb-2 text-heading">Itinerary</h2>
+          <ol className="space-y-2">{stops.map((s, i) => <li key={venueKey(s)} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
+            <span className="w-16 shrink-0 text-small text-muted-foreground tabular-nums">{minutesAfter(startTime || DEFAULT_START, i * GAP_MINUTES)}</span>
+            <span className="min-w-0 truncate text-label">{s.name}</span></li>)}</ol>
+          <p className="mt-2 text-small text-muted-foreground">Stops are 90 minutes apart. You can change times on the itinerary page.</p>
+        </section>
+      </div>
+      <div className="ux-action-bar shadow-2" role="region" aria-label="Finalise this plan">
+        <p className="min-w-0 truncate text-label">{name.trim() || suggestedName}</p>
+        <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Finalise plan'}</button>
+      </div>
+    </>}
+
+    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent><DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
+      <DialogDescription>Keep your venues to pick up later, or discard them.</DialogDescription></DialogHeader>
+      <button className="btn-primary" onClick={onCancel}>Keep and leave</button>
+      <button className="btn-outline" onClick={() => setLeaving(false)}>Keep planning</button>
+      <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
+    </DialogContent></Dialog>
+  </main>;
+}

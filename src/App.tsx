@@ -4,6 +4,7 @@ import { clearPlanDraft } from './lib/draft';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
 import { UnifiedPlanner } from './pages/UnifiedPlanner';
+import { SimplePlanner } from './pages/SimplePlanner';
 import { EventsPage } from './pages/Events';
 import { DashboardPage } from './pages/Dashboard';
 import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
@@ -484,7 +485,9 @@ function AppInner() {
             onEvents={() => switchView('events')} onSettings={() => switchView('settings')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
-          <UnifiedPlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? 'ai' : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
+          // Founder (6 Dec): the simplified Create plan (Random night or From your saves). Editing an
+          // existing plan still uses the full planner above.
+          <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} />

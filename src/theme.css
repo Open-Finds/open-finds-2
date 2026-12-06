@@ -186,3 +186,7 @@ button.adventure-card:active { transform:scale(.99); }
 .workflow-progress { display:block; width:100%; height:3px; overflow:hidden; border-radius:99px; background:hsl(var(--border)); }
 .workflow-progress > span { display:block; width:100%; height:100%; transform-origin:left; background:linear-gradient(90deg,hsl(var(--brand-violet)),hsl(var(--bright-blue))); }
 @media(prefers-reduced-motion:reduce) { .planner-disclosure { transition:none; } }
+/* A bar of actions pinned above the bottom navigation (Create plan, Finalise plan). */
+.ux-action-bar { position:fixed; z-index:40; left:12px; right:12px; bottom:calc(100px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:16px; padding:10px 10px 10px 16px; }
+.planner-page[data-bar="true"] { padding-bottom:180px; }
+@media(min-width:1024px) { .ux-action-bar { left:calc(256px + 32px); right:32px; bottom:24px; max-width:720px; margin:0 auto; } }
