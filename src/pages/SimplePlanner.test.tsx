@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), timing: vi.fn(), support: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn() }));
+vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
   fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true }));
@@ -20,6 +21,7 @@ beforeEach(() => {
   mocks.confirm.mockReset().mockResolvedValue('new-plan');
   mocks.timing.mockReset().mockResolvedValue(true);
   mocks.support.mockReset().mockResolvedValue(true);
+  mocks.geocode.mockReset().mockResolvedValue({ lat: -33.8, lon: 151.2 });
 });
 const renderPlanner = (props: Partial<Parameters<typeof SimplePlanner>[0]> = {}) =>
   render(<SimplePlanner onDone={done} onCancel={vi.fn()} onDirty={vi.fn()} {...props} />);
@@ -50,7 +52,7 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
 
 it('caps each category at how many saves it has, and shows that number', async () => {
   renderPlanner(); const user = userEvent.setup();
-  await waitFor(() => expect(screen.getByLabelText('Dessert desired stops').closest('div')).toHaveTextContent('1 saved'));
+  await waitFor(() => expect(screen.getByLabelText('Dessert desired stops').closest('.rounded-lg')).toHaveTextContent('1 saved'));
   await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
   expect(screen.getByRole('button', { name: 'More Dessert stops' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'More Nightlife stops' })).toBeDisabled();
@@ -132,4 +134,30 @@ it('from your saves: search by suburb, category or tag', async () => {
   expect(list()).toHaveLength(1);
   await user.type(screen.getByLabelText('Search your saves'), ' liverpool');
   expect(screen.getByText(/No saves match/)).toBeInTheDocument();
+});
+
+it('random night only uses saves within the travel limit of the starting place, looked up on Randomise', async () => {
+  // Food One is next door; Food Two is about 30 km away (an hour's drive, estimated).
+  mocks.saved.mockResolvedValue([venue('f0', 'Food One', 'food'), { ...venue('f1', 'Food Two', 'food'), lat: -34.07 }]);
+  renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
+  await user.type(screen.getByLabelText(/Starting from/), 'Bankstown');
+  expect(mocks.geocode).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: /Randomise/ }));
+  await waitFor(() => expect(mocks.geocode).toHaveBeenCalledWith('Bankstown'));
+  expect(await itinerary().findByText('Food One')).toBeInTheDocument();
+  expect(itinerary().queryByText('Food Two')).not.toBeInTheDocument();
+  expect(screen.getByText(/within 30 min of Bankstown/)).toBeInTheDocument();
+});
+
+it("says when the starting place can't be found", async () => {
+  mocks.geocode.mockResolvedValue(null);
+  renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
+  await user.type(screen.getByLabelText(/Starting from/), 'Nowhereville');
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: /Randomise/ }));
+  expect(await screen.findByText(/Couldn't find “Nowhereville”/)).toBeInTheDocument();
 });

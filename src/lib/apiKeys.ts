@@ -363,7 +363,23 @@ export async function searchGooglePlaces(query: string, attemptId?: string, near
     .map((c: GooglePlaceChoice) => ({ ...c, address: tidyAddress(c.address) }));
 }
 
+// Each place is looked up once per phone: Google lookups are limited (staging: 20 a day).
+const GEOCODE_CACHE = 'unsaved:geocode-cache';
+function cachedGeocode(address: string): { lat: number; lon: number } | null {
+  try { return (JSON.parse(localStorage.getItem(GEOCODE_CACHE) ?? '{}') as Record<string, { lat: number; lon: number }>)[address.trim().toLowerCase()] ?? null; } catch { return null; }
+}
+function rememberGeocode(address: string, coord: { lat: number; lon: number }) {
+  try {
+    const all = JSON.parse(localStorage.getItem(GEOCODE_CACHE) ?? '{}') as Record<string, { lat: number; lon: number }>;
+    const keys = Object.keys(all);
+    if (keys.length >= 100) delete all[keys[0]];
+    all[address.trim().toLowerCase()] = coord;
+    localStorage.setItem(GEOCODE_CACHE, JSON.stringify(all));
+  } catch { /* optional */ }
+}
 export async function geocodeAddress(address: string): Promise<{ lat: number; lon: number } | null> {
+  const known = cachedGeocode(address);
+  if (known) return known;
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/geocode`, {
       method: 'POST',
@@ -373,6 +389,7 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; lo
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.lat == null || data?.lon == null) return null;
+    rememberGeocode(address, { lat: data.lat, lon: data.lon });
     return { lat: data.lat, lon: data.lon };
   } catch {
     return null;
@@ -399,12 +416,13 @@ export async function fetchPickedPlace(placeId: string): Promise<PickedPlace | n
 }
 
 /** Addresses (and places) matching what's been typed so far, nearest first when `near` is known. Empty on any failure. */
+let suggestUnavailable = false;
 export async function suggestAddresses(
   input: string,
   near?: { lat: number; lon: number } | null,
   signal?: AbortSignal,
 ): Promise<AddressSuggestion[]> {
-  if (input.trim().length < 3) return [];
+  if (input.trim().length < 3 || suggestUnavailable) return [];
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/address-suggest`, {
       method: 'POST',
@@ -412,6 +430,8 @@ export async function suggestAddresses(
       body: JSON.stringify({ input, lat: near?.lat, lon: near?.lon }),
       signal,
     });
+    // Not deployed here (staging): stop asking on every keystroke.
+    if (res.status === 404) suggestUnavailable = true;
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.suggestions) ? data.suggestions as AddressSuggestion[] : [];

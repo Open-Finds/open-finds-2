@@ -9,6 +9,8 @@ import { confirmPlannerEvent } from '../lib/plannerApi';
 import { CategoryChips, CategoryTag } from '../components/CategoryChips';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { matchesVenueSearch } from '../lib/venueSearch';
+import { geocodeAddress } from '../lib/apiKeys';
+import { estimateSeconds } from '../lib/travel';
 import { CategoryCounters } from '../components/CategoryCounters';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { VenueThumb } from '../components/VenueThumb';
@@ -26,6 +28,12 @@ const MAX_STOPS = 6;
 const PAGE = 10;
 const DEFAULT_START = '19:00';
 const GAP_MINUTES = 90;
+// Random night's starting place and travel limit, remembered on this phone.
+const startKey = (owner: string) => `unsaved:random-night-start:${owner}`;
+function readStart(owner: string): { place: string; minutes: number } {
+  try { const v = JSON.parse(localStorage.getItem(startKey(owner)) ?? 'null'); if (v && typeof v.place === 'string' && Number.isInteger(v.minutes)) return v; } catch { /* none */ }
+  return { place: '', minutes: 30 };
+}
 
 function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, mode?: PlannerMode): PlannerDraft {
   let d = readPlannerDraft(owner);
@@ -51,6 +59,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [shown, setShown] = useState(PAGE);
   const [search, setSearch] = useState('');
+  const [place, setPlace] = useState(() => readStart(owner).place);
+  const [minutes, setMinutes] = useState(() => readStart(owner).minutes);
+  const [finding, setFinding] = useState(false);
+  const [placeNote, setPlaceNote] = useState('');
+  useEffect(() => { try { localStorage.setItem(startKey(owner), JSON.stringify({ place, minutes })); } catch { /* optional */ } }, [owner, place, minutes]);
   const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -102,15 +115,27 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
     else if (stops.length >= MAX_STOPS) setNotice('Six stops is the most for one plan. Remove one to add another.');
     else dispatch({ type: 'add', venue: v });
   };
-  const randomise = () => {
-    setError('');
-    const pool = candidates.filter(inCollection);
+  // Nothing is looked up until Randomise: then the place is found once (and remembered), and only
+  // saves within the travel limit are used. Travel time is estimated from distance (founder, 6 Dec).
+  const randomise = async () => {
+    if (finding) return;
+    setError(''); setNotice(''); setPlaceNote('');
+    let pool = candidates.filter(inCollection);
+    const where = place.trim();
+    if (where) {
+      setFinding(true);
+      const origin = await geocodeAddress(where);
+      setFinding(false);
+      if (!origin) { setPlaceNote(`Couldn't find “${where}”. Try a suburb name, or clear it to use all your saves.`); return; }
+      pool = pool.filter((v) => v.lat != null && v.lon != null && estimateSeconds(origin, { lat: v.lat, lon: v.lon }, 'driving') <= minutes * 60);
+    }
     const picked = randomSaved(draft, pool);
     dispatch({ type: 'random', venues: picked });
     // Show the result: the itinerary sits below the mix on a phone.
     window.setTimeout(() => itineraryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
-    const short = CATEGORIES.filter((c) => counts[c] > 0 && picked.filter((v) => v.category === c).length + stops.filter((s) => s.addedFrom !== 'random' && s.category === c).length < counts[c]);
-    setNotice(short.length ? `Found ${picked.length + stops.filter((s) => s.addedFrom !== 'random').length} of ${wanted}: not enough saved ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} venues. Save more, or change the mix.` : '');
+    const kept = stops.filter((s) => s.addedFrom !== 'random');
+    const short = CATEGORIES.filter((c) => counts[c] > 0 && picked.filter((v) => v.category === c).length + kept.filter((s) => s.category === c).length < counts[c]);
+    if (short.length) setNotice(`Found ${picked.length + kept.length} of ${wanted}: not enough ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} saves${where ? ` within ${minutes} min of ${where}` : ''}. ${where ? 'Try a longer time, or' : 'Save more, or'} change the mix.`);
   };
 
   const finalise = async () => {
@@ -157,11 +182,23 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
         options={[{ value: 'random', label: 'Random night', icon: Shuffle }, { value: 'saved', label: 'From your saves', icon: Bookmark }]} />
 
       {way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
-        <h2 id="mix-heading" className="text-heading">Pick your mix</h2>
-        <p className="mb-4 mt-1 text-small text-muted-foreground">Up to six, any combination: 1 food and 1 dessert, 2 nature and 1 cafe, or one of each.</p>
+        <h2 id="mix-heading" className="sr-only">Random night</h2>
+        <label className="block text-label" htmlFor="random-start">Starting from <span className="text-small font-normal text-muted-foreground">· optional</span></label>
+        <div className="relative mt-2">
+          <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+          <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder="Suburb, e.g. Bankstown"
+            onChange={(e) => { setPlace(e.target.value); setPlaceNote(''); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        </div>
+        {placeNote && <p role="status" className="mt-2 text-small text-destructive-text">{placeNote}</p>}
+        <label className="mb-5 mt-3 block text-small" htmlFor="random-minutes">
+          <span className="text-label tabular-nums">Within {minutes} min drive</span>
+          <input id="random-minutes" type="range" min={5} max={60} step={5} value={minutes} disabled={!place.trim()}
+            onChange={(e) => setMinutes(Number(e.target.value))} className="mt-2 min-h-11 w-full accent-primary disabled:opacity-40" />
+          <span className="block text-muted-foreground">{place.trim() ? 'Estimated from distance. Checked when you tap Randomise.' : 'Add a starting place to limit travel time.'}</span>
+        </label>
         <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
-        <button type="button" className="btn-brand w-full" disabled={!wanted || loading} onClick={randomise}>
-          <Shuffle size={17} />{stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
+        <button type="button" className="btn-brand w-full" disabled={!wanted || loading || finding} onClick={() => void randomise()}>
+          <Shuffle size={17} />{finding ? 'Finding…' : stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
         </button>
         {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
       </section> : <section className="mt-6" aria-labelledby="saves-heading">
