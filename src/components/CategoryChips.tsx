@@ -1,0 +1,28 @@
+import { CATEGORIES, CATEGORY_LABELS, type Category } from '../lib/taxonomy';
+import { CATEGORY_ICONS } from '../lib/categoryIcons';
+import { cn } from '../lib/utils';
+
+/** One line of category chips that scrolls sideways: All, then the seven categories with their blue icons. */
+export function CategoryChips({ value, onChange, className }: { value: Category | 'all'; onChange: (value: Category | 'all') => void; className?: string }) {
+  return (
+    <div className={cn('-mx-1 flex gap-2 overflow-x-auto px-1 pb-2', className)} role="group" aria-label="Category">
+      {(['all', ...CATEGORIES] as const).map((c) => {
+        const Icon = c === 'all' ? null : CATEGORY_ICONS[c];
+        return (
+          <button key={c} type="button" aria-pressed={value === c} onClick={() => onChange(c)}
+            className={cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-small',
+              value === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card text-foreground')}>
+            {Icon && <Icon size={16} className="text-info" aria-hidden />}
+            {c === 'all' ? 'All' : CATEGORY_LABELS[c]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A venue's category as a small blue icon and its name. */
+export function CategoryTag({ category, className }: { category: Category; className?: string }) {
+  const Icon = CATEGORY_ICONS[category];
+  return <span className={cn('inline-flex items-center gap-1 text-small text-muted-foreground', className)}><Icon size={14} className="shrink-0 text-info" aria-hidden />{CATEGORY_LABELS[category]}</span>;
+}

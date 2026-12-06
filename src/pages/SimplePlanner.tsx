@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
   readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category } from '../lib/planner';
 import { confirmPlannerEvent } from '../lib/plannerApi';
-import { CATEGORY_EMOJI } from '../lib/taxonomy';
+import { CategoryChips, CategoryTag } from '../components/CategoryChips';
 import { CategoryCounters } from '../components/CategoryCounters';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { VenueThumb } from '../components/VenueThumb';
@@ -79,6 +79,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   useEffect(() => { setShown(PAGE); }, [category]);
   const isPicked = (v: PlannerVenue) => stops.some((s) => venueKey(s) === venueKey(v));
   const counts = draft.counts;
+  // How many saves each category has; the mix can't ask for more than that.
+  const available = useMemo(() => {
+    const tally = Object.fromEntries(CATEGORIES.map((c) => [c, 0])) as Record<Category, number>;
+    for (const v of candidates) if (inCollection(v)) tally[v.category]++;
+    return tally;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inCollection reads collectionIds
+  }, [candidates, collectionIds]);
   const wanted = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const suggestedName = stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
 
@@ -97,7 +104,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
     // Show the result: the itinerary sits below the mix on a phone.
     window.setTimeout(() => itineraryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
     const short = CATEGORIES.filter((c) => counts[c] > 0 && picked.filter((v) => v.category === c).length + stops.filter((s) => s.addedFrom !== 'random' && s.category === c).length < counts[c]);
-    setNotice(short.length ? `Not enough saved ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} venues for that mix. Save more, or change the mix.` : '');
+    setNotice(short.length ? `Found ${picked.length + stops.filter((s) => s.addedFrom !== 'random').length} of ${wanted}: not enough saved ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} venues. Save more, or change the mix.` : '');
   };
 
   const finalise = async () => {
@@ -124,10 +131,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
 
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
     <div className="mb-3 flex items-center justify-between"><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
+    {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
     {!stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap venues above to add them.'}</p>
       : <ol className="space-y-2" aria-label="Itinerary stops">{stops.map((s, i) => <li key={venueKey(s)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-3">
         <span className="flex size-8 items-center justify-center rounded-full bg-muted text-label tabular-nums" aria-hidden="true">{i + 1}</span>
-        <div className="min-w-0"><p className="truncate text-label">{s.name}</p><p className="truncate text-small text-muted-foreground">{CATEGORY_EMOJI[s.category]} {CATEGORY_LABELS[s.category]}</p></div>
+        <div className="min-w-0"><p className="truncate text-label">{s.name}</p><CategoryTag category={s.category} /></div>
         <div className="flex shrink-0 items-center">
           <button type="button" className="btn-ghost size-11 p-0" disabled={i === 0} aria-label={`Move ${s.name} up`} onClick={() => dispatch({ type: 'move', index: i, delta: -1 })}><ArrowUp size={16} /></button>
           <button type="button" className="btn-ghost size-11 p-0" disabled={i === stops.length - 1} aria-label={`Move ${s.name} down`} onClick={() => dispatch({ type: 'move', index: i, delta: 1 })}><ArrowDown size={16} /></button>
@@ -146,23 +154,18 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
     {step === 'pick' ? <>
       <SegmentedControl ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full grid-cols-2"
         options={[{ value: 'random', label: 'Random night', icon: Shuffle }, { value: 'saved', label: 'From your saves', icon: Bookmark }]} />
-      {notice && <p role="status" className="mt-4 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
 
       {way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
         <h2 id="mix-heading" className="text-heading">Pick your mix</h2>
         <p className="mb-4 mt-1 text-small text-muted-foreground">Up to six, any combination: 1 food and 1 dessert, 2 nature and 1 cafe, or one of each.</p>
-        <CategoryCounters counts={counts} onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
+        <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
         <button type="button" className="btn-brand w-full" disabled={!wanted || loading} onClick={randomise}>
           <Shuffle size={17} />{stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
         </button>
         {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
       </section> : <section className="mt-6" aria-labelledby="saves-heading">
         <h2 id="saves-heading" className="text-heading">Your saves</h2>
-        <div className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-2" role="group" aria-label="Category">
-          {(['all', ...CATEGORIES] as const).map((c) => <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
-            className={`min-h-11 shrink-0 rounded-full border px-4 text-small ${category === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>
-            {c === 'all' ? 'All' : `${CATEGORY_EMOJI[c]} ${CATEGORY_LABELS[c]}`}</button>)}
-        </div>
+        <CategoryChips value={category} onChange={setCategory} className="mt-3" />
         {loading ? <p role="status" className="mt-3 text-small text-muted-foreground">Loading your saves…</p>
           : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">No saved venues here yet.</p>
           : <>
@@ -172,7 +175,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
               return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
                 className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
                 {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
-                <span className="block min-w-0 p-3"><span className="block truncate text-label">{v.name}</span><span className="block truncate text-small text-muted-foreground">{CATEGORY_EMOJI[v.category]} {CATEGORY_LABELS[v.category]}</span></span>
+                <span className="block min-w-0 p-3"><span className="block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
                 <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
               </button></li>;
             })}</ul>

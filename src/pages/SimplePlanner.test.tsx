@@ -48,12 +48,26 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
   expect(plan.endTime).toBe('');
 });
 
-it('says when there are not enough saves for the mix', async () => {
+it('caps each category at how many saves it has, and shows that number', async () => {
   renderPlanner(); const user = userEvent.setup();
-  await waitFor(() => expect(mocks.saved).toHaveBeenCalled());
-  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
+  await waitFor(() => expect(screen.getByLabelText('Dessert desired stops').closest('div')).toHaveTextContent('1 saved'));
+  await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
+  expect(screen.getByRole('button', { name: 'More Dessert stops' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'More Nightlife stops' })).toBeDisabled();
+});
+
+it('adding a category and randomising again adds a venue for it (founder phone test, 6 Dec)', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More Cafe stops' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
   await user.click(screen.getByRole('button', { name: /Randomise/ }));
-  expect(screen.getByText(/Not enough saved dessert venues/)).toHaveAttribute('role', 'status');
+  expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
+  await user.click(screen.getByRole('button', { name: 'More Cafe stops' }));
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: /Reshuffle/ }));
+  expect(itinerary().getAllByRole('listitem')).toHaveLength(4);
+  expect(itinerary().getByText('Cafe One')).toBeInTheDocument();
 });
 
 it('from your saves: tap venues, set the details, and finalise', async () => {
