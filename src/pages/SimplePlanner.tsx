@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Check, Plus, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Check, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
   readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category } from '../lib/planner';
 import { confirmPlannerEvent } from '../lib/plannerApi';
 import { CategoryChips, CategoryTag } from '../components/CategoryChips';
+import { CATEGORY_ICONS } from '../lib/categoryIcons';
+import { matchesVenueSearch } from '../lib/venueSearch';
 import { CategoryCounters } from '../components/CategoryCounters';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { VenueThumb } from '../components/VenueThumb';
@@ -47,6 +49,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   const [collectionIds, setCollectionIds] = useState<string[] | null>(null);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [shown, setShown] = useState(PAGE);
+  const [search, setSearch] = useState('');
   const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -75,8 +78,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
 
   const candidates = useMemo(() => saved.map(savedCandidate), [saved]);
   const inCollection = (v: PlannerVenue) => !collectionIds || collectionIds.includes(v.id);
-  const listed = candidates.filter(inCollection).filter((v) => category === 'all' || v.category === category);
-  useEffect(() => { setShown(PAGE); }, [category]);
+  const rawById = useMemo(() => new Map(saved.map((s) => [s.id, s])), [saved]);
+  const listed = candidates.filter(inCollection).filter((v) => category === 'all' || v.category === category)
+    .filter((v) => { const raw = rawById.get(v.id); return !search.trim() || (raw ? matchesVenueSearch(raw, search) : false); });
+  useEffect(() => { setShown(PAGE); }, [category, search]);
   const isPicked = (v: PlannerVenue) => stops.some((s) => venueKey(s) === venueKey(v));
   const counts = draft.counts;
   // How many saves each category has; the mix can't ask for more than that.
@@ -133,10 +138,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
     <div className="mb-3 flex items-center justify-between"><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
     {!stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap venues above to add them.'}</p>
-      : <ol className="space-y-2" aria-label="Itinerary stops">{stops.map((s, i) => <li key={venueKey(s)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-3">
-        <span className="flex size-8 items-center justify-center rounded-full bg-muted text-label tabular-nums" aria-hidden="true">{i + 1}</span>
+      : <ol className="space-y-1.5" aria-label="Itinerary stops">{stops.map((s, i) => <li key={venueKey(s)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
+        <StopPhoto stop={s} raw={rawById.get(s.id)} number={i + 1} />
         <div className="min-w-0"><p className="truncate text-label">{s.name}</p><CategoryTag category={s.category} /></div>
-        <div className="flex shrink-0 items-center">
+        <div className="-mr-1 flex shrink-0 items-center">
           <button type="button" className="btn-ghost size-11 p-0" disabled={i === 0} aria-label={`Move ${s.name} up`} onClick={() => dispatch({ type: 'move', index: i, delta: -1 })}><ArrowUp size={16} /></button>
           <button type="button" className="btn-ghost size-11 p-0" disabled={i === stops.length - 1} aria-label={`Move ${s.name} down`} onClick={() => dispatch({ type: 'move', index: i, delta: 1 })}><ArrowDown size={16} /></button>
           <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${s.name} from the itinerary`} onClick={() => dispatch({ type: 'remove', key: venueKey(s) })}><Trash2 size={16} /></button>
@@ -165,9 +170,14 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
         {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
       </section> : <section className="mt-6" aria-labelledby="saves-heading">
         <h2 id="saves-heading" className="text-heading">Your saves</h2>
+        <div className="relative mt-3">
+          <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+          <input type="text" className="ux-field w-full !pl-12" value={search} onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search your saves" placeholder="Suburb, tag or category: Bankstown, pho, cafe" />
+        </div>
         <CategoryChips value={category} onChange={setCategory} className="mt-3" />
         {loading ? <p role="status" className="mt-3 text-small text-muted-foreground">Loading your saves…</p>
-          : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">No saved venues here yet.</p>
+          : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{search.trim() ? `No saves match “${search.trim()}”.` : 'No saved venues here yet.'}</p>
           : <>
             <ul className="mt-3 grid grid-cols-2 gap-3" aria-label="Saved venues">{listed.slice(0, shown).map((v) => {
               const raw = saved.find((s) => s.id === v.id);
@@ -220,4 +230,16 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
       <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
     </DialogContent></Dialog>
   </main>;
+}
+
+/** The stop's photo as a rounded square with its number on the corner; the blue category icon when there's no photo. */
+function StopPhoto({ stop, raw, number }: { stop: PlannerVenue; raw?: SavedVenue; number: number }) {
+  const Icon = CATEGORY_ICONS[stop.category];
+  return <span className="relative block size-16 shrink-0">
+    <span className="flex size-16 items-center justify-center overflow-hidden rounded-md bg-muted text-info" aria-hidden="true">
+      <Icon size={24} />
+      {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="absolute inset-0 size-16 rounded-md" />}
+    </span>
+    <span className="absolute -left-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full border border-border bg-card text-small font-semibold tabular-nums shadow-1">{number}</span>
+  </span>;
 }

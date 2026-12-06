@@ -1,6 +1,7 @@
 import { tagLabel } from '../lib/taxonomy';
 import { PlanIcon } from '../components/PlanIcon';
 import { CategoryChips } from '../components/CategoryChips';
+import { matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown, ChevronDown, ChevronUp } from 'lucide-react';
 import {
@@ -28,7 +29,7 @@ import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
 import { SavedVenueCard } from '../components/SavedVenueCard';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { matchesTaxonomy, type Category } from '../lib/taxonomy';
+import type { Category } from '../lib/taxonomy';
 import { ShareCollectionModal } from '../components/ShareCollectionModal';
 import { DuplicateVenueDialog, type PendingDuplicate } from '../components/DuplicateVenueDialog';
 import { findSimilarVenues } from '../lib/venueMatch';
@@ -39,7 +40,6 @@ import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
-import { CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
 
 export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
@@ -181,14 +181,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       result = result.filter((v) => (v.tags ?? []).some((tag) => tag.toLowerCase().includes(dietaryFilter)));
     }
     if (q) {
-      // Search by suburb (Bankstown), tag or dish (pho, japanese), category (cafe, nature) or collection (hikes).
-      // Every word has to match something, so "pho bankstown" finds pho in Bankstown.
-      const words = q.split(/\s+/).filter(Boolean);
-      const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ').toLowerCase();
-      result = result.filter((v) => {
-        const text = [v.name, v.address, (v.tags ?? []).join(' '), v.collection ?? '', categoriesOf(v).map((c) => CATEGORY_LABELS[c]).join(' '), collectionNames(v)].join(' ').toLowerCase();
-        return words.every((w) => text.includes(w) || matchesTaxonomy({ ...v, tags: v.tags ?? [] }, w));
-      });
+      const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
+      result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
     return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
   }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);

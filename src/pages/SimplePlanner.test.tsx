@@ -12,7 +12,7 @@ import { localDate, type PlannerDraft } from '../lib/planner';
 
 const venue = (id: string, name: string, type: string) => ({ id, name, address: `${id} Test St`, type, tags: [], link: null, lat: -33.8, lon: 151.2,
   user_id: 'qa', visited: false, personal_note: null, rating: null, collection: null, created_at: '', photo_url: null, photo_checked_at: null });
-const saves = [venue('f0', 'Food One', 'food'), venue('f1', 'Food Two', 'food'), venue('d0', 'Sweet One', 'dessert'), venue('c0', 'Cafe One', 'cafe')];
+const saves = [{ ...venue('f0', 'Food One', 'food'), address: '9 Restwell St, Bankstown NSW 2200' }, venue('f1', 'Food Two', 'food'), venue('d0', 'Sweet One', 'dessert'), venue('c0', 'Cafe One', 'cafe')];
 const done = vi.fn();
 beforeEach(() => {
   localStorage.clear(); done.mockReset();
@@ -116,4 +116,18 @@ it('keeps the venues and shows the problem when finalising fails', async () => {
   await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
   expect(done).not.toHaveBeenCalled();
+});
+
+it('from your saves: search by suburb, category or tag', async () => {
+  renderPlanner({ mode: 'saved' }); const user = userEvent.setup();
+  await screen.findByRole('button', { name: 'Add Food One' });
+  const list = () => within(screen.getByRole('list', { name: 'Saved venues' })).getAllByRole('listitem');
+  await user.type(screen.getByLabelText('Search your saves'), 'bankstown');
+  expect(list()).toHaveLength(1);
+  await user.clear(screen.getByLabelText('Search your saves'));
+  await user.type(screen.getByLabelText('Search your saves'), 'dessert');
+  expect(screen.getByRole('button', { name: 'Add Sweet One' })).toBeInTheDocument();
+  expect(list()).toHaveLength(1);
+  await user.type(screen.getByLabelText('Search your saves'), ' liverpool');
+  expect(screen.getByText(/No saves match/)).toBeInTheDocument();
 });
