@@ -127,10 +127,16 @@ it('signed-in guests of a public event can invite in-app friends', async () => {
 it('only the host chooses public or private, and it saves', async () => {
   const user = userEvent.setup();
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
-  expect(await screen.findByRole('radio', { name: 'Public' })).toHaveAttribute('aria-checked', 'true');
-  await user.click(screen.getByRole('radio', { name: 'Private' }));
+  const toggle = await screen.findByRole('switch', { name: 'Private event' });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(toggle).toHaveTextContent('Public');
+  await user.click(toggle);
   await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { guests_can_invite: false }));
-  expect(screen.getByText(/They sign in to see it/)).toBeInTheDocument();
+  expect(toggle).toHaveTextContent('Private');
+  expect(screen.getByText(/Now private/)).toBeInTheDocument();
+  // No explanation paragraphs stay on the page.
+  expect(screen.queryByText(/They sign in to see it/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Co-hosts can change the details/)).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Are you in?' })).not.toBeInTheDocument();
 });
 
@@ -145,5 +151,5 @@ it('guests never see the public or private choice', async () => {
   mocks.user = 'guest';
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' });
-  expect(screen.queryByRole('radiogroup', { name: 'Who can see this event' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('switch', { name: 'Private event' })).not.toBeInTheDocument();
 });

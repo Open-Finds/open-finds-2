@@ -19,13 +19,13 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Globe, Lock } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
-import { SegmentedControl } from '../components/ui/segmented-control';
+import { PrivacySwitch } from '../components/PrivacySwitch';
 import { PrivateEvent } from '../components/PrivateEvent';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
@@ -190,7 +190,9 @@ export function DashboardPage({
         </div>}
 
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
-        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts} />
+        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
+          trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
+        {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -255,16 +257,6 @@ export function DashboardPage({
           )}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
-          {/* Public or private, like Facebook events (founder, 7 Dec): private needs a login and an in-app invite. */}
-          {isHost && <div className="mt-3 rounded-lg border border-border bg-card p-4">
-            <p className="mb-2 text-label">Who can see this event</p>
-            <SegmentedControl ariaLabel="Who can see this event" value={isPublic ? 'public' : 'private'} onChange={(v) => void setPublic(v === 'public')} className="w-full grid-cols-2"
-              options={[{ value: 'public', label: 'Public', icon: Globe }, { value: 'private', label: 'Private', icon: Lock }]} />
-            <p className="mt-2 text-small text-muted-foreground">{isPublic
-              ? 'Anyone with the link can see it and RSVP, no account needed. Guests can share it.'
-              : 'Only people you or co-hosts invite in the app. They sign in to see it and RSVP.'}</p>
-          </div>}
-          {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
         </div>
 
         {/* Itinerary */}
