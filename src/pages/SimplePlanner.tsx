@@ -201,7 +201,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
   return <main className="ux-page planner-page" data-bar={stops.length > 0}>
     <header className="mb-6 flex items-center justify-between gap-3">
-      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit plan' : step === 'pick' ? 'Create plan' : 'Finalise plan'}</h1></div>
+      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit stops' : step === 'pick' ? 'Create plan' : 'Finalise plan'}</h1></div>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
@@ -258,7 +258,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       {itinerary}
       {stops.length > 0 && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
         <p className="min-w-0 truncate text-label tabular-nums">{stops.length} {stops.length === 1 ? 'stop' : 'stops'}</p>
-        <button type="button" className="btn-primary shrink-0" onClick={() => { setError(''); setStep('details'); window.scrollTo({ top: 0 }); }}>{editPlanId ? 'Next' : 'Create plan'}</button>
+        {editPlanId
+          // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
+          ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
+          : <button type="button" className="btn-primary shrink-0" onClick={() => { setError(''); setStep('details'); window.scrollTo({ top: 0 }); }}>Create plan</button>}
       </div>}
     </> : <>
       <button type="button" className="btn-ghost -ml-2 mb-4" onClick={() => setStep('pick')}><ArrowLeft size={16} />Back to venues</button>
@@ -277,12 +280,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           <ol className="space-y-2">{stops.map((s, i) => <li key={venueKey(s)} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
             <span className="w-16 shrink-0 text-small text-muted-foreground tabular-nums">{timesFrom(startTime || DEFAULT_START)[i]}</span>
             <span className="min-w-0"><span className="block truncate text-label">{s.name}</span><span className="block truncate text-small text-muted-foreground">{s.address}</span></span></li>)}</ol>
-          <p className="mt-2 text-small text-muted-foreground">{editPlanId ? 'New stops are 90 minutes after the one before.' : 'Stops are 90 minutes apart.'} You can change times on the itinerary page.</p>
+          <p className="mt-2 text-small text-muted-foreground">Stops are 90 minutes apart. You can change times on the itinerary page.</p>
         </section>
       </div>
       <div className="ux-action-bar shadow-2" role="region" aria-label="Finalise this plan">
         <p className="min-w-0 truncate text-label">{name.trim() || suggestedName}</p>
-        <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : editPlanId ? 'Save changes' : 'Finalise plan'}</button>
+        <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Finalise plan'}</button>
       </div>
     </>}
 

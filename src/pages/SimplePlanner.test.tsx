@@ -183,15 +183,14 @@ it('finds the starting suburb from your own saves, with no lookup', async () => 
 
 it("the pencil on a plan opens it here with its stops in, and saves changes to that plan (founder, 7 Dec)", async () => {
   renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
-  expect(screen.getByRole('heading', { name: 'Edit plan' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Edit stops' })).toBeInTheDocument();
   await waitFor(() => expect(itinerary().getAllByRole('listitem')).toHaveLength(2));
   expect(itinerary().getByText('Food One')).toBeInTheDocument();
   // From your saves is open, so adding a stop is one tap.
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Remove Sweet One from the itinerary' }));
-  await user.click(screen.getByRole('button', { name: 'Next' }));
-  expect(screen.getByDisplayValue('Friday out')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  // Saves straight away: name, date and times are edited on the Event summary.
+  await user.click(screen.getByRole('button', { name: 'Save stops' }));
   await waitFor(() => expect(done).toHaveBeenCalledWith('plan-1'));
   expect(mocks.confirm).not.toHaveBeenCalled();
   const plan = mocks.edits.mock.calls[0][0] as PlannerDraft;
@@ -206,8 +205,7 @@ it("the pencil on a plan opens it here with its stops in, and saves changes to t
 it('editing keeps the times set on the itinerary page when the start time is unchanged', async () => {
   renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
   await waitFor(() => expect(itinerary().getAllByRole('listitem')).toHaveLength(2));
-  await user.click(screen.getByRole('button', { name: 'Next' }));
-  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  await user.click(screen.getByRole('button', { name: 'Save stops' }));
   await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
   expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => s.time)).toEqual(['18:00', '20:15']);
 });

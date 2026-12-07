@@ -15,8 +15,10 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, Smartphone, Star, Pencil } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, Smartphone, Star, Pencil, Plus } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
+import { EventDetailsEditor } from '../components/EventDetailsEditor';
+import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
@@ -45,6 +47,7 @@ export function DashboardPage({
   // Live sponsored venues: after the event, their stops can be reviewed for a credit.
   const [sponsored, setSponsored] = useState<SponsoredVenue[]>([]);
   const [reviewing, setReviewing] = useState<SponsoredVenue | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
@@ -132,9 +135,13 @@ export function DashboardPage({
       </button>
 
       <div className="mx-auto w-full">
-        {/* Header */}<div className="mb-4 flex items-center justify-between"><h2 className="brand-title text-title">Event summary</h2>{isHost && <button className="ux-icon text-primary-text" onClick={() => onEditPlan(plan.id)} aria-label="Edit event"><Pencil size={18} /></button>}</div>
-        <div className="rounded-lg border border-border bg-card p-5">
-          <h1 className="text-title text-foreground">{plan.title}</h1><p className="mt-1 text-small text-primary-text">{stops[0]?.time?.slice(0, 5) || "Time to be agreed"}</p>{plan.end_time && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}
+        {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
+        <div className="mb-4"><h2 className="brand-title text-title">Event summary</h2></div>
+        {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)}
+          onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
+        <div className="relative rounded-lg border border-border bg-card p-5">
+          {isHost && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit name, date and time"><Pencil size={16} /></button>}
+          <h1 className={`text-title text-foreground ${isHost ? 'pr-12' : ''}`}>{plan.title}</h1><p className="mt-1 text-small text-primary-text">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${plan.end_date && plan.end_date > plan.date ? ' (next day)' : ''}`}</p>
           <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
             <CalendarPlus size={14} className="text-muted-foreground" />
             {parseLocalDate(plan.date).toLocaleDateString('en-AU', {
@@ -145,7 +152,7 @@ export function DashboardPage({
             })}
           </p>
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
-        </div>
+        </div>}
 
         {/* Countdown */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -237,6 +244,7 @@ export function DashboardPage({
               );
             })}
           </div>
+          {isHost && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
 
         {reviewing && (
