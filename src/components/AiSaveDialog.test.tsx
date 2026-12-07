@@ -15,7 +15,7 @@ vi.mock('../lib/apiKeys', async importOriginal => ({ ...(await importOriginal<ty
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: vi.fn() }));
 vi.mock('../lib/openai', () => ({
   UserFacingError: Error,
-  NO_CAPTION_MESSAGE: "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.",
+  NO_CAPTION_MESSAGE: "We couldn't read this post's caption. TikTok, Instagram and Facebook sometimes block us, so try again, or search for the venue below.",
   captionFromShare: (text?: string) => (text ?? '').replace(/https?:\/\/\S+/g, '').trim() }));
 const results = vi.hoisted(() => ({
   record: vi.fn<(input: import('../lib/aiSaveResults').AiSaveResultInput) => Promise<boolean>>(async () => true),
@@ -358,7 +358,7 @@ describe('Confirm the venue choices', () => {
   });
 
   it('says it could not read the caption, offers screenshots and a retry, instead of guessing', async () => {
-    const message = "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.";
+    const message = "We couldn't read this post's caption. TikTok, Instagram and Facebook sometimes block us, so try again, or search for the venue below.";
     await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error(message) } });
     expect(screen.getByRole('alert')).toHaveTextContent("We couldn't read this post's caption. Add screenshots that show the venue and we'll try again!");
     expect(screen.getByText(/Tip: you can pick up to 6 screenshots at once/)).toBeInTheDocument();
@@ -403,7 +403,7 @@ describe('Confirm the venue choices', () => {
 
   it('records the attempt when the search starts, then what the search found', async () => {
     attempts.attemptIdFor.mockReturnValue('attempt-1');
-    await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error("We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.") } });
+    await start({ candidates: [], issue: { stage: 'identify', retryable: true, cause: new Error("We couldn't read this post's caption. TikTok, Instagram and Facebook sometimes block us, so try again, or search for the venue below.") } });
     expect(results.start).toHaveBeenCalledWith({ attemptId: 'attempt-1', link });
     expect(results.search).toHaveBeenCalledWith(expect.objectContaining({ attemptId: 'attempt-1', searchOutcome: 'no_caption', venueCount: 0 }));
   });

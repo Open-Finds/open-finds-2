@@ -1,4 +1,4 @@
-import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, updateStop, insertStop, deleteStop, reorderStops } from './supabase';
+import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, canEditPlan, updateStop, insertStop, deleteStop, reorderStops } from './supabase';
 import { venueKey, type PlannerDraft } from './planner';
 import { endFields, isDate, isTime } from './eventTiming';
 
@@ -41,7 +41,7 @@ export async function savePlannerEdits(d: PlannerDraft, ownerId: string): Promis
   validateEventDraft(d);
   if (!d.editPlanId) throw new Error('No event to edit.');
   const plan = await fetchPlan(d.editPlanId);
-  if (!plan || plan.owner_id !== ownerId) throw new Error('Only the event host can edit this plan.');
+  if (!plan || !await canEditPlan(plan, ownerId)) throw new Error('Only the host or a co-host can edit this plan.');
   const existing = await fetchStops(plan.id);
   const retained = new Set(d.stops.map((s) => s.existingStopId).filter(Boolean));
   // Existing stop IDs must be in this event; never trust a persisted draft ID.

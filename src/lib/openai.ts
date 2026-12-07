@@ -423,18 +423,27 @@ function readSocialCaption(meta: MetaResult | null | undefined): CaptionEvidence
 }
 
 /** What AI Save says when a post's caption could not be read. */
-export const NO_CAPTION_MESSAGE = "We couldn't read this post's caption. TikTok and Instagram sometimes block us, so try again, or search for the venue below.";
+export const NO_CAPTION_MESSAGE = "We couldn't read this post's caption. TikTok, Instagram and Facebook sometimes block us, so try again, or search for the venue below.";
 
-const SOCIAL_POST = /(?:tiktok\.com|instagram\.com)/i;
+const SOCIAL_POST = /(?:tiktok\.com|instagram\.com|facebook\.com|fb\.com|fb\.watch)/i;
+
+/**
+ * A Facebook post, reel or video, not a page. A share link (facebook.com/share/p/…) reads as a page to the server, so this is
+ * checked on the link itself (3 Dec 2026: an unreadable Facebook post was guessed as a venue called "Facebook share link").
+ */
+const FACEBOOK_POST = /fb\.watch|facebook\.com\/(?:share\/|watch|reel|permalink\.php|story\.php|photo|[^/?#]+\/(?:posts|videos|reels?|photos)\/)/i;
 
 /**
  * A social post (not a profile) is only worth asking the AI about when its caption, or the place the creator tagged, came through.
  * Websites, Google Maps links and profiles are left to the usual steps.
  */
 function readablePost(meta: MetaResult | null, link: string): boolean {
-  const platform = meta?.platform ?? (SOCIAL_POST.test(link) ? (/tiktok/i.test(link) ? 'tiktok' : 'instagram') : 'other');
-  if (platform !== 'tiktok' && platform !== 'instagram') return true;
-  if (meta && meta.contentType === 'profile') return true;
+  const fromLink = /tiktok/i.test(link) ? 'tiktok' : /facebook|fb\.(?:com|watch)/i.test(link) ? 'facebook' : 'instagram';
+  const platform = meta?.platform ?? (SOCIAL_POST.test(link) ? fromLink : 'other');
+  if (platform !== 'tiktok' && platform !== 'instagram' && platform !== 'facebook') return true;
+  const facebookPost = platform === 'facebook' && FACEBOOK_POST.test(`${link} ${meta?.url ?? ''}`);
+  if (meta && meta.contentType === 'profile' && !facebookPost) return true;
+  if (!meta && platform === 'facebook' && !facebookPost) return true;
   if (!meta && /instagram\.com\/(?!p\/|reels?\/|tv\/)[^/?#]+\/?(?:[?#]|$)/i.test(link)) return true;
   return !!captionPlainText(meta).trim() || !!meta?.location?.name;
 }

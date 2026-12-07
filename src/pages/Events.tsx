@@ -28,6 +28,8 @@ type PlanWithMeta = Plan & {
   confirmedCount: number;
   rsvpTotal: number;
   isGuest: boolean;
+  /** Someone else's event the user co-hosts: they can edit it, not cancel it. */
+  isCohost?: boolean;
 };
 
 type TripWithMeta = Trip & {
@@ -114,6 +116,10 @@ export function EventsPage({
         Promise.all(upcomingPlans.map((p) => enrichPlan(p, !hostedIds.has(p.id)))),
         Promise.all(canceledPlans.map((p) => enrichPlan(p, !hostedIds.has(p.id)))),
       ]);
+      const uid = session?.user.id;
+      const markCohost = (p: PlanWithMeta) => ({ ...p, isCohost: !!uid && !!p.owner_id && p.owner_id !== uid && hostedIds.has(p.id) });
+      enrichedUpcoming.splice(0, enrichedUpcoming.length, ...enrichedUpcoming.map(markCohost));
+      enrichedCanceled.splice(0, enrichedCanceled.length, ...enrichedCanceled.map(markCohost));
 
       setUpcoming(enrichedUpcoming);
       setCanceled(enrichedCanceled);
@@ -183,6 +189,11 @@ export function EventsPage({
                 Guest
               </span>
             )}
+            {p.isCohost && (
+              <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
+                Co-host
+              </span>
+            )}
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1">
@@ -204,7 +215,7 @@ export function EventsPage({
         </div>
         <ChevronRight size={20} className="shrink-0 text-muted-foreground" />
       </button>
-      {p.isGuest ? (
+      {p.isGuest || p.isCohost ? (
         <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center">
           <Users size={15} className="text-muted-foreground" />
         </div>
@@ -266,7 +277,7 @@ export function EventsPage({
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 pr-24"><h1 className="text-title">Events</h1><div className="flex gap-1 rounded-md bg-muted p-1"><button className={`min-h-11 rounded-sm px-4 text-small ${calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={calendarView} onClick={() => setCalendarView(true)}>Month</button><button className={`min-h-11 rounded-sm px-4 text-small ${!calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={!calendarView} onClick={() => { setCalendarView(false); setSelectedDate(null); }}>List</button></div></div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-title">Events</h1><div className="flex gap-1 rounded-md bg-muted p-1"><button className={`min-h-11 rounded-sm px-4 text-small ${calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={calendarView} onClick={() => setCalendarView(true)}>Month</button><button className={`min-h-11 rounded-sm px-4 text-small ${!calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={!calendarView} onClick={() => { setCalendarView(false); setSelectedDate(null); }}>List</button></div></div>
         {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
         {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
 

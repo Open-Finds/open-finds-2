@@ -1,7 +1,9 @@
 import { tagLabel } from '../lib/taxonomy';
 import { PlanIcon } from '../components/PlanIcon';
+import { CategoryChips } from '../components/CategoryChips';
+import { matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown } from 'lucide-react';
+import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   fetchSavedVenues,
   insertSavedVenue,
@@ -27,7 +29,7 @@ import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
 import { SavedVenueCard } from '../components/SavedVenueCard';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { matchesTaxonomy, CATEGORY_SHORT } from '../lib/taxonomy';
+import type { Category } from '../lib/taxonomy';
 import { ShareCollectionModal } from '../components/ShareCollectionModal';
 import { DuplicateVenueDialog, type PendingDuplicate } from '../components/DuplicateVenueDialog';
 import { findSimilarVenues } from '../lib/venueMatch';
@@ -38,7 +40,6 @@ import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
-import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
 import { categoriesOf } from '../lib/taxonomy';
 
 export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
@@ -59,7 +60,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
+  // Two collections at a time; the rest open with Show all (founder, 6 Dec).
+  const [allCollections, setAllCollections] = useState(false);
   const sharedHandled = useRef(false);
 
   // Collection management state
@@ -178,16 +181,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       result = result.filter((v) => (v.tags ?? []).some((tag) => tag.toLowerCase().includes(dietaryFilter)));
     }
     if (q) {
-      result = result.filter((v) => {
-        const inName = v.name.toLowerCase().includes(q);
-        const inAddress = v.address.toLowerCase().includes(q);
-        const inTags = (v.tags ?? []).some((t) => t.toLowerCase().includes(q));
-        const inCollection = (v.collection ?? '').toLowerCase().includes(q);
-        return inName || inAddress || inTags || inCollection || matchesTaxonomy({ ...v, tags: v.tags ?? [] }, q);
-      });
+      const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
+      result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
-    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter as import("../lib/taxonomy").Category));
-  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter]);
+    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
+  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);
 
   const resetForm = () => {
     setName('');
@@ -370,7 +368,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         onDeleted={(id) => { setVenues((prev) => prev.filter((p) => p.id !== id)); setDetail(null); }}
         onSaved={(updated) => { setDetail(updated); setVenues((prev) => prev.map((v) => v.id === updated.id ? updated : v)); }}
         related={venues} onOpenVenue={setDetail} onCopied={(saved) => setVenues((prev) => [saved, ...prev.filter((v) => v.id !== saved.id)])} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
-      <div className="mb-5 grid grid-cols-3 gap-2 pt-12" aria-label="Venue categories"><button className={`col-span-3 min-h-11 rounded-full border px-3 text-small ${categoryFilter === 'all' ? 'border-primary bg-primary-soft text-primary-text' : 'border-border'}`} onClick={() => setCategoryFilter('all')}>All venues</button>{CATEGORIES.map((c) => <button key={c} aria-pressed={categoryFilter === c} className={`min-h-11 rounded-full border px-3 text-small ${categoryFilter === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border'}`} onClick={() => setCategoryFilter(c)} aria-label={CATEGORY_LABELS[c]}>{CATEGORY_SHORT[c]}</button>)}</div>
       <DuplicateVenueDialog
         pending={dupPending}
         onAddAnyway={() => dupProceed?.all()}
@@ -439,6 +436,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                 className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
               />
             </div>
+            <CategoryChips value={categoryFilter} onChange={setCategoryFilter} className="mb-3" />
             <ShareCollectionModal
               collection={openCollection}
               open={showShare}
@@ -501,6 +499,20 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                 {showAddForm ? 'Close' : 'Save Venues'}
               </button>
             </div>
+
+            {/* Search, then categories, under the heading (founder, 6 Dec) */}
+            <div className="relative mt-5">
+              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search saved venues"
+                placeholder="Suburb, tag or category: Bankstown, pho, cafe"
+                className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+              />
+            </div>
+            <CategoryChips value={categoryFilter} onChange={setCategoryFilter} className="mt-3" />
 
             {saved && (
               <div className="mt-4 flex items-center gap-2 rounded-md border border-success/30 bg-success-soft px-4 py-3 text-sm font-medium text-success">
@@ -676,7 +688,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                 <p className="text-xs text-muted-foreground">No collections yet. Tap New to start one.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {collections.map((c) => {
+                  {(allCollections ? collections : collections.slice(0, 2)).map((c) => {
                     const count = collectionCounts[c.id] ?? 0;
                     const isRenaming = renamingId === c.id;
                     return (
@@ -748,21 +760,15 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                   })}
                 </div>
               )}
+              {collections.length > 2 && (
+                <button type="button" className="btn-ghost btn-sm mt-2 text-info" aria-expanded={allCollections} onClick={() => setAllCollections((v) => !v)}>
+                  {allCollections ? <><ChevronUp size={16} />Show less</> : <><ChevronDown size={16} />Show all {collections.length} collections</>}
+                </button>
+              )}
             </div>
 
             <p className="mt-4 text-xs text-muted-foreground">Use tags such as vegan, halal, vegetarian, or gluten-free to narrow your saved spots.</p>
 
-            {/* Search bar */}
-            <div className="mt-6 relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name, address, or tag..."
-                className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-              />
-            </div>
             <div className="mt-3 flex items-center gap-3">
               <label htmlFor="dietary-filter" className="text-sm text-muted-foreground">Dietary tag</label>
               <input

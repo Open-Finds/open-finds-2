@@ -1,0 +1,78 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+const mocks = vi.hoisted(() => ({ insert: vi.fn(), change: vi.fn(), push: vi.fn(), guestName: vi.fn(), from: vi.fn() }));
+vi.mock('../lib/supabase', () => ({
+  // Guests can't write to tables; any direct access is a bug (the M01 lesson).
+  supabase: { from: (...a: unknown[]) => { mocks.from(...a); throw new Error('no direct table writes'); } },
+  insertRsvp: mocks.insert, changeRsvp: mocks.change, sendGuestRsvpPushNotification: mocks.push, setGuestName: mocks.guestName,
+}));
+vi.mock('./Confetti', () => ({ Confetti: () => null }));
+import { RsvpForm } from './RsvpForm';
+import type { Plan } from '../lib/supabase';
+
+const plan = { id: 'p1', title: 'Friday', canceled: false } as Plan;
+beforeEach(() => {
+  localStorage.clear();
+  mocks.insert.mockReset().mockResolvedValue({ id: 'r1' });
+  mocks.change.mockReset().mockResolvedValue({ id: 'r1' });
+  mocks.push.mockReset().mockResolvedValue(undefined);
+  mocks.guestName.mockReset(); mocks.from.mockReset();
+});
+
+it("a guest types their name and taps I'm in on the event page; the list reloads (founder, 7 Dec)", async () => {
+  const answered = vi.fn(); const user = userEvent.setup();
+  render(<RsvpForm plan={plan} onAnswered={answered} />);
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Please enter your name.');
+  await user.type(screen.getByLabelText('Your name'), 'Sam');
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  await waitFor(() => expect(answered).toHaveBeenCalled());
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 'p1', name: 'Sam', status: 'in', guest_key: expect.stringMatching(/^[0-9a-f]{48}$/) }));
+  expect(mocks.from).not.toHaveBeenCalled();
+  expect(screen.getByText("You're in, Sam!")).toBeInTheDocument();
+  expect(mocks.guestName).toHaveBeenCalledWith('Sam');
+});
+
+it('changing your mind edits the same RSVP instead of adding a second one', async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<RsvpForm plan={plan} onAnswered={vi.fn()} />);
+  await user.type(screen.getByLabelText('Your name'), 'Sam');
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  await screen.findByText("You're in, Sam!");
+  unmount();
+  // Later, on the same phone.
+  render(<RsvpForm plan={plan} onAnswered={vi.fn()} />);
+  await user.click(screen.getByRole('button', { name: 'Change' }));
+  await user.click(screen.getByRole('button', { name: /Can't make it/ }));
+  await user.type(screen.getByLabelText(/Tell the host why/), 'Sick');
+  await user.click(screen.getByRole('button', { name: 'Send answer' }));
+  await waitFor(() => expect(mocks.change).toHaveBeenCalled());
+  const [id, key, status, reason] = mocks.change.mock.calls[0];
+  expect([id, status, reason]).toEqual(['r1', 'declined', 'Sick']);
+  expect(key).toBe(mocks.insert.mock.calls[0][0].guest_key);
+  expect(mocks.insert).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("You can't make it, Sam.")).toBeInTheDocument();
+});
+
+it('signed-in guests answer with their account name', async () => {
+  const user = userEvent.setup();
+  render(<RsvpForm plan={plan} signedInName="Robert" onAnswered={vi.fn()} />);
+  expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  await waitFor(() => expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ name: 'Robert' })));
+  expect(mocks.guestName).not.toHaveBeenCalled();
+});
+
+it('shows why an answer failed', async () => {
+  mocks.insert.mockRejectedValue(new Error('This plan has been canceled'));
+  const user = userEvent.setup();
+  render(<RsvpForm plan={plan} signedInName="Robert" onAnswered={vi.fn()} />);
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('canceled');
+});
+
+it('nothing to answer on a canceled event', () => {
+  const { container } = render(<RsvpForm plan={{ ...plan, canceled: true }} onAnswered={vi.fn()} />);
+  expect(container).toBeEmptyDOMElement();
+});

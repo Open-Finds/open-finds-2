@@ -91,6 +91,13 @@ describe('a social post with no readable caption', () => {
     ['a TikTok photo post with an empty caption', 'https://www.tiktok.com/@someone/photo/456',
       { platform: 'tiktok', contentType: 'video', url: 'https://www.tiktok.com/@someone/photo/456', fetched: true, oembedTitle: '  ' }],
     ['an Instagram reel the metadata service rejected', 'https://www.instagram.com/reel/test/', null],
+    // 3 Dec 2026: an unreadable Facebook post was guessed as a venue called "Facebook share link".
+    ['a Facebook share link that reads as a page', 'https://www.facebook.com/share/p/1N6vJ8B3C8/',
+      { platform: 'facebook', contentType: 'profile', url: 'https://www.facebook.com/share/p/1N6vJ8B3C8/', handle: 'share', fetched: false }],
+    ['a Facebook reel share link', 'https://www.facebook.com/share/r/1DwDJL1e8h/',
+      { platform: 'facebook', contentType: 'profile', url: 'https://www.facebook.com/share/r/1DwDJL1e8h/', handle: 'share', fetched: true }],
+    ['a Facebook page post with no text', 'https://www.facebook.com/sydneyguide/posts/123',
+      { platform: 'facebook', contentType: 'post', url: 'https://www.facebook.com/sydneyguide/posts/123', fetched: true, ogTitle: 'Facebook' }],
   ])('stops before the AI for %s, and says to try again or search', async (_case, link, meta) => {
     vi.mocked(fetch).mockClear();
     vi.mocked(fetch).mockResolvedValueOnce(meta ? Response.json(meta) : Response.json({ error: 'bad url' }, { status: 400 }));
@@ -117,6 +124,17 @@ describe('a social post with no readable caption', () => {
       .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"venues":[]}' } }] }));
     await extractVenuesFromLink('https://www.tiktok.com/@cafe', { verifySeparately: true, search: false });
     await extractVenuesFromLink('https://www.tiktok.com/@a/video/1');
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+  it('still asks the AI for a Facebook post whose text came through, and for a Facebook page', async () => {
+    vi.mocked(fetch).mockClear();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ platform: 'facebook', contentType: 'post', url: 'https://www.facebook.com/a/posts/1',
+      fetched: true, ogDescription: 'This is the Cremorne Point Walk.' }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"venues":[]}' } }] }))
+      .mockResolvedValueOnce(Response.json({ platform: 'facebook', contentType: 'profile', url: 'https://www.facebook.com/westwoodnewtown', fetched: false }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"venues":[]}' } }] }));
+    await extractVenuesFromLink('https://www.facebook.com/a/posts/1', { verifySeparately: true, search: false });
+    await extractVenuesFromLink('https://www.facebook.com/westwoodnewtown', { verifySeparately: true, search: false });
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 });
