@@ -83,11 +83,12 @@ describe('attempt ids in AI Save requests', () => {
     expect(sent('/extract-venue-meta')).toHaveLength(2);
   });
 
-  // A Facebook post with nothing read does not stop the run, so the AI is asked twice (plain, then with web search).
-  it('reads an unreadable Facebook post once across the plain and web-search tries', async () => {
-    const fb = 'https://www.facebook.com/share/r/1DwDJL1e8h/';
+  // A website with nothing read does not stop the run, so the AI is asked twice (plain, then with web search). Facebook did the
+  // same until 3 Dec 2026; an unreadable Facebook post now stops before the AI.
+  it('reads an unreadable page once across the plain and web-search tries', async () => {
+    const fb = 'https://example.com/best-cafes';
     vi.mocked(fetch)
-      .mockResolvedValueOnce(Response.json({ platform: 'facebook', contentType: 'profile', url: fb, handle: 'share', fetched: false }))
+      .mockResolvedValueOnce(Response.json({ platform: 'other', contentType: 'website', url: fb, fetched: false }))
       .mockResolvedValueOnce(aiAnswer()).mockResolvedValueOnce(aiAnswer());
     const progress = {};
     const attemptId = '77777777-7777-4777-8777-777777777777';
