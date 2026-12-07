@@ -3,7 +3,6 @@ import { useRouter, navigate } from './lib/router';
 import { clearPlanDraft } from './lib/draft';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
-import { UnifiedPlanner } from './pages/UnifiedPlanner';
 import { SimplePlanner } from './pages/SimplePlanner';
 import { EventsPage } from './pages/Events';
 import { DashboardPage } from './pages/Dashboard';
@@ -11,9 +10,6 @@ import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
 import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
-import { RsvpPage } from './pages/Rsvp';
-import { ConfirmedPage } from './pages/Confirmed';
-import { DeclinedPage } from './pages/Declined';
 import { FriendsPage } from './pages/Friends';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
@@ -82,7 +78,8 @@ function Shell({
 }) {
   return (
     <>
-      <div className="app-main">
+      {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
+      <div className="app-main" data-floating-actions={!isEditingItinerary && !inlineNotifications}>
         <div className="app-canvas">{children}</div>
       </div>
 
@@ -242,10 +239,12 @@ function AppInner() {
   // An event's invitation and RSVP pages. Someone without the app gets them on
   // their own; someone signed in (opening an invite from Events or a
   // notification) gets them inside the app, with the menu, further down.
+  // One event page for everyone (founder, 7 Dec): an invite link opens the same
+  // Event summary the host sees, and guests RSVP on it. Old "confirmed" and
+  // "declined" links land there too.
+  const isEventLink = route.name === 'rsvp' || route.name === 'confirmed' || route.name === 'declined';
   const planPage =
-    route.name === 'rsvp' ? <RsvpPage id={route.id} />
-    : route.name === 'confirmed' ? <ConfirmedPage id={route.id} />
-    : route.name === 'declined' ? <DeclinedPage id={route.id} />
+    isEventLink ? <DashboardPage key={route.id} id={route.id} />
     : route.name === 'share' ? <SharePage id={route.id} />
     : null;
   if (planPage && !authLoading && !session) return planPage;
@@ -414,7 +413,8 @@ function AppInner() {
   if (editPlanId) {
     return (
       <Shell {...shellProps} isEditingItinerary>
-        <UnifiedPlanner key={editPlanId}
+        {/* Founder (7 Dec): the pencil on a plan opens the new Create plan with its stops in. */}
+        <SimplePlanner key={editPlanId}
           editPlanId={editPlanId}
           onDone={finishEditing}
           onDirty={setPlannerDirty}
@@ -453,7 +453,9 @@ function AppInner() {
 
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
-    return <Shell {...shellProps}>{planPage}</Shell>;
+    return <Shell {...shellProps}>{isEventLink
+      ? <DashboardPage key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
+      : planPage}</Shell>;
   }
 
   // The admin dashboard (managers and the super admin; the page and the
@@ -485,8 +487,7 @@ function AppInner() {
             onEvents={() => switchView('events')} onSettings={() => switchView('settings')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
-          // Founder (6 Dec): the simplified Create plan (Random night or From your saves). Editing an
-          // existing plan still uses the full planner above.
+          // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (

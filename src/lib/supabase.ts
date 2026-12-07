@@ -254,13 +254,61 @@ async function mineFilter(): Promise<string> {
   return uid ? `owner_id.eq.${uid},${device}` : device;
 }
 
-/** Throws unless the stop is on one of the caller's own plans. */
+/* ── Co-hosts (founder, 7 Dec) ──
+ * A host can let in-app friends edit an event. The database decides who may
+ * edit (plan_cohosts and the plans policies); these filters only keep the app's
+ * own queries in step with it. */
+
+/** Ids of the plans the signed-in user co-hosts. */
+export async function fetchCohostedPlanIds(): Promise<string[]> {
+  const uid = await getAuthUserId();
+  if (!uid) return [];
+  const { data, error } = await supabase.from('plan_cohosts').select('plan_id').eq('user_id', uid);
+  if (error) return []; // Older backends have no co-hosts table: treat as none.
+  return (data ?? []).map((r: { plan_id: string }) => r.plan_id);
+}
+
+/** The host or a co-host may edit a plan. */
+export async function canEditPlan(plan: Pick<Plan, 'id' | 'owner_id'> | null, userId: string): Promise<boolean> {
+  if (!plan) return false;
+  return plan.owner_id === userId || (await fetchCohostedPlanIds()).includes(plan.id);
+}
+
+/** The caller's own plans, plus the ones they co-host. */
+async function editableFilter(): Promise<string> {
+  const ids = await fetchCohostedPlanIds();
+  return ids.length ? `${await mineFilter()},id.in.(${ids.join(',')})` : mineFilter();
+}
+
+export type PlanCohost = { user_id: string; display_name: string };
+
+export async function fetchPlanCohosts(planId: string): Promise<PlanCohost[]> {
+  const { data, error } = await supabase.from('plan_cohosts').select('user_id, created_at').eq('plan_id', planId).order('created_at');
+  if (error) return [];
+  const ids = (data ?? []).map((r: { user_id: string }) => r.user_id);
+  const profiles = await fetchPublicProfiles(ids).catch(() => new Map<string, PublicProfile>());
+  return ids.map((id) => ({ user_id: id, display_name: (profiles.get(id) as { display_name?: string } | undefined)?.display_name || 'A co-host' }));
+}
+
+/** Host only, friends only, up to five: the database enforces all three. */
+export async function addPlanCohost(planId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('plan_cohosts').insert({ plan_id: planId, user_id: userId });
+  if (error) throw new Error(error.message.includes('5 co-hosts') ? 'An event can have up to 5 co-hosts.' : 'Could not add this co-host. Only the host can add friends as co-hosts.');
+}
+
+/** The host removes a co-host, or a co-host steps down. */
+export async function removePlanCohost(planId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('plan_cohosts').delete().eq('plan_id', planId).eq('user_id', userId);
+  if (error) throw error;
+}
+
+/** Throws unless the stop is on one of the caller's own (or co-hosted) plans. */
 async function assertOwnStop(id: string): Promise<void> {
   const { data, error } = await supabase
     .from('stops')
     .select('id, plans!inner(id)')
     .eq('id', id)
-    .or(await mineFilter(), { referencedTable: 'plans' })
+    .or(await editableFilter(), { referencedTable: 'plans' })
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('That stop is not on one of your plans.');
@@ -326,6 +374,10 @@ export const isManagerRole = (role: AppRole) => role === 'manager' || role === '
 
 export type Plan = {
   end_time?: string | null;
+  /** The event's photo, from the event-photos bucket (founder, 7 Dec). */
+  cover_url?: string | null;
+  /** Public (true): guests may share and invite too. Private: only the host and co-hosts. */
+  guests_can_invite?: boolean;
   end_date?: string | null;
   id: string;
   /** auth.users id once the plan has been claimed; null for device-only rows. */
@@ -453,6 +505,15 @@ export function sortStops(stops: Stop[]): Stop[] {
   );
 }
 
+/**
+ * A night out in time order (founder, 7 Dec): times before 5 am count as after
+ * midnight, so a 12:30 am stop stays after an 11 pm one.
+ */
+export function sortStopsForNight(stops: Stop[]): Stop[] {
+  const key = (t: string) => (t < '05:00' ? '1' : '0') + t;
+  return [...stops].sort((a, b) => key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
+}
+
 /** Chronological order, without touching what is stored. */
 export function sortStopsByTime(stops: Stop[]): Stop[] {
   return [...stops].sort((a, b) => a.time.localeCompare(b.time) || a.sort_order - b.sort_order);
@@ -471,9 +532,16 @@ export function sortStopsByTime(stops: Stop[]): Stop[] {
  */
 type SharedPlanPayload = { plan: Plan; stops: Stop[]; rsvps: Rsvp[] } | null;
 
+/** A private event, opened by someone who isn't signed in with an invite (founder, 7 Dec). */
+export class PrivateEventError extends Error {
+  constructor() { super('This is a private event.'); this.name = 'PrivateEventError'; }
+}
+
 async function fetchSharedPlanPayload(planId: string): Promise<SharedPlanPayload> {
   const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId });
   if (error) throw error;
+  // The database says only that the event is private, and nothing else about it.
+  if (data && (data as { private?: boolean }).private) throw new PrivateEventError();
   return (data ?? null) as SharedPlanPayload;
 }
 
@@ -536,6 +604,8 @@ export async function insertRsvp(
   rsvp: Omit<Rsvp, 'id' | 'created_at' | 'decline_reason' | 'user_id' | 'auth_uid'> & {
     decline_reason?: string | null;
     auth_uid?: string | null;
+    /** A secret this device keeps so it can change its answer later. */
+    guest_key?: string | null;
   }
 ) {
   // Guests no longer INSERT directly. The RPC validates the plan exists and is
@@ -545,6 +615,16 @@ export async function insertRsvp(
     p_name: rsvp.name,
     p_status: rsvp.status,
     p_decline_reason: rsvp.decline_reason ?? null,
+    ...(rsvp.guest_key ? { p_guest_key: rsvp.guest_key } : {}),
+  });
+  if (error) throw error;
+  return data as Rsvp;
+}
+
+/** Changes an answer this device (or this account) gave earlier, instead of adding a second one. */
+export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'declined', declineReason?: string): Promise<Rsvp> {
+  const { data, error } = await supabase.rpc('change_plan_rsvp', {
+    p_rsvp_id: rsvpId, p_guest_key: guestKey, p_status: status, p_decline_reason: declineReason ?? null,
   });
   if (error) throw error;
   return data as Rsvp;
@@ -614,7 +694,7 @@ export async function fetchAllPlans() {
   const { data, error } = await supabase
     .from('plans')
     .select('*')
-    .or(await mineFilter())
+    .or(await editableFilter())
     .eq('canceled', false)
     .order('date', { ascending: true });
   if (error) throw error;
@@ -703,13 +783,13 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite'>>
 ) {
   const { data, error } = await supabase
     .from('plans')
     .update(updates)
     .eq('id', id)
-    .or(await mineFilter())
+    .or(await editableFilter())
     .select()
     .single();
   if (error) throw error;
@@ -1404,7 +1484,7 @@ export async function searchUsers(query: string): Promise<PublicProfile[]> {
 }
 
 /** Names for friends, pending requests and group members; others are omitted. */
-async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
+export async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
   if (ids.length === 0) return new Map();
   const { data, error } = await supabase.rpc('get_public_profiles', { p_ids: [...new Set(ids)] });
   if (error) throw error;
