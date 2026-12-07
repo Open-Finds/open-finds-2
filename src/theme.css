@@ -135,6 +135,8 @@ button.adventure-card:active { transform:scale(.99); }
 [role=dialog][data-state] { animation-duration:180ms !important; transition-duration:180ms !important; }
 [role=dialog] >button:last-child { min-width:44px; min-height:44px; }
 .event-summary-page.ux-page { padding-top:82px; }
+/* The bell and menu float at the top right: pages start below them so nothing sits under or beside them (founder, 7 Dec). */
+.app-main[data-floating-actions="true"] .ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 76px); }
 @media(prefers-reduced-motion:reduce) { .adventure-card,.ux-icon,.ux-tab,.ux-sidebar button { transition:none; transform:none !important; } [role=dialog][data-state] { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 /* Planner shortcuts sit above the app navigation and yield to editing/overlays. */
 .planner-page { padding-bottom:200px; }

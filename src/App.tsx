@@ -3,7 +3,6 @@ import { useRouter, navigate } from './lib/router';
 import { clearPlanDraft } from './lib/draft';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
-import { UnifiedPlanner } from './pages/UnifiedPlanner';
 import { SimplePlanner } from './pages/SimplePlanner';
 import { EventsPage } from './pages/Events';
 import { DashboardPage } from './pages/Dashboard';
@@ -82,7 +81,8 @@ function Shell({
 }) {
   return (
     <>
-      <div className="app-main">
+      {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
+      <div className="app-main" data-floating-actions={!isEditingItinerary && !inlineNotifications}>
         <div className="app-canvas">{children}</div>
       </div>
 
@@ -414,7 +414,8 @@ function AppInner() {
   if (editPlanId) {
     return (
       <Shell {...shellProps} isEditingItinerary>
-        <UnifiedPlanner key={editPlanId}
+        {/* Founder (7 Dec): the pencil on a plan opens the new Create plan with its stops in. */}
+        <SimplePlanner key={editPlanId}
           editPlanId={editPlanId}
           onDone={finishEditing}
           onDirty={setPlannerDirty}
@@ -485,8 +486,7 @@ function AppInner() {
             onEvents={() => switchView('events')} onSettings={() => switchView('settings')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
-          // Founder (6 Dec): the simplified Create plan (Random night or From your saves). Editing an
-          // existing plan still uses the full planner above.
+          // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (

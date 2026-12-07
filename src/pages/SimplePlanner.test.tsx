@@ -1,12 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
+  fetchPlan: mocks.plan, fetchStops: mocks.stops, sortStops: <T,>(rows: T[]) => rows,
   fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true }));
-vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm }));
+vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePlannerEdits: mocks.edits }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 import { SimplePlanner } from './SimplePlanner';
 import { localDate, type PlannerDraft } from '../lib/planner';
@@ -19,6 +20,11 @@ beforeEach(() => {
   localStorage.clear(); done.mockReset();
   mocks.saved.mockReset().mockResolvedValue(saves);
   mocks.confirm.mockReset().mockResolvedValue('new-plan');
+  mocks.edits.mockReset().mockResolvedValue('plan-1');
+  mocks.plan.mockReset().mockResolvedValue({ id: 'plan-1', owner_id: 'qa', title: 'Friday out', date: '2026-12-11', end_time: null, end_date: null, location: null, type: 'food' });
+  mocks.stops.mockReset().mockResolvedValue([
+    { id: 's1', plan_id: 'plan-1', name: 'Food One', address: '9 Restwell St, Bankstown NSW 2200', time: '18:00:00', vibe_link: null, sort_order: 0, venue_partner_id: null },
+    { id: 's2', plan_id: 'plan-1', name: 'Sweet One', address: 'd0 Test St', time: '20:15:00', vibe_link: null, sort_order: 1, venue_partner_id: null }]);
   mocks.timing.mockReset().mockResolvedValue(true);
   mocks.support.mockReset().mockResolvedValue(true);
   mocks.geocode.mockReset().mockResolvedValue({ lat: -33.8, lon: 151.2 });
@@ -173,4 +179,35 @@ it('finds the starting suburb from your own saves, with no lookup', async () => 
   expect(await itinerary().findByText('Food One')).toBeInTheDocument();
   expect(mocks.geocode).not.toHaveBeenCalled();
   expect(screen.getByLabelText(/Starting from/)).toHaveAttribute('placeholder', 'Search location…');
+});
+
+it("the pencil on a plan opens it here with its stops in, and saves changes to that plan (founder, 7 Dec)", async () => {
+  renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
+  expect(screen.getByRole('heading', { name: 'Edit plan' })).toBeInTheDocument();
+  await waitFor(() => expect(itinerary().getAllByRole('listitem')).toHaveLength(2));
+  expect(itinerary().getByText('Food One')).toBeInTheDocument();
+  // From your saves is open, so adding a stop is one tap.
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Remove Sweet One from the itinerary' }));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByDisplayValue('Friday out')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(done).toHaveBeenCalledWith('plan-1'));
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  const plan = mocks.edits.mock.calls[0][0] as PlannerDraft;
+  expect(plan.editPlanId).toBe('plan-1');
+  expect(plan.name).toBe('Friday out');
+  expect(plan.date).toBe('2026-12-11');
+  expect(plan.stops.map((s) => [s.name, s.existingStopId, s.time])).toEqual([['Food One', 's1', '18:00'], ['Cafe One', undefined, '19:30']]);
+  // An edit never touches the new-plan draft kept on the phone.
+  expect(localStorage.getItem('unsaved:planner:qa')).toBeNull();
+});
+
+it('editing keeps the times set on the itinerary page when the start time is unchanged', async () => {
+  renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
+  await waitFor(() => expect(itinerary().getAllByRole('listitem')).toHaveLength(2));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
+  expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => s.time)).toEqual(['18:00', '20:15']);
 });

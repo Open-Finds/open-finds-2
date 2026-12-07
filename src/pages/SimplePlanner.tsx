@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
-import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStops, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
-  readPlannerDraft, persistPlannerDraft, localDate, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop } from '../lib/planner';
-import { confirmPlannerEvent } from '../lib/plannerApi';
+  readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, draftFromStops, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop } from '../lib/planner';
+import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { CategoryChips, CategoryIcon, CategoryTag } from '../components/CategoryChips';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { matchesVenueSearch } from '../lib/venueSearch';
@@ -23,6 +23,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
  * From your saves: tap venues to add them.
  * Then one details page (name, date, start and end time, all optional) and
  * Finalise plan, which opens the existing itinerary page.
+ * Editing a plan (the pencil on the itinerary page) opens here too, with its
+ * stops already in (founder, 7 Dec).
  */
 type Way = 'random' | 'saved';
 const MAX_STOPS = 6;
@@ -46,16 +48,19 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCancel, onDirty }: {
-  mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string;
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, onDone, onCancel, onDirty }: {
+  mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
   onDone: (id: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
 }) {
   const { session, displayName, subscriptionTier, premiumUnlocked } = useAuth();
   const owner = session?.user.id ?? 'anonymous';
-  const [draft, dispatch] = useReducer(plannerReducer, undefined, () => startDraft(owner, seed, collectionId, mode));
+  const [draft, dispatch] = useReducer(plannerReducer, undefined, () => editPlanId ? { ...emptyDraft(), editPlanId, mode: 'saved' as const } : startDraft(owner, seed, collectionId, mode));
   const way: Way = draft.mode === 'saved' ? 'saved' : 'random';
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingPlan, setLoadingPlan] = useState(!!editPlanId);
+  // The plan's start time when opened: unchanged, its stops keep the times set on the itinerary page.
+  const originalStart = useRef('');
   const [collectionIds, setCollectionIds] = useState<string[] | null>(null);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [shown, setShown] = useState(PAGE);
@@ -81,16 +86,29 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   const itineraryRef = useRef<HTMLElement>(null);
 
   const stops = draft.stops;
-  const dirty = stops.length > 0;
+  const dirty = stops.length > 0 || !!editPlanId;
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
-  useEffect(() => { if (!finished.current) persistPlannerDraft(owner, draft); }, [draft, owner]);
+  // A new plan's draft is kept on the phone; edits to a saved plan are not.
+  useEffect(() => { if (!finished.current && !editPlanId) persistPlannerDraft(owner, draft); }, [draft, owner, editPlanId]);
   useEffect(() => {
     let live = true;
-    fetchSavedVenues().then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
+    const savedRequest = fetchSavedVenues();
+    savedRequest.then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
       .finally(() => { if (live) setLoading(false); });
     if (collectionId) fetchCollectionVenueIds(collectionId).then((ids) => { if (live) setCollectionIds(ids); }, () => { if (live) setCollectionIds(null); });
+    if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[])]).then(([p, rows, venues]) => {
+      if (!live) return;
+      if (!p || p.owner_id !== owner) { setError('Only the host can edit this plan.'); return; }
+      const ordered = sortStops(rows);
+      const start = ordered[0]?.time.slice(0, 5) || DEFAULT_START;
+      originalStart.current = start;
+      dispatch({ type: 'reset', draft: draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
+        endTime: p.end_time?.slice(0, 5) ?? '', endNextDay: !!p.end_date && p.end_date > p.date, location: p.location ?? '', editPlanId, originalType: p.type },
+      ordered, venues.map(savedCandidate)) });
+      setName(p.title); setDate(p.date); setStartTime(start); setEndTime(p.end_time?.slice(0, 5) ?? '');
+    }, () => { if (live) setError('This plan could not be loaded. Close and try again.'); }).finally(() => { if (live) setLoadingPlan(false); });
     return () => { live = false; };
-  }, [collectionId]);
+  }, [collectionId, editPlanId, owner]);
 
   const candidates = useMemo(() => saved.map(savedCandidate), [saved]);
   const inCollection = (v: PlannerVenue) => !collectionIds || collectionIds.includes(v.id);
@@ -109,6 +127,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   }, [candidates, collectionIds]);
   const wanted = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const suggestedName = stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
+  // Stops are 90 minutes apart. When editing with the same start time, a kept stop keeps its own
+  // time (set on the itinerary page) as long as it still comes after the stop before it.
+  const timesFrom = (start: string) => stops.reduce<string[]>((times, s, i) => {
+    const prev = times[i - 1];
+    const keep = !!editPlanId && !!s.existingStopId && start === originalStart.current && i > 0 && s.time > prev;
+    return [...times, i === 0 ? start : keep ? s.time : minutesAfter(prev, GAP_MINUTES)];
+  }, []);
 
   const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
   const toggle = (v: PlannerVenue) => {
@@ -147,18 +172,19 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
     try {
       const start = startTime || DEFAULT_START;
       const end = endTime;
+      const times = timesFrom(start);
       const final: PlannerDraft = {
         ...draft, name: name.trim() || suggestedName, date: date || localDate(), startTime: start,
         endTime: end, endNextDay: !!end && end <= start, pendingPlanId: pendingPlanId.current,
-        stops: stops.map((s, i) => ({ ...s, time: minutesAfter(start, i * GAP_MINUTES) })),
+        stops: stops.map((s, i) => ({ ...s, time: times[i] })),
       };
       if (end && !await fetchPlannerTimingSupport()) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
       if (stops.length > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`This server still allows ${legacyLimit} stops. Remove some stops to finalise.`);
-      const id = await confirmPlannerEvent(final, displayName || 'You', (created) => {
+      const id = editPlanId ? await savePlannerEdits(final, owner) : await confirmPlannerEvent(final, displayName || 'You', (created) => {
         pendingPlanId.current = created; persistPlannerDraft(owner, { ...final, pendingPlanId: created });
       });
-      finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onDone(id);
+      finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false); onDone(id);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not finalise this plan. Your venues are kept.'); }
     finally { setBusy(false); }
   };
@@ -166,7 +192,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
     <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
-    {!stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap venues above to add them.'}</p>
+    {loadingPlan ? <p role="status" className="text-small text-muted-foreground">Loading your plan…</p> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap venues above to add them.'}</p>
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
           onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} />)}
@@ -174,8 +200,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
   </section>;
 
   return <main className="ux-page planner-page" data-bar={stops.length > 0}>
-    <header className="mb-6 flex items-center justify-between pr-14">
-      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{step === 'pick' ? 'Create plan' : 'Finalise plan'}</h1></div>
+    <header className="mb-6 flex items-center justify-between gap-3">
+      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit plan' : step === 'pick' ? 'Create plan' : 'Finalise plan'}</h1></div>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
@@ -232,7 +258,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
       {itinerary}
       {stops.length > 0 && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
         <p className="min-w-0 truncate text-label tabular-nums">{stops.length} {stops.length === 1 ? 'stop' : 'stops'}</p>
-        <button type="button" className="btn-primary shrink-0" onClick={() => { setError(''); setStep('details'); window.scrollTo({ top: 0 }); }}>Create plan</button>
+        <button type="button" className="btn-primary shrink-0" onClick={() => { setError(''); setStep('details'); window.scrollTo({ top: 0 }); }}>{editPlanId ? 'Next' : 'Create plan'}</button>
       </div>}
     </> : <>
       <button type="button" className="btn-ghost -ml-2 mb-4" onClick={() => setStep('pick')}><ArrowLeft size={16} />Back to venues</button>
@@ -249,23 +275,29 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', onDone, onCa
         </div>
         <section aria-labelledby="summary-heading"><h2 id="summary-heading" className="mb-2 text-heading">Itinerary</h2>
           <ol className="space-y-2">{stops.map((s, i) => <li key={venueKey(s)} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-            <span className="w-16 shrink-0 text-small text-muted-foreground tabular-nums">{minutesAfter(startTime || DEFAULT_START, i * GAP_MINUTES)}</span>
+            <span className="w-16 shrink-0 text-small text-muted-foreground tabular-nums">{timesFrom(startTime || DEFAULT_START)[i]}</span>
             <span className="min-w-0"><span className="block truncate text-label">{s.name}</span><span className="block truncate text-small text-muted-foreground">{s.address}</span></span></li>)}</ol>
-          <p className="mt-2 text-small text-muted-foreground">Stops are 90 minutes apart. You can change times on the itinerary page.</p>
+          <p className="mt-2 text-small text-muted-foreground">{editPlanId ? 'New stops are 90 minutes after the one before.' : 'Stops are 90 minutes apart.'} You can change times on the itinerary page.</p>
         </section>
       </div>
       <div className="ux-action-bar shadow-2" role="region" aria-label="Finalise this plan">
         <p className="min-w-0 truncate text-label">{name.trim() || suggestedName}</p>
-        <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Finalise plan'}</button>
+        <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : editPlanId ? 'Save changes' : 'Finalise plan'}</button>
       </div>
     </>}
 
-    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent><DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
+    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
+      <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
+      <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
+      <button className="btn-primary" onClick={() => { finished.current = true; onDirty(false); onCancel(); }}>Leave without saving</button>
+      <button className="btn-outline" onClick={() => setLeaving(false)}>Keep editing</button>
+    </> : <>
+      <DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
       <DialogDescription>Keep your venues to pick up later, or discard them.</DialogDescription></DialogHeader>
       <button className="btn-primary" onClick={onCancel}>Keep and leave</button>
       <button className="btn-outline" onClick={() => setLeaving(false)}>Keep planning</button>
       <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
-    </DialogContent></Dialog>
+    </>}</DialogContent></Dialog>
   </main>;
 }
 
