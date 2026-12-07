@@ -374,6 +374,8 @@ export const isManagerRole = (role: AppRole) => role === 'manager' || role === '
 
 export type Plan = {
   end_time?: string | null;
+  /** The event's photo, from the event-photos bucket (founder, 7 Dec). */
+  cover_url?: string | null;
   end_date?: string | null;
   id: string;
   /** auth.users id once the plan has been claimed; null for device-only rows. */
@@ -760,7 +762,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url'>>
 ) {
   const { data, error } = await supabase
     .from('plans')

@@ -1,5 +1,5 @@
 import type { RsvpStatus, Stop } from '../lib/supabase';
-import { MapPin, Clock, Check, X, Clock3, ChevronLeft } from 'lucide-react';
+import { MapPin, Clock, Check, X, Clock3, ChevronLeft, Crown } from 'lucide-react';
 import { navigate } from '../lib/router';
 import { formatTime } from '../lib/time';
 import { CheckItOut } from './CheckItOut';
@@ -78,7 +78,7 @@ export function Timeline({
 export function HostBadge() {
   return (
     <span className="ml-2 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary-soft-foreground">
-      <span aria-hidden="true">👑</span> Host
+      <Crown size={13} strokeWidth={2.5} className="text-primary-text" aria-hidden="true" /> Host
     </span>
   );
 }

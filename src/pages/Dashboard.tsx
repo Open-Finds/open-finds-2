@@ -17,10 +17,11 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, Smartphone, Star, Pencil, Plus } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
+import { EventCover } from '../components/EventCover';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -143,7 +144,7 @@ export function DashboardPage({
 
       <div className="mx-auto w-full">
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
-        <div className="mb-4"><h2 className="brand-title text-title">Event summary</h2></div>
+        <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
         {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)}
           onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
         <div className="relative rounded-lg border border-border bg-card p-5">
@@ -161,18 +162,14 @@ export function DashboardPage({
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
         </div>}
 
-        {/* Countdown */}
+        {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
+        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts} />
+
+        {/* Countdown: the date and time are already on the card above. */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <Clock size={14} /> Countdown
           </p>
-          {event && (
-            <p className="mt-1 text-sm font-semibold text-foreground">
-              {event.start.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}
-              {' · '}
-              {event.start.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}
-            </p>
-          )}
           <p className="mt-2 text-heading text-foreground">
             {!countdown.isPast
               ? `${plural(countdown.days, 'day')}, ${plural(countdown.hours, 'hour')}, ${plural(countdown.minutes, 'minute')}`
@@ -185,17 +182,15 @@ export function DashboardPage({
           )}
         </div>
 
-        {/* Confirmed count */}
-        <div className="mt-4 flex items-center justify-between rounded-md border border-border bg-card px-4 py-3">
-          <span className="text-sm text-muted-foreground">Confirmed</span>
-          <span className="text-heading text-foreground">
-            {confirmedCount}/{rsvps.length} confirmed
-          </span>
-        </div>
-
         {/* RSVP list */}
         <div className="mt-6">
-          <h2 className="mb-3 text-heading text-foreground">RSVP List</h2>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-heading text-foreground">RSVP</h2>
+            <div className="flex shrink-0 items-center gap-1">
+              <span className="text-label text-foreground tabular-nums">{confirmedCount}/{rsvps.length} confirmed</span>
+              <button className="btn-ghost size-11 p-0 text-info" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><MailPlus size={22} /></button>
+            </div>
+          </div>
           {rsvps.length === 0 ? (
             <p className="text-sm text-muted-foreground">No RSVPs yet.</p>
           ) : (
@@ -232,8 +227,6 @@ export function DashboardPage({
             </ul>
           )}
         </div>
-
-        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts} />
 
         {/* Itinerary */}
         <div className="mt-6">
@@ -277,12 +270,6 @@ export function DashboardPage({
             <Navigation size={18} /> Open in Maps
           </a>
           <AddToCalendar plan={plan} stops={stops} />
-          <button
-            onClick={() => setInviteOpen(true)}
-            className="btn-primary w-full"
-          >
-            <Smartphone size={18} /> Invite Friends
-          </button>
           <button
             onClick={() => setShareOpen(true)}
             className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-6 py-3 text-base font-medium text-foreground transition-all active:scale-[0.98]"

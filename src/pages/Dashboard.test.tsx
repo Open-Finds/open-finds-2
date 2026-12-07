@@ -71,3 +71,25 @@ it('the host can add co-hosts', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
   expect(await screen.findByRole('button', { name: /Add co-host/ })).toBeInTheDocument();
 });
+
+it('the RSVP line holds the confirmed count and the invite envelope; no separate card or bottom button (founder, 7 Dec)', async () => {
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByRole('heading', { level: 2, name: 'RSVP' })).toBeInTheDocument();
+  expect(screen.getByText('0/0 confirmed')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /invite friends/i })).toHaveLength(1);
+  expect(screen.queryByText('Confirmed')).not.toBeInTheDocument();
+});
+
+it('shows the default photo with Event summary, and the host can add their own', async () => {
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByRole('img', { name: 'Friends getting together' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Event summary' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add event photo' })).toBeInTheDocument();
+});
+
+it('guests cannot change the photo', async () => {
+  mocks.user = 'guest';
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  await screen.findByRole('img', { name: 'Friends getting together' });
+  expect(screen.queryByRole('button', { name: /event photo/ })).not.toBeInTheDocument();
+});
