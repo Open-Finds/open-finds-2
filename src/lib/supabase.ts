@@ -453,6 +453,15 @@ export function sortStops(stops: Stop[]): Stop[] {
   );
 }
 
+/**
+ * A night out in time order (founder, 7 Dec): times before 5 am count as after
+ * midnight, so a 12:30 am stop stays after an 11 pm one.
+ */
+export function sortStopsForNight(stops: Stop[]): Stop[] {
+  const key = (t: string) => (t < '05:00' ? '1' : '0') + t;
+  return [...stops].sort((a, b) => key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
+}
+
 /** Chronological order, without touching what is stored. */
 export function sortStopsByTime(stops: Stop[]): Stop[] {
   return [...stops].sort((a, b) => a.time.localeCompare(b.time) || a.sort_order - b.sort_order);

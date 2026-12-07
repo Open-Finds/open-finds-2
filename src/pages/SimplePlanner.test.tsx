@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
-  fetchPlan: mocks.plan, fetchStops: mocks.stops, sortStops: <T,>(rows: T[]) => rows,
+  fetchPlan: mocks.plan, fetchStops: mocks.stops, sortStopsForNight: <T,>(rows: T[]) => rows,
   fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true }));
 vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePlannerEdits: mocks.edits }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));

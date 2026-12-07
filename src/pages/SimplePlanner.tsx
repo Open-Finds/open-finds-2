@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
-import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStops, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
   readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, draftFromStops, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop } from '../lib/planner';
@@ -99,7 +99,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[])]).then(([p, rows, venues]) => {
       if (!live) return;
       if (!p || p.owner_id !== owner) { setError('Only the host can edit this plan.'); return; }
-      const ordered = sortStops(rows);
+      const ordered = sortStopsForNight(rows);
       const start = ordered[0]?.time.slice(0, 5) || DEFAULT_START;
       originalStart.current = start;
       dispatch({ type: 'reset', draft: draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,

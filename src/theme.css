@@ -134,7 +134,11 @@ button.adventure-card:active { transform:scale(.99); }
 .ux-icon:active { transform:scale(.96); }
 [role=dialog][data-state] { animation-duration:180ms !important; transition-duration:180ms !important; }
 [role=dialog] >button:last-child { min-width:44px; min-height:44px; }
-.event-summary-page.ux-page { padding-top:82px; }
+.event-summary-page.ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 82px); }
+/* Page content starts below the phone's clock and battery, not under them (founder, 7 Dec). */
+.ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 28px); }
+@media(min-width:1024px) { .ux-page { padding-top:36px; } }
+.brand-title { font-family:'Knewave','Bricolage Grotesque',sans-serif; font-weight:400; }
 /* The bell and menu float at the top right: pages start below them so nothing sits under or beside them (founder, 7 Dec). */
 .app-main[data-floating-actions="true"] .ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 76px); }
 @media(prefers-reduced-motion:reduce) { .adventure-card,.ux-icon,.ux-tab,.ux-sidebar button { transition:none; transform:none !important; } [role=dialog][data-state] { animation-duration:.01ms !important; transition-duration:.01ms !important; } }

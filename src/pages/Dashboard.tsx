@@ -5,7 +5,9 @@ import {
   fetchStops,
   fetchRsvps,
   fetchSponsoredVenues,
-  sortStops,
+  sortStopsForNight,
+  deleteStop,
+  reorderStops,
   type Plan,
   type Stop,
   type Rsvp,
@@ -67,7 +69,7 @@ export function DashboardPage({
         ]);
         if (!active) return;
         setPlan(p);
-        setStops(sortStops(s));
+        setStops(sortStopsForNight(s));
         setRsvps(r);
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
       } catch { if (active) setLoadError(true); } finally {
@@ -103,10 +105,20 @@ export function DashboardPage({
   const isHost = !!session && plan.owner_id === session.user.id;
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
 
-  // Time edits preserve the host's chosen itinerary order, including midnight.
+  // After a time change the itinerary goes back into time order, and that order is
+  // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
+  const saveOrder = async (next: Stop[]) => {
+    const ordered = sortStopsForNight(next).map((s, i) => ({ ...s, sort_order: i }));
+    setStops(ordered);
+    if (isHost && next.some((s, i) => s.id !== ordered[i]?.id)) await reorderStops(plan.id, ordered.map((s) => s.id)).catch(() => {});
+  };
   const handleStopSaved = (updated: Stop) => {
-    const next = stops.map((s) => (s.id === updated.id ? updated : s));
-    setStops(sortStops(next));
+    void saveOrder(stops.map((s) => (s.id === updated.id ? updated : s)));
+  };
+  // A quick way to drop a stop without opening Edit plan; a plan keeps at least one stop.
+  const removeStop = async (stop: Stop) => {
+    await deleteStop(stop.id);
+    await saveOrder(stops.filter((s) => s.id !== stop.id));
   };
 
   return (
@@ -114,13 +126,13 @@ export function DashboardPage({
       <button
         onClick={onBack}
         aria-label="Back"
-        className="absolute left-4 top-4 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+        className="absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
       >
         <ChevronLeft size={28} strokeWidth={2.5} />
       </button>
 
       <div className="mx-auto w-full">
-        {/* Header */}<div className="mb-4 flex items-center justify-between"><h2 className="text-heading">Event summary</h2>{isHost && <button className="ux-icon text-primary-text" onClick={() => onEditPlan(plan.id)} aria-label="Edit event"><Pencil size={18} /></button>}</div>
+        {/* Header */}<div className="mb-4 flex items-center justify-between"><h2 className="brand-title text-title">Event summary</h2>{isHost && <button className="ux-icon text-primary-text" onClick={() => onEditPlan(plan.id)} aria-label="Edit event"><Pencil size={18} /></button>}</div>
         <div className="rounded-lg border border-border bg-card p-5">
           <h1 className="text-title text-foreground">{plan.title}</h1><p className="mt-1 text-small text-primary-text">{stops[0]?.time?.slice(0, 5) || "Time to be agreed"}</p>{plan.end_time && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}
           <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -215,7 +227,7 @@ export function DashboardPage({
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={isHost} />
+                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={isHost} onRemove={isHost && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
