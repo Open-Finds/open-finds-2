@@ -1,14 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: mocks.user } } }) }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
 vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => null }));
 vi.mock('../components/CheckItOut', () => ({ CheckItOut: () => null }));
 vi.mock('../lib/supabase', async (original) => ({ ...(await original<typeof import('../lib/supabase')>()),
-  fetchPlan: async () => ({ id: 'p1', owner_id: 'host', title: 'Out with Pho Vien', date: '2026-12-07', location: 'Melbourne', end_time: null, end_date: null }),
+  fetchPlan: async () => ({ id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: '2026-12-07', location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }),
   fetchStops: async () => [
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
@@ -19,7 +19,7 @@ import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.user = 'host'; mocks.cohosts = []; editPlan.mockReset();
+  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined);
@@ -92,4 +92,42 @@ it('guests cannot change the photo', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
   await screen.findByRole('img', { name: 'Friends getting together' });
   expect(screen.queryByRole('button', { name: /event photo/ })).not.toBeInTheDocument();
+});
+
+it('someone opening the invite link sees the same event page and can RSVP on it (founder, 7 Dec)', async () => {
+  mocks.user = '';
+  render(<DashboardPage id="p1" />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Event summary' })).toBeInTheDocument();
+  expect(screen.getByText('Robert')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Are you in?' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Your name')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit name, date and time' })).not.toBeInTheDocument();
+  // Public: guests can pass the link on; in-app invites need an account.
+  expect(screen.getByRole('button', { name: /Share this plan/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Invite friends' })).not.toBeInTheDocument();
+});
+
+it('a private event hides sharing and inviting from guests', async () => {
+  mocks.user = 'guest'; mocks.isPublic = false;
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' });
+  expect(screen.queryByRole('button', { name: /Share/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Invite friends' })).not.toBeInTheDocument();
+});
+
+it('signed-in guests of a public event can invite in-app friends', async () => {
+  mocks.user = 'guest';
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: 'Invite friends' })).toBeInTheDocument();
+  expect(screen.getByText(/Answering as/)).toHaveTextContent('Sam');
+});
+
+it('only the host sees the public or private switch, and it saves', async () => {
+  const user = userEvent.setup();
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  await user.click(await screen.findByRole('switch', { name: 'Guests can share and invite' }));
+  await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { guests_can_invite: false }));
+  expect(screen.queryByRole('heading', { name: 'Are you in?' })).not.toBeInTheDocument();
 });

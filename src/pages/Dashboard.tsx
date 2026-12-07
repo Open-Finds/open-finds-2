@@ -9,6 +9,7 @@ import {
   deleteStop,
   reorderStops,
   fetchPlanCohosts,
+  updatePlan,
   type PlanCohost,
   type Plan,
   type Stop,
@@ -22,6 +23,8 @@ import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
+import { RsvpForm } from '../components/RsvpForm';
+import { Switch } from '../components/ui/switch';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -32,15 +35,21 @@ import { planToCalendarEvent } from '../lib/calendar';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
+/**
+ * The one event page (founder, 7 Dec): the host and co-hosts edit it in place,
+ * and invited guests see the same page and RSVP on it. Someone opening an
+ * invite link without the app gets it on its own, without Back.
+ */
 export function DashboardPage({
   id,
   onBack, onEditPlan,
 }: {
   id: string;
-  onBack: () => void;
-  onEditPlan: (planId: string) => void;
+  onBack?: () => void;
+  onEditPlan?: (planId: string) => void;
 }) {
-  const { session } = useAuth();
+  const { session, displayName } = useAuth();
+  const [privacyError, setPrivacyError] = useState('');
   const [loadError, setLoadError] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [stops, setStops] = useState<Stop[]>([]);
@@ -114,6 +123,18 @@ export function DashboardPage({
   const isHost = !!session && plan.owner_id === session.user.id;
   // Co-hosts (founder, 7 Dec) get the same edit controls; only the host manages co-hosts.
   const canEdit = isHost || (!!session && cohosts.some((c) => c.user_id === session.user.id));
+  // Public (the default): guests can share the link and invite in-app friends. Private: only the host and co-hosts.
+  const isPublic = plan.guests_can_invite !== false;
+  const canShare = canEdit || isPublic;
+  const canInviteInApp = canEdit || (!!session && isPublic);
+  const reloadRsvps = () => { void fetchRsvps(id).then(setRsvps, () => {}); };
+  const setPublic = async (value: boolean) => {
+    setPrivacyError('');
+    const before = plan;
+    setPlan({ ...plan, guests_can_invite: value });
+    try { setPlan(await updatePlan(plan.id, { guests_can_invite: value })); }
+    catch { setPlan(before); setPrivacyError('Could not change who can invite. Please try again.'); }
+  };
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
 
   // After a time change the itinerary goes back into time order, and that order is
@@ -134,13 +155,14 @@ export function DashboardPage({
 
   return (
     <div className="ux-page event-summary-page relative pt-20">
-      <button
+      {onBack && <button
         onClick={onBack}
         aria-label="Back"
         className="absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
       >
         <ChevronLeft size={28} strokeWidth={2.5} />
-      </button>
+      </button>}
+      {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
 
       <div className="mx-auto w-full">
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
@@ -160,6 +182,7 @@ export function DashboardPage({
             })}
           </p>
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
+          {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}
 
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
@@ -188,7 +211,7 @@ export function DashboardPage({
             <h2 className="text-heading text-foreground">RSVP</h2>
             <div className="flex shrink-0 items-center gap-1">
               <span className="text-label text-foreground tabular-nums">{confirmedCount}/{rsvps.length} confirmed</span>
-              <button className="btn-ghost size-11 p-0 text-info" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><MailPlus size={22} /></button>
+              {canInviteInApp && <button className="btn-ghost size-11 p-0 text-info" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><MailPlus size={22} /></button>}
             </div>
           </div>
           {rsvps.length === 0 ? (
@@ -226,6 +249,14 @@ export function DashboardPage({
               ))}
             </ul>
           )}
+          {/* Guests answer right here; the list above updates for everyone. */}
+          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
+          {isHost && <label className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+            <span className="min-w-0"><span className="block text-label">Guests can share and invite</span>
+              <span className="block text-small text-muted-foreground">{isPublic ? 'Public: anyone invited can pass it on.' : 'Private: only you and co-hosts can invite.'}</span></span>
+            <Switch checked={isPublic} onCheckedChange={(v) => void setPublic(v)} aria-label="Guests can share and invite" />
+          </label>}
+          {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
         </div>
 
         {/* Itinerary */}
@@ -246,7 +277,7 @@ export function DashboardPage({
               );
             })}
           </div>
-          {canEdit && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
+          {canEdit && onEditPlan && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
 
         {reviewing && (
@@ -270,17 +301,17 @@ export function DashboardPage({
             <Navigation size={18} /> Open in Maps
           </a>
           <AddToCalendar plan={plan} stops={stops} />
-          <button
+          {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
             className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-6 py-3 text-base font-medium text-foreground transition-all active:scale-[0.98]"
           >
-            <Share2 size={18} /> Share your plan
-          </button>
+            <Share2 size={18} /> {canEdit ? 'Share your plan' : 'Share this plan'}
+          </button>}
         </div>
       </div>
 
-      <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id} />
-      <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} />
+      {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id} />}
+      {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>
   );
 }

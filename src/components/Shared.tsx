@@ -78,7 +78,7 @@ export function Timeline({
 export function HostBadge() {
   return (
     <span className="ml-2 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary-soft-foreground">
-      <Crown size={13} strokeWidth={2.5} className="text-primary-text" aria-hidden="true" /> Host
+      <Crown size={13} strokeWidth={2.5} className="text-info" aria-hidden="true" /> Host
     </span>
   );
 }

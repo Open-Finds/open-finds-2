@@ -376,6 +376,8 @@ export type Plan = {
   end_time?: string | null;
   /** The event's photo, from the event-photos bucket (founder, 7 Dec). */
   cover_url?: string | null;
+  /** Public (true): guests may share and invite too. Private: only the host and co-hosts. */
+  guests_can_invite?: boolean;
   end_date?: string | null;
   id: string;
   /** auth.users id once the plan has been claimed; null for device-only rows. */
@@ -595,6 +597,8 @@ export async function insertRsvp(
   rsvp: Omit<Rsvp, 'id' | 'created_at' | 'decline_reason' | 'user_id' | 'auth_uid'> & {
     decline_reason?: string | null;
     auth_uid?: string | null;
+    /** A secret this device keeps so it can change its answer later. */
+    guest_key?: string | null;
   }
 ) {
   // Guests no longer INSERT directly. The RPC validates the plan exists and is
@@ -604,6 +608,16 @@ export async function insertRsvp(
     p_name: rsvp.name,
     p_status: rsvp.status,
     p_decline_reason: rsvp.decline_reason ?? null,
+    ...(rsvp.guest_key ? { p_guest_key: rsvp.guest_key } : {}),
+  });
+  if (error) throw error;
+  return data as Rsvp;
+}
+
+/** Changes an answer this device (or this account) gave earlier, instead of adding a second one. */
+export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'declined', declineReason?: string): Promise<Rsvp> {
+  const { data, error } = await supabase.rpc('change_plan_rsvp', {
+    p_rsvp_id: rsvpId, p_guest_key: guestKey, p_status: status, p_decline_reason: declineReason ?? null,
   });
   if (error) throw error;
   return data as Rsvp;
@@ -762,7 +776,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite'>>
 ) {
   const { data, error } = await supabase
     .from('plans')

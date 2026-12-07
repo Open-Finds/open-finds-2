@@ -10,9 +10,6 @@ import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
 import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
-import { RsvpPage } from './pages/Rsvp';
-import { ConfirmedPage } from './pages/Confirmed';
-import { DeclinedPage } from './pages/Declined';
 import { FriendsPage } from './pages/Friends';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
@@ -242,10 +239,12 @@ function AppInner() {
   // An event's invitation and RSVP pages. Someone without the app gets them on
   // their own; someone signed in (opening an invite from Events or a
   // notification) gets them inside the app, with the menu, further down.
+  // One event page for everyone (founder, 7 Dec): an invite link opens the same
+  // Event summary the host sees, and guests RSVP on it. Old "confirmed" and
+  // "declined" links land there too.
+  const isEventLink = route.name === 'rsvp' || route.name === 'confirmed' || route.name === 'declined';
   const planPage =
-    route.name === 'rsvp' ? <RsvpPage id={route.id} />
-    : route.name === 'confirmed' ? <ConfirmedPage id={route.id} />
-    : route.name === 'declined' ? <DeclinedPage id={route.id} />
+    isEventLink ? <DashboardPage key={route.id} id={route.id} />
     : route.name === 'share' ? <SharePage id={route.id} />
     : null;
   if (planPage && !authLoading && !session) return planPage;
@@ -454,7 +453,9 @@ function AppInner() {
 
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
-    return <Shell {...shellProps}>{planPage}</Shell>;
+    return <Shell {...shellProps}>{isEventLink
+      ? <DashboardPage key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
+      : planPage}</Shell>;
   }
 
   // The admin dashboard (managers and the super admin; the page and the
