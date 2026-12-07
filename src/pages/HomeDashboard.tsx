@@ -15,6 +15,19 @@ import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 import { addressUnchecked } from '../lib/venuePage';
+import { isOn, readCached } from '../lib/mdSettings';
+
+/** MD's Settings, tracker 9: Home's last data, kept on the phone per account so Home shows at once. */
+const HOME_CACHE = 'unsaved:md-home-cache:';
+type HomeCache = { venues: SavedVenue[]; plans: Plan[]; nextTime: string; going: Rsvp[] | null };
+function readHomeCache(owner: string | undefined): HomeCache | null {
+  if (!owner || !isOn(readCached(owner), 'fastHome')) return null;
+  try { const value = JSON.parse(localStorage.getItem(HOME_CACHE + owner) ?? 'null'); return value && Array.isArray(value.venues) && Array.isArray(value.plans) ? value : null; } catch { return null; }
+}
+function writeHomeCache(owner: string | undefined, value: HomeCache) {
+  if (!owner || !isOn(readCached(owner), 'fastHome')) return;
+  try { localStorage.setItem(HOME_CACHE + owner, JSON.stringify(value)); } catch { /* storage full: Home still loads */ }
+}
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -33,12 +46,16 @@ export function HomeDashboard({
 }) {
   const { displayName, session } = useAuth();
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [venues, setVenues] = useState<SavedVenue[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const owner = session?.user.id;
+  const [cached] = useState(() => readHomeCache(owner));
+  const [venues, setVenues] = useState<SavedVenue[]>(cached?.venues ?? []);
+  const [plans, setPlans] = useState<Plan[]>((cached?.plans ?? []).filter(plan => plan.date >= localDate()));
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(cached ? 'ready' : 'loading');
   const [retry, setRetry] = useState(0);
-  const [nextTime, setNextTime] = useState('');
-  const [going, setGoing] = useState<Rsvp[] | null>(null);
+  const [nextTime, setNextTime] = useState(cached?.nextTime ?? '');
+  const [going, setGoing] = useState<Rsvp[] | null>(cached?.going ?? null);
+  /** Showing the phone's copy because the refresh failed (MD's Settings, tracker 9). */
+  const [stale, setStale] = useState(false);
   const [savingFavourite, setSavingFavourite] = useState<string | null>(null);
   const [favouriteError, setFavouriteError] = useState(false);
 
@@ -50,9 +67,18 @@ export function HomeDashboard({
       setPlans([...new Map([...own, ...invited].map(plan => [plan.id, plan])).values()]
         .filter(plan => !plan.canceled && plan.date >= localDate()).sort((a, b) => a.date.localeCompare(b.date)));
       setState('ready');
-    }, () => { if (live) setState('error'); });
+      setStale(false);
+    }, () => {
+      if (!live) return;
+      // With a copy on the phone, keep showing it and say the refresh failed.
+      if (readHomeCache(owner)) { setStale(true); setState('ready'); } else setState('error');
+    });
     return () => { live = false; };
-  }, [retry]);
+  }, [retry, owner]);
+
+  useEffect(() => {
+    if (state === 'ready' && !stale) writeHomeCache(owner, { venues, plans, nextTime, going });
+  }, [state, stale, owner, venues, plans, nextTime, going]);
 
   const next = plans[0];
   const nextId = next?.id;
@@ -116,6 +142,10 @@ export function HomeDashboard({
         </span>
       </div>
 
+      {stale && <div role="status" className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-3">
+        <p className="min-w-0 text-small text-muted-foreground">Couldn't refresh. Check your internet. Showing what was saved on this phone.</p>
+        <button type="button" className="btn-outline btn-sm shrink-0" onClick={() => setRetry(count => count + 1)}>Retry</button>
+      </div>}
       {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (

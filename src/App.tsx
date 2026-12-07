@@ -18,7 +18,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
-import { takePendingShares } from './lib/mdSettings';
+import { quickActions, takePendingShares, useMdSettings } from './lib/mdSettings';
+import { MdQuickActions } from './components/MdQuickActions';
+import { quickButtonFace } from './lib/quickButton';
 import { Capacitor } from '@capacitor/core';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
@@ -66,6 +68,7 @@ function Shell({
   guard,
   inlineNotifications = false,
   onQuickFind,
+  quickCentre,
 }: {
   children: React.ReactNode;
   view: View;
@@ -76,6 +79,7 @@ function Shell({
   guard?: React.ReactNode;
   inlineNotifications?: boolean;
   onQuickFind: () => void;
+  quickCentre?: React.ComponentProps<typeof MainNavigation>['centre'];
 }) {
   return (
     <>
@@ -101,7 +105,7 @@ function Shell({
       </button>}
 
       {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Menu size={19} /></button>}
-      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} />
+      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} centre={quickCentre} />
       {guard}
     </>
   );
@@ -128,6 +132,11 @@ function AppInner() {
   const [pendingPlannerVenue, setPendingPlannerVenue] = useState<PlannerVenue>();
   const [openSave, setOpenSave] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
+  // MD's Settings, tracker 8: what the middle button opens.
+  const { settings: mdSettings } = useMdSettings(session?.user.id);
+  const middle = quickActions(mdSettings);
+  const customMiddle = middle.length > 1 || middle[0] !== 'quickFind';
+  const [quickRequest, setQuickRequest] = useState(0);
   // Quick Find's See more: Saved opens with this search filled in, once.
   const [savedSearch, setSavedSearch] = useState<string | null>(null);
   useEffect(() => { if (view !== 'venues') setSavedSearch(null); }, [view]);
@@ -389,8 +398,12 @@ function AppInner() {
     onChangeView: switchView,
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
-    onQuickFind: () => setQuickFind(true),
+    onQuickFind: () => customMiddle ? setQuickRequest(count => count + 1) : setQuickFind(true),
+    quickCentre: customMiddle ? quickButtonFace(middle) : undefined,
     guard: <>
+      <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
+        onSaveLink={() => { setOpenSave(true); switchView('venues'); }} onCreatePlan={() => startPlanner()}
+        onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
       <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }}

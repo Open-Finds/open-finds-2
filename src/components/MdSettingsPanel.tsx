@@ -3,12 +3,13 @@ import { ChevronRight, Code2, Download, Plus, Trash2, Upload } from 'lucide-reac
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Switch } from './ui/switch';
+import { Checkbox } from './ui/checkbox';
 import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
-  DEFAULT_LAYOUT, LAYOUT_TOKENS, MD_FEATURES, exportSettings, importSettings, isOn, renderLayout, useMdSettings,
+  DEFAULT_LAYOUT, LAYOUT_TOKENS, MD_FEATURES, QUICK_ACTIONS, exportSettings, importSettings, isOn, renderLayout, useMdSettings,
   type MdFeatureKey, type MdSettings, type QuickShareLayout,
 } from '../lib/mdSettings';
 
@@ -88,6 +89,19 @@ export function MdSettingsPanel() {
             <p id={`${id}-help`} className="text-small text-muted-foreground">{feature.description}</p>
           </div>
           <Switch id={id} aria-describedby={`${id}-help`} className="shrink-0" checked={isOn(settings, feature.key)} onCheckedChange={on => toggle(feature.key, on)} />
+          {feature.key === 'customQuickButton' && isOn(settings, 'customQuickButton') && <fieldset className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+            <legend className="px-1 text-label">The middle button opens</legend>
+            {QUICK_ACTIONS.map(action => {
+              const boxId = `md-quick-${action.id}`;
+              const ticked = settings.quickButton.includes(action.id);
+              return <label key={action.id} htmlFor={boxId} className="flex min-h-11 items-center gap-3 text-body">
+                <Checkbox id={boxId} checked={ticked} onCheckedChange={on => void update({ ...settings,
+                  quickButton: on === true ? [...settings.quickButton, action.id] : settings.quickButton.filter(item => item !== action.id) })} />
+                {action.label}
+              </label>;
+            })}
+            {!settings.quickButton.length && <p className="text-small text-muted-foreground">Nothing ticked: it stays Quick Find.</p>}
+          </fieldset>}
         </div>;
       })}
     </fieldset>)}

@@ -16,7 +16,11 @@ export type MdFeatureKey =
   | 'planWhileReading'
   | 'collectionWhileReading'
   | 'quickShareFormat'
-  | 'advancedQuickShare';
+  | 'advancedQuickShare'
+  | 'customQuickButton'
+  | 'fastHome'
+  | 'pasteText'
+  | 'quickEvent';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -34,12 +38,38 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: 'Quick Share sends one message: your message, the venue name and address, the original post link and "Quick Shared using The Unsaved".' },
   { key: 'advancedQuickShare', category: 'Quick Share', tracker: '4', label: 'Advanced Quick Share layouts',
     description: 'An Advanced Quick Share button (or swipe up) in the share pop-up to pick one of your saved layouts, plus Create plan and Share.' },
+  { key: 'customQuickButton', category: 'Middle button', tracker: '8', label: 'Choose what the middle button does',
+    description: 'Tick what the big middle button opens below. One ticked opens it straight away; several show a menu.' },
+  { key: 'fastHome', category: 'Home', tracker: '9', label: 'Load Home instantly',
+    description: "Home shows what was saved on this phone straight away, then refreshes. If it can't refresh (no internet) it says so." },
+  { key: 'pasteText', category: 'Save and plan', tracker: '10, 11', label: 'Paste text to save or plan',
+    description: "Paste a message with the details. AI reads the venue, date and time, shows its best guess even when Google can't confirm it, then save the venue or create a plan." },
+  { key: 'quickEvent', category: 'Save and plan', tracker: '12', label: 'Quick event (no venue)',
+    description: 'Create an event with just a name, date, time and place, no saved venue. Quick Share it with your layouts, add it to your calendar, and friends can open the link and add it to theirs.' },
 ];
+
+/** What the middle button can open (tracker 8). */
+export type QuickAction = 'quickFind' | 'saveLink' | 'uploadImage' | 'takePhoto' | 'pasteText' | 'createPlan' | 'quickEvent';
+export const QUICK_ACTIONS: readonly { id: QuickAction; label: string }[] = [
+  { id: 'quickFind', label: 'Quick Find' },
+  { id: 'saveLink', label: 'Save a venue or place' },
+  { id: 'uploadImage', label: 'Upload image with details' },
+  { id: 'takePhoto', label: 'Take a photo with details' },
+  { id: 'pasteText', label: 'Paste text with details' },
+  { id: 'createPlan', label: 'Create new plan' },
+  { id: 'quickEvent', label: 'Quick event (no venue)' },
+];
+
+/** What the middle button opens. Quick Find unless the toggle is on and something is ticked. */
+export function quickActions(settings: MdSettings): QuickAction[] {
+  if (!isOn(settings, 'customQuickButton') || !settings.quickButton.length) return ['quickFind'];
+  return QUICK_ACTIONS.map(action => action.id).filter(id => settings.quickButton.includes(id));
+}
 
 export type QuickShareLayout = { id: string; name: string; template: string };
 
 /** The tokens a layout can use. {message} is what you type; the rest are filled once the venue is found. */
-export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}'] as const;
+export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}', '{date}', '{time}'] as const;
 
 /** Always first, and cannot be changed or removed. */
 export const DEFAULT_LAYOUT: QuickShareLayout = {
@@ -52,9 +82,11 @@ export type MdSettings = {
   features: Partial<Record<MdFeatureKey, boolean>>;
   /** Your own layouts. The default layout is not stored: it is always added first. */
   layouts: QuickShareLayout[];
+  /** Tracker 8: what the middle button opens, when 'customQuickButton' is on. */
+  quickButton: QuickAction[];
 };
 
-export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [] };
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [] };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -73,7 +105,9 @@ export function cleanSettings(value: unknown): MdSettings {
     .filter(item => item.id !== DEFAULT_LAYOUT.id)
     .slice(0, MAX_LAYOUTS)
     .map(item => ({ id: item.id.slice(0, 64), name: item.name.trim().slice(0, 40) || 'Layout', template: item.template.slice(0, 1000) }));
-  return { features, layouts };
+  const ids = QUICK_ACTIONS.map(action => action.id) as string[];
+  const quickButton = (Array.isArray(input.quickButton) ? input.quickButton : []).filter((id): id is QuickAction => ids.includes(id as string));
+  return { features, layouts, quickButton: [...new Set(quickButton)] };
 }
 
 /** Every layout in order: the default first, then your own. */
@@ -169,13 +203,15 @@ export function importSettings(text: string): MdSettings {
  * A layout filled in. Tokens with nothing to fill them are dropped with their bullet, and the blank lines left behind are
  * tidied, so an empty message never leaves a gap at the top.
  */
-export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string }): string {
+export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string; date?: string; time?: string }): string {
   const venue = { name: values.name, address: values.address };
   const fill: Record<string, string> = {
     '{message}': resolveMessage(values.message ?? '', venue),
     '{name}': (values.name ?? '').trim(),
     '{address}': (values.address ?? '').trim(),
     '{link}': (values.link ?? '').trim(),
+    '{date}': (values.date ?? '').trim(),
+    '{time}': (values.time ?? '').trim(),
   };
   return template
     .split('\n')

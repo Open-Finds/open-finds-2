@@ -4,7 +4,7 @@ export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'se
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
 // (they opened the same planner). The 'discover' view still exists for old links.
 type Tab = { id: AppView | 'quickfind'; label: string; Icon: LucideIcon | typeof PlanIcon };
-const tabs: Tab[] = [
+const baseTabs: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'venues', label: 'Saved', Icon: Bookmark },
   { id: 'quickfind', label: 'Quick Find', Icon: Zap },
@@ -12,7 +12,10 @@ const tabs: Tab[] = [
   // Two people, not +: + means save (founder, 5 Dec).
   { id: 'planner', label: 'Create plans', Icon: PlanIcon },
 ];
-export function MainNavigation({ view, onChange, onQuickFind }: { view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void }) {
+export function MainNavigation({ view, onChange, onQuickFind, centre }: { view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void;
+  /** MD's Settings, tracker 8: the middle button's own label and icon when Michael chose what it opens. */
+  centre?: { label: string; Icon: LucideIcon | typeof PlanIcon } }) {
+  const tabs = centre ? baseTabs.map(tab => tab.id === 'quickfind' ? { ...tab, ...centre } : tab) : baseTabs;
   const press = (id: Tab['id']) => id === 'quickfind' ? onQuickFind() : onChange(id);
   return <><nav className="ux-bottom reference-nav" aria-label="Primary"><div className="mx-auto flex max-w-xl items-end justify-around">{tabs.map(({ id, label, Icon }) => {
     const centre = id === 'quickfind';

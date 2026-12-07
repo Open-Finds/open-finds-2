@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  DEFAULT_LAYOUT, allLayouts, cleanSettings, dropPendingShare, exportSettings, importSettings, isOn, keepPendingShare,
+  DEFAULT_LAYOUT, allLayouts, quickActions, cleanSettings, dropPendingShare, exportSettings, importSettings, isOn, keepPendingShare,
   readCached, readPendingShares, renderLayout, takePendingShares,
 } from './mdSettings';
 
@@ -23,7 +23,7 @@ describe('MD settings', () => {
   });
 
   it('exports and restores the same settings', () => {
-    const settings = { features: { advancedQuickShare: true }, layouts: [{ id: 'a', name: 'Short', template: '{name} {link}' }] };
+    const settings = { features: { advancedQuickShare: true }, layouts: [{ id: 'a', name: 'Short', template: '{name} {link}' }], quickButton: ['pasteText' as const] };
     expect(importSettings(exportSettings(settings))).toEqual(settings);
     expect(() => importSettings('{"kind":"other"}')).toThrow();
     expect(() => importSettings('not json')).toThrow();
@@ -50,5 +50,17 @@ describe('MD settings', () => {
     dropPendingShare('https://b.test');
     expect(takePendingShares()).toHaveLength(1);
     expect(readPendingShares()).toEqual([]);
+  });
+
+  it('opens Quick Find from the middle button unless the toggle is on and something is ticked', () => {
+    expect(quickActions(cleanSettings({ quickButton: ['pasteText'] }))).toEqual(['quickFind']);
+    expect(quickActions(cleanSettings({ features: { customQuickButton: true } }))).toEqual(['quickFind']);
+    expect(quickActions(cleanSettings({ features: { customQuickButton: true }, quickButton: ['quickEvent', 'pasteText', 'bogus'] })))
+      .toEqual(['pasteText', 'quickEvent']);
+  });
+
+  it('fills date and time tokens for events', () => {
+    expect(renderLayout('{name}\n{date} {time}\n{link}', { name: 'Xmas', date: 'Sat 19 Dec', time: '2:00 pm – 6:00 pm', link: 'https://x.test' }))
+      .toBe('Xmas\nSat 19 Dec 2:00 pm – 6:00 pm\nhttps://x.test');
   });
 });
