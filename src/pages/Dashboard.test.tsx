@@ -1,25 +1,25 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
 vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => null }));
 vi.mock('../components/CheckItOut', () => ({ CheckItOut: () => null }));
-vi.mock('../lib/supabase', async (original) => ({ ...(await original<typeof import('../lib/supabase')>()),
-  fetchPlan: async () => ({ id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: '2026-12-07', location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }),
+vi.mock('../lib/supabase', async (original) => { const real = await original<typeof import('../lib/supabase')>(); return { ...real,
+  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: '2026-12-07', location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }; },
   fetchStops: async () => [
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
   fetchRsvps: async () => [], fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
-  updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }));
+  updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }; });
 import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; editPlan.mockReset(); localStorage.clear();
+  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined);
@@ -124,10 +124,26 @@ it('signed-in guests of a public event can invite in-app friends', async () => {
   expect(screen.getByText(/Answering as/)).toHaveTextContent('Sam');
 });
 
-it('only the host sees the public or private switch, and it saves', async () => {
+it('only the host chooses public or private, and it saves', async () => {
   const user = userEvent.setup();
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
-  await user.click(await screen.findByRole('switch', { name: 'Guests can share and invite' }));
+  expect(await screen.findByRole('radio', { name: 'Public' })).toHaveAttribute('aria-checked', 'true');
+  await user.click(screen.getByRole('radio', { name: 'Private' }));
   await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { guests_can_invite: false }));
+  expect(screen.getByText(/They sign in to see it/)).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Are you in?' })).not.toBeInTheDocument();
+});
+
+it('a private event opened without an invite shows only that it is private', async () => {
+  mocks.user = ''; mocks.privateEvent = true;
+  render(<DashboardPage id="p1" />);
+  expect(await screen.findByRole('heading', { name: 'This event is private' })).toBeInTheDocument();
+  expect(screen.queryByText('Out with Pho Vien')).not.toBeInTheDocument();
+});
+
+it('guests never see the public or private choice', async () => {
+  mocks.user = 'guest';
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' });
+  expect(screen.queryByRole('radiogroup', { name: 'Who can see this event' })).not.toBeInTheDocument();
 });

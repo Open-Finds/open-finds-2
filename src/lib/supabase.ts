@@ -532,9 +532,16 @@ export function sortStopsByTime(stops: Stop[]): Stop[] {
  */
 type SharedPlanPayload = { plan: Plan; stops: Stop[]; rsvps: Rsvp[] } | null;
 
+/** A private event, opened by someone who isn't signed in with an invite (founder, 7 Dec). */
+export class PrivateEventError extends Error {
+  constructor() { super('This is a private event.'); this.name = 'PrivateEventError'; }
+}
+
 async function fetchSharedPlanPayload(planId: string): Promise<SharedPlanPayload> {
   const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId });
   if (error) throw error;
+  // The database says only that the event is private, and nothing else about it.
+  if (data && (data as { private?: boolean }).private) throw new PrivateEventError();
   return (data ?? null) as SharedPlanPayload;
 }
 

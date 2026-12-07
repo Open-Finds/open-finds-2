@@ -10,6 +10,7 @@ import {
   reorderStops,
   fetchPlanCohosts,
   updatePlan,
+  PrivateEventError,
   type PlanCohost,
   type Plan,
   type Stop,
@@ -18,13 +19,14 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Globe, Lock } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
-import { Switch } from '../components/ui/switch';
+import { SegmentedControl } from '../components/ui/segmented-control';
+import { PrivateEvent } from '../components/PrivateEvent';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -51,6 +53,7 @@ export function DashboardPage({
   const { session, displayName } = useAuth();
   const [privacyError, setPrivacyError] = useState('');
   const [loadError, setLoadError] = useState(false);
+  const [privateEvent, setPrivateEvent] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [stops, setStops] = useState<Stop[]>([]);
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
@@ -90,7 +93,7 @@ export function DashboardPage({
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
-      } catch { if (active) setLoadError(true); } finally {
+      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent(true); else setLoadError(true); } } finally {
         if (active) setLoading(false);
       }
     })();
@@ -106,6 +109,7 @@ export function DashboardPage({
       </div>
     );
   }
+  if (privateEvent) return <PrivateEvent signedIn={!!session} onBack={onBack} />;
   if (loadError) return <div className="ux-page"><p role="alert">Could not load this event.</p><button className="btn-outline mt-4" onClick={onBack}>Back to events</button></div>;
   if (!plan) {
     return (
@@ -251,11 +255,15 @@ export function DashboardPage({
           )}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
-          {isHost && <label className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
-            <span className="min-w-0"><span className="block text-label">Guests can share and invite</span>
-              <span className="block text-small text-muted-foreground">{isPublic ? 'Public: anyone invited can pass it on.' : 'Private: only you and co-hosts can invite.'}</span></span>
-            <Switch checked={isPublic} onCheckedChange={(v) => void setPublic(v)} aria-label="Guests can share and invite" />
-          </label>}
+          {/* Public or private, like Facebook events (founder, 7 Dec): private needs a login and an in-app invite. */}
+          {isHost && <div className="mt-3 rounded-lg border border-border bg-card p-4">
+            <p className="mb-2 text-label">Who can see this event</p>
+            <SegmentedControl ariaLabel="Who can see this event" value={isPublic ? 'public' : 'private'} onChange={(v) => void setPublic(v === 'public')} className="w-full grid-cols-2"
+              options={[{ value: 'public', label: 'Public', icon: Globe }, { value: 'private', label: 'Private', icon: Lock }]} />
+            <p className="mt-2 text-small text-muted-foreground">{isPublic
+              ? 'Anyone with the link can see it and RSVP, no account needed. Guests can share it.'
+              : 'Only people you or co-hosts invite in the app. They sign in to see it and RSVP.'}</p>
+          </div>}
           {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
         </div>
 

@@ -24,7 +24,7 @@ export function EventShareSheet({ plan, stops, open, onClose, allowInvite = true
       <button className="ux-stat items-center px-2 text-small" disabled={!url} onClick={async () => { try { if (await shareOrCopy(plan.title, message, url) === 'copied') setCopied(true); } catch { setError('Could not share the link.'); } }}><MoreHorizontal size={20} />Quick Share</button>
       <button className="ux-stat items-center px-2 text-small" disabled={!url} onClick={copy}><Copy size={20} />{copied ? 'Copied' : 'Copy Link'}</button>
       <button className="ux-stat items-center px-2 text-small" disabled={!url} onClick={() => setMore(true)}><MoreHorizontal size={20} />More</button></div>
-    <p className="mt-4 text-small text-muted-foreground">{url ? 'Anyone with this link can view the event and RSVP without an account.' : 'Public sharing is unavailable.'}</p>
+    <p className="mt-4 text-small text-muted-foreground">{!url ? 'Public sharing is unavailable.' : plan.guests_can_invite === false ? 'Private event: only people invited in the app can open this link, after signing in.' : 'Anyone with this link can view the event and RSVP without an account.'}</p>
   </SheetContent></Sheet>
     {allowInvite && <InviteFriendsModal open={invite && open} onClose={() => setInvite(false)} planId={plan.id} />}
     <ShareOnSocialDialog open={more && open} onClose={() => setMore(false)} title={plan.title} message={message} url={url} />
