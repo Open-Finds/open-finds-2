@@ -254,13 +254,61 @@ async function mineFilter(): Promise<string> {
   return uid ? `owner_id.eq.${uid},${device}` : device;
 }
 
-/** Throws unless the stop is on one of the caller's own plans. */
+/* ── Co-hosts (founder, 7 Dec) ──
+ * A host can let in-app friends edit an event. The database decides who may
+ * edit (plan_cohosts and the plans policies); these filters only keep the app's
+ * own queries in step with it. */
+
+/** Ids of the plans the signed-in user co-hosts. */
+export async function fetchCohostedPlanIds(): Promise<string[]> {
+  const uid = await getAuthUserId();
+  if (!uid) return [];
+  const { data, error } = await supabase.from('plan_cohosts').select('plan_id').eq('user_id', uid);
+  if (error) return []; // Older backends have no co-hosts table: treat as none.
+  return (data ?? []).map((r: { plan_id: string }) => r.plan_id);
+}
+
+/** The host or a co-host may edit a plan. */
+export async function canEditPlan(plan: Pick<Plan, 'id' | 'owner_id'> | null, userId: string): Promise<boolean> {
+  if (!plan) return false;
+  return plan.owner_id === userId || (await fetchCohostedPlanIds()).includes(plan.id);
+}
+
+/** The caller's own plans, plus the ones they co-host. */
+async function editableFilter(): Promise<string> {
+  const ids = await fetchCohostedPlanIds();
+  return ids.length ? `${await mineFilter()},id.in.(${ids.join(',')})` : mineFilter();
+}
+
+export type PlanCohost = { user_id: string; display_name: string };
+
+export async function fetchPlanCohosts(planId: string): Promise<PlanCohost[]> {
+  const { data, error } = await supabase.from('plan_cohosts').select('user_id, created_at').eq('plan_id', planId).order('created_at');
+  if (error) return [];
+  const ids = (data ?? []).map((r: { user_id: string }) => r.user_id);
+  const profiles = await fetchPublicProfiles(ids).catch(() => new Map<string, PublicProfile>());
+  return ids.map((id) => ({ user_id: id, display_name: (profiles.get(id) as { display_name?: string } | undefined)?.display_name || 'A co-host' }));
+}
+
+/** Host only, friends only, up to five: the database enforces all three. */
+export async function addPlanCohost(planId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('plan_cohosts').insert({ plan_id: planId, user_id: userId });
+  if (error) throw new Error(error.message.includes('5 co-hosts') ? 'An event can have up to 5 co-hosts.' : 'Could not add this co-host. Only the host can add friends as co-hosts.');
+}
+
+/** The host removes a co-host, or a co-host steps down. */
+export async function removePlanCohost(planId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('plan_cohosts').delete().eq('plan_id', planId).eq('user_id', userId);
+  if (error) throw error;
+}
+
+/** Throws unless the stop is on one of the caller's own (or co-hosted) plans. */
 async function assertOwnStop(id: string): Promise<void> {
   const { data, error } = await supabase
     .from('stops')
     .select('id, plans!inner(id)')
     .eq('id', id)
-    .or(await mineFilter(), { referencedTable: 'plans' })
+    .or(await editableFilter(), { referencedTable: 'plans' })
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('That stop is not on one of your plans.');
@@ -623,7 +671,7 @@ export async function fetchAllPlans() {
   const { data, error } = await supabase
     .from('plans')
     .select('*')
-    .or(await mineFilter())
+    .or(await editableFilter())
     .eq('canceled', false)
     .order('date', { ascending: true });
   if (error) throw error;
@@ -718,7 +766,7 @@ export async function updatePlan(
     .from('plans')
     .update(updates)
     .eq('id', id)
-    .or(await mineFilter())
+    .or(await editableFilter())
     .select()
     .single();
   if (error) throw error;
@@ -1413,7 +1461,7 @@ export async function searchUsers(query: string): Promise<PublicProfile[]> {
 }
 
 /** Names for friends, pending requests and group members; others are omitted. */
-async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
+export async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
   if (ids.length === 0) return new Map();
   const { data, error } = await supabase.rpc('get_public_profiles', { p_ids: [...new Set(ids)] });
   if (error) throw error;

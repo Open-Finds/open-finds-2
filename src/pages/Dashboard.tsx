@@ -8,6 +8,8 @@ import {
   sortStopsForNight,
   deleteStop,
   reorderStops,
+  fetchPlanCohosts,
+  type PlanCohost,
   type Plan,
   type Stop,
   type Rsvp,
@@ -18,6 +20,7 @@ import { useCountdown } from '../lib/countdown';
 import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, Smartphone, Star, Pencil, Plus } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
+import { Cohosts } from '../components/Cohosts';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -48,6 +51,7 @@ export function DashboardPage({
   const [sponsored, setSponsored] = useState<SponsoredVenue[]>([]);
   const [reviewing, setReviewing] = useState<SponsoredVenue | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
@@ -74,6 +78,7 @@ export function DashboardPage({
         setPlan(p);
         setStops(sortStopsForNight(s));
         setRsvps(r);
+        fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
       } catch { if (active) setLoadError(true); } finally {
         if (active) setLoading(false);
@@ -106,6 +111,8 @@ export function DashboardPage({
   const confirmedCount = rsvps.filter((r) => r.status === 'in').length;
 
   const isHost = !!session && plan.owner_id === session.user.id;
+  // Co-hosts (founder, 7 Dec) get the same edit controls; only the host manages co-hosts.
+  const canEdit = isHost || (!!session && cohosts.some((c) => c.user_id === session.user.id));
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
 
   // After a time change the itinerary goes back into time order, and that order is
@@ -113,7 +120,7 @@ export function DashboardPage({
   const saveOrder = async (next: Stop[]) => {
     const ordered = sortStopsForNight(next).map((s, i) => ({ ...s, sort_order: i }));
     setStops(ordered);
-    if (isHost && next.some((s, i) => s.id !== ordered[i]?.id)) await reorderStops(plan.id, ordered.map((s) => s.id)).catch(() => {});
+    if (canEdit && next.some((s, i) => s.id !== ordered[i]?.id)) await reorderStops(plan.id, ordered.map((s) => s.id)).catch(() => {});
   };
   const handleStopSaved = (updated: Stop) => {
     void saveOrder(stops.map((s) => (s.id === updated.id ? updated : s)));
@@ -140,8 +147,8 @@ export function DashboardPage({
         {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)}
           onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
         <div className="relative rounded-lg border border-border bg-card p-5">
-          {isHost && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit name, date and time"><Pencil size={16} /></button>}
-          <h1 className={`text-title text-foreground ${isHost ? 'pr-12' : ''}`}>{plan.title}</h1><p className="mt-1 text-small text-primary-text">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${plan.end_date && plan.end_date > plan.date ? ' (next day)' : ''}`}</p>
+          {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit name, date and time"><Pencil size={16} /></button>}
+          <h1 className={`text-title text-foreground ${canEdit ? 'pr-12' : ''}`}>{plan.title}</h1><p className="mt-1 text-small text-primary-text">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${plan.end_date && plan.end_date > plan.date ? ' (next day)' : ''}`}</p>
           <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
             <CalendarPlus size={14} className="text-muted-foreground" />
             {parseLocalDate(plan.date).toLocaleDateString('en-AU', {
@@ -226,6 +233,8 @@ export function DashboardPage({
           )}
         </div>
 
+        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts} />
+
         {/* Itinerary */}
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
@@ -234,7 +243,7 @@ export function DashboardPage({
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={isHost} onRemove={isHost && stops.length > 1 ? () => removeStop(stop) : undefined} />
+                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
@@ -244,7 +253,7 @@ export function DashboardPage({
               );
             })}
           </div>
-          {isHost && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
+          {canEdit && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
 
         {reviewing && (

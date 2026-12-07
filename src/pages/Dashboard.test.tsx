@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ user: 'host', updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: mocks.user } } }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
@@ -13,13 +13,13 @@ vi.mock('../lib/supabase', async (original) => ({ ...(await original<typeof impo
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
-  fetchRsvps: async () => [], fetchSponsoredVenues: async () => [],
+  fetchRsvps: async () => [], fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
   updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }));
 import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.user = 'host'; editPlan.mockReset();
+  mocks.user = 'host'; mocks.cohosts = []; editPlan.mockReset();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined);
@@ -55,4 +55,19 @@ it('guests see no edit controls', async () => {
   expect(screen.queryByRole('button', { name: 'Edit name, date and time' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Add or change stops/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit stop' })).not.toBeInTheDocument();
+});
+
+it('a co-host gets the edit controls but cannot manage co-hosts (founder, 7 Dec)', async () => {
+  mocks.user = 'friend'; mocks.cohosts = [{ user_id: 'friend', display_name: 'Sam' }];
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByRole('button', { name: 'Edit name, date and time' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Add or change stops/ })).toBeInTheDocument();
+  expect(screen.getByText('Sam (you)')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Stop co-hosting this event' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Add co-host/ })).not.toBeInTheDocument();
+});
+
+it('the host can add co-hosts', async () => {
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByRole('button', { name: /Add co-host/ })).toBeInTheDocument();
 });
