@@ -3,7 +3,9 @@ import { UserPlus, Copy, MoreHorizontal, Check } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from './ui/sheet';
 import { ShareOnSocialDialog } from './ShareOnSocial';
 import { InviteFriendsModal } from './InviteFriendsModal';
-import { buildInviteMessage, getShareUrl, copyToClipboard, shareOrCopy } from '../lib/invite';
+import { buildInviteMessage, getShareUrl, copyToClipboard } from '../lib/invite';
+import { useTwoStepShare } from '../lib/twoStepShare';
+import { ShareLinkStep } from './ShareLinkStep';
 import type { Plan, Stop } from '../lib/supabase';
 
 export function EventShareSheet({ plan, stops, open, onClose, allowInvite = true }: { plan: Plan; stops: Stop[]; open: boolean; onClose: () => void;
@@ -14,17 +16,19 @@ export function EventShareSheet({ plan, stops, open, onClose, allowInvite = true
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const url = plan.canceled ? '' : getShareUrl(plan.id);
-  const message = buildInviteMessage(plan);
+  const message = buildInviteMessage(plan, { time: stops[0]?.time });
+  const quick = useTwoStepShare({ together: true });
   const copy = async () => { if (!url) return; if (await copyToClipboard(url)) setCopied(true); else setError('Clipboard access failed. Select and copy the link below.'); };
   return <><Sheet open={open && !invite && !more} onOpenChange={(value) => !value && onClose()}><SheetContent side="bottom" className="lg:mx-auto lg:max-w-xl"><SheetHeader><SheetTitle>Share your plan</SheetTitle><SheetDescription>Friends count as confirmed guests once they RSVP.</SheetDescription></SheetHeader>
     <div className="my-5 rounded-lg border border-border bg-background p-4"><p className="text-caption text-muted-foreground">{plan.date} · {stops[0]?.time || 'Time to be agreed'}</p>{plan.end_time && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}<h3 className="mt-2 text-heading">{plan.title}</h3><p className="mt-2 text-small text-muted-foreground">{stops.map((s) => s.name).join(' → ')}</p></div>
     <div className="flex items-center gap-2 rounded-md border border-input p-3"><input aria-label="Event share link" readOnly value={url} className="min-w-0 flex-1 border-0 bg-transparent p-0 text-small" /><button className="btn-secondary btn-sm" disabled={!url} onClick={copy}>{copied ? <Check size={16} /> : 'Copy'}</button></div>
     {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
     <div className={`mt-5 grid gap-2 ${allowInvite ? 'grid-cols-4' : 'grid-cols-3'}`}>{allowInvite && <button className="ux-stat items-center px-2 text-small" onClick={() => setInvite(true)}><UserPlus size={20} />Invite</button>}
-      <button className="ux-stat items-center px-2 text-small" disabled={!url} onClick={async () => { try { if (await shareOrCopy(plan.title, message, url) === 'copied') setCopied(true); } catch { setError('Could not share the link.'); } }}><MoreHorizontal size={20} />Quick Share</button>
+      <button className="ux-stat items-center px-2 text-small" disabled={!url || quick.stage === 'busy'} onClick={() => void quick.start({ title: plan.title, text: message, url })}><MoreHorizontal size={20} />Quick Share</button>
       <button className="ux-stat items-center px-2 text-small" disabled={!url} onClick={copy}><Copy size={20} />{copied ? 'Copied' : 'Copy Link'}</button>
       <button className="ux-stat items-center px-2 text-small" disabled={!url} onClick={() => setMore(true)}><MoreHorizontal size={20} />More</button></div>
-    <p className="mt-4 text-small text-muted-foreground">{!url ? 'Public sharing is unavailable.' : plan.guests_can_invite === false ? 'Private event: only people invited in the app can open this link, after signing in.' : 'Anyone with this link can view the event and RSVP without an account.'}</p>
+    <ShareLinkStep share={quick} className="mt-4" />
+    <p className="mt-4 text-small text-muted-foreground">{!url ? 'Public sharing is unavailable.' : plan.guests_can_invite === false ? 'Private event: people need the event password, or an invite in the app.' : 'Anyone with this link can view the event and RSVP without an account.'}</p>
   </SheetContent></Sheet>
     {allowInvite && <InviteFriendsModal open={invite && open} onClose={() => setInvite(false)} planId={plan.id} />}
     <ShareOnSocialDialog open={more && open} onClose={() => setMore(false)} title={plan.title} message={message} url={url} />

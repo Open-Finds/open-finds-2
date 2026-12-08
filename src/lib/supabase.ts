@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeTags } from './taxonomy';
+import { existingPlanKey, planKey } from './myRsvp';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
@@ -439,6 +440,8 @@ export type Stop = {
   user_id: string;
   /** The sponsored venue this stop is, when it was picked from Sponsored Venues. */
   venue_partner_id?: string | null;
+  /** The venue's photo, copied from the saved venue by the database (never sent by the app). */
+  photo_url?: string | null;
 };
 
 export type RsvpStatus = 'pending' | 'in' | 'declined';
@@ -532,17 +535,46 @@ export function sortStopsByTime(stops: Stop[]): Stop[] {
  */
 type SharedPlanPayload = { plan: Plan; stops: Stop[]; rsvps: Rsvp[] } | null;
 
-/** A private event, opened by someone who isn't signed in with an invite (founder, 7 Dec). */
+/** A private event, opened by someone without an invite or the password (founder, 7-8 Dec). */
 export class PrivateEventError extends Error {
-  constructor() { super('This is a private event.'); this.name = 'PrivateEventError'; }
+  constructor(public hasPassword = false) { super('This is a private event.'); this.name = 'PrivateEventError'; }
 }
 
 async function fetchSharedPlanPayload(planId: string): Promise<SharedPlanPayload> {
-  const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId });
+  // This phone's pass, if it entered a private event's password.
+  const key = existingPlanKey(planId);
+  const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId, ...(key ? { p_guest_key: key } : {}) });
   if (error) throw error;
-  // The database says only that the event is private, and nothing else about it.
-  if (data && (data as { private?: boolean }).private) throw new PrivateEventError();
+  // The database says only that the event is private (and whether a password opens it), nothing else.
+  const locked = data as { private?: boolean; has_password?: boolean } | null;
+  if (locked?.private) throw new PrivateEventError(!!locked.has_password);
   return (data ?? null) as SharedPlanPayload;
+}
+
+/** Someone with the link types a private event's password. True when it opens. */
+export async function unlockPrivatePlan(planId: string, password: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('unlock_private_plan', { p_plan: planId, p_password: password, p_guest_key: planKey(planId) });
+  if (error) throw new Error(error.message || 'Could not check the password.');
+  return data === true;
+}
+
+/** Host only: the private event's password, or null when there is none. */
+export async function getPlanPassword(planId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('get_plan_password', { p_plan: planId });
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+
+/** Host only: set, change or (with '') remove the password. */
+export async function setPlanPassword(planId: string, password: string): Promise<void> {
+  const { error } = await supabase.rpc('set_plan_password', { p_plan: planId, p_password: password });
+  if (error) throw new Error(error.message || 'Could not save the password.');
+}
+
+/** Host or co-host: remove a guest and their access. */
+export async function removePlanGuest(rsvpId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_plan_guest', { p_rsvp_id: rsvpId });
+  if (error) throw new Error(error.message || 'Could not remove this guest.');
 }
 
 export async function fetchPlan(id: string) {
@@ -598,6 +630,42 @@ export async function fetchRsvps(planId: string) {
 
   const shared = await fetchSharedPlanPayload(planId);
   return (shared?.rsvps ?? []) as Rsvp[];
+}
+
+/** Splits a long id list so each request stays short (and under the 1000-row page). */
+function chunks<T>(items: T[], size = 40): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * How many stops each plan has, in one request per 40 plans instead of one
+ * per plan (the Calendar was slow with many events, founder 8 Dec). Plans
+ * with no rows readable here are left out: the caller decides whether that
+ * means none, or a shared plan to read another way.
+ */
+export async function fetchStopCounts(planIds: string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('plan_id').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as { plan_id: string }[]) counts.set(row.plan_id, (counts.get(row.plan_id) ?? 0) + 1);
+  }));
+  return counts;
+}
+
+/** Every RSVP for many plans, grouped by plan, in one request per 40 plans. Same rule as fetchStopCounts. */
+export async function fetchRsvpsForPlans(planIds: string[]): Promise<Map<string, Rsvp[]>> {
+  const byPlan = new Map<string, Rsvp[]>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('rsvps').select('*').in('plan_id', part).order('created_at', { ascending: true });
+    if (error) throw error;
+    for (const row of (data ?? []) as Rsvp[]) byPlan.set(row.plan_id, [...(byPlan.get(row.plan_id) ?? []), row]);
+  }));
+  return byPlan;
 }
 
 export async function insertRsvp(

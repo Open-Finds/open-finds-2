@@ -10,7 +10,7 @@ it('puts Quick Find in the middle and Create a plan where Discover was', async (
   render(<MainNavigation view="home" onChange={onChange} onQuickFind={onQuickFind} />);
   const bottom = screen.getByRole('navigation', { name: 'Primary' });
   const labels = [...bottom.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
-  expect(labels).toEqual(['Home', 'Saved', 'Quick Find', 'Plans', 'Create plans']);
+  expect(labels).toEqual(['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans']);
   expect(screen.queryByRole('button', { name: 'Discover' })).not.toBeInTheDocument();
   await user.click(screen.getAllByRole('button', { name: 'Quick Find' })[0]);
   expect(onQuickFind).toHaveBeenCalledTimes(1);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, PartyPopper, X } from 'lucide-react';
 import { changeRsvp, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan } from '../lib/supabase';
-import { newGuestKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
+import { planKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
 import { Confetti } from './Confetti';
 
 /**
@@ -31,7 +31,8 @@ export function RsvpForm({ plan, signedInName, onAnswered }: { plan: Plan; signe
         await changeRsvp(mine.id, mine.key, status, status === 'declined' ? reason.trim() : undefined);
         saved = { ...mine, status };
       } else {
-        const key = newGuestKey();
+        // The same key as a private event's password pass, so removing the guest also locks this phone out.
+        const key = planKey(plan.id);
         const created = await insertRsvp({ plan_id: plan.id, name: who, status, decline_reason: status === 'declined' ? reason.trim() || null : null, guest_key: key });
         saved = { id: created.id, key, name: who, status };
         if (!signedInName) setGuestName(who);

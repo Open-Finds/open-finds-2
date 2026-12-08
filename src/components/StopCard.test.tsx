@@ -31,3 +31,13 @@ it('removes a stop after asking once', async () => {
   await user.click(screen.getByRole('button', { name: /^Remove$/ }));
   expect(remove).toHaveBeenCalledOnce();
 });
+
+it('shows the venue photo with the stop number, like the planner rows (founder, 8 Dec)', () => {
+  const { container, rerender } = render(<StopCard stop={{ ...stop, photo_url: 'https://lh3.googleusercontent.com/x' }} index={1} onSaved={vi.fn()} canEdit={false} />);
+  expect(container.querySelector('img')).toHaveAttribute('src', 'https://lh3.googleusercontent.com/x');
+  expect(screen.getByText('2')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit stop' })).not.toBeInTheDocument();
+  rerender(<StopCard stop={stop} index={1} onSaved={vi.fn()} />);
+  expect(container.querySelector('img')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Edit stop' })).toBeInTheDocument();
+});

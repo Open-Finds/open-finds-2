@@ -252,11 +252,11 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('labels the cards Your saves and The Unsaved', async () => {
+  it('labels the cards Your saved venues and The Unsaved', async () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(screen.getByText('Your saves')).toBeInTheDocument();
+    expect(screen.getByText('Your saved venues')).toBeInTheDocument();
     expect(screen.getByText('The Unsaved')).toBeInTheDocument();
   });
 
@@ -390,9 +390,9 @@ describe('QuickFind overlay', () => {
     const user = userEvent.setup();
     mocks.search.mockResolvedValueOnce([{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.87, lon: 151.21 }]);
     show();
-    expect(await screen.findByRole('heading', { name: 'Your latest saves' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Your latest saved venues' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown{Enter}');
-    const row = await screen.findByRole('region', { name: 'Your saves near Newtown' });
+    const row = await screen.findByRole('region', { name: 'Your saved venues near Newtown' });
     expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Open Sweet Spot', 'Open Closer Diner', 'Open Old Faithful']);
     await user.click(within(row).getByRole('button', { name: 'Open Sweet Spot' }));
     expect(screen.getByRole('dialog', { name: 'Venue page Sweet Spot' })).toBeInTheDocument();
@@ -404,7 +404,7 @@ describe('QuickFind overlay', () => {
     mocks.search.mockResolvedValueOnce([{ name: 'Sydney', address: 'Sydney NSW, Australia', lat: -33.87, lon: 151.21 }]);
     render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} onSeeSaved={onSeeSaved} />);
     await user.type(screen.getByLabelText('Suburb or postcode'), 'Sydney{Enter}');
-    const row = await screen.findByRole('region', { name: 'Your saves near Sydney' });
+    const row = await screen.findByRole('region', { name: 'Your saved venues near Sydney' });
     await user.click(within(row).getByRole('button', { name: /See more/ }));
     expect(onSeeSaved).toHaveBeenCalledWith('Sydney');
   });
@@ -416,7 +416,7 @@ describe('QuickFind overlay', () => {
 
   it('makes every card in the saves row the same size', async () => {
     show();
-    const row = await screen.findByRole('region', { name: 'Your latest saves' });
+    const row = await screen.findByRole('region', { name: 'Your latest saved venues' });
     for (const card of within(row).getAllByRole('button', { name: /^Open / })) {
       expect(card.className).toContain('h-full');
       expect(card.closest('li')!.className).toContain('flex');

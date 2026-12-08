@@ -15,6 +15,8 @@ import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 import { addressUnchecked } from '../lib/venuePage';
+import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
+import { OfflineNote } from '../components/OfflineNote';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -33,41 +35,65 @@ export function HomeDashboard({
 }) {
   const { displayName, session } = useAuth();
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [venues, setVenues] = useState<SavedVenue[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  // Kept on the phone (founder, 8 Dec): Home shows the last copy at once and
+  // refreshes behind it. "venues" is the same copy the Venues tab keeps.
+  const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
+  const [plans, setPlans] = useCachedState<Plan[]>('home:plans', []);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(() => hasCached('home:plans') ? 'ready' : 'loading');
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [nextTime, setNextTime] = useState('');
-  const [going, setGoing] = useState<Rsvp[] | null>(null);
+  const online = useOnline();
+  const [nextExtra, setNextExtra] = useCachedState<{ id: string; time: string; going: Rsvp[] | null }>('home:next', { id: '', time: '', going: null });
   const [savingFavourite, setSavingFavourite] = useState<string | null>(null);
   const [favouriteError, setFavouriteError] = useState(false);
 
   useEffect(() => {
     let live = true;
-    Promise.all([fetchSavedVenues(), fetchAllPlans(), fetchInvitedPlanIds().then(fetchPlansByIds)]).then(([saved, own, invited]) => {
+    setRefreshFailed(false);
+    // Saved venues and plans each show as soon as they arrive, not when both have.
+    const venuesDone = fetchSavedVenues().then(saved => { if (live) setVenues(saved); });
+    const plansDone = Promise.all([fetchAllPlans(), fetchInvitedPlanIds().then(fetchPlansByIds)]).then(([own, invited]) => {
       if (!live) return;
-      setVenues(saved);
       setPlans([...new Map([...own, ...invited].map(plan => [plan.id, plan])).values()]
         .filter(plan => !plan.canceled && plan.date >= localDate()).sort((a, b) => a.date.localeCompare(b.date)));
       setState('ready');
-    }, () => { if (live) setState('error'); });
+    });
+    Promise.all([venuesDone, plansDone]).catch(() => {
+      if (!live) return;
+      // With a copy on screen, say so quietly instead of replacing it with an error.
+      if (hasCached('home:plans')) { setState('ready'); setRefreshFailed(true); } else setState('error');
+    });
     return () => { live = false; };
-  }, [retry]);
+  }, [retry, setPlans, setVenues]);
+  // Quietly up to date when the signal comes back or the app is reopened.
+  useRefreshOnReturn(() => setRetry(count => count + 1));
 
-  const next = plans[0];
+  // The copy may be from yesterday: past plans drop off straight away.
+  const today = localDate();
+  const upcoming = plans.filter(plan => plan.date >= today);
+  const next = upcoming[0];
   const nextId = next?.id;
+  const nextTime = nextExtra.id === nextId ? nextExtra.time : '';
+  const going = nextExtra.id === nextId ? nextExtra.going : null;
   useEffect(() => {
     if (!nextId) return;
     let live = true;
-    void fetchStops(nextId).then(stops => {
-      const first = sortStops(stops)[0];
-      if (live && first?.time) setNextTime(formatTime(first.time));
-    }).catch(() => {});
-    void fetchRsvps(nextId).then(rsvps => {
-      if (live) setGoing(rsvps.filter(rsvp => rsvp.status === 'in'));
-    }).catch(() => {});
+    void Promise.all([
+      fetchStops(nextId).then(stops => sortStops(stops)[0]?.time).catch(() => undefined),
+      fetchRsvps(nextId).then(rsvps => rsvps.filter(rsvp => rsvp.status === 'in')).catch(() => undefined),
+    ]).then(([time, people]) => {
+      if (!live) return;
+      setNextExtra(prev => {
+        const same = prev.id === nextId;
+        return {
+          id: nextId,
+          time: time ? formatTime(time) : time === undefined && same ? prev.time : '',
+          going: people ?? (same ? prev.going : null),
+        };
+      });
+    });
     return () => { live = false; };
-  }, [nextId]);
+  }, [nextId, retry, setNextExtra]);
 
   const updateVenue = (updated: SavedVenue) => setVenues(current => current.map(venue => venue.id === updated.id ? updated : venue));
   const toggleFavourite = async (venue: SavedVenue) => {
@@ -116,6 +142,7 @@ export function HomeDashboard({
         </span>
       </div>
 
+      {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}
       {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
@@ -145,15 +172,16 @@ export function HomeDashboard({
               <strong className="reference-stroke">{venues.length}</strong><Bookmark aria-hidden /><span>Saved venues</span>
             </button>
             <button type="button" className="reference-panel reference-stat" onClick={onEvents}>
-              <strong>{plans.length}</strong><CalendarDays aria-hidden /><span>Upcoming events</span>
+              <strong>{upcoming.length}</strong><CalendarDays aria-hidden /><span>Upcoming events</span>
             </button>
           </div>
 
-          <section className="reference-panel reference-progress" aria-labelledby="turned-real">
-            <div><strong>{visited}/{venues.length}</strong><h2 id="turned-real">Turned real</h2></div>
-            <p>{percentage}% of saved venues visited</p>
-            <progress aria-label="Saved venues visited" value={visited} max={venues.length || 1} />
-          </section>
+          {/* Tap to turn more saves real: opens Create plan (founder, 8 Dec). */}
+          <button type="button" className="reference-panel reference-progress w-full text-left" onClick={() => onPlan()} aria-label={`Turned real: ${visited} of ${venues.length} saved venues visited. Create a plan`}>
+            <span><strong>{visited}/{venues.length}</strong><span className="reference-progress-title">Turned real</span></span>
+            <span className="reference-progress-note">{percentage}% of saved venues visited<ChevronRight size={16} aria-hidden /></span>
+            <progress aria-hidden value={visited} max={venues.length || 1} />
+          </button>
 
           <section className="reference-recommendations" aria-labelledby="ready-title">
             <div className="reference-section-heading">
