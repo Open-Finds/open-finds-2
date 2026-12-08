@@ -230,6 +230,13 @@ it('the pop-up sits in the middle and does not open the keyboard until a box is 
   expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
   expect(dialog.className).toContain('top-1/2');
   expect(dialog.className).not.toContain('bottom-0');
+  // Date (Start, Finish) then Time (Start, Finish), side by side (founder, 8 Dec).
+  const date = within(screen.getByRole('group', { name: /^Date/ }));
+  const time = within(screen.getByRole('group', { name: /^Time/ }));
+  expect(date.getByLabelText('Start date')).toBeInTheDocument();
+  expect(date.getByLabelText('Finish date')).toBeInTheDocument();
+  expect(time.getByLabelText('Start time')).toBeInTheDocument();
+  expect(time.getByLabelText('Finish time')).toBeInTheDocument();
 });
 
 it('a new plan starts with the pop-up: details first, then Randomise or Saved venues (founder, 8 Dec)', async () => {

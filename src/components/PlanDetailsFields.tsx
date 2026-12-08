@@ -18,22 +18,32 @@ export function PlanDetailsFields({ value, onChange, namePlaceholder = 'Give it 
       <input id={`${id}-name`} className="ux-field mt-2 w-full" value={value.name} maxLength={120} placeholder={namePlaceholder}
         onChange={(e) => set({ name: e.target.value })} />
     </div>
+    {/* Date, then Time, each with Start and Finish side by side (founder, 8 Dec). */}
     <fieldset>
-      <legend className="text-label">Starts{optional}</legend>
+      <legend className="text-label">Date{optional}</legend>
       <div className="mt-2 grid grid-cols-2 gap-3">
-        <input type="date" aria-label="Start date" className="ux-field w-full min-w-0" value={value.date}
-          onChange={(e) => set({ date: e.target.value, ...(value.endDate && e.target.value > value.endDate ? { endDate: e.target.value } : {}) })} />
-        <input type="time" aria-label="Start time" className="ux-field w-full min-w-0" value={value.startTime} onChange={(e) => set({ startTime: e.target.value })} />
+        <label className="min-w-0 text-small text-muted-foreground">Start
+          <input type="date" aria-label="Start date" className="ux-field mt-1 w-full min-w-0" value={value.date}
+            onChange={(e) => set({ date: e.target.value, ...(value.endDate && e.target.value > value.endDate ? { endDate: e.target.value } : {}) })} />
+        </label>
+        <label className="min-w-0 text-small text-muted-foreground">Finish
+          <input type="date" aria-label="Finish date" className="ux-field mt-1 w-full min-w-0" value={value.endDate} min={value.date || localDate()}
+            onChange={(e) => set({ endDate: e.target.value })} />
+        </label>
       </div>
-      <p className="mt-1 text-small text-muted-foreground">Today at 7:00 pm if blank.</p>
+      <p className="mt-1 text-small text-muted-foreground">Today if blank.</p>
     </fieldset>
     <fieldset>
-      <legend className="text-label">Finishes{optional}</legend>
+      <legend className="text-label">Time{optional}</legend>
       <div className="mt-2 grid grid-cols-2 gap-3">
-        <input type="date" aria-label="Finish date" className="ux-field w-full min-w-0" value={value.endDate} min={value.date || localDate()}
-          onChange={(e) => set({ endDate: e.target.value })} />
-        <input type="time" aria-label="Finish time" className="ux-field w-full min-w-0" value={value.endTime} onChange={(e) => set({ endTime: e.target.value })} />
+        <label className="min-w-0 text-small text-muted-foreground">Start
+          <input type="time" aria-label="Start time" className="ux-field mt-1 w-full min-w-0" value={value.startTime} onChange={(e) => set({ startTime: e.target.value })} />
+        </label>
+        <label className="min-w-0 text-small text-muted-foreground">Finish
+          <input type="time" aria-label="Finish time" className="ux-field mt-1 w-full min-w-0" value={value.endTime} onChange={(e) => set({ endTime: e.target.value })} />
+        </label>
       </div>
+      <p className="mt-1 text-small text-muted-foreground">Starts at 7:00 pm if blank.</p>
     </fieldset>
   </div>;
 }
