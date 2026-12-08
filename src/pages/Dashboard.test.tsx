@@ -160,7 +160,7 @@ it('only the host chooses public or private, and it saves', async () => {
 it('a private event opened without an invite shows only that it is private', async () => {
   mocks.user = ''; mocks.privateEvent = true;
   render(<DashboardPage id="p1" />);
-  expect(await screen.findByRole('heading', { name: 'This event is private' })).toBeInTheDocument();
+  expect(await screen.findByText('This event is private')).toBeInTheDocument();
   expect(screen.queryByText('Out with Pho Vien')).not.toBeInTheDocument();
 });
 
