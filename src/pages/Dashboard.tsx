@@ -11,6 +11,7 @@ import {
   fetchPlanCohosts,
   updatePlan,
   PrivateEventError,
+  removePlanGuest,
   type PlanCohost,
   type Plan,
   type Stop,
@@ -19,7 +20,7 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
@@ -27,6 +28,7 @@ import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { PrivateEvent } from '../components/PrivateEvent';
+import { EventPassword } from '../components/EventPassword';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -53,7 +55,11 @@ export function DashboardPage({
   const { session, displayName } = useAuth();
   const [privacyError, setPrivacyError] = useState('');
   const [loadError, setLoadError] = useState(false);
-  const [privateEvent, setPrivateEvent] = useState(false);
+  // Locked private event: null, or whether a password would open it.
+  const [privateEvent, setPrivateEvent] = useState<{ hasPassword: boolean } | null>(null);
+  const [reload, setReload] = useState(0);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [guestError, setGuestError] = useState('');
   const [plan, setPlan] = useState<Plan | null>(null);
   const [stops, setStops] = useState<Stop[]>([]);
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
@@ -81,6 +87,7 @@ export function DashboardPage({
   useEffect(() => {
     let active = true;
     (async () => {
+      setPrivateEvent(null);
       try {
         const [p, s, r] = await Promise.all([
           fetchPlan(id),
@@ -93,14 +100,14 @@ export function DashboardPage({
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
-      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent(true); else setLoadError(true); } } finally {
+      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else setLoadError(true); } } finally {
         if (active) setLoading(false);
       }
     })();
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, reload]);
 
   if (loading) {
     return (
@@ -109,7 +116,8 @@ export function DashboardPage({
       </div>
     );
   }
-  if (privateEvent) return <PrivateEvent signedIn={!!session} onBack={onBack} />;
+  if (privateEvent) return <PrivateEvent planId={id} hasPassword={privateEvent.hasPassword} signedIn={!!session} onBack={onBack}
+    onUnlocked={() => { setLoading(true); setReload((n) => n + 1); }} />;
   if (loadError) return <div className="ux-page"><p role="alert">Could not load this event.</p><button className="btn-outline mt-4" onClick={onBack}>Back to events</button></div>;
   if (!plan) {
     return (
@@ -132,6 +140,13 @@ export function DashboardPage({
   const canShare = canEdit || isPublic;
   const canInviteInApp = canEdit || (!!session && isPublic);
   const reloadRsvps = () => { void fetchRsvps(id).then(setRsvps, () => {}); };
+  // Private events: the host or a co-host can remove a guest, which also takes away their access (founder, 8 Dec).
+  const canRemoveGuests = canEdit && !isPublic;
+  const removeGuest = async (r: Rsvp) => {
+    if (removing !== r.id) { setRemoving(r.id); setGuestError(''); return; }
+    try { await removePlanGuest(r.id); setRsvps((list) => list.filter((x) => x.id !== r.id)); setRemoving(null); }
+    catch (e) { setGuestError(e instanceof Error ? e.message : 'Could not remove this guest.'); }
+  };
   const setPublic = async (value: boolean) => {
     setPrivacyError('');
     const before = plan;
@@ -193,6 +208,8 @@ export function DashboardPage({
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
+        {/* A private event's password, so people without the app can open it (host only, founder 8 Dec). */}
+        {isHost && !isPublic && <EventPassword planId={plan.id} />}
 
         {/* Countdown: the date and time are already on the card above. */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -251,10 +268,17 @@ export function DashboardPage({
                       <Clock3 size={16} /> Pending
                     </span>
                   )}
+                  {canRemoveGuests && !r.is_host && (removing === r.id
+                    ? <span className="ml-2 flex shrink-0 gap-1">
+                      <button className="btn-destructive btn-sm" onClick={() => void removeGuest(r)}>Remove</button>
+                      <button className="btn-ghost btn-sm" onClick={() => setRemoving(null)}>Keep</button>
+                    </span>
+                    : <button className="btn-ghost ml-1 size-11 shrink-0 p-0 text-destructive-text" aria-label={`Remove ${r.name} from this event`} onClick={() => void removeGuest(r)}><Trash2 size={16} /></button>)}
                 </li>
               ))}
             </ul>
           )}
+          {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
         </div>

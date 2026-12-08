@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removeGuest: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
@@ -13,13 +13,14 @@ vi.mock('../lib/supabase', async (original) => { const real = await original<typ
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
-  fetchRsvps: async () => [], fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
+  fetchRsvps: async () => mocks.rsvps, fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
+  removePlanGuest: mocks.removeGuest, getPlanPassword: async () => 'tacos', setPlanPassword: vi.fn(),
   updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }; });
 import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; editPlan.mockReset(); localStorage.clear();
+  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined);
@@ -152,4 +153,42 @@ it('guests never see the public or private choice', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' });
   expect(screen.queryByRole('switch', { name: 'Private event' })).not.toBeInTheDocument();
+});
+
+const guests = () => [
+  { id: 'r0', plan_id: 'p1', name: 'Robert', status: 'in', is_host: true, created_at: '' },
+  { id: 'r1', plan_id: 'p1', name: 'Kim', status: 'in', is_host: false, created_at: '' }];
+
+it('on a private event, a co-host removes a guest after confirming (founder, 8 Dec)', async () => {
+  mocks.user = 'friend'; mocks.cohosts = [{ user_id: 'friend', display_name: 'Sam' }]; mocks.isPublic = false; mocks.rsvps = guests();
+  const user = userEvent.setup();
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  expect(await screen.findByText('Kim')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove Robert from this event' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Remove Kim from this event' }));
+  expect(mocks.removeGuest).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(mocks.removeGuest).toHaveBeenCalledWith('r1'));
+  expect(screen.queryByText('Kim')).not.toBeInTheDocument();
+  // Co-hosts never see the password.
+  expect(screen.queryByRole('heading', { name: 'Event password' })).not.toBeInTheDocument();
+});
+
+it('public events and guests have no remove buttons', async () => {
+  mocks.rsvps = guests();
+  const { unmount } = render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await screen.findByText('Kim');
+  expect(screen.queryByRole('button', { name: /Remove Kim/ })).not.toBeInTheDocument();
+  unmount();
+  mocks.user = 'guest'; mocks.isPublic = false;
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await screen.findByText('Kim');
+  expect(screen.queryByRole('button', { name: /Remove Kim/ })).not.toBeInTheDocument();
+});
+
+it('the host of a private event sees its password', async () => {
+  mocks.isPublic = false;
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByRole('heading', { name: 'Event password' })).toBeInTheDocument();
+  expect(await screen.findByText('tacos')).toBeInTheDocument();
 });
