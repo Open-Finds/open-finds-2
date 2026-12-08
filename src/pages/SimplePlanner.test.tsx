@@ -224,6 +224,15 @@ it('editing keeps the times set on the itinerary page when the start time is unc
   expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => s.time)).toEqual(['18:00', '20:15']);
 });
 
+it('the pop-up sits in the middle and does not open the keyboard until a box is tapped (founder, 8 Dec)', async () => {
+  renderPlanner();
+  const dialog = await screen.findByRole('dialog', { name: 'Start your plan' });
+  await waitFor(() => expect(dialog).toHaveFocus());
+  expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
+  expect(dialog.className).toContain('top-1/2');
+  expect(dialog.className).not.toContain('bottom-0');
+});
+
 it('a new plan starts with the pop-up: details first, then Randomise or Saved venues (founder, 8 Dec)', async () => {
   renderPlanner(); const user = userEvent.setup();
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));

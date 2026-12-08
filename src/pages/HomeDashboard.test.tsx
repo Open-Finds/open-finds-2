@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HomeDashboard } from './HomeDashboard';
+import { flushCache, resetCacheForTests } from '../lib/cache';
 
 const api = vi.hoisted(() => ({
   fetchSavedVenues: vi.fn(),
@@ -27,6 +28,8 @@ const props = () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetCacheForTests();
+  localStorage.clear();
   api.fetchSavedVenues.mockResolvedValue([]);
   api.fetchAllPlans.mockResolvedValue([]);
   api.fetchInvitedPlanIds.mockResolvedValue([]);
@@ -72,4 +75,23 @@ it('connects dashboard actions to the selected event, venue and navigation', asy
   expect(actions.onPlan).toHaveBeenCalledWith('saved', venue);
   expect(api.updateSavedVenue).toHaveBeenCalledWith('venue-1', { tags: ['casual', 'Favourite'] });
   expect(screen.getByRole('button', { name: 'Favourite Supper Club' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('shows the copy kept on the phone straight away when it cannot refresh (founder, 8 Dec)', async () => {
+  api.fetchSavedVenues.mockResolvedValue([venue]);
+  api.fetchAllPlans.mockResolvedValue([{ id: 'event-1', title: 'Dinner', date: '2099-10-17', location: 'Bankstown' }]);
+  api.fetchStops.mockResolvedValue([]);
+  api.fetchRsvps.mockResolvedValue([]);
+  const first = render(<HomeDashboard {...props()} />);
+  await screen.findByRole('button', { name: /Dinner/ });
+  flushCache();
+  first.unmount();
+  // The app is closed and opened again with no signal.
+  resetCacheForTests();
+  api.fetchSavedVenues.mockRejectedValue(new Error('offline'));
+  api.fetchAllPlans.mockRejectedValue(new Error('offline'));
+  render(<HomeDashboard {...props()} />);
+  expect(screen.getByRole('button', { name: /Dinner/ })).toBeInTheDocument();
+  expect(screen.queryByText(/Getting your next good plan ready/)).not.toBeInTheDocument();
+  expect(await screen.findByText(/Showing your last copy/)).toBeInTheDocument();
 });

@@ -632,6 +632,42 @@ export async function fetchRsvps(planId: string) {
   return (shared?.rsvps ?? []) as Rsvp[];
 }
 
+/** Splits a long id list so each request stays short (and under the 1000-row page). */
+function chunks<T>(items: T[], size = 40): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * How many stops each plan has, in one request per 40 plans instead of one
+ * per plan (the Calendar was slow with many events, founder 8 Dec). Plans
+ * with no rows readable here are left out: the caller decides whether that
+ * means none, or a shared plan to read another way.
+ */
+export async function fetchStopCounts(planIds: string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('plan_id').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as { plan_id: string }[]) counts.set(row.plan_id, (counts.get(row.plan_id) ?? 0) + 1);
+  }));
+  return counts;
+}
+
+/** Every RSVP for many plans, grouped by plan, in one request per 40 plans. Same rule as fetchStopCounts. */
+export async function fetchRsvpsForPlans(planIds: string[]): Promise<Map<string, Rsvp[]>> {
+  const byPlan = new Map<string, Rsvp[]>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('rsvps').select('*').in('plan_id', part).order('created_at', { ascending: true });
+    if (error) throw error;
+    for (const row of (data ?? []) as Rsvp[]) byPlan.set(row.plan_id, [...(byPlan.get(row.plan_id) ?? []), row]);
+  }));
+  return byPlan;
+}
+
 export async function insertRsvp(
   rsvp: Omit<Rsvp, 'id' | 'created_at' | 'decline_reason' | 'user_id' | 'auth_uid'> & {
     decline_reason?: string | null;

@@ -295,7 +295,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     </>}
 
     {/* Start your plan (founder, 8 Dec): closing it leaves Create plan. */}
-    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent aria-describedby="start-plan-note">
+    {/* In the middle of the screen; the keyboard only opens when a box is tapped,
+        and the tapped box scrolls into view above it (founder, 8 Dec). */}
+    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby="start-plan-note"
+      onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true }); }}
+      onFocus={(e) => { const box = e.target; if (box instanceof HTMLInputElement) setTimeout(() => box.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300); }}>
       <DialogHeader><DialogTitle>Start your plan</DialogTitle>
       <DialogDescription id="start-plan-note">Everything here is optional. You can change it before you finalise.</DialogDescription></DialogHeader>
       <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
@@ -307,7 +311,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       </div>
     </DialogContent></Dialog>
 
-    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
+    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent centered>{editPlanId ? <>
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
       <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
       <button className="btn-primary" onClick={() => { finished.current = true; onDirty(false); onCancel(); }}>Leave without saving</button>
