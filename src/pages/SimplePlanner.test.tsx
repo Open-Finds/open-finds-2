@@ -51,9 +51,8 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
   expect(itinerary().getByText('d0 Test St')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /Reshuffle/ }));
   expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
+  // Create plan saves straight away: no separate Finalise page (founder, 8 Dec).
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
-  expect(screen.getByRole('heading', { name: 'Finalise plan' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   const plan = sent();
   expect(plan.name).toMatch(/^Out with /);
@@ -86,8 +85,12 @@ it('adding a category and randomising again adds a venue for it (founder phone t
   expect(itinerary().getByText('Cafe One')).toBeInTheDocument();
 });
 
-it('saved venues: tap venues, set the details, and finalise', async () => {
+it('saved venues: set the details in the pop-up, tap venues, and create', async () => {
   renderPlanner(); const user = userEvent.setup();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  await user.type(dialog.getByLabelText(/Event name/), 'Saturday');
+  await user.type(dialog.getByLabelText('Start time'), '18:00');
+  await user.type(dialog.getByLabelText('Finish time'), '01:00');
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Add Food Two' }));
@@ -96,10 +99,6 @@ it('saved venues: tap venues, set the details, and finalise', async () => {
   screen.getByRole('button', { name: /^Reorder Food Two, stop 2 of 2/ }).focus();
   await user.keyboard('{ArrowUp}');
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
-  await user.type(screen.getByLabelText(/Event name/), 'Saturday');
-  await user.type(screen.getByLabelText('Start time'), '18:00');
-  await user.type(screen.getByLabelText('Finish time'), '01:00');
-  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   const plan = sent();
   expect(plan.name).toBe('Saturday');
@@ -134,8 +133,8 @@ it('keeps the venues and shows the problem when finalising fails', async () => {
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
-  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
+  expect(screen.getByRole('button', { name: 'Remove Cafe One' })).toBeInTheDocument();
   expect(done).not.toHaveBeenCalled();
 });
 
@@ -252,8 +251,7 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   await user.click(screen.getByRole('radio', { name: /Saved venues/ }));
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
-  expect(screen.getByLabelText('Finish date')).toHaveValue('2026-12-13');
-  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
+  expect(screen.queryByRole('heading', { name: 'Finalise plan' })).not.toBeInTheDocument();
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent()).toMatchObject({ name: 'Birthday weekend', date: '2026-12-11', startTime: '18:00', endTime: '11:00', endDate: '2026-12-13' });
 });

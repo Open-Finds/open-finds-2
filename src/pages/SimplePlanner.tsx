@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -25,8 +25,9 @@ import { DEFAULT_START, detailsProblem } from '../lib/planDetails';
  * start and finish date and time, all optional, then Randomise or Saved venues.
  * Randomise: choose up to six categories, randomise, reshuffle until happy.
  * Saved venues: tap venues to add them. The switch at the top stays, in case
- * they change their mind. Then the details page to check them, and Finalise
- * plan, which opens the existing itinerary page.
+ * they change their mind. Create plan saves it straight away and opens the
+ * itinerary page: the pop-up already asked for the details, so there is no
+ * separate Finalise page (founder, 8 Dec). They can be changed on the event page.
  * Editing a plan (the pencil on the itinerary page) opens here too, with its
  * stops already in (founder, 7 Dec).
  */
@@ -74,7 +75,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [placeNote, setPlaceNote] = useState('');
   const suburbs = useMemo(() => suburbsOf(saved), [saved]);
   useEffect(() => { try { localStorage.setItem(startKey(owner), JSON.stringify({ place, minutes })); } catch { /* optional */ } }, [owner, place, minutes]);
-  const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -199,7 +199,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         pendingPlanId.current = created; persistPlannerDraft(owner, { ...final, pendingPlanId: created });
       });
       finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false); onDone(id);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not finalise this plan. Your venues are kept.'); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not create this plan. Your venues are kept.'); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }
     finally { setBusy(false); }
   };
 
@@ -215,12 +215,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
   return <main className="ux-page planner-page" data-bar={stops.length > 0}>
     <header className="mb-6 flex items-center justify-between gap-3">
-      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit stops' : step === 'pick' ? 'Create plan' : 'Finalise plan'}</h1></div>
+      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit stops' : 'Create plan'}</h1></div>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
 
-    {step === 'pick' ? <>
       <SegmentedControl ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full grid-cols-2"
         options={[{ value: 'random', label: 'Randomise', icon: Shuffle }, { value: 'saved', label: 'Saved venues', icon: Bookmark }]} />
 
@@ -275,24 +274,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {editPlanId
           // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
           ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
-          : <button type="button" className="btn-primary shrink-0" onClick={() => { setError(''); setStep('details'); window.scrollTo({ top: 0 }); }}>Create plan</button>}
+          : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
       </div>}
-    </> : <>
-      <button type="button" className="btn-ghost -ml-2 mb-4" onClick={() => setStep('pick')}><ArrowLeft size={16} />Back to venues</button>
-      <div className="max-w-xl space-y-5">
-        <PlanDetailsFields value={details} onChange={setDetails} namePlaceholder={suggestedName} />
-        <section aria-labelledby="summary-heading"><h2 id="summary-heading" className="mb-2 text-heading">Itinerary</h2>
-          <ol className="space-y-2">{stops.map((s, i) => <li key={venueKey(s)} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-            <span className="w-16 shrink-0 text-small text-muted-foreground tabular-nums">{timesFrom(details.startTime || DEFAULT_START)[i]}</span>
-            <span className="min-w-0"><span className="block truncate text-label">{s.name}</span><span className="block truncate text-small text-muted-foreground">{s.address}</span></span></li>)}</ol>
-          <p className="mt-2 text-small text-muted-foreground">Stops are 90 minutes apart. You can change times on the itinerary page.</p>
-        </section>
-      </div>
-      <div className="ux-action-bar shadow-2" role="region" aria-label="Finalise this plan">
-        <p className="min-w-0 truncate text-label">{details.name.trim() || suggestedName}</p>
-        <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Finalise plan'}</button>
-      </div>
-    </>}
 
     {/* Start your plan (founder, 8 Dec): closing it leaves Create plan. */}
     {/* In the middle of the screen; the keyboard only opens when a box is tapped,
@@ -301,7 +284,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true }); }}
       onFocus={(e) => { const box = e.target; if (box instanceof HTMLInputElement) setTimeout(() => box.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300); }}>
       <DialogHeader><DialogTitle>Start your plan</DialogTitle>
-      <DialogDescription id="start-plan-note">Everything here is optional. You can change it before you finalise.</DialogDescription></DialogHeader>
+      <DialogDescription id="start-plan-note">Everything here is optional. You can change it later on the event page.</DialogDescription></DialogHeader>
       <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
       {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}
       <p className="text-label">How do you want to pick venues?</p>
