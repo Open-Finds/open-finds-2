@@ -46,7 +46,7 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
         {plan.cover_url && <button type="button" className="ux-icon bg-card/90 text-destructive-text" disabled={busy} aria-label="Remove event photo" onClick={() => void run(() => clearEventPhoto(plan))}><Trash2 size={16} /></button>}
         <button type="button" className="ux-icon bg-card/90 text-primary-text" disabled={busy} aria-label={plan.cover_url ? 'Change event photo' : 'Add event photo'} onClick={() => input.current?.click()}><Camera size={18} /></button>
       </div>}
-      {busy && <p role="status" className="absolute inset-x-0 top-[calc(env(safe-area-inset-top,0px)+5rem)] mx-auto w-fit rounded-full bg-card px-3 py-1 text-small">Saving photo…</p>}
+      {busy && <p role="status" className="absolute inset-x-0 top-[calc(env(safe-area-inset-top,0px)+5rem)] mx-auto w-fit rounded-full bg-card px-3 py-1 text-small">Saving photoâ€¦</p>}
     </div>
     {error && <p role="alert" className="event-cover-error mt-2 rounded-md bg-card px-3 py-2 text-small text-destructive-text">{error}</p>}
     <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true"
@@ -55,7 +55,7 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
 }
 
 /** Default cover: four friends around a table under string lights, in the app's colours. */
-function FriendsTogether() {
+export function FriendsTogether() {
   const lights = [30, 80, 130, 180, 230, 280, 330, 380];
   const people = [
     { x: 105, tone: 'fill-primary' }, { x: 170, tone: 'fill-info' },

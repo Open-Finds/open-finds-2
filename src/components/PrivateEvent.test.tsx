@@ -48,3 +48,10 @@ it('shows when the host removed this phone', async () => {
   await user.click(screen.getByRole('button', { name: 'Open event' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('removed you');
 });
+
+it('shows the event cover edge to edge with the lock, never the host photo (founder, 8 Dec)', () => {
+  const { container } = render(<PrivateEvent planId="p1" hasPassword signedIn={false} onUnlocked={vi.fn()} />);
+  expect(container.querySelector('.event-cover')).not.toBeNull();
+  expect(screen.getByRole('img', { name: 'Friends getting together' })).toBeInTheDocument();
+  expect(container.querySelector('img')).toBeNull();
+});
