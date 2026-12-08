@@ -10,7 +10,7 @@ const unavailable = { error: { status: 503, message: 'Venue recommendations are 
 const notFound = { error: { status: 404, message: 'Recommendation not found' } };
 
 /** Calls one of the two anonymous read functions. Returns { data, origin, staging } or { error }. */
-async function readPublic(fn, id) {
+async function readPublic(fn, id, body = { p_id: id }) {
   if (!validId(id)) return notFound;
   const url = process.env.VITE_SUPABASE_URL;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
@@ -20,7 +20,7 @@ async function readPublic(fn, id) {
     const response = await fetch(new URL('/rest/v1/rpc/' + fn, url), {
       method: 'POST',
       headers: { apikey: key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_id: id }),
+      body: JSON.stringify(body),
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
     });
@@ -50,6 +50,38 @@ export async function loadPlace(id) {
 }
 
 /**
+ * Reads a shared event for its link preview (the /e/ link). get_shared_plan
+ * answers anonymous readers with only { private: true } for a private event,
+ * so a forwarded link never shows a private event's name or photo.
+ * Returns { event: { private } | { private: false, plan, time }, staging, origin } or { error }.
+ */
+export async function loadEvent(id) {
+  const { data, error, staging, origin } = await readPublic('get_shared_plan', id, { p_plan_id: id });
+  if (error) return { error };
+  if (!data) return { error: { status: 404, message: 'Event not found' } };
+  if (data.private || !data.plan) return { event: { private: true }, staging, origin };
+  const stops = Array.isArray(data.stops) ? data.stops : [];
+  return { event: { private: false, plan: data.plan, time: stops[0]?.time ?? null }, staging, origin };
+}
+
+/**
+ * An event's cover photo is only used when it is in this project's own
+ * event-photos bucket (the database checks the same shape), so the server
+ * never fetches an address someone typed.
+ */
+export function eventPhoto(value) {
+  const base = process.env.VITE_SUPABASE_URL;
+  try {
+    const url = new URL(value);
+    const own = new URL(base);
+    return url.origin === own.origin && !url.username && !url.password &&
+      /^\/storage\/v1\/object\/public\/event-photos\/[0-9a-f-]{36}\/[^/]+$/.test(url.pathname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A stored photo is only used when it is on Google's photo server. Owners can edit
  * their own venue rows, so any other address could point our server (or a visitor)
  * anywhere.
@@ -70,8 +102,8 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
  * The photo itself, ready to draw into the preview card, or null if it can't be used.
  * Google's photo addresses can expire.
  */
-export async function loadPhoto(value) {
-  const url = googlePhoto(value);
+export async function loadPhoto(value, check = googlePhoto) {
+  const url = check(value);
   if (!url) return null;
   try {
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(4000) });

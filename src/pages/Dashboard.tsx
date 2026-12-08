@@ -29,7 +29,9 @@ import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { PrivateEvent } from '../components/PrivateEvent';
 import { EventPasswordDialog } from '../components/EventPassword';
-import { buildInviteMessage, getShareUrl, shareOrCopy } from '../lib/invite';
+import { buildInviteMessage, getShareUrl } from '../lib/invite';
+import { useTwoStepShare } from '../lib/twoStepShare';
+import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -73,7 +75,7 @@ export function DashboardPage({
   const [editingDetails, setEditingDetails] = useState(false);
   const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
   const [askPassword, setAskPassword] = useState(false);
-  const [shareNotice, setShareNotice] = useState('');
+  const linkShare = useTwoStepShare();
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
@@ -161,11 +163,10 @@ export function DashboardPage({
     }
     catch { setPlan(before); setPrivacyError('Could not change who can invite. Please try again.'); }
   };
-  // The invite pop-up's orange "Share link": the phone's share menu, or copy.
-  const shareLink = async () => {
-    try {
-      if (await shareOrCopy(plan.title, buildInviteMessage(plan), getShareUrl(plan.id)) === 'copied') { setInviteOpen(false); setShareNotice('Link copied. Paste it to your friends.'); }
-    } catch { setInviteOpen(false); setShareOpen(true); }
+  // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
+  const shareLink = () => {
+    setInviteOpen(false);
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: stops[0]?.time }), url: getShareUrl(plan.id) });
   };
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
 
@@ -282,7 +283,7 @@ export function DashboardPage({
               ))}
             </ul>
           )}
-          {shareNotice && <p role="status" className="mt-2 text-small text-success">{shareNotice}</p>}
+          <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
@@ -340,7 +341,7 @@ export function DashboardPage({
       </div>
 
       {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id}
-        onShareLink={canShare && !plan.canceled ? () => void shareLink() : undefined} />}
+        onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
       {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} />}
       {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>

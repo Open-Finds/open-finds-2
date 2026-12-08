@@ -168,7 +168,7 @@ describe('Shared venue actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
     expect(mocks.publishVenue).not.toHaveBeenCalled();
     for (let i = 0; i < 2; i++) {
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send link' })));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
     }
     expect(mocks.publishVenue).toHaveBeenCalledOnce();
     expect(mocks.publishVenue).toHaveBeenCalledWith(venue, undefined, { unverified: false });
@@ -574,13 +574,13 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
     expect(screen.getAllByText(/Address not verified/).length).toBeGreaterThan(0);
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send link' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
     expect(mocks.publishVenue.mock.calls[0][2]).toEqual({ unverified: true });
     expect(mocks.sendRecommendationMessage).not.toHaveBeenCalled();
     expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id?u=1', expect.any(String));
   });
 
-  it('sends the message first on its own, then the link alone, with the chips filled in', async () => {
+  it('one Share sends the message first on its own, then the link alone, with the chips filled in', async () => {
     mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
     mocks.sendRecommendationMessage.mockResolvedValue('shared');
     mocks.sendRecommendationLink.mockResolvedValue('shared');
@@ -589,10 +589,11 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Write a message' }), { target: { value: 'Down?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Venue name' }));
     fireEvent.click(screen.getByRole('button', { name: 'Address' }));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '1. Send message' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
     expect(mocks.sendRecommendationMessage).toHaveBeenCalledWith('Down? Test cafe 1 Test St');
     expect(mocks.sendRecommendationLink).not.toHaveBeenCalled();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '2. Send link' })));
+    // A browser needs a tap for each share menu; Android opens it by itself on return.
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send the link' })));
     expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id', 'Test cafe');
   });
 
@@ -618,11 +619,15 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(box).toHaveValue('Down?');
   });
 
-  it('only offers the link step when there is no message', async () => {
+  it('sends just the link when there is no message', async () => {
+    mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
+    mocks.sendRecommendationLink.mockResolvedValue('shared');
     await start();
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
-    expect(screen.queryByRole('button', { name: '1. Send message' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send link' })).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
+    expect(mocks.sendRecommendationMessage).not.toHaveBeenCalled();
+    expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id', 'Test cafe');
+    expect(screen.queryByRole('button', { name: 'Send the link' })).not.toBeInTheDocument();
   });
 
   it('lets the message be written while the venue is still being checked', async () => {
