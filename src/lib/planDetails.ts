@@ -35,3 +35,20 @@ export function detailsProblem(raw: PlanDetails): string {
     return '';
   } catch (e) { return e instanceof Error ? e.message : 'Check the dates and times.'; }
 }
+
+function dayLabel(date: string): string {
+  if (date === localDate()) return 'Today';
+  return new Date(`${date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
+}
+function timeLabel(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** One line for the folded Date and time row, e.g. "Today, 7:00 pm" or "Fri 11 Dec, 6:00 pm – Sun 13 Dec, 11:00 am". */
+export function whenSummary(raw: PlanDetails): string {
+  const d = settleDetails(raw);
+  const start = `${dayLabel(d.date || localDate())}, ${timeLabel(d.startTime || DEFAULT_START)}`;
+  if (!d.endTime) return start;
+  return `${start} – ${d.endDate ? `${dayLabel(d.endDate)}, ` : ''}${timeLabel(d.endTime)}`;
+}

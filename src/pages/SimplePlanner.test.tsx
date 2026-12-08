@@ -89,6 +89,7 @@ it('saved venues: set the details in the pop-up, tap venues, and create', async 
   renderPlanner(); const user = userEvent.setup();
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
   await user.type(dialog.getByLabelText(/Event name/), 'Saturday');
+  await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   await user.type(dialog.getByLabelText('Start time'), '18:00');
   await user.type(dialog.getByLabelText('Finish time'), '01:00');
   await begin(user, 'Saved venues');
@@ -230,7 +231,13 @@ it('the pop-up sits in the middle and does not open the keyboard until a box is 
   expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
   expect(dialog.className).toContain('top-1/2');
   expect(dialog.className).not.toContain('bottom-0');
-  // Date (Start, Finish) then Time (Start, Finish), side by side (founder, 8 Dec).
+  // Date and time start folded, showing the defaults; tapping opens them (founder, 8 Dec).
+  const when = screen.getByRole('button', { name: /Date and time/ });
+  expect(when).toHaveAttribute('aria-expanded', 'false');
+  expect(when).toHaveTextContent('Today, 7:00 pm');
+  expect(screen.queryByLabelText('Start date')).not.toBeInTheDocument();
+  await userEvent.click(when);
+  // Date (Start, Finish) then Time (Start, Finish), side by side.
   const date = within(screen.getByRole('group', { name: /^Date/ }));
   const time = within(screen.getByRole('group', { name: /^Time/ }));
   expect(date.getByLabelText('Start date')).toBeInTheDocument();
@@ -243,6 +250,7 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   renderPlanner(); const user = userEvent.setup();
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
   await user.type(dialog.getByLabelText(/Event name/), 'Birthday weekend');
+  await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
   await user.type(dialog.getByLabelText('Start time'), '18:00');
   await user.type(dialog.getByLabelText('Finish date'), '2026-12-13');
@@ -264,6 +272,7 @@ it('everything in the pop-up is optional: odd combinations still go on (founder 
   renderPlanner(); const user = userEvent.setup();
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
   // A finish date on the start day with no time (the phone showed one by itself) is dropped.
+  await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
   await user.type(dialog.getByLabelText('Finish date'), '2026-12-11');
   await user.click(dialog.getByRole('button', { name: 'Saved venues' }));

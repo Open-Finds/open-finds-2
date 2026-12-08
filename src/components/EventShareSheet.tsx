@@ -17,7 +17,7 @@ export function EventShareSheet({ plan, stops, open, onClose, allowInvite = true
   const [error, setError] = useState('');
   const url = plan.canceled ? '' : getShareUrl(plan.id);
   const message = buildInviteMessage(plan, { time: stops[0]?.time });
-  const quick = useTwoStepShare();
+  const quick = useTwoStepShare({ together: true });
   const copy = async () => { if (!url) return; if (await copyToClipboard(url)) setCopied(true); else setError('Clipboard access failed. Select and copy the link below.'); };
   return <><Sheet open={open && !invite && !more} onOpenChange={(value) => !value && onClose()}><SheetContent side="bottom" className="lg:mx-auto lg:max-w-xl"><SheetHeader><SheetTitle>Share your plan</SheetTitle><SheetDescription>Friends count as confirmed guests once they RSVP.</SheetDescription></SheetHeader>
     <div className="my-5 rounded-lg border border-border bg-background p-4"><p className="text-caption text-muted-foreground">{plan.date} · {stops[0]?.time || 'Time to be agreed'}</p>{plan.end_time && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}<h3 className="mt-2 text-heading">{plan.title}</h3><p className="mt-2 text-small text-muted-foreground">{stops.map((s) => s.name).join(' → ')}</p></div>

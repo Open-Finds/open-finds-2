@@ -281,9 +281,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {/* Start your plan (founder, 8 Dec): closing it leaves Create plan. */}
     {/* In the middle of the screen; the keyboard only opens when a box is tapped,
         and the tapped box scrolls into view above it (founder, 8 Dec). */}
-    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby="start-plan-note"
-      onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true }); }}
-      onFocus={(e) => { const box = e.target; if (box instanceof HTMLInputElement) setTimeout(() => box.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300); }}>
+    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby="start-plan-note">
       <DialogHeader><DialogTitle>Start your plan</DialogTitle>
       <DialogDescription id="start-plan-note">Everything here is optional. You can change it later on the event page.</DialogDescription></DialogHeader>
       <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />

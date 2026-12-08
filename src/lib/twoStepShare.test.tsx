@@ -67,3 +67,13 @@ it('cancelling the message stops there, and with no share menu at all it copies 
   expect(result.current).toMatchObject({ stage: 'done', copied: true });
   expect(mocks.link).not.toHaveBeenCalled();
 });
+
+it('an event invite goes as one message with the link in it, in one share menu (founder phone test, 8 Dec: the link was lost)', async () => {
+  vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+  const { result } = renderHook(() => useTwoStepShare({ together: true }));
+  await act(async () => { await result.current.start({ title: 'Pho', text: 'Pho — you in?', url: 'https://x.test/e/1' }); });
+  expect(mocks.link).toHaveBeenCalledTimes(1);
+  expect(mocks.link).toHaveBeenCalledWith('Pho', 'Pho — you in?', 'https://x.test/e/1');
+  expect(mocks.text).not.toHaveBeenCalled();
+  expect(result.current.stage).toBe('done');
+});

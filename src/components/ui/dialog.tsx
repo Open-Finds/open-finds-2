@@ -34,11 +34,22 @@ const DialogContent = React.forwardRef<
      */
     centered?: boolean;
   }
->(({ className, children, closeClassName, centered, ...props }, ref) => (
+>(({ className, children, closeClassName, centered, onOpenAutoFocus, onFocus, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      // The keyboard only opens when someone taps a box (founder, 8 Dec): focus the pop-up itself, not
+      // its first field. A screen that wants otherwise passes its own onOpenAutoFocus.
+      onOpenAutoFocus={onOpenAutoFocus ?? ((e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true }); })}
+      // Once the keyboard is up, the tapped box scrolls into view inside the pop-up.
+      onFocus={(e) => {
+        onFocus?.(e);
+        const box = e.target;
+        if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement || box instanceof HTMLSelectElement) {
+          window.setTimeout(() => box.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 350);
+        }
+      }}
       className={cn(
         'fixed z-50 flex flex-col gap-4 border border-border bg-popover text-popover-foreground shadow-3 duration-200',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',

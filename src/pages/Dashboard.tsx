@@ -76,7 +76,7 @@ export function DashboardPage({
   const [editingDetails, setEditingDetails] = useState(false);
   const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
   const [askPassword, setAskPassword] = useState(false);
-  const linkShare = useTwoStepShare();
+  const linkShare = useTwoStepShare({ together: true });
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same

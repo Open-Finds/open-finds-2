@@ -49,6 +49,13 @@ export type ShareStage = 'idle' | 'busy' | 'link' | 'done';
 type Senders = {
   text?: (title: string, text: string) => Promise<'shared' | 'copied' | 'cancelled'>;
   link?: (title: string, url: string) => Promise<'shared' | 'copied' | 'cancelled'>;
+  /**
+   * Send the words and the link as one message, in one share menu. The
+   * second menu often never came back on a phone, so the link was lost
+   * (founder phone test, 8 Dec). Chat apps still show a preview card for a
+   * link inside a message.
+   */
+  together?: boolean;
 };
 
 export function useTwoStepShare(senders: Senders = {}) {
@@ -86,6 +93,13 @@ export function useTwoStepShare(senders: Senders = {}) {
     try {
       const link = typeof url === 'string' ? url : await url();
       if (!link) throw new Error('No link');
+      if (send.current.together) {
+        const result = await shareOrCopy(title, text, link);
+        if (!alive.current) return;
+        if (result === 'cancelled') { setStage('idle'); return; }
+        setCopied(result === 'copied'); setStage('done');
+        return;
+      }
       pending.current = { title, url: link, afterText: false };
       if (!text.trim()) { await sendLink(); return; }
       const result = await (send.current.text ?? shareTextOnly)(title, text);
