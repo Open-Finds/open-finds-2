@@ -17,7 +17,7 @@ import { SegmentedControl } from '../components/ui/segmented-control';
 import { VenueThumb } from '../components/VenueThumb';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
-import { DEFAULT_START, detailsProblem } from '../lib/planDetails';
+import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails } from '../lib/planDetails';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
@@ -184,12 +184,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     try {
       const problem = detailsProblem(details);
       if (problem) throw new Error(problem);
-      const start = details.startTime || DEFAULT_START;
-      const end = details.endTime;
+      const settled = settleDetails(details);
+      const start = settled.startTime || DEFAULT_START;
+      const end = settled.endTime;
       const times = timesFrom(start);
       const final: PlannerDraft = {
         ...draft, name: details.name.trim() || suggestedName, date: details.date || localDate(), startTime: start,
-        endTime: end, endDate: details.endDate, endNextDay: !details.endDate && !!end && end <= start, pendingPlanId: pendingPlanId.current,
+        endTime: end, endDate: settled.endDate, endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         stops: stops.map((s, i) => ({ ...s, time: times[i] })),
       };
       if (end && !await fetchPlannerTimingSupport()) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');

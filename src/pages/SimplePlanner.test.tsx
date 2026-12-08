@@ -246,9 +246,6 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
   await user.type(dialog.getByLabelText('Start time'), '18:00');
   await user.type(dialog.getByLabelText('Finish date'), '2026-12-13');
-  // A finish date needs a finish time.
-  await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
-  expect(dialog.getByRole('alert')).toHaveTextContent('Add a finish time, or clear the finish date.');
   await user.type(dialog.getByLabelText('Finish time'), '11:00');
   await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
@@ -263,16 +260,24 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   expect(sent()).toMatchObject({ name: 'Birthday weekend', date: '2026-12-11', startTime: '18:00', endTime: '11:00', endDate: '2026-12-13' });
 });
 
-it('the pop-up checks the finish is after the start before going on', async () => {
+it('everything in the pop-up is optional: odd combinations still go on (founder phone test, 8 Dec)', async () => {
   renderPlanner(); const user = userEvent.setup();
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  // A finish date on the start day with no time (the phone showed one by itself) is dropped.
   await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
-  await user.type(dialog.getByLabelText('Start time'), '18:00');
   await user.type(dialog.getByLabelText('Finish date'), '2026-12-11');
-  await user.type(dialog.getByLabelText('Finish time'), '17:00');
-  await user.click(dialog.getByRole('button', { name: 'Randomise' }));
-  expect(dialog.getByRole('alert')).toHaveTextContent('The finish time must be after the start time.');
-  expect(screen.getByRole('dialog', { name: 'Start your plan' })).toBeInTheDocument();
+  await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ date: '2026-12-11', startTime: '19:00', endTime: '', endDate: '' });
+});
+
+it('nothing filled in at all goes straight on', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
 });
 
 it('closing the pop-up leaves Create plan', async () => {
