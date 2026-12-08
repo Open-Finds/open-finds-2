@@ -33,6 +33,7 @@ import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
+import { endDayNote } from '../lib/eventTiming';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
@@ -206,7 +207,7 @@ export function DashboardPage({
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          <p className="mt-1 text-body text-primary-text tabular-nums">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${plan.end_date && plan.end_date > plan.date ? ' (next day)' : ''}`}</p>
+          <p className="mt-1 text-body text-primary-text tabular-nums">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</p>
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}

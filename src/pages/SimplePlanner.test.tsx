@@ -33,9 +33,14 @@ const renderPlanner = (props: Partial<Parameters<typeof SimplePlanner>[0]> = {})
   render(<SimplePlanner onDone={done} onCancel={vi.fn()} onDirty={vi.fn()} {...props} />);
 const itinerary = () => within(screen.getByRole('list', { name: 'Itinerary stops' }));
 const sent = () => mocks.confirm.mock.calls[0][0] as PlannerDraft;
+type User = ReturnType<typeof userEvent.setup>;
+/** The "Start your plan" pop-up a new plan opens with (founder, 8 Dec). */
+const begin = async (user: User, way: 'Randomise' | 'Saved venues' = 'Randomise') =>
+  user.click(within(await screen.findByRole('dialog', { name: 'Start your plan' })).getByRole('button', { name: way }));
 
 it('random night: pick a mix, randomise, reshuffle, then finalise with every detail left blank', async () => {
   renderPlanner(); const user = userEvent.setup();
+  await begin(user);
   await waitFor(() => expect(mocks.saved).toHaveBeenCalled());
   expect(screen.getByRole('button', { name: /Randomise/ })).toBeDisabled();
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
@@ -59,6 +64,7 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
 
 it('caps each category at how many saves it has, and shows that number', async () => {
   renderPlanner(); const user = userEvent.setup();
+  await begin(user);
   await waitFor(() => expect(screen.getByLabelText('Dessert desired stops').closest('.rounded-lg')).toHaveTextContent('1 saved'));
   await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
   expect(screen.getByRole('button', { name: 'More Dessert stops' })).toBeDisabled();
@@ -67,6 +73,7 @@ it('caps each category at how many saves it has, and shows that number', async (
 
 it('adding a category and randomising again adds a venue for it (founder phone test, 6 Dec)', async () => {
   renderPlanner(); const user = userEvent.setup();
+  await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Cafe stops' })).toBeEnabled());
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
   await user.click(screen.getByRole('button', { name: 'More Dessert stops' }));
@@ -79,8 +86,9 @@ it('adding a category and randomising again adds a venue for it (founder phone t
   expect(itinerary().getByText('Cafe One')).toBeInTheDocument();
 });
 
-it('from your saves: tap venues, set the details, and finalise', async () => {
-  renderPlanner({ mode: 'saved' }); const user = userEvent.setup();
+it('saved venues: tap venues, set the details, and finalise', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Add Food Two' }));
   expect(screen.getByRole('button', { name: 'Remove Cafe One' })).toHaveAttribute('aria-pressed', 'true');
@@ -89,8 +97,8 @@ it('from your saves: tap venues, set the details, and finalise', async () => {
   await user.keyboard('{ArrowUp}');
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await user.type(screen.getByLabelText(/Event name/), 'Saturday');
-  await user.type(screen.getByLabelText(/Start time/), '18:00');
-  await user.type(screen.getByLabelText(/End time/), '01:00');
+  await user.type(screen.getByLabelText('Start time'), '18:00');
+  await user.type(screen.getByLabelText('Finish time'), '01:00');
   await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   const plan = sent();
@@ -114,6 +122,7 @@ it('shows ten saves at a time, filters by category, and starts with a shared ven
 
 it('a collection plan only offers that collection', async () => {
   renderPlanner({ collectionId: 'col' });
+  await begin(userEvent.setup(), 'Saved venues');
   await screen.findByRole('button', { name: 'Add Food One' });
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Add Cafe One' })).not.toBeInTheDocument());
   expect(screen.getByRole('button', { name: 'Add Sweet One' })).toBeInTheDocument();
@@ -121,7 +130,8 @@ it('a collection plan only offers that collection', async () => {
 
 it('keeps the venues and shows the problem when finalising fails', async () => {
   mocks.confirm.mockRejectedValue(new Error('Network down'));
-  renderPlanner({ mode: 'saved' }); const user = userEvent.setup();
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
@@ -129,24 +139,26 @@ it('keeps the venues and shows the problem when finalising fails', async () => {
   expect(done).not.toHaveBeenCalled();
 });
 
-it('from your saves: search by suburb, category or tag', async () => {
-  renderPlanner({ mode: 'saved' }); const user = userEvent.setup();
+it('saved venues: search by suburb, category or tag', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
   await screen.findByRole('button', { name: 'Add Food One' });
   const list = () => within(screen.getByRole('list', { name: 'Saved venues' })).getAllByRole('listitem');
-  await user.type(screen.getByLabelText('Search your saves'), 'bankstown');
+  await user.type(screen.getByLabelText('Search your saved venues'), 'bankstown');
   expect(list()).toHaveLength(1);
-  await user.clear(screen.getByLabelText('Search your saves'));
-  await user.type(screen.getByLabelText('Search your saves'), 'dessert');
+  await user.clear(screen.getByLabelText('Search your saved venues'));
+  await user.type(screen.getByLabelText('Search your saved venues'), 'dessert');
   expect(screen.getByRole('button', { name: 'Add Sweet One' })).toBeInTheDocument();
   expect(list()).toHaveLength(1);
-  await user.type(screen.getByLabelText('Search your saves'), ' liverpool');
-  expect(screen.getByText(/No saves match/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Search your saved venues'), ' liverpool');
+  expect(screen.getByText(/No saved venues match/)).toBeInTheDocument();
 });
 
 it('random night only uses saves within the travel limit of the starting place, looked up on Randomise', async () => {
   // Food One is next door; Food Two is about 30 km away (an hour's drive, estimated).
   mocks.saved.mockResolvedValue([venue('f0', 'Food One', 'food'), { ...venue('f1', 'Food Two', 'food'), lat: -34.07 }]);
   renderPlanner(); const user = userEvent.setup();
+  await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
   await user.type(screen.getByLabelText(/Starting from/), 'Bankstown');
   expect(mocks.geocode).not.toHaveBeenCalled();
@@ -162,6 +174,7 @@ it('random night only uses saves within the travel limit of the starting place, 
 it("says when the starting place can't be found", async () => {
   mocks.geocode.mockResolvedValue(null);
   renderPlanner(); const user = userEvent.setup();
+  await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
   await user.type(screen.getByLabelText(/Starting from/), 'Nowhereville');
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
@@ -172,6 +185,7 @@ it("says when the starting place can't be found", async () => {
 it('finds the starting suburb from your own saves, with no lookup', async () => {
   mocks.saved.mockResolvedValue([{ ...venue('f0', 'Food One', 'food'), address: '9 Restwell St, Bankstown NSW 2200' }, { ...venue('f1', 'Food Two', 'food'), lat: -34.07 }]);
   renderPlanner(); const user = userEvent.setup();
+  await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
   await user.type(screen.getByLabelText(/Starting from/), 'bankstown');
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
@@ -186,7 +200,7 @@ it("the pencil on a plan opens it here with its stops in, and saves changes to t
   expect(screen.getByRole('heading', { name: 'Edit stops' })).toBeInTheDocument();
   await waitFor(() => expect(itinerary().getAllByRole('listitem')).toHaveLength(2));
   expect(itinerary().getByText('Food One')).toBeInTheDocument();
-  // From your saves is open, so adding a stop is one tap.
+  // Saved venues is open, so adding a stop is one tap.
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Remove Sweet One from the itinerary' }));
   // Saves straight away: name, date and times are edited on the Event summary.
@@ -208,4 +222,55 @@ it('editing keeps the times set on the itinerary page when the start time is unc
   await user.click(screen.getByRole('button', { name: 'Save stops' }));
   await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
   expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => s.time)).toEqual(['18:00', '20:15']);
+});
+
+it('a new plan starts with the pop-up: details first, then Randomise or Saved venues (founder, 8 Dec)', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  await user.type(dialog.getByLabelText(/Event name/), 'Birthday weekend');
+  await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
+  await user.type(dialog.getByLabelText('Start time'), '18:00');
+  await user.type(dialog.getByLabelText('Finish date'), '2026-12-13');
+  // A finish date needs a finish time.
+  await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
+  expect(dialog.getByRole('alert')).toHaveTextContent('Add a finish time, or clear the finish date.');
+  await user.type(dialog.getByLabelText('Finish time'), '11:00');
+  await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
+  expect(screen.getByRole('radio', { name: /Saved venues/ })).toBeChecked();
+  // The switch stays, in case they change their mind.
+  await user.click(screen.getByRole('radio', { name: /Randomise/ }));
+  await user.click(screen.getByRole('radio', { name: /Saved venues/ }));
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  expect(screen.getByLabelText('Finish date')).toHaveValue('2026-12-13');
+  await user.click(screen.getByRole('button', { name: 'Finalise plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ name: 'Birthday weekend', date: '2026-12-11', startTime: '18:00', endTime: '11:00', endDate: '2026-12-13' });
+});
+
+it('the pop-up checks the finish is after the start before going on', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
+  await user.type(dialog.getByLabelText('Start time'), '18:00');
+  await user.type(dialog.getByLabelText('Finish date'), '2026-12-11');
+  await user.type(dialog.getByLabelText('Finish time'), '17:00');
+  await user.click(dialog.getByRole('button', { name: 'Randomise' }));
+  expect(dialog.getByRole('alert')).toHaveTextContent('The finish time must be after the start time.');
+  expect(screen.getByRole('dialog', { name: 'Start your plan' })).toBeInTheDocument();
+});
+
+it('closing the pop-up leaves Create plan', async () => {
+  const cancel = vi.fn();
+  renderPlanner({ onCancel: cancel }); const user = userEvent.setup();
+  await screen.findByRole('dialog', { name: 'Start your plan' });
+  await user.keyboard('{Escape}');
+  expect(cancel).toHaveBeenCalled();
+});
+
+it('a plan started from a venue skips the pop-up', async () => {
+  renderPlanner({ seed: [{ id: 's', name: 'Shared Spot', address: '1 Share St', category: 'food', link: null, source: 'external', entityKind: 'venue', lat: null, lon: null, tags: [] }] });
+  await screen.findByRole('button', { name: 'Add Food One' });
+  expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument();
 });

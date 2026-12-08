@@ -3,13 +3,14 @@ import { endFields, isDate, isTime } from './eventTiming';
 import { minutesAfter } from './planner';
 
 /** What the Event summary lets a host change in place (founder, 7 Dec). */
-export type EventDetails = { title: string; date: string; startTime: string; endTime: string; location: string };
+/** `endDate` blank: ends the same day, or the next morning when the end time is before the start. */
+export type EventDetails = { title: string; date: string; startTime: string; endTime: string; endDate: string; location: string };
 
 const toMinutes = (time: string) => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
 
 export function detailsOf(plan: Plan, stops: Stop[]): EventDetails {
   return { title: plan.title, date: plan.date, startTime: sortStopsForNight(stops)[0]?.time.slice(0, 5) ?? '19:00',
-    endTime: plan.end_time?.slice(0, 5) ?? '', location: plan.location ?? '' };
+    endTime: plan.end_time?.slice(0, 5) ?? '', endDate: plan.end_time && plan.end_date && plan.end_date > plan.date ? plan.end_date : '', location: plan.location ?? '' };
 }
 
 /**
@@ -25,8 +26,8 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], v: EventDetail
   const ordered = sortStopsForNight(stops);
   const oldStart = ordered[0]?.time.slice(0, 5) ?? v.startTime;
   const shift = toMinutes(v.startTime) - toMinutes(oldStart);
-  // An end time at or before the start is the next morning.
-  const end = v.endTime ? endFields({ date: v.date, startTime: v.startTime, endTime: v.endTime, endNextDay: v.endTime <= v.startTime })
+  // With no finish date, an end time at or before the start is the next morning.
+  const end = v.endTime || v.endDate ? endFields({ date: v.date, startTime: v.startTime, endTime: v.endTime, endDate: v.endDate, endNextDay: !v.endDate && v.endTime <= v.startTime })
     : plan.end_time || plan.end_date ? { end_time: null, end_date: null } : {};
   const saved = await updatePlan(plan.id, { title, date: v.date, location: v.location.trim() || null, ...end });
   const moved = shift ? await Promise.all(ordered.map((s) => updateStop(s.id, { time: minutesAfter(s.time.slice(0, 5), shift) }))) : ordered;

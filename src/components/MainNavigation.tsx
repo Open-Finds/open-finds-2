@@ -8,7 +8,8 @@ const tabs: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'venues', label: 'Saved', Icon: Bookmark },
   { id: 'quickfind', label: 'Quick Find', Icon: Zap },
-  { id: 'events', label: 'Plans', Icon: CalendarDays },
+  // "Calendar", not Plans, next to Create plans (founder, 8 Dec).
+  { id: 'events', label: 'Calendar', Icon: CalendarDays },
   // Two people, not +: + means save (founder, 5 Dec).
   { id: 'planner', label: 'Create plans', Icon: PlanIcon },
 ];

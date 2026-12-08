@@ -53,7 +53,10 @@ it('connects dashboard actions to the selected event, venue and navigation', asy
   render(<HomeDashboard {...actions} />);
   expect(await screen.findByText('1 going')).toBeInTheDocument();
   expect(screen.getByText(/7:30 PM · Bankstown/)).toBeInTheDocument();
-  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '1');
+  expect(document.querySelector('progress')).toHaveAttribute('value', '1');
+  // Turned real opens Create plan (founder, 8 Dec).
+  await userEvent.click(screen.getByRole('button', { name: /Turned real: 1 of 1/ }));
+  expect(actions.onPlan).toHaveBeenCalledWith();
   await userEvent.click(screen.getByRole('button', { name: /Dinner/ }));
   await userEvent.click(screen.getByRole('button', { name: /Upcoming events/ }));
   await userEvent.click(screen.getByRole('button', { name: /All venues/ }));

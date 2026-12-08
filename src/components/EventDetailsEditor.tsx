@@ -53,6 +53,8 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
       <label className="block text-label">End time <span className="text-small font-normal text-muted-foreground">· optional</span>
         <input type="time" className="ux-field mt-2 w-full" value={v.endTime} onChange={(e) => set({ endTime: e.target.value })} /></label>
     </div>
+    <label className="block text-label">Finish date <span className="text-small font-normal text-muted-foreground">· optional, for events over more than one day</span>
+      <input type="date" className="ux-field mt-2 w-full" value={v.endDate} min={v.date} onChange={(e) => set({ endDate: e.target.value })} /></label>
     <p className="text-small text-muted-foreground">A new start time moves every stop by the same amount.</p>
     <label className="block text-label">Meet up <span className="text-small font-normal text-muted-foreground">· optional</span>
       <input className="ux-field mt-2 w-full" value={v.location} placeholder="Where everyone meets" onChange={(e) => set({ location: e.target.value })} /></label>

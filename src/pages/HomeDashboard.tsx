@@ -149,11 +149,12 @@ export function HomeDashboard({
             </button>
           </div>
 
-          <section className="reference-panel reference-progress" aria-labelledby="turned-real">
-            <div><strong>{visited}/{venues.length}</strong><h2 id="turned-real">Turned real</h2></div>
-            <p>{percentage}% of saved venues visited</p>
-            <progress aria-label="Saved venues visited" value={visited} max={venues.length || 1} />
-          </section>
+          {/* Tap to turn more saves real: opens Create plan (founder, 8 Dec). */}
+          <button type="button" className="reference-panel reference-progress w-full text-left" onClick={() => onPlan()} aria-label={`Turned real: ${visited} of ${venues.length} saved venues visited. Create a plan`}>
+            <span><strong>{visited}/{venues.length}</strong><span className="reference-progress-title">Turned real</span></span>
+            <span className="reference-progress-note">{percentage}% of saved venues visited<ChevronRight size={16} aria-hidden /></span>
+            <progress aria-hidden value={visited} max={venues.length || 1} />
+          </button>
 
           <section className="reference-recommendations" aria-labelledby="ready-title">
             <div className="reference-section-heading">
