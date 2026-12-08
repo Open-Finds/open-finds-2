@@ -440,6 +440,8 @@ export type Stop = {
   user_id: string;
   /** The sponsored venue this stop is, when it was picked from Sponsored Venues. */
   venue_partner_id?: string | null;
+  /** The venue's photo, copied from the saved venue by the database (never sent by the app). */
+  photo_url?: string | null;
 };
 
 export type RsvpStatus = 'pending' | 'in' | 'declined';

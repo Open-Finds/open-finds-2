@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removeGuest: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
@@ -14,7 +14,7 @@ vi.mock('../lib/supabase', async (original) => { const real = await original<typ
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
   fetchRsvps: async () => mocks.rsvps, fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
-  removePlanGuest: mocks.removeGuest, getPlanPassword: async () => 'tacos', setPlanPassword: vi.fn(),
+  removePlanGuest: mocks.removeGuest, getPlanPassword: async () => 'tacos', setPlanPassword: mocks.setPassword,
   updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }; });
 import { DashboardPage } from './Dashboard';
 
@@ -23,7 +23,7 @@ beforeEach(() => {
   mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
-  mocks.reorder.mockReset().mockResolvedValue(undefined);
+  mocks.reorder.mockReset().mockResolvedValue(undefined); mocks.setPassword.mockReset().mockResolvedValue(undefined);
 });
 
 it('shows stops in time order (founder, 7 Dec)', async () => {
@@ -32,15 +32,26 @@ it('shows stops in time order (founder, 7 Dec)', async () => {
   expect(names).toEqual(['Abra Grillz', 'Pho Vien', 'Pork Roll']);
 });
 
-it('the host edits the name and meet-up place on the Event summary itself', async () => {
+it('the event name is the page title; the host taps it to rename (founder, 8 Dec)', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Edit name, date and time' }));
+  await user.click(await screen.findByRole('button', { name: /Out with Pho Vien, rename/ }));
   const name = screen.getByLabelText('Event name');
-  await user.clear(name); await user.type(name, 'Friday feast');
+  await user.clear(name); await user.type(name, 'Friday feast{Enter}');
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: /Friday feast/ })).toBeInTheDocument());
+  expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { title: 'Friday feast' });
+  expect(screen.queryByText('Event summary')).not.toBeInTheDocument();
+});
+
+it('the date card shows the date above the time, and the host edits the meet-up place there', async () => {
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
+  const date = await screen.findByText('Monday 7 December 2026');
+  expect(date.compareDocumentPosition(screen.getAllByText(/^6:00/)[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Edit date and time' }));
+  expect(screen.queryByLabelText('Event name')).not.toBeInTheDocument();
+  const place = screen.getByLabelText(/Meet up/);
+  await user.clear(place); await user.type(place, 'Ashfield');
   await user.click(screen.getByRole('button', { name: /^Save$/ }));
-  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Friday feast' })).toBeInTheDocument());
-  expect(mocks.updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ title: 'Friday feast', location: 'Melbourne' }));
-  expect(screen.queryByRole('button', { name: 'Edit event' })).not.toBeInTheDocument();
+  await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ location: 'Ashfield' })));
 });
 
 it('Add or change stops opens the stop picker for this plan', async () => {
@@ -53,7 +64,7 @@ it('guests see no edit controls', async () => {
   mocks.user = 'guest';
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
   await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' });
-  expect(screen.queryByRole('button', { name: 'Edit name, date and time' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit date and time' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Add or change stops/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit stop' })).not.toBeInTheDocument();
 });
@@ -61,7 +72,7 @@ it('guests see no edit controls', async () => {
 it('a co-host gets the edit controls but cannot manage co-hosts (founder, 7 Dec)', async () => {
   mocks.user = 'friend'; mocks.cohosts = [{ user_id: 'friend', display_name: 'Sam' }];
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
-  expect(await screen.findByRole('button', { name: 'Edit name, date and time' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Edit date and time' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Add or change stops/ })).toBeInTheDocument();
   expect(screen.getByText('Sam (you)')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Stop co-hosting this event' })).toBeInTheDocument();
@@ -81,10 +92,10 @@ it('the RSVP line holds the confirmed count and the invite envelope; no separate
   expect(screen.queryByText('Confirmed')).not.toBeInTheDocument();
 });
 
-it('shows the default photo with Event summary, and the host can add their own', async () => {
+it('shows the default photo with the event name, and the host can add their own', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
   expect(await screen.findByRole('img', { name: 'Friends getting together' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Event summary' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: /Out with Pho Vien/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Add event photo' })).toBeInTheDocument();
 });
 
@@ -99,12 +110,11 @@ it('someone opening the invite link sees the same event page and can RSVP on it 
   mocks.user = '';
   render(<DashboardPage id="p1" />);
   expect(await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Event summary' })).toBeInTheDocument();
   expect(screen.getByText('Robert')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Are you in?' })).toBeInTheDocument();
   expect(screen.getByLabelText('Your name')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Edit name, date and time' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit date and time' })).not.toBeInTheDocument();
   // Public: guests can pass the link on; in-app invites need an account.
   expect(screen.getByRole('button', { name: /Share this plan/ })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Invite friends' })).not.toBeInTheDocument();
@@ -135,6 +145,12 @@ it('only the host chooses public or private, and it saves', async () => {
   await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { guests_can_invite: false }));
   expect(toggle).toHaveTextContent('Private');
   expect(screen.getByText(/Now private/)).toBeInTheDocument();
+  // Going private pops up the password window (founder, 8 Dec).
+  expect(await screen.findByRole('dialog', { name: 'Event password' })).toBeInTheDocument();
+  await user.type(screen.getByRole('textbox', { name: 'Event password' }), 'tacos2026');
+  await user.click(screen.getByRole('button', { name: 'Save password' }));
+  await waitFor(() => expect(mocks.setPassword).toHaveBeenCalledWith('p1', 'tacos2026'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   // No explanation paragraphs stay on the page.
   expect(screen.queryByText(/They sign in to see it/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Co-hosts can change the details/)).not.toBeInTheDocument();
@@ -171,7 +187,8 @@ it('on a private event, a co-host removes a guest after confirming (founder, 8 D
   await waitFor(() => expect(mocks.removeGuest).toHaveBeenCalledWith('r1'));
   expect(screen.queryByText('Kim')).not.toBeInTheDocument();
   // Co-hosts never see the password.
-  expect(screen.queryByRole('heading', { name: 'Event password' })).not.toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Edit date and time' }));
+  expect(screen.queryByLabelText(/Event password/)).not.toBeInTheDocument();
 });
 
 it('public events and guests have no remove buttons', async () => {
@@ -186,9 +203,15 @@ it('public events and guests have no remove buttons', async () => {
   expect(screen.queryByRole('button', { name: /Remove Kim/ })).not.toBeInTheDocument();
 });
 
-it('the host of a private event sees its password', async () => {
+it("the host changes a private event's password from the date card's pencil, not on the page (founder, 8 Dec)", async () => {
   mocks.isPublic = false;
-  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
-  expect(await screen.findByRole('heading', { name: 'Event password' })).toBeInTheDocument();
-  expect(await screen.findByText('tacos')).toBeInTheDocument();
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit date and time' }));
+  const field = screen.getByLabelText(/Event password/);
+  await waitFor(() => expect(field).toHaveValue('tacos'));
+  await user.clear(field); await user.type(field, 'nachos');
+  await user.click(screen.getByRole('button', { name: /^Save$/ }));
+  await waitFor(() => expect(mocks.setPassword).toHaveBeenCalledWith('p1', 'nachos'));
+  await waitFor(() => expect(screen.queryByText('nachos')).not.toBeInTheDocument());
+  expect(screen.queryByText('tacos')).not.toBeInTheDocument();
 });

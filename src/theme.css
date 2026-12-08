@@ -134,7 +134,13 @@ button.adventure-card:active { transform:scale(.99); }
 .ux-icon:active { transform:scale(.96); }
 [role=dialog][data-state] { animation-duration:180ms !important; transition-duration:180ms !important; }
 [role=dialog] >button:last-child { min-width:44px; min-height:44px; }
-.event-summary-page.ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 82px); }
+/* Event page (founder, 8 Dec): the cover sits flush at the top and stays put while the page scrolls under it. */
+.event-summary-page.ux-page, .app-main[data-floating-actions="true"] .event-summary-page.ux-page { padding-top:0; }
+.app-shell:has(.event-summary-page) { overflow-x:clip; overflow-y:visible; }
+.event-cover { margin-left:-18px; margin-right:-18px; }
+.event-cover-error { margin-left:18px; margin-right:18px; }
+@media(max-width:360px) { .event-cover { margin-left:-12px; margin-right:-12px; } .event-cover-error { margin-left:12px; margin-right:12px; } }
+@media(min-width:1024px) { .event-cover { margin-left:-32px; margin-right:-32px; } .event-cover-error { margin-left:32px; margin-right:32px; } }
 /* Page content starts below the phone's clock and battery, not under them (founder, 7 Dec). */
 .ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 28px); }
 @media(min-width:1024px) { .ux-page { padding-top:36px; } }

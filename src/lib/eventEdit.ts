@@ -32,3 +32,9 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], v: EventDetail
   const moved = shift ? await Promise.all(ordered.map((s) => updateStop(s.id, { time: minutesAfter(s.time.slice(0, 5), shift) }))) : ordered;
   return { plan: saved, stops: moved };
 }
+
+/** An event password is 4 to 64 characters; empty means none. */
+export function passwordProblem(value: string): string {
+  const v = value.trim();
+  return v && (v.length < 4 || v.length > 64) ? 'Use 4 to 64 characters.' : '';
+}
