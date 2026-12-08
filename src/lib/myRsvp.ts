@@ -15,6 +15,11 @@ export function saveMyRsvp(planId: string, value: MyRsvp): void {
   try { localStorage.setItem(storageKey(planId), JSON.stringify(value)); } catch { /* optional */ }
 }
 
+/** Forget this phone's answer (the host removed them). */
+export function forgetMyRsvp(planId: string): void {
+  try { localStorage.removeItem(storageKey(planId)); } catch { /* optional */ }
+}
+
 export function newGuestKey(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);

@@ -690,11 +690,19 @@ export async function insertRsvp(
 }
 
 /** Changes an answer this device (or this account) gave earlier, instead of adding a second one. */
+/** The host removed this guest, so their answer is gone (founder phone test, 8 Dec). */
+export class GuestRemovedError extends Error {
+  constructor() { super('The host removed you from this event.'); this.name = 'GuestRemovedError'; }
+}
+
 export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'declined', declineReason?: string): Promise<Rsvp> {
   const { data, error } = await supabase.rpc('change_plan_rsvp', {
     p_rsvp_id: rsvpId, p_guest_key: guestKey, p_status: status, p_decline_reason: declineReason ?? null,
   });
-  if (error) throw error;
+  if (error) {
+    if (error.hint === 'removed') throw new GuestRemovedError();
+    throw new Error(error.message || 'Your answer could not be saved. Please try again.');
+  }
   return data as Rsvp;
 }
 

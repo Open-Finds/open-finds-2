@@ -2,12 +2,16 @@ import { useState } from 'react';
 import { ChevronLeft, Lock } from 'lucide-react';
 import { LoginPage } from '../pages/Login';
 import { unlockPrivatePlan } from '../lib/supabase';
+import { BrandWordmark } from './BrandWordmark';
 
 /**
  * A private event opened by someone who can't see it yet (founder, 7-8 Dec).
  * Like a private Facebook event it says only that it's private. If the host set
  * a password, typing it opens the event on this phone, no account needed.
  * Signed out, they can also sign in: an in-app invite opens it without a password.
+ * Styled like Home (founder, 9 Dec): the full logo large in the middle, then
+ * "Someone saved you a spot" with Home's orange stroke. Nothing about the event
+ * (name, date, host, photo) shows until the password is right.
  */
 export function PrivateEvent({ planId, hasPassword, signedIn, onBack, onUnlocked }: {
   planId: string; hasPassword: boolean; signedIn: boolean; onBack?: () => void; onUnlocked: () => void;
@@ -29,10 +33,11 @@ export function PrivateEvent({ planId, hasPassword, signedIn, onBack, onUnlocked
     finally { setBusy(false); }
   };
 
-  return <div className="ux-page relative flex flex-col items-center justify-center text-center">
-    {onBack && <button onClick={onBack} aria-label="Back" className="absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] flex size-11 items-center justify-center rounded-full text-foreground hover:bg-muted"><ChevronLeft size={28} strokeWidth={2.5} /></button>}
-    <span className="flex size-16 items-center justify-center rounded-full bg-muted text-info"><Lock size={28} /></span>
-    <h1 className="mt-4 text-title">This event is private</h1>
+  return <div className="ux-page relative flex min-h-[100dvh] flex-col items-center justify-center pb-10 text-center">
+    {onBack && <button onClick={onBack} aria-label="Back" className="ux-icon absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] rounded-full text-foreground"><ChevronLeft size={28} strokeWidth={2.5} /></button>}
+    <BrandWordmark className="block w-52 max-w-[60vw]" />
+    <h1 className="mt-8 text-title font-extrabold tracking-tight">Someone saved you a <span className="reference-stroke">spot</span></h1>
+    <p className="mt-4 inline-flex items-center gap-1.5 text-label text-info"><Lock size={16} aria-hidden />This event is private</p>
     <p className="mt-2 max-w-sm text-body text-muted-foreground">{hasPassword
       ? 'Enter the password the host gave you.'
       : signedIn ? "You haven't been invited to it. Ask the host to invite you in The Unsaved."

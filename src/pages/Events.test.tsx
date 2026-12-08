@@ -42,3 +42,11 @@ it('gets every event’s counts in one go, reading only hidden invited events on
   expect(api.fetchStops).toHaveBeenCalledWith('g1');
   expect(api.fetchRsvps).toHaveBeenCalledWith('g1');
 });
+
+it('private events show a blue lock in the list (founder, 8 Dec)', async () => {
+  api.fetchAllPlans.mockResolvedValue([{ ...plan('h1', 'Secret dinner'), guests_can_invite: false }, plan('h2', 'Open drinks')]);
+  api.fetchInvitedPlanIds.mockResolvedValue([]);
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  await screen.findByText('Secret dinner');
+  expect(screen.getAllByRole('img', { name: 'Private event' })).toHaveLength(1);
+});

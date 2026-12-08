@@ -2,9 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ insert: vi.fn(), change: vi.fn(), push: vi.fn(), guestName: vi.fn(), from: vi.fn() }));
+const Removed = vi.hoisted(() => class GuestRemovedError extends Error {});
 vi.mock('../lib/supabase', () => ({
   // Guests can't write to tables; any direct access is a bug (the M01 lesson).
   supabase: { from: (...a: unknown[]) => { mocks.from(...a); throw new Error('no direct table writes'); } },
+  GuestRemovedError: Removed,
   insertRsvp: mocks.insert, changeRsvp: mocks.change, sendGuestRsvpPushNotification: mocks.push, setGuestName: mocks.guestName,
 }));
 vi.mock('./Confetti', () => ({ Confetti: () => null }));
@@ -75,4 +77,17 @@ it('shows why an answer failed', async () => {
 it('nothing to answer on a canceled event', () => {
   const { container } = render(<RsvpForm plan={{ ...plan, canceled: true }} onAnswered={vi.fn()} />);
   expect(container).toBeEmptyDOMElement();
+});
+
+it('a guest the host removed is told so plainly, and the phone forgets their answer (founder phone test, 8 Dec)', async () => {
+  localStorage.setItem('unsaved:my-rsvp:p1', JSON.stringify({ id: 'r1', key: 'k', name: 'Rob', status: 'declined' }));
+  mocks.change.mockRejectedValue(new Removed('The host removed you from this event.'));
+  const answered = vi.fn(); const user = userEvent.setup();
+  render(<RsvpForm plan={plan} onAnswered={answered} />);
+  await user.click(screen.getByRole('button', { name: 'Change' }));
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The host removed you from this event');
+  expect(screen.queryByRole('button', { name: /I'm in/ })).not.toBeInTheDocument();
+  expect(localStorage.getItem('unsaved:my-rsvp:p1')).toBeNull();
+  expect(answered).toHaveBeenCalled();
 });

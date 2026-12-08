@@ -11,7 +11,7 @@ beforeEach(() => { mocks.unlock.mockReset(); });
 it('signed out, no password: says only that the event is private, and offers sign-in (founder, 7 Dec)', async () => {
   const user = userEvent.setup();
   render(<PrivateEvent planId="p1" hasPassword={false} signedIn={false} onUnlocked={vi.fn()} />);
-  expect(screen.getByRole('heading', { name: 'This event is private' })).toBeInTheDocument();
+  expect(screen.getByText('This event is private')).toBeInTheDocument();
   expect(screen.queryByLabelText('Event password')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(screen.getByText('Login screen')).toBeInTheDocument();
@@ -47,4 +47,12 @@ it('shows when the host removed this phone', async () => {
   await user.type(screen.getByLabelText('Event password'), 'tacos');
   await user.click(screen.getByRole('button', { name: 'Open event' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('removed you');
+});
+
+it('looks like Home: the logo, "Someone saved you a spot", and nothing about the event (founder, 9 Dec)', () => {
+  render(<PrivateEvent planId="p1" hasPassword signedIn={false} onUnlocked={vi.fn()} />);
+  expect(screen.getAllByRole('img', { name: 'The Unsaved' }).length).toBeGreaterThan(0);
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Someone saved you a spot');
+  expect(screen.getByText('This event is private')).toBeInTheDocument();
+  expect(screen.getByLabelText('Event password')).toBeInTheDocument();
 });
