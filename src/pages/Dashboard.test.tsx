@@ -54,6 +54,21 @@ it('the date card shows the date above the time, and the host edits the meet-up 
   await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ location: 'Ashfield' })));
 });
 
+it('the top-right button closes the edit card, or saves and closes when something changed (founder, 9 Dec)', async () => {
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit date and time' }));
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('form', { name: 'Edit event details' })).not.toBeInTheDocument();
+  expect(mocks.updatePlan).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Edit date and time' }));
+  expect(screen.getByRole('button', { name: /^Save$/ })).toBeInTheDocument();
+  const place = screen.getByLabelText(/Meet up/);
+  await user.clear(place); await user.type(place, 'Ashfield');
+  await user.click(screen.getByRole('button', { name: 'Save and close' }));
+  await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalledWith('p1', expect.objectContaining({ location: 'Ashfield' })));
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit event details' })).not.toBeInTheDocument());
+});
+
 it('Add or change stops opens the stop picker for this plan', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: /Add or change stops/ }));

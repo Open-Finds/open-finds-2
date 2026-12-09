@@ -3,6 +3,7 @@ import type { ReactNode, ErrorInfo } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ThemeProvider } from './components/ThemeProvider';
+import { PullToRefresh } from './components/PullToRefresh';
 import { initMonitoring, reportError } from './lib/monitoring';
 import { captureSharedLink, listenForInstallPrompt } from './lib/shareTarget';
 import './index.css';
@@ -80,6 +81,7 @@ if (framedPreview) {
       <ErrorBoundary>
         <ThemeProvider>
           <App />
+          <PullToRefresh />
         </ThemeProvider>
       </ErrorBoundary>
     </StrictMode>
