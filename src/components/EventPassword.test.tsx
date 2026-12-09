@@ -7,16 +7,16 @@ import { EventPasswordDialog } from './EventPassword';
 
 beforeEach(() => { mocks.set.mockReset().mockResolvedValue(undefined); });
 
-it('the pop-up saves a 4 to 64 character password (founder, 8 Dec)', async () => {
+it('the pop-up saves a 6 to 64 character password (founder, 9 Dec)', async () => {
   const onClose = vi.fn();
   const user = userEvent.setup();
   render(<EventPasswordDialog planId="p1" open onClose={onClose} />);
-  await user.type(screen.getByRole('textbox', { name: 'Event password' }), 'abc');
+  await user.type(screen.getByRole('textbox', { name: 'Event password' }), 'abcde');
   await user.click(screen.getByRole('button', { name: 'Save password' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('4 to 64');
-  await user.type(screen.getByRole('textbox', { name: 'Event password' }), 'd');
+  expect(screen.getByRole('alert')).toHaveTextContent('6 to 64');
+  await user.type(screen.getByRole('textbox', { name: 'Event password' }), 'f');
   await user.click(screen.getByRole('button', { name: 'Save password' }));
-  await waitFor(() => expect(mocks.set).toHaveBeenCalledWith('p1', 'abcd'));
+  await waitFor(() => expect(mocks.set).toHaveBeenCalledWith('p1', 'abcdef'));
   expect(onClose).toHaveBeenCalled();
 });
 

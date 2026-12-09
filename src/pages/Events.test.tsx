@@ -50,3 +50,12 @@ it('private events show a blue lock in the list (founder, 8 Dec)', async () => {
   await screen.findByText('Secret dinner');
   expect(screen.getAllByRole('img', { name: 'Private event' })).toHaveLength(1);
 });
+
+it('the lock sits after the event name, and long names are cut short (founder, 9 Dec)', async () => {
+  api.fetchAllPlans.mockResolvedValue([{ ...plan('h1', 'Secret dinner'), guests_can_invite: false }]);
+  api.fetchInvitedPlanIds.mockResolvedValue([]);
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  const name = await screen.findByText('Secret dinner');
+  expect(name).toHaveClass('truncate', 'min-w-0');
+  expect(name.compareDocumentPosition(screen.getByRole('img', { name: 'Private event' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

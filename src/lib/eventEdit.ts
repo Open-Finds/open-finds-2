@@ -34,8 +34,8 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], v: EventDetail
   return { plan: saved, stops: moved };
 }
 
-/** An event password is 4 to 64 characters; empty means none. */
+/** An event password is 6 to 64 characters (founder, 9 Dec: 4 was guessable); empty means none. */
 export function passwordProblem(value: string): string {
   const v = value.trim();
-  return v && (v.length < 4 || v.length > 64) ? 'Use 4 to 64 characters.' : '';
+  return v && (v.length < 6 || v.length > 64) ? 'Use 6 to 64 characters.' : '';
 }

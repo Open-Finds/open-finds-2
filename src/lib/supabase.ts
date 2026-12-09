@@ -577,6 +577,27 @@ export async function removePlanGuest(rsvpId: string): Promise<void> {
   if (error) throw new Error(error.message || 'Could not remove this guest.');
 }
 
+/** Someone the host or a co-host removed from a private event. */
+export type RemovedGuest = { id: string; name: string; removed_at: string };
+
+/** Host or co-host: who was removed from this event (founder, 9 Dec). */
+export async function fetchRemovedGuests(planId: string): Promise<RemovedGuest[]> {
+  const { data, error } = await supabase.rpc('list_removed_guests', { p_plan: planId });
+  if (error) throw new Error(error.message || 'Could not load removed guests.');
+  return (data ?? []) as RemovedGuest[];
+}
+
+/**
+ * Host or co-host: let one removed person back in. 'password' means they can
+ * open the event again with the current password; 'account' means they are
+ * invited again in the app.
+ */
+export async function letGuestBackIn(id: string): Promise<'password' | 'account'> {
+  const { data, error } = await supabase.rpc('let_guest_back_in', { p_id: id });
+  if (error) throw new Error(error.message || 'Could not let this guest back in.');
+  return data === 'account' ? 'account' : 'password';
+}
+
 export async function fetchPlan(id: string) {
   const { data, error } = await supabase
     .from('plans')
