@@ -107,4 +107,46 @@ BEGIN
   RAISE NOTICE 'private event passwords: all checks passed';
 END $$;
 
+-- Guests who answered keep access (founder, 9 Dec): an event that was public
+-- and is made private, with or without a password, still opens on the phones
+-- that answered; strangers and removed guests stay out.
+DO $$
+DECLARE
+  h uuid := 'b3b3b3b3-0000-4000-8000-000000000001';
+  kA text := 'pp-key-a-aaaaaaaaaaaaaaaaaaaa';
+  kB text := 'pp-key-b-bbbbbbbbbbbbbbbbbbbb';
+  kS text := 'pp-key-s-ssssssssssssssssssss';
+  pid uuid; rA uuid; j jsonb; ok boolean;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (h, 'pp-host@example.invalid');
+  INSERT INTO plans (title, date, host_name, user_id, owner_id, guests_can_invite)
+  VALUES ('Was public', current_date + 3, 'Host', 'pp-host-device', h, true) RETURNING id INTO pid;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  j := submit_plan_rsvp(pid, 'Guest A', 'in', NULL, kA); rA := (j->>'id')::uuid;
+  PERFORM submit_plan_rsvp(pid, 'Guest B', 'declined', NULL, kB);
+  PERFORM set_config('request.jwt.claim.sub', h::text, true);
+  UPDATE plans SET guests_can_invite = false WHERE id = pid;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  IF NOT (get_shared_plan(pid, kA) ? 'plan') THEN RAISE EXCEPTION 'K1 answered guest lost access when made private'; END IF;
+  IF NOT (get_shared_plan(pid, kB) ? 'plan') THEN RAISE EXCEPTION 'K2 guest who said no lost access'; END IF;
+  IF (get_shared_plan(pid, kS) ? 'plan') THEN RAISE EXCEPTION 'K3 a stranger phone sees it'; END IF;
+  IF (get_shared_plan(pid, NULL) ? 'plan') THEN RAISE EXCEPTION 'K4 no key sees it'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', h::text, true);
+  PERFORM set_plan_password(pid, 'Sunset42');
+  PERFORM set_plan_password(pid, 'Moon99xx');
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  IF NOT (get_shared_plan(pid, kA) ? 'plan') THEN RAISE EXCEPTION 'K5 answered guest lost access after a password'; END IF;
+  IF (get_shared_plan(pid, kS) ? 'plan') THEN RAISE EXCEPTION 'K6 a stranger sees it'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', h::text, true);
+  PERFORM remove_plan_guest(rA);
+  PERFORM set_plan_password(pid, '');
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  IF (get_shared_plan(pid, kA) ? 'plan') THEN RAISE EXCEPTION 'K7 removed guest still sees it'; END IF;
+  IF NOT (get_shared_plan(pid, kB) ? 'plan') THEN RAISE EXCEPTION 'K8 answered guest lost access when the password was cleared'; END IF;
+  ok := false;
+  BEGIN PERFORM submit_plan_rsvp(pid, 'Guest A again', 'in', NULL, kA); EXCEPTION WHEN others THEN ok := true; END;
+  IF NOT ok THEN RAISE EXCEPTION 'K9 removed guest answered again'; END IF;
+  RAISE NOTICE 'answered guests keep access: all checks passed';
+END $$;
+
 ROLLBACK;
