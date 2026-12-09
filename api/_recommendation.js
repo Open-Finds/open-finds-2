@@ -1,5 +1,5 @@
 // Shared by the public venue pages and their share images. Files starting with "_" are not deployed as routes.
-const productionOrigin = 'https://www.theunsaved.app';
+const productionOrigin = 'https://theunsaved.app';
 const stagingOrigin = 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app';
 const stagingSupabase = 'https://crpkzysdtnoomzimibhe.supabase.co';
 const stagingBranch = 'feature/ai-save-quick-share';
