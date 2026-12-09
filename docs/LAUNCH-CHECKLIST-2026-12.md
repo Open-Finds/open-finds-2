@@ -5,7 +5,7 @@ Goal: put everything now on staging (`staging-combined`) live on The Unsaved: th
 Each step needed the founder's OK before it started.
 
 ## Progress (9-10 Dec 2026)
-- Step 1 DONE: founder backed up live and staging with `scripts/backup-database.ps1` (kept in Documents	heunsaved-backups, never in Git).
+- Step 1 DONE: founder backed up live and staging with `scripts/backup-database.ps1` (kept in `Documents/theunsaved-backups`, never in Git).
 - Step 2 DONE: live still had 56 updates; Google key is in live's `app_secrets`, OpenRouter in function secrets; AI stays open for everyone (`premium_unlocked` on, 40 AI calls an hour per person as a safety ceiling).
 - Step 3 DONE: founder ran `scripts/apply-launch.ps1`; all 28 applied, live has 84; every row count unchanged; security advisors show no errors.
 - Step 4 DONE: 9 functions deployed to live with the Supabase CLI (`--use-api`); each starts and refuses signed-out callers.
