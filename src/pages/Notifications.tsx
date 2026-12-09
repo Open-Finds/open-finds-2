@@ -57,6 +57,8 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
         if (typeof data.collection_id === 'string') navigate(`/venues?collection=${data.collection_id}`);
         break;
       case 'plan_invite':
+      // A deleted event: its link now says it is no longer available (founder, 9 Dec).
+      case 'plan_deleted':
         if (planId) navigate(`/plan/${planId}`);
         break;
       case 'team_role':

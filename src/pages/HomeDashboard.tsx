@@ -17,6 +17,7 @@ import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 import { addressUnchecked } from '../lib/venuePage';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
+import { startOf } from '../lib/eventTiming';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -79,7 +80,7 @@ export function HomeDashboard({
     if (!nextId) return;
     let live = true;
     void Promise.all([
-      fetchStops(nextId).then(stops => sortStops(stops)[0]?.time).catch(() => undefined),
+      fetchStops(nextId).then(stops => startOf(next ?? {}, sortStops(stops)[0]?.time)).catch(() => undefined),
       fetchRsvps(nextId).then(rsvps => rsvps.filter(rsvp => rsvp.status === 'in')).catch(() => undefined),
     ]).then(([time, people]) => {
       if (!live) return;

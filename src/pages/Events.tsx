@@ -6,6 +6,9 @@ import {
   fetchRsvps,
   fetchStops,
   markPlanCanceled,
+  deletePlanAndNotify,
+  fetchHiddenPlanIds,
+  hidePlan,
   getGuestName,
   fetchConfirmedPlanIds,
   fetchPlansByIds,
@@ -24,7 +27,10 @@ import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
 import { localDate } from '../lib/planner';
-import { CalendarDays, MapPin, Users, ChevronRight, Trash2, X, Compass, Lock } from 'lucide-react';
+import { CalendarDays, MapPin, Users, ChevronRight, ChevronDown, Trash2, Compass, Lock, Plus, EyeOff, Clock } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
+import { formatTime } from '../lib/time';
+import { startOf } from '../lib/eventTiming';
 
 type PlanWithMeta = Plan & {
   stopCount: number;
@@ -45,7 +51,9 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export function EventsPage({
   onOpenPlan, onPlan,
 }: {
-  onOpenPlan: (planId: string) => void; onPlan?: () => void;
+  onOpenPlan: (planId: string) => void;
+  /** Create plan, with the day tapped on the calendar when there is one (founder, 9 Dec). */
+  onPlan?: (date?: string) => void;
 }) {
   const [calendarView, setCalendarView] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -55,8 +63,11 @@ export function EventsPage({
   const [trips, setTrips] = useCachedState<TripWithMeta[]>('events:trips', []);
   const [loading, setLoading] = useState(() => !hasCached('events:upcoming'));
   const [failed, setFailed] = useState(false);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [canceling, setCanceling] = useState(false);
+  // The event whose Cancel / Delete / Remove pop-up is open.
+  const [acting, setActing] = useState<{ plan: PlanWithMeta; past: boolean } | null>(null);
+  const [busy, setBusy] = useState<'' | 'cancel' | 'delete' | 'hide'>('');
+  const [actionError, setActionError] = useState('');
+  const [showPast, setShowPast] = useState(false);
 
   /*
     Stop and RSVP counts for every event in two requests, not two per event
@@ -97,16 +108,21 @@ export function EventsPage({
       // Signed-in users already get hosted + invited plans; guest-name RSVP
       // matching is only for anonymous RSVP discovery.
       const { data: { session } } = await supabase.auth.getSession();
-      const [hostedActive, hostedCanceled, invitedIds, confirmedIds] = await Promise.all([
+      const [hostedActiveAll, hostedCanceledAll, invitedIds, confirmedIds, hidden] = await Promise.all([
         fetchAllPlans(),
         fetchCanceledPlans(),
         fetchInvitedPlanIds(),
         session ? Promise.resolve<string[]>([]) : fetchConfirmedPlanIds(getGuestName()),
+        fetchHiddenPlanIds(),
       ]);
+      // Events this account took off its calendar stay off it (founder, 9 Dec).
+      const shown = (p: Plan) => !hidden.has(p.id);
+      const hostedActive = hostedActiveAll.filter(shown);
+      const hostedCanceled = hostedCanceledAll.filter(shown);
 
       const hostedIds = new Set([...hostedActive, ...hostedCanceled].map((p) => p.id));
-      const guestOnlyIds = confirmedIds.filter((id) => !hostedIds.has(id));
-      const invitedOnlyIds = invitedIds.filter((id) => !hostedIds.has(id) && !confirmedIds.includes(id));
+      const guestOnlyIds = confirmedIds.filter((id) => !hostedIds.has(id) && !hidden.has(id));
+      const invitedOnlyIds = invitedIds.filter((id) => !hostedIds.has(id) && !confirmedIds.includes(id) && !hidden.has(id));
       const [guestPlans, invitedPlans] = await Promise.all([
         fetchPlansByIds(guestOnlyIds),
         fetchPlansByIds(invitedOnlyIds),
@@ -167,43 +183,80 @@ export function EventsPage({
   useRefreshOnReturn(() => { void load(); });
   const online = useOnline();
 
+  const closeAction = () => { if (!busy) { setActing(null); setActionError(''); } };
+  const removeLocally = (id: string) => {
+    setUpcoming((prev) => prev.filter((p) => p.id !== id));
+    setCanceled((prev) => prev.filter((p) => p.id !== id));
+  };
+  // Cancel keeps the event: guests with the link see a cancellation notice.
   const handleCancel = async () => {
-    if (!confirmId) return;
-    setCanceling(true);
+    if (!acting) return;
+    const target = acting.plan;
+    setBusy('cancel'); setActionError('');
     try {
-      await markPlanCanceled(confirmId);
-      const canceledPlan = upcoming.find((p) => p.id === confirmId);
-      setUpcoming((prev) => prev.filter((p) => p.id !== confirmId));
-      if (canceledPlan) {
-        setCanceled((prev) => [canceledPlan, ...prev]);
-      }
-      setConfirmId(null);
+      await markPlanCanceled(target.id);
+      setUpcoming((prev) => prev.filter((p) => p.id !== target.id));
+      setCanceled((prev) => [{ ...target, canceled: true }, ...prev]);
+      setActing(null);
     } catch {
-      /* ignore */
-    } finally {
-      setCanceling(false);
-    }
+      setActionError('Could not cancel this event. Try again.');
+    } finally { setBusy(''); }
+  };
+  // Delete removes it for everyone (founder, 9 Dec); people who answered an upcoming event are told.
+  const handleDelete = async () => {
+    if (!acting) return;
+    const target = acting.plan;
+    setBusy('delete'); setActionError('');
+    try {
+      await deletePlanAndNotify(target.id);
+      removeLocally(target.id);
+      setActing(null);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not delete this event. Try again.');
+    } finally { setBusy(''); }
+  };
+  // Someone else's event: off this account's calendar only.
+  const handleHide = async () => {
+    if (!acting) return;
+    const target = acting.plan;
+    setBusy('hide'); setActionError('');
+    try {
+      await hidePlan(target.id);
+      removeLocally(target.id);
+      setActing(null);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not remove this event. Try again.');
+    } finally { setBusy(''); }
   };
 
-  const confirmPlan = upcoming.find((p) => p.id === confirmId);
+  const isHost = (p: PlanWithMeta) => !p.isGuest && !p.isCohost;
+  const pastIds = new Set(canceled.map((p) => p.id));
 
-  const renderPlanCard = (p: PlanWithMeta) => (
+  const renderPlanCard = (p: PlanWithMeta) => {
+    const past = pastIds.has(p.id);
+    const time = startOf(p);
+    return (
     <div
       key={p.id}
-      className="relative flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition-all hover:border-input"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-border bg-card p-2 pl-4 transition-all hover:border-input"
     >
       <button
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.98]"
+        className="flex min-w-0 items-center gap-3 py-2 text-left active:scale-[0.98]"
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="min-w-0 truncate font-bold text-foreground">{p.title}</h3>
+            <h3 className={`min-w-0 truncate font-bold ${past ? 'text-muted-foreground' : 'text-foreground'}`}>{p.title}</h3>
             {/* Private events wear the same blue lock as the event page, after the
                 name (founder, 9 Dec); long names are cut short to keep room for it. */}
             {p.guests_can_invite === false && <Lock size={16} className="shrink-0 text-info" aria-label="Private event" role="img" />}
+            {p.canceled && (
+              <span className="shrink-0 rounded-full bg-destructive-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-destructive-text">
+                Cancelled
+              </span>
+            )}
             {p.isGuest && (
               <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
                 Guest
@@ -215,18 +268,26 @@ export function EventsPage({
               </span>
             )}
           </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
             <span className="inline-flex items-center gap-1">
               <CalendarDays size={14} className="text-muted-foreground" />
               {parseLocalDate(p.date).toLocaleDateString('en-AU', {
+                weekday: 'short',
                 day: 'numeric',
                 month: 'short',
-                year: 'numeric',
               })}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={14} className="text-muted-foreground" /> {p.stopCount} stop{p.stopCount === 1 ? '' : 's'}
-            </span>
+            {time && (
+              <span className="inline-flex items-center gap-1">
+                <Clock size={14} className="text-muted-foreground" /> {formatTime(time)}
+              </span>
+            )}
+            {/* An event can be just a date (founder, 9 Dec): no stops line then. */}
+            {p.stopCount > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin size={14} className="text-muted-foreground" /> {p.stopCount} stop{p.stopCount === 1 ? '' : 's'}
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
               <Users size={14} className="text-muted-foreground" />
               {p.confirmedCount}/{p.rsvpTotal} confirmed
@@ -235,21 +296,27 @@ export function EventsPage({
         </div>
         <ChevronRight size={20} className="shrink-0 text-muted-foreground" />
       </button>
-      {p.isGuest || p.isCohost ? (
-        <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center">
-          <Users size={15} className="text-muted-foreground" />
-        </div>
-      ) : (
+      {isHost(p) ? (
         <button
-          onClick={() => setConfirmId(p.id)}
-          aria-label="Cancel event"
-          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft hover:text-destructive-text active:scale-90"
+          onClick={() => setActing({ plan: p, past })}
+          aria-label={past ? `Delete ${p.title}` : `Cancel or delete ${p.title}`}
+          className="btn-ghost size-11 shrink-0 p-0 text-destructive-text"
         >
-          <Trash2 size={15} />
+          <Trash2 size={17} />
+        </button>
+      ) : (
+        // Guests and co-hosts can't delete someone else's event, only take it off their calendar.
+        <button
+          onClick={() => setActing({ plan: p, past })}
+          aria-label={`Remove ${p.title} from my calendar`}
+          className="btn-ghost size-11 shrink-0 p-0 text-muted-foreground"
+        >
+          <EyeOff size={17} />
         </button>
       )}
     </div>
-  );
+    );
+  };
 
   const renderTripCard = (t: TripWithMeta) => (
     <div
@@ -294,112 +361,121 @@ export function EventsPage({
     </div>
   );
 
+  const all = [...upcoming, ...canceled];
+  const onDay = selectedDate ? all.filter((p) => p.date === selectedDate) : [];
+  const dayLabel = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+  const shortDay = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
+  const isPastDay = !!selectedDate && selectedDate < localDate();
+  const acted = acting?.plan;
+  // Only an upcoming event's guests are told it was deleted.
+  const willTell = !!acted && !acting?.past && !acted.canceled && acted.rsvpTotal > 0;
+
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-title">Events</h1><div className="flex gap-1 rounded-md bg-muted p-1"><button className={`min-h-11 rounded-sm px-4 text-small ${calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={calendarView} onClick={() => setCalendarView(true)}>Month</button><button className={`min-h-11 rounded-sm px-4 text-small ${!calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={!calendarView} onClick={() => { setCalendarView(false); setSelectedDate(null); }}>List</button></div></div>
-        {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
-        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
+        {/* New event is always in reach (founder, 9 Dec: Create plan was hard to find). */}
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h1 className="text-title">Events</h1>
+          <button className="btn-brand shrink-0" onClick={() => onPlan?.(selectedDate && !isPastDay ? selectedDate : undefined)}>
+            <Plus size={18} />New event
+          </button>
+        </div>
+        <div className="mb-5 grid grid-cols-2 gap-1 rounded-md bg-muted p-1" role="group" aria-label="Calendar view">
+          <button className={`min-h-11 rounded-sm px-4 text-small ${calendarView ? 'bg-card text-primary-text shadow-1' : 'text-muted-foreground'}`} aria-pressed={calendarView} onClick={() => setCalendarView(true)}>Month</button>
+          <button className={`min-h-11 rounded-sm px-4 text-small ${!calendarView ? 'bg-card text-primary-text shadow-1' : 'text-muted-foreground'}`} aria-pressed={!calendarView} onClick={() => { setCalendarView(false); setSelectedDate(null); }}>List</button>
+        </div>
+        {calendarView && <EventCalendar dates={all.map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
+
+        {/* A tapped day: its events, and adding one on that day. */}
+        {selectedDate && (
+          <section className="mb-8" aria-labelledby="day-heading">
+            <h2 id="day-heading" className="mb-3 text-heading">{dayLabel}</h2>
+            {onDay.length > 0
+              ? <div className="listing-grid mb-3">{onDay.map(renderPlanCard)}</div>
+              : <p className="mb-3 text-small text-muted-foreground">{isPastDay ? 'Nothing happened on this day.' : 'Nothing planned yet.'}</p>}
+            {!isPastDay && (
+              <button className={onDay.length ? 'btn-outline w-full' : 'btn-brand w-full'} onClick={() => onPlan?.(selectedDate)}>
+                <Plus size={18} />{onDay.length ? `Add another on ${shortDay}` : `Add an event on ${shortDay}`}
+              </button>
+            )}
+          </section>
+        )}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
-        {loading ? (
+        {selectedDate ? null : loading ? (
           <p className="text-sm text-muted-foreground">Loading...</p>
         ) : failed && upcoming.length === 0 && canceled.length === 0 ? (
           <LoadError onRetry={load} />
         ) : (
           <>
-            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 ? (
-              <div className="rounded-lg border border-border bg-card p-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Your next good night starts here.
-                </p>
+            {trips.length > 0 && (
+              <div className="listing-grid mb-6">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  Trips
+                </h2>
+                {trips.map(renderTripCard)}
               </div>
-            ) : (
-              <>
-                {trips.length > 0 && (
-                  <div className="listing-grid mb-6">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Trips
-                    </h2>
-                    {trips.map(renderTripCard)}
-                  </div>
-                )}
+            )}
 
-                {upcoming.length > 0 && (
-                  <div className="listing-grid">
-                    {trips.length > 0 && (
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                        Single Events
-                      </h2>
-                    )}
-                    {upcoming.filter((p) => !selectedDate || p.date === selectedDate).map(renderPlanCard)}
+            <section aria-labelledby="upcoming-heading">
+              <h2 id="upcoming-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Upcoming</h2>
+              {upcoming.length > 0
+                ? <div className="listing-grid">{upcoming.map(renderPlanCard)}</div>
+                : (
+                  <div className="rounded-lg border border-border bg-card p-6 text-center">
+                    <p className="text-small text-muted-foreground">Nothing coming up. Tap a day, or New event, to add one: a night out, or just a date with your people.</p>
                   </div>
                 )}
+            </section>
 
-                {upcoming.length === 0 && canceled.length > 0 && trips.length === 0 && (
-                  <div className="rounded-lg border border-border bg-card p-8 text-center">
-                    <p className="text-sm text-muted-foreground">
-                      No upcoming events. Canceled events shown below.
-                    </p>
-                  </div>
-                )}
-
-                {canceled.length > 0 && (
-                  <div className="mt-8">
-                    <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Past & canceled
-                    </h2>
-                    <div className="space-y-3 opacity-60">
-                      {canceled.filter((p) => !selectedDate || p.date === selectedDate).map(renderPlanCard)}
-                    </div>
-                  </div>
-                )}
-              </>
+            {/* Past & cancelled, folded away and full strength (founder, 9 Dec: they sat
+                there half visible). Each one can be deleted, or removed from my calendar. */}
+            {canceled.length > 0 && (
+              <section className="mt-8">
+                <button className="flex min-h-11 w-full items-center justify-between gap-3 text-left" aria-expanded={showPast} onClick={() => setShowPast((v) => !v)}>
+                  <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Past & cancelled <span className="tabular-nums">({canceled.length})</span></span>
+                  <ChevronDown size={18} className={`shrink-0 text-muted-foreground transition-transform ${showPast ? 'rotate-180' : ''}`} />
+                </button>
+                {showPast && <div className="listing-grid mt-3">{canceled.map(renderPlanCard)}</div>}
+              </section>
             )}
           </>
         )}
       </div>
 
-      {/* Confirmation modal */}
-      {confirmPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 px-6" onClick={() => !canceling && setConfirmId(null)}>
-          <div
-            className="w-full max-w-sm rounded-lg border border-border bg-card p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-heading text-foreground">Cancel this event?</h2>
-              <button
-                onClick={() => setConfirmId(null)}
-                disabled={canceling}
-                aria-label="Close"
-                className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <p className="mb-6 text-sm text-muted-foreground">
-              "{confirmPlan.title}" will be marked as canceled. Attendees with the share link will see a cancellation notice, but the itinerary stays visible.
-            </p>
-            <div className="listing-grid">
-              <button
-                onClick={handleCancel}
-                disabled={canceling}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground transition-all active:scale-[0.98] disabled:opacity-50"
-              >
-                {canceling ? 'Canceling...' : 'Yes, Cancel'}
-              </button>
-              <button
-                onClick={() => setConfirmId(null)}
-                disabled={canceling}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-md border border-border bg-background px-4 py-3 text-sm font-medium text-muted-foreground transition-all active:scale-[0.98] disabled:opacity-50"
-              >
-                Never mind
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={!!acting} onOpenChange={(open) => { if (!open) closeAction(); }}>
+        <DialogContent centered>
+          {acted && isHost(acted) ? (acting?.past ? <>
+            <DialogHeader>
+              <DialogTitle>Delete this event?</DialogTitle>
+              <DialogDescription>"{acted.title}" will be removed for everyone, guests included. This can't be undone.</DialogDescription>
+            </DialogHeader>
+            {actionError && <p role="alert" className="text-small text-destructive-text">{actionError}</p>}
+            <button className="btn-destructive w-full" disabled={!!busy} onClick={handleDelete}>{busy === 'delete' ? 'Deleting…' : 'Delete event'}</button>
+            <button className="btn-outline w-full" disabled={!!busy} onClick={closeAction}>Keep it</button>
+          </> : <>
+            <DialogHeader>
+              <DialogTitle>Cancel or delete?</DialogTitle>
+              <DialogDescription>
+                Cancel keeps "{acted.title}" in Past & cancelled, and guests with the link see it's cancelled.
+                Delete removes it for everyone and can't be undone.{willTell ? ' Guests with an account get a notification.' : ''}
+              </DialogDescription>
+            </DialogHeader>
+            {actionError && <p role="alert" className="text-small text-destructive-text">{actionError}</p>}
+            <button className="btn-outline w-full" disabled={!!busy} onClick={handleCancel}>{busy === 'cancel' ? 'Cancelling…' : 'Cancel event'}</button>
+            <button className="btn-destructive w-full" disabled={!!busy} onClick={handleDelete}>{busy === 'delete' ? 'Deleting…' : 'Delete event'}</button>
+            <button className="btn-ghost w-full" disabled={!!busy} onClick={closeAction}>Never mind</button>
+          </>) : acted ? <>
+            <DialogHeader>
+              <DialogTitle>Remove from your calendar?</DialogTitle>
+              <DialogDescription>"{acted.title}" stays for the host and everyone else. You just won't see it here.</DialogDescription>
+            </DialogHeader>
+            {actionError && <p role="alert" className="text-small text-destructive-text">{actionError}</p>}
+            <button className="btn-primary w-full" disabled={!!busy} onClick={handleHide}>{busy === 'hide' ? 'Removing…' : 'Remove'}</button>
+            <button className="btn-outline w-full" disabled={!!busy} onClick={closeAction}>Keep it</button>
+          </> : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -7,7 +7,25 @@ import { sendPush } from "../_shared/webpush.ts";
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 type Db = ReturnType<typeof serviceClient>;
-type Note = { user_id: string; type: string; title: string; body: string; data: Record<string, unknown>; event: string };
+type Note = { user_id: string; type: string; title: string; body: string; data: Record<string, unknown>; event: string; pushOnly?: boolean };
+
+/**
+ * A deleted event (founder, 9 Dec): delete_plan_and_notify already wrote the in-app
+ * notifications and kept who it told. Only the host who deleted it, within the hour,
+ * may push to exactly those people; caller-supplied recipients are ignored.
+ */
+async function deletedPlanNotes(db: Db, body: Record<string, unknown>, caller: string): Promise<Note[] | null> {
+  if (!isId(body.deleted_plan_id)) return null;
+  const { data: row, error } = await db.from("deleted_plans").select("plan_id, title, date, owner_id, notified, deleted_at")
+    .eq("plan_id", body.deleted_plan_id).maybeSingle();
+  if (error) throw error;
+  if (!row || row.owner_id !== caller || Date.now() - new Date(row.deleted_at).getTime() > 3600_000) return null;
+  const when = row.date ? new Date(row.date + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short" }) : "";
+  return (row.notified as string[]).filter(isId).map((user_id) => ({ user_id, type: "plan_deleted", title: "Event called off",
+    body: '"' + row.title + '"' + (when ? " on " + when : "") + " was deleted by the host.",
+    data: { type: "plan_deleted", plan_id: row.plan_id, url: "/#/plan/" + row.plan_id },
+    event: "plan_deleted:" + row.plan_id + ":" + user_id, pushOnly: true }));
+}
 
 // Authorize the whole batch before any side effect. Ignore caller text/URLs.
 async function socialNotes(db: Db, body: Record<string, unknown>, caller: string): Promise<Note[] | null> {
@@ -98,6 +116,8 @@ export async function handleRequest(req: Request): Promise<Response> {
         body: coming ? name + ' just RSVP\'d "I\'m In" to your plan.' : name + " just declined your plan.",
         data: { type: "rsvp", plan_id: body.plan_id, url: "/#/plan/" + body.plan_id + "/dashboard" },
         event: "rsvp:" + rsvp.id + ":" + rsvp.status }];
+    } else if (body.type === "plan_deleted") {
+      notes = await deletedPlanNotes(db, body, caller!);
     } else {
       notes = await socialNotes(db, body, caller!);
     }
@@ -111,11 +131,13 @@ export async function handleRequest(req: Request): Promise<Response> {
       const claim = await consumeRateLimit("push-event", note.event, 1, 7 * 86400, { failClosed: true });
       if (!claim.available) return json(req, { error: "Notification checks unavailable" }, 503);
       if (!claim.allowed) continue;
-      const { event: _event, ...record } = note;
+      const { event: _event, pushOnly, ...record } = note;
       void _event;
-      const { error } = await db.from("notifications").insert(record);
-      if (error) throw error;
-      notified++;
+      if (!pushOnly) {
+        const { error } = await db.from("notifications").insert(record);
+        if (error) throw error;
+        notified++;
+      }
       const result = await sendPush(db, [note.user_id], { title: note.title, body: note.body, data: note.data });
       sent += result.sent;
       failed += result.failed;

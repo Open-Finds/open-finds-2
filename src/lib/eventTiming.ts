@@ -1,3 +1,11 @@
+/**
+ * An event's start time (HH:MM): its first stop's, or its own when it has no venues
+ * (founder, 9 Dec: events can be just a date). Undefined when neither is set.
+ */
+export function startOf(plan: { start_time?: string | null }, firstStopTime?: string | null): string | undefined {
+  return (firstStopTime || plan.start_time || undefined)?.slice(0, 5);
+}
+
 export function isTime(value: string): boolean { return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value); }
 export function isDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

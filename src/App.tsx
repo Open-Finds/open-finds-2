@@ -121,6 +121,9 @@ function AppInner() {
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
   const [plannerSeed, setPlannerSeed] = useState<PlannerVenue[]>([]);
+  // Started from a day on the Calendar (founder, 9 Dec): that date is filled in, and closing goes back there.
+  const [plannerDate, setPlannerDate] = useState('');
+  const [plannerFromCalendar, setPlannerFromCalendar] = useState(false);
   const [plannerCollection, setPlannerCollection] = useState('');
   const [plannerDirty, setPlannerDirty] = useState(false);
   const [pendingView, setPendingView] = useState<View | null>(null);
@@ -335,8 +338,10 @@ function AppInner() {
   const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue, collection = '') => {
     applyView('planner');
     setPlannerMode(mode); setPlannerSeed(seed ? [seed] : []); setPlannerCollection(collection);
+    setPlannerDate(''); setPlannerFromCalendar(false);
     setHomeResetKey((k) => k + 1);
   };
+  const startPlannerFromCalendar = (date?: string) => { startPlanner(); setPlannerDate(date ?? ''); setPlannerFromCalendar(true); };
   const planFromShare = (venue: SharedVenue) => {
     const stop: PlannerVenue = {
       id: `shared:${venueKey(venue)}`,
@@ -488,10 +493,10 @@ function AppInner() {
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
-          <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
-            onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
+          <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection} date={view === 'discover' ? undefined : plannerDate || undefined}
+            onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView(plannerFromCalendar ? 'events' : 'home'); }} />
         ) : view === 'events' ? (
-          <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} />
+          <EventsPage onOpenPlan={openDashboard} onPlan={startPlannerFromCalendar} />
         ) : view === 'friends' ? (
           <FriendsPage />
         ) : view === 'settings' ? (

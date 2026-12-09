@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, Lock } from 'lucide-react';
+import { CalendarX, ChevronLeft, Lock } from 'lucide-react';
 import { LoginPage } from '../pages/Login';
 import { unlockPrivatePlan } from '../lib/supabase';
 import { BrandWordmark } from './BrandWordmark';
@@ -49,5 +49,20 @@ export function PrivateEvent({ planId, hasPassword, signedIn, onBack, onUnlocked
       <button type="submit" className="btn-primary mt-3 w-full" disabled={busy}>{busy ? 'Checking…' : 'Open event'}</button>
     </form>}
     {!signedIn && <button className={`${hasPassword ? 'btn-ghost text-info' : 'btn-primary'} mt-4`} onClick={() => setSigningIn(true)}>{hasPassword ? 'Invited in the app? Sign in' : 'Sign in'}</button>}
+  </div>;
+}
+
+/**
+ * A deleted event's link (founder, 9 Dec): the same layout as the private event page,
+ * saying the event is no longer available. Nothing about the event is left to show.
+ */
+export function EventUnavailable({ onBack }: { onBack?: () => void }) {
+  return <div className="ux-page relative flex min-h-[100dvh] flex-col items-center justify-center pb-10 text-center">
+    {onBack && <button onClick={onBack} aria-label="Back" className="ux-icon absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] rounded-full text-foreground"><ChevronLeft size={28} strokeWidth={2.5} /></button>}
+    <BrandWordmark className="block w-52 max-w-[60vw]" />
+    <h1 className="mt-8 text-title font-extrabold tracking-tight">This event is no longer available</h1>
+    <p className="mt-4 inline-flex items-center gap-1.5 text-label text-muted-foreground"><CalendarX size={16} aria-hidden />The host deleted it</p>
+    <p className="mt-2 max-w-sm text-body text-muted-foreground">Check with the host if you think it's been moved.</p>
+    {onBack && <button className="btn-outline mt-6" onClick={onBack}>Back</button>}
   </div>;
 }

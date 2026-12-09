@@ -1,5 +1,5 @@
 import { sortStopsForNight, updatePlan, updateStop, type Plan, type Stop } from './supabase';
-import { endFields, isDate, isTime } from './eventTiming';
+import { endFields, isDate, isTime, startOf } from './eventTiming';
 import { minutesAfter } from './planner';
 
 /** What the Event summary lets a host change in place (founder, 7 Dec). */
@@ -9,7 +9,7 @@ export type EventDetails = { title: string; date: string; startTime: string; end
 const toMinutes = (time: string) => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
 
 export function detailsOf(plan: Plan, stops: Stop[]): EventDetails {
-  return { title: plan.title, date: plan.date, startTime: sortStopsForNight(stops)[0]?.time.slice(0, 5) ?? '19:00',
+  return { title: plan.title, date: plan.date, startTime: startOf(plan, sortStopsForNight(stops)[0]?.time) ?? '19:00',
     endTime: plan.end_time?.slice(0, 5) ?? '', endDate: plan.end_time && plan.end_date && plan.end_date > plan.date ? plan.end_date : '', location: plan.location ?? '' };
 }
 
@@ -24,12 +24,12 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], v: EventDetail
   if (!isTime(v.startTime)) throw new Error('Choose a valid start time.');
   if (v.endTime && !isTime(v.endTime)) throw new Error('Choose a valid end time.');
   const ordered = sortStopsForNight(stops);
-  const oldStart = ordered[0]?.time.slice(0, 5) ?? v.startTime;
+  const oldStart = startOf(plan, ordered[0]?.time) ?? v.startTime;
   const shift = toMinutes(v.startTime) - toMinutes(oldStart);
   // With no finish date, an end time at or before the start is the next morning.
   const end = v.endTime || v.endDate ? endFields({ date: v.date, startTime: v.startTime, endTime: v.endTime, endDate: v.endDate, endNextDay: !v.endDate && v.endTime <= v.startTime })
     : plan.end_time || plan.end_date ? { end_time: null, end_date: null } : {};
-  const saved = await updatePlan(plan.id, { title, date: v.date, location: v.location.trim() || null, ...end });
+  const saved = await updatePlan(plan.id, { title, date: v.date, start_time: v.startTime, location: v.location.trim() || null, ...end });
   const moved = shift ? await Promise.all(ordered.map((s) => updateStop(s.id, { time: minutesAfter(s.time.slice(0, 5), shift) }))) : ordered;
   return { plan: saved, stops: moved };
 }

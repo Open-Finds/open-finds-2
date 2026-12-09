@@ -17,7 +17,7 @@ it('reads the details from the plan and its first stop', () => {
 
 it('saves name, date and meet-up without touching stops when the start time is the same', async () => {
   await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), title: ' Friday ', location: '' });
-  expect(mocks.plan).toHaveBeenCalledWith('p1', { title: 'Friday', date: '2026-12-07', location: null });
+  expect(mocks.plan).toHaveBeenCalledWith('p1', { title: 'Friday', date: '2026-12-07', start_time: '19:00', location: null });
   expect(mocks.stop).not.toHaveBeenCalled();
 });
 

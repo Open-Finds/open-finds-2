@@ -374,6 +374,8 @@ export const isTeam = (role: AppRole) => role !== 'user';
 export const isManagerRole = (role: AppRole) => role === 'manager' || role === 'admin';
 
 export type Plan = {
+  /** The event's own start time (founder, 9 Dec): events with no venues still have one. */
+  start_time?: string | null;
   end_time?: string | null;
   /** The event's photo, from the event-photos bucket (founder, 7 Dec). */
   cover_url?: string | null;
@@ -540,13 +542,19 @@ export class PrivateEventError extends Error {
   constructor(public hasPassword = false) { super('This is a private event.'); this.name = 'PrivateEventError'; }
 }
 
+/** The host deleted this event (founder, 9 Dec): its link says it is no longer available. */
+export class DeletedEventError extends Error {
+  constructor() { super('This event is no longer available.'); this.name = 'DeletedEventError'; }
+}
+
 async function fetchSharedPlanPayload(planId: string): Promise<SharedPlanPayload> {
   // This phone's pass, if it entered a private event's password.
   const key = existingPlanKey(planId);
   const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId, ...(key ? { p_guest_key: key } : {}) });
   if (error) throw error;
   // The database says only that the event is private (and whether a password opens it), nothing else.
-  const locked = data as { private?: boolean; has_password?: boolean } | null;
+  const locked = data as { private?: boolean; has_password?: boolean; deleted?: boolean } | null;
+  if (locked?.deleted) throw new DeletedEventError();
   if (locked?.private) throw new PrivateEventError(!!locked.has_password);
   return (data ?? null) as SharedPlanPayload;
 }
@@ -869,6 +877,39 @@ export async function markPlanCanceled(id: string) {
   if (error) throw error;
 }
 
+/**
+ * The host deletes an event, upcoming or past (founder, 9 Dec). The database tells
+ * everyone with an account who answered, and the co-hosts, in the app; then their
+ * phones get a push. An event kept only on this device (no account) is just deleted.
+ */
+export async function deletePlanAndNotify(id: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { await deletePlan(id); return; }
+  const { data: told, error } = await supabase.rpc('delete_plan_and_notify', { p_plan: id });
+  if (error) throw new Error(error.message || 'Could not delete this event.');
+  if (!told) return;
+  try {
+    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-push-notification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+      body: JSON.stringify({ type: 'plan_deleted', deleted_plan_id: id }),
+    });
+  } catch { /* Push is best-effort; the in-app notice is already there. */ }
+}
+
+/** Events this account took off its calendar. They stay for everyone else (founder, 9 Dec). */
+export async function fetchHiddenPlanIds(): Promise<Set<string>> {
+  if (!await getAuthUserId()) return new Set();
+  const { data, error } = await supabase.from('plan_hidden').select('plan_id');
+  if (error) return new Set(); // Before the table exists, nothing is hidden.
+  return new Set((data ?? []).map((r: { plan_id: string }) => r.plan_id));
+}
+
+export async function hidePlan(planId: string): Promise<void> {
+  const { error } = await supabase.from('plan_hidden').upsert({ plan_id: planId }, { onConflict: 'user_id,plan_id', ignoreDuplicates: true });
+  if (error) throw new Error('Could not remove this event from your calendar.');
+}
+
 export async function deletePlan(id: string) {
   const { error } = await supabase
     .from('plans')
@@ -880,7 +921,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'start_time' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite'>>
 ) {
   const { data, error } = await supabase
     .from('plans')

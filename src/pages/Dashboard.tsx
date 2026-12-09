@@ -11,6 +11,7 @@ import {
   fetchPlanCohosts,
   updatePlan,
   PrivateEventError,
+  DeletedEventError,
   removePlanGuest,
   type PlanCohost,
   type Plan,
@@ -27,14 +28,14 @@ import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
-import { PrivateEvent } from '../components/PrivateEvent';
+import { EventUnavailable, PrivateEvent } from '../components/PrivateEvent';
 import { EventPasswordDialog } from '../components/EventPassword';
 import { RemovedGuests } from '../components/RemovedGuests';
 import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
-import { endDayNote } from '../lib/eventTiming';
+import { endDayNote, startOf } from '../lib/eventTiming';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
@@ -62,6 +63,7 @@ export function DashboardPage({
   const [loadError, setLoadError] = useState(false);
   // Locked private event: null, or whether a password would open it.
   const [privateEvent, setPrivateEvent] = useState<{ hasPassword: boolean } | null>(null);
+  const [gone, setGone] = useState(false);
   const [reload, setReload] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
   const [guestError, setGuestError] = useState('');
@@ -108,7 +110,7 @@ export function DashboardPage({
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
-      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else setLoadError(true); } } finally {
+      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else if (e instanceof DeletedEventError) setGone(true); else setLoadError(true); } } finally {
         if (active) setLoading(false);
       }
     })();
@@ -124,6 +126,7 @@ export function DashboardPage({
       </div>
     );
   }
+  if (gone) return <EventUnavailable onBack={onBack} />;
   if (privateEvent) return <PrivateEvent planId={id} hasPassword={privateEvent.hasPassword} signedIn={!!session} onBack={onBack}
     onUnlocked={() => { setLoading(true); setReload((n) => n + 1); }} />;
   if (loadError) return <div className="ux-page"><p role="alert">Could not load this event.</p><button className="btn-outline mt-4" onClick={onBack}>Back to events</button></div>;
@@ -169,7 +172,7 @@ export function DashboardPage({
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
     setInviteOpen(false);
-    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: stops[0]?.time }), url: getShareUrl(plan.id) });
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: startOf(plan, stops[0]?.time) }), url: getShareUrl(plan.id) });
   };
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
 
@@ -209,7 +212,7 @@ export function DashboardPage({
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          <p className="mt-1 text-body text-primary-text tabular-nums">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</p>
+          <p className="mt-1 text-body text-primary-text tabular-nums">{startOf(plan, stops[0]?.time) ? formatTime(startOf(plan, stops[0]?.time)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</p>
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}

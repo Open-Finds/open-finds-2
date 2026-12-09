@@ -1,5 +1,6 @@
 import type { Plan, Stop } from './supabase';
 import { formatTime } from './time';
+import { startOf } from './eventTiming';
 
 /**
  * Calendar export for a plan.
@@ -30,7 +31,7 @@ type CalendarEvent = {
  */
 export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
   const ordered = [...stops].sort((a, b) => a.sort_order - b.sort_order || a.time.localeCompare(b.time));
-  const firstTime = ordered[0]?.time.slice(0, 5) ?? DEFAULT_START;
+  const firstTime = startOf(plan, ordered[0]?.time) ?? DEFAULT_START;
 
   const start = new Date(`${plan.date}T${firstTime}:00`);
   let end: Date;

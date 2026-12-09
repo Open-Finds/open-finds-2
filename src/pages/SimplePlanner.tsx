@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { Bookmark, CalendarCheck, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -18,11 +18,13 @@ import { VenueThumb } from '../components/VenueThumb';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails } from '../lib/planDetails';
+import { startOf } from '../lib/eventTiming';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
  * A new plan opens with the "Start your plan" pop-up (founder, 8 Dec): name,
- * start and finish date and time, all optional, then Randomise or Saved venues.
+ * start and finish date and time, all optional, then Randomise or Saved venues,
+ * or Just the date: an event with no venues, created straight away (founder, 9 Dec).
  * Randomise: choose up to six categories, randomise, reshuffle until happy.
  * Saved venues: tap venues to add them. The switch at the top stays, in case
  * they change their mind. Create plan saves it straight away and opens the
@@ -52,8 +54,10 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, onDone, onCancel, onDirty }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, onDone, onCancel, onDirty }: {
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
+  /** A day tapped on the Calendar (founder, 9 Dec): filled in as the event's date. */
+  date?: string;
   onDone: (id: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
 }) {
   const { session, displayName, subscriptionTier, premiumUnlocked } = useAuth();
@@ -80,7 +84,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   // Details: blank means the default (today, 7 pm, suggested name). Kept with the draft.
-  const [details, setDetails] = useState<PlanDetails>(() => draft.details ?? { ...emptyDetails(), name: draft.name });
+  const [details, setDetails] = useState<PlanDetails>(() => ({ ...(draft.details ?? { ...emptyDetails(), name: draft.name }), ...(date && !editPlanId ? { date } : {}) }));
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
   // A new, empty plan starts with the pop-up; a plan from a venue, or one already started, doesn't.
   const [asking, setAsking] = useState(() => !editPlanId && !draft.stops.length);
@@ -105,7 +109,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       if (!p || !await canEditPlan(p, owner)) { if (live) setError('Only the host or a co-host can edit this plan.'); return; }
       if (!live) return;
       const ordered = sortStopsForNight(rows);
-      const start = ordered[0]?.time.slice(0, 5) || DEFAULT_START;
+      const start = startOf(p, ordered[0]?.time) || DEFAULT_START;
       originalStart.current = start;
       dispatch({ type: 'reset', draft: draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
         endTime: p.end_time?.slice(0, 5) ?? '', endNextDay: !!p.end_date && p.end_date > p.date, location: p.location ?? '', editPlanId, originalType: p.type },
@@ -147,6 +151,15 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     const problem = detailsProblem(details);
     if (problem) { setAskError(problem); return; }
     setAskError(''); setAsking(false); chooseWay(next);
+  };
+  // Just the date (founder, 9 Dec): an event with no venues, created straight away, so the
+  // app works as a shared calendar. Venues can be added later from the event page.
+  const justDate = async () => {
+    const problem = detailsProblem(details);
+    if (problem) { setAskError(problem); return; }
+    setAskError('');
+    await finalise();
+    if (!finished.current) setAsking(false);
   };
   const toggle = (v: PlannerVenue) => {
     setNotice('');
@@ -270,8 +283,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           </>}
       </section>}
       {itinerary}
-      {stops.length > 0 && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
-        <p className="min-w-0 truncate text-label tabular-nums">{stops.length} {stops.length === 1 ? 'stop' : 'stops'}</p>
+      {(stops.length > 0 || !!editPlanId) && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
+        <p className="min-w-0 truncate text-label tabular-nums">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'No venues'}</p>
         {editPlanId
           // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
           ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
@@ -291,6 +304,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         <button type="button" className="btn-brand" onClick={() => begin('random')}><Shuffle size={17} />Randomise</button>
         <button type="button" className="btn-outline" onClick={() => begin('saved')}><Bookmark size={17} />Saved venues</button>
       </div>
+      <button type="button" className="btn-ghost w-full text-info" disabled={busy} onClick={() => { void justDate(); }}>
+        <CalendarCheck size={17} />{busy ? 'Creating…' : 'Just the date, no venues'}</button>
     </DialogContent></Dialog>
 
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent centered>{editPlanId ? <>

@@ -81,7 +81,7 @@ it('reconciles edited name, date, location and overnight end on the existing pen
   d = { ...d, name: 'New name', date: '2030-12-31', location: 'New starting point', endTime: '02:00', endNextDay: true };
   expect(await confirmPlannerEvent(d, 'Host', vi.fn())).toBe('plan');
   expect(api.createPlan).toHaveBeenCalledTimes(1);
-  expect(api.updatePlan).toHaveBeenCalledWith('plan', { title: 'New name', date: '2030-12-31', location: 'New starting point', type: 'food', end_time: '02:00', end_date: '2031-01-01' });
+  expect(api.updatePlan).toHaveBeenCalledWith('plan', { title: 'New name', date: '2030-12-31', start_time: '19:00', location: 'New starting point', type: 'food', end_time: '02:00', end_date: '2031-01-01' });
   expect(api.createStops).toHaveBeenCalledTimes(2);
 });
 it('clears a previously saved optional end when a retry removes it', async () => {

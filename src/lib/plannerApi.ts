@@ -5,7 +5,8 @@ import { endFields, isDate, isTime } from './eventTiming';
 export function validateEventDraft(d: PlannerDraft): void {
   if (!d.name.trim() || !isDate(d.date) || !isTime(d.startTime)) throw new Error('Add an event name, valid date and start time.');
   endFields(d);
-  if (!d.stops.length || d.stops.length > 6) throw new Error('Choose between one and six stops.');
+  // No venues is fine (founder, 9 Dec): an event can be just a date, like a shared calendar.
+  if (d.stops.length > 6) throw new Error('Six stops is the most for one plan.');
   if (new Set(d.stops.map(venueKey)).size !== d.stops.length) throw new Error('Remove duplicate venues before confirming.');
   if (d.stops.some((s) => !s.name.trim() || !s.address.trim() || !isTime(s.time))) throw new Error('Every stop needs a name, address and valid time.');
 }
@@ -19,7 +20,7 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
   let id = d.pendingPlanId;
   if (!id) {
     const plan = await createPlan({ title: d.name.trim(), date: d.date, location: d.location.trim() || null,
-      host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', ...endFields(d) });
+      host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', start_time: d.startTime, ...endFields(d) });
     id = plan.id; onCreated(id);
   }
   const [existing, pending] = await Promise.all([fetchStops(id), d.pendingPlanId ? fetchPlan(id) : Promise.resolve(null)]);
@@ -31,10 +32,10 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
     }
   }
   // A pending row reflects an earlier attempt; reconcile details before retrying stops.
-  if (pending) await updatePlan(id, { title: d.name.trim(), date: d.date, location: d.location.trim() || null,
+  if (pending) await updatePlan(id, { title: d.name.trim(), date: d.date, start_time: d.startTime, location: d.location.trim() || null,
     type: [...new Set(d.stops.map(s => s.category))].join(','),
     ...(d.endTime ? endFields(d) : pending.end_time || pending.end_date ? { end_time: null, end_date: null } : {}) });
-  if (!existing.length) await createStops(id, rows(d));
+  if (!existing.length && d.stops.length) await createStops(id, rows(d));
   return id;
 }
 export async function savePlannerEdits(d: PlannerDraft, ownerId: string): Promise<string> {
@@ -46,7 +47,7 @@ export async function savePlannerEdits(d: PlannerDraft, ownerId: string): Promis
   const retained = new Set(d.stops.map((s) => s.existingStopId).filter(Boolean));
   // Existing stop IDs must be in this event; never trust a persisted draft ID.
   if ([...retained].some((id) => !existing.some((s) => s.id === id))) throw new Error('The event changed. Reopen it before editing.');
-  await updatePlan(plan.id, { title: d.name.trim(), date: d.date, location: d.location.trim() || null,
+  await updatePlan(plan.id, { title: d.name.trim(), date: d.date, start_time: d.startTime, location: d.location.trim() || null,
     type: d.originalType ?? [...new Set(d.stops.map((s) => s.category))].join(','),
     ...(d.endTime ? endFields(d) : plan.end_time ? { end_time: null, end_date: null } : {}) });
   // Reuse removed slots for replacements so full itineraries stay within
@@ -67,6 +68,6 @@ export async function savePlannerEdits(d: PlannerDraft, ownerId: string): Promis
     }
   }
   for (const stop of existing) if (!retained.has(stop.id) && !reused.has(stop.id)) await deleteStop(stop.id);
-  await reorderStops(plan.id, order);
+  if (order.length) await reorderStops(plan.id, order);
   return plan.id;
 }
