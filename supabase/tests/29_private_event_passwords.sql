@@ -83,6 +83,27 @@ BEGIN
   END;
   IF NOT ok THEN RAISE EXCEPTION 'P16 guessing was not paused'; END IF;
 
+  -- "Let back in" (founder, 9 Dec): the host sees Guest A on the removed list
+  -- and lets them back in; a stranger can do neither.
+  DELETE FROM plan_unlock_failures WHERE plan_id = pid;
+  PERFORM set_config('request.jwt.claim.sub', s::text, true);
+  ok := false;
+  BEGIN PERFORM list_removed_guests(pid); EXCEPTION WHEN insufficient_privilege THEN ok := true; END;
+  IF NOT ok THEN RAISE EXCEPTION 'P17 a stranger saw the removed list'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', h::text, true);
+  SELECT g.id INTO rid FROM list_removed_guests(pid) g WHERE g.name = 'Guest A';
+  IF rid IS NULL THEN RAISE EXCEPTION 'P18 removed guest missing from the list'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', s::text, true);
+  ok := false;
+  BEGIN PERFORM let_guest_back_in(rid); EXCEPTION WHEN insufficient_privilege THEN ok := true; END;
+  IF NOT ok THEN RAISE EXCEPTION 'P19 a stranger let a guest back in'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', h::text, true);
+  IF let_guest_back_in(rid) <> 'password' THEN RAISE EXCEPTION 'P20 wrong kind of let-back-in'; END IF;
+  IF EXISTS (SELECT 1 FROM list_removed_guests(pid)) THEN RAISE EXCEPTION 'P21 guest still on the removed list'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  IF (get_shared_plan(pid, kA) ? 'plan') THEN RAISE EXCEPTION 'P22 let back in without typing the password'; END IF;
+  IF NOT unlock_private_plan(pid, 'Moon99xx', kA) THEN RAISE EXCEPTION 'P23 let-back-in guest refused the current password'; END IF;
+
   RAISE NOTICE 'private event passwords: all checks passed';
 END $$;
 

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
@@ -14,13 +14,13 @@ vi.mock('../lib/supabase', async (original) => { const real = await original<typ
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
   fetchRsvps: async () => mocks.rsvps, fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
-  removePlanGuest: mocks.removeGuest, getPlanPassword: async () => 'tacos', setPlanPassword: mocks.setPassword,
+  removePlanGuest: mocks.removeGuest, fetchRemovedGuests: async () => mocks.removed, letGuestBackIn: mocks.letIn, getPlanPassword: async () => 'tacos', setPlanPassword: mocks.setPassword,
   updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }; });
 import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
+  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removed = []; mocks.letIn.mockReset().mockResolvedValue('password'); mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined); mocks.setPassword.mockReset().mockResolvedValue(undefined);
@@ -225,4 +225,26 @@ it('an older 5-letter password does not stop the host saving other changes (foun
   await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalled());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(mocks.setPassword).not.toHaveBeenCalled();
+});
+
+it('the host lets a removed guest back in from the Removed list (founder, 9 Dec)', async () => {
+  mocks.isPublic = false; mocks.rsvps = guests();
+  mocks.removed = [{ id: 'x1', name: 'Alex', removed_at: '' }, { id: 'x2', name: 'Gina', removed_at: '' }];
+  mocks.letIn.mockImplementation(async (id: string) => (id === 'x2' ? 'account' : 'password'));
+  const user = userEvent.setup();
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await user.click(await screen.findByRole('button', { name: 'Let Alex back in' }));
+  expect(mocks.letIn).toHaveBeenCalledWith('x1');
+  expect(await screen.findByText('Alex can open the event again with the password.')).toHaveAttribute('role', 'status');
+  expect(screen.queryByRole('button', { name: 'Let Alex back in' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Let Gina back in' }));
+  expect(await screen.findByText('Gina is invited again.')).toBeInTheDocument();
+  expect(screen.queryByText('Removed')).not.toBeInTheDocument();
+});
+
+it('public events show no Removed list', async () => {
+  mocks.rsvps = guests(); mocks.removed = [{ id: 'x1', name: 'Alex', removed_at: '' }];
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await screen.findByText('Kim');
+  expect(screen.queryByRole('button', { name: /Let Alex back in/ })).not.toBeInTheDocument();
 });
