@@ -29,6 +29,7 @@ import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { PrivateEvent } from '../components/PrivateEvent';
 import { EventPasswordDialog } from '../components/EventPassword';
+import { RemovedGuests } from '../components/RemovedGuests';
 import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
@@ -64,6 +65,7 @@ export function DashboardPage({
   const [reload, setReload] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
   const [guestError, setGuestError] = useState('');
+  const [removedCount, setRemovedCount] = useState(0);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [stops, setStops] = useState<Stop[]>([]);
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
@@ -150,7 +152,7 @@ export function DashboardPage({
   const canRemoveGuests = canEdit && !isPublic;
   const removeGuest = async (r: Rsvp) => {
     if (removing !== r.id) { setRemoving(r.id); setGuestError(''); return; }
-    try { await removePlanGuest(r.id); setRsvps((list) => list.filter((x) => x.id !== r.id)); setRemoving(null); }
+    try { await removePlanGuest(r.id); setRsvps((list) => list.filter((x) => x.id !== r.id)); setRemoving(null); setRemovedCount((n) => n + 1); }
     catch (e) { setGuestError(e instanceof Error ? e.message : 'Could not remove this guest.'); }
   };
   const setPublic = async (value: boolean) => {
@@ -284,6 +286,7 @@ export function DashboardPage({
               ))}
             </ul>
           )}
+          {canRemoveGuests && <RemovedGuests planId={plan.id} refreshKey={removedCount} />}
           <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}

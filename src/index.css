@@ -17,6 +17,10 @@
   font-display: swap;
 }
 
+/* Our own pull-to-refresh (PullToRefresh.tsx) replaces the browser's, so one
+   pull doesn't reload twice on the test site in Chrome. */
+html, body { overscroll-behavior-y: contain; }
+
 @layer base {
   :root {
     color-scheme: light;

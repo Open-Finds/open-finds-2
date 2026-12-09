@@ -31,8 +31,11 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
     return () => { live = false; };
   }, [passwordPlanId]);
   const set = (patch: Partial<typeof v>) => setV((old) => ({ ...old, ...patch }));
+  const original = detailsOf(plan, stops);
+  const changed = (Object.keys(original) as (keyof typeof original)[]).some((k) => original[k] !== v[k])
+    || (!!passwordPlanId && savedPassword !== undefined && password.trim() !== savedPassword);
   const save = async () => {
-    const problem = passwordPlanId ? passwordProblem(password) : '';
+    const problem = passwordPlanId && password.trim() !== savedPassword ? passwordProblem(password) : '';
     if (problem) { setError(problem); return; }
     setBusy(true); setError('');
     try {
@@ -45,6 +48,15 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
     catch (e) { setError(e instanceof Error ? e.message : 'Could not save these changes.'); setBusy(false); }
   };
   return <form className="space-y-4 rounded-lg border border-input bg-card p-5 ring-1 ring-ring" onSubmit={(e) => { e.preventDefault(); void save(); }} aria-label="Edit event details">
+    {/* Top right, where the pencil was: close without scrolling to the bottom
+        (founder, 9 Dec). With changes it saves them, like Save; Save stays below. */}
+    <div className="-mr-2 -mt-2 flex items-center justify-between gap-2">
+      <h2 className="text-subheading text-foreground">Edit details</h2>
+      <button type="button" className="ux-icon shrink-0 text-primary-text" disabled={busy}
+        onClick={() => (changed ? void save() : onCancel())} aria-label={changed ? 'Save and close' : 'Close'}>
+        {changed ? <Check size={18} /> : <X size={18} />}
+      </button>
+    </div>
     <label className="block text-label">Date
       <input type="date" className="ux-field mt-2 w-full" value={v.date} onChange={(e) => set({ date: e.target.value })} /></label>
     <div className="grid grid-cols-2 gap-3">

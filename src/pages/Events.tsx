@@ -200,9 +200,10 @@ export function EventsPage({
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            {/* Private events wear the same blue lock as the event page (founder, 8 Dec). */}
+            <h3 className="min-w-0 truncate font-bold text-foreground">{p.title}</h3>
+            {/* Private events wear the same blue lock as the event page, after the
+                name (founder, 9 Dec); long names are cut short to keep room for it. */}
             {p.guests_can_invite === false && <Lock size={16} className="shrink-0 text-info" aria-label="Private event" role="img" />}
-            <h3 className="truncate font-bold text-foreground">{p.title}</h3>
             {p.isGuest && (
               <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
                 Guest
