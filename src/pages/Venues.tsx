@@ -1,6 +1,9 @@
 import { tagLabel } from '../lib/taxonomy';
+import { PlanIcon } from '../components/PlanIcon';
+import { CategoryChips } from '../components/CategoryChips';
+import { matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown } from 'lucide-react';
+import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   fetchSavedVenues,
   insertSavedVenue,
@@ -21,12 +24,12 @@ import {
   type VenueType,
   type Collection,
 } from '../lib/supabase';
-import { UserFacingError, extractVenuesFromLink, type ExtractedVenueItem } from '../lib/openai';
+import { sourceUrl } from '../lib/aiSave';
 import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
 import { SavedVenueCard } from '../components/SavedVenueCard';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { matchesTaxonomy, CATEGORY_SHORT } from '../lib/taxonomy';
+import type { Category } from '../lib/taxonomy';
 import { ShareCollectionModal } from '../components/ShareCollectionModal';
 import { DuplicateVenueDialog, type PendingDuplicate } from '../components/DuplicateVenueDialog';
 import { findSimilarVenues } from '../lib/venueMatch';
@@ -36,11 +39,15 @@ import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
-import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
+import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 
-export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanCollection }: {
-  initialAdd?: boolean; sharedLink?: string | null; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
+  initialAdd?: boolean;
+  /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
+  initialSearch?: string;
+  sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+  unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
@@ -48,12 +55,14 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
   const [memberships, setMemberships] = useCachedState<Record<string, string[]>>('venues:memberships', {});
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch ?? '');
   const [dietaryFilter, setDietaryFilter] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
+  // Two collections at a time; the rest open with Show all (founder, 6 Dec).
+  const [allCollections, setAllCollections] = useState(false);
   const sharedHandled = useRef(false);
 
   // Collection management state
@@ -117,12 +126,8 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
   const [tagInput, setTagInput] = useState('');
   const [collection, setCollection] = useState('');
   const [saving, setSaving] = useState(false);
-  const [extracting, setExtracting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [extractedItems, setExtractedItems] = useState<ExtractedVenueItem[]>([]);
-  const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
-  const [savingMulti, setSavingMulti] = useState(false);
 
   const loadAll = useCallback(async () => {
     if (!hasCached('venues')) setLoading(true);
@@ -145,7 +150,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
 
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+  }, [loadAll, saveVersion]);
 
   const collectionMap = useMemo(() => {
     const map: Record<string, Collection> = {};
@@ -176,16 +181,11 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
       result = result.filter((v) => (v.tags ?? []).some((tag) => tag.toLowerCase().includes(dietaryFilter)));
     }
     if (q) {
-      result = result.filter((v) => {
-        const inName = v.name.toLowerCase().includes(q);
-        const inAddress = v.address.toLowerCase().includes(q);
-        const inTags = (v.tags ?? []).some((t) => t.toLowerCase().includes(q));
-        const inCollection = (v.collection ?? '').toLowerCase().includes(q);
-        return inName || inAddress || inTags || inCollection || matchesTaxonomy({ ...v, tags: v.tags ?? [] }, q);
-      });
+      const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
+      result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
-    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter as import("../lib/taxonomy").Category));
-  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter]);
+    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
+  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);
 
   const resetForm = () => {
     setName('');
@@ -195,8 +195,6 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
     setTagInput('');
     setCollection('');
     setLinkInput('');
-    setExtractedItems([]);
-    setSelectedItems(new Set());
     setError(null);
   };
 
@@ -278,108 +276,21 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
     }
   };
 
-  const handleExtract = useCallback(async (incoming?: string) => {
-    const link = (incoming ?? linkInput).trim();
-    if (!link) {
-      setError('Paste a link first.');
-      return;
-    }
-    setExtracting(true);
-    setError(null);
-    setExtractedItems([]);
-    setSelectedItems(new Set());
+  const handleExtract = useCallback((incoming?: string) => {
     try {
-      const items = await extractVenuesFromLink(link);
-      if (items.length === 0) {
-        setError(
-          "Couldn't extract venue details from this link. Try pasting the venue's official page instead, or enter the details manually below."
-        );
-      } else if (items.length === 1) {
-        const v = items[0];
-        setName(v.name);
-        setAddress(v.address);
-        setType(v.type);
-      } else {
-        setExtractedItems(items);
-        setSelectedItems(new Set(items.map((_, i) => i)));
-      }
-    } catch (e) {
-      setError(e instanceof UserFacingError ? e.message : "Couldn't extract venue. Please enter details manually below.");
-    } finally {
-      setExtracting(false);
+      const link = sourceUrl((incoming ?? linkInput).trim());
+      setError(null);
+      onSaveLink(link);
+    } catch {
+      setError('Paste a valid HTTPS link first.');
     }
-  }, [linkInput]);
+  }, [linkInput, onSaveLink]);
   useEffect(() => {
     if (!sharedLink || sharedHandled.current) return;
-    sharedHandled.current = true; setShowAddForm(true); void handleExtract(sharedLink);
+    sharedHandled.current = true;
+    setShowAddForm(true);
+    handleExtract(sharedLink);
   }, [sharedLink, handleExtract]);
-
-  const toggleItem = (idx: number) => {
-    setSelectedItems((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
-      return next;
-    });
-  };
-
-  const handleSaveMulti = async () => {
-    const picked = extractedItems.filter((_, i) => selectedItems.has(i));
-    if (picked.length === 0) {
-      setError('Select at least one venue to save.');
-      return;
-    }
-    const link = linkInput.trim() || null;
-    const flagged: PendingDuplicate[] = [];
-    const clean: typeof picked = [];
-    for (const item of picked) {
-      const matches = findSimilarVenues({ name: item.name, address: item.address, link, lat: item.lat, lon: item.lon }, venues);
-      if (matches.length > 0) flagged.push({ candidate: { name: item.name, address: item.address, link }, matches });
-      else clean.push(item);
-    }
-    if (flagged.length > 0) {
-      setDupPending(flagged);
-      setDupProceed({
-        all: () => { closeDup(); void performSaveMulti(picked); },
-        newOnly: clean.length > 0 ? () => { closeDup(); void performSaveMulti(clean); } : undefined,
-      });
-      return;
-    }
-    await performSaveMulti(picked);
-  };
-
-  const performSaveMulti = async (picked: ExtractedVenueItem[]) => {
-    setSavingMulti(true);
-    setError(null);
-    try {
-      for (const item of picked) {
-        const savedVenue = await insertSavedVenue({
-          name: item.name,
-          address: item.address,
-          type: item.type,
-          link: linkInput.trim() || null,
-          lat: item.lat ?? null,
-          lon: item.lon ?? null,
-          tags: [],
-          collection: collection.trim() || null,
-        });
-        if (item.lat == null || item.lon == null) {
-          const coords = await geocodeAddress(item.address);
-          if (coords) await updateSavedVenueCoords(savedVenue.id, coords.lat, coords.lon);
-        }
-      }
-      setSaved(true);
-      setExtractedItems([]);
-      setSelectedItems(new Set());
-      setLinkInput('');
-      setTimeout(() => setSaved(false), 2500);
-      loadAll();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save venues');
-    } finally {
-      setSavingMulti(false);
-    }
-  };
 
   const handleSave = async () => {
     if (!name.trim() || !address.trim()) {
@@ -450,9 +361,13 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
   return (
     <div className="ux-page">
       {detail && <VenueDetails venue={detail} owned={detail.user_id === myId} onClose={() => setDetail(null)}
-        onPlan={() => { onPlan?.(detail); setDetail(null); }} onEdit={() => { setEditingId(detail.id); setDetail(null); }}
-        onSaved={(updated) => { setDetail(updated); setVenues((prev) => prev.map((v) => v.id === updated.id ? updated : v)); }} />}
-      <div className="mb-5 grid grid-cols-3 gap-2 pt-12" aria-label="Venue categories"><button className={`col-span-3 min-h-11 rounded-full border px-3 text-small ${categoryFilter === 'all' ? 'border-primary bg-primary-soft text-primary-text' : 'border-border'}`} onClick={() => setCategoryFilter('all')}>All venues</button>{CATEGORIES.map((c) => <button key={c} aria-pressed={categoryFilter === c} className={`min-h-11 rounded-full border px-3 text-small ${categoryFilter === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border'}`} onClick={() => setCategoryFilter(c)} aria-label={CATEGORY_LABELS[c]}>{CATEGORY_SHORT[c]}</button>)}</div>
+        checkAddress
+        onPlan={() => { onPlan?.(detail); setDetail(null); }}
+        collections={collections} venueCollectionIds={memberships[detail.id] ?? []}
+        onToggleCollection={(cid) => handleToggleVenueInCollection(detail.id, cid)}
+        onDeleted={(id) => { setVenues((prev) => prev.filter((p) => p.id !== id)); setDetail(null); }}
+        onSaved={(updated) => { setDetail(updated); setVenues((prev) => prev.map((v) => v.id === updated.id ? updated : v)); }}
+        related={venues} onOpenVenue={setDetail} onCopied={(saved) => setVenues((prev) => [saved, ...prev.filter((v) => v.id !== saved.id)])} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
       <DuplicateVenueDialog
         pending={dupPending}
         onAddAnyway={() => dupProceed?.all()}
@@ -510,7 +425,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
                 <MapPin size={16} /> Plan a Trip <Crown size={13} aria-label="Premium" />
               </button>}
             </div>
-            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><Plus size={16} />Plan from this collection</button>
+            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><PlanIcon size={16} />Plan from this collection</button>
             <div className="relative mb-4">
               <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
               <input
@@ -521,6 +436,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
                 className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
               />
             </div>
+            <CategoryChips value={categoryFilter} onChange={setCategoryFilter} className="mb-3" />
             <ShareCollectionModal
               collection={openCollection}
               open={showShare}
@@ -584,6 +500,20 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
               </button>
             </div>
 
+            {/* Search, then categories, under the heading (founder, 6 Dec) */}
+            <div className="relative mt-5">
+              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search saved venues"
+                placeholder="Suburb, tag or category: Bankstown, pho, cafe"
+                className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+              />
+            </div>
+            <CategoryChips value={categoryFilter} onChange={setCategoryFilter} className="mt-3" />
+
             {saved && (
               <div className="mt-4 flex items-center gap-2 rounded-md border border-success/30 bg-success-soft px-4 py-3 text-sm font-medium text-success">
                 <Check size={18} /> Venue saved!
@@ -615,68 +545,16 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
                     />
                   </div>
                   <button
-                    onClick={() => void handleExtract()}
-                    disabled={extracting}
+                    onClick={() => handleExtract()}
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-2.5 text-sm font-medium text-foreground transition-all active:scale-[0.98] disabled:opacity-50"
                   >
-                    {extracting ? (
-                      <><Loader2 size={18} className="animate-spin" /> Extracting...</>
-                    ) : (
-                      <><Sparkles size={18} />Save Venues</>
-                    )}
+                    <Sparkles size={18} />Save Venues
                   </button>
+                  <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()} />
                 </div>
 
-                {/* Multi-venue extraction results */}
-                {extractedItems.length > 1 && (
-                  <div className="mb-4 rounded-lg border border-border bg-background p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <p className="text-sm font-semibold text-foreground">
-                        {extractedItems.length} venues found
-                      </p>
-                      <span className="text-xs text-muted-foreground">Tap to select</span>
-                    </div>
-                    <div className="space-y-2">
-                      {extractedItems.map((item, idx) => {
-                        const isSelected = selectedItems.has(idx);
-                        return (
-                          <button
-                            key={idx}
-                            onClick={() => toggleItem(idx)}
-                            className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-all active:scale-[0.98] ${
-                              isSelected ? 'border-primary bg-primary-soft' : 'border-border bg-background opacity-60'
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-foreground">{item.name}</p>
-                              <p className="truncate text-xs text-muted-foreground">{item.address}</p>
-                            </div>
-                            <div className={`flex h-5 w-5 items-center justify-center rounded border transition-all ${
-                              isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-transparent'
-                            }`}>
-                              {isSelected && <Check size={14} strokeWidth={3} />}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <button
-                      onClick={handleSaveMulti}
-                      disabled={savingMulti || selectedItems.size === 0}
-                      className="btn-primary mt-4 w-full"
-                    >
-                      {savingMulti ? (
-                        <><Loader2 size={18} className="animate-spin" /> Saving...</>
-                      ) : (
-                        <>Save {selectedItems.size > 0 ? selectedItems.size : ''} Venue{selectedItems.size === 1 ? '' : 's'}</>
-                      )}
-                    </button>
-                  </div>
-                )}
-
-                {/* Manual entry — only show when not showing multi-venue results */}
-                {extractedItems.length <= 1 && (
-                  <div className="border-t border-border pt-4">
+                <div className="border-t border-border pt-4">
+                    <p className="mb-3 text-sm text-muted-foreground">Or enter the venue manually</p>
                     <div className="mb-3">
                       <label className="mb-1.5 block text-sm font-medium text-muted-foreground">Venue name</label>
                       <input
@@ -753,10 +631,9 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
                       disabled={saving}
                       className="btn-primary btn-lg w-full"
                     >
-                      {saving ? 'Saving...' : 'Save Venue'}
+                      {saving ? 'Saving...' : 'Save manually'}
                     </button>
-                  </div>
-                )}
+                </div>
               </div>
             )}
 
@@ -811,7 +688,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
                 <p className="text-xs text-muted-foreground">No collections yet. Tap New to start one.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {collections.map((c) => {
+                  {(allCollections ? collections : collections.slice(0, 2)).map((c) => {
                     const count = collectionCounts[c.id] ?? 0;
                     const isRenaming = renamingId === c.id;
                     return (
@@ -883,21 +760,15 @@ export function VenuesPage({ initialAdd = false, sharedLink, onPlan, onPlanColle
                   })}
                 </div>
               )}
+              {collections.length > 2 && (
+                <button type="button" className="btn-ghost btn-sm mt-2 text-info" aria-expanded={allCollections} onClick={() => setAllCollections((v) => !v)}>
+                  {allCollections ? <><ChevronUp size={16} />Show less</> : <><ChevronDown size={16} />Show all {collections.length} collections</>}
+                </button>
+              )}
             </div>
 
             <p className="mt-4 text-xs text-muted-foreground">Use tags such as vegan, halal, vegetarian, or gluten-free to narrow your saved spots.</p>
 
-            {/* Search bar */}
-            <div className="mt-6 relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name, address, or tag..."
-                className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-              />
-            </div>
             <div className="mt-3 flex items-center gap-3">
               <label htmlFor="dietary-filter" className="text-sm text-muted-foreground">Dietary tag</label>
               <input

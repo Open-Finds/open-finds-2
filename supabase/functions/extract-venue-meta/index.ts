@@ -2,7 +2,15 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { requireUser } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
+import { stageLog } from "../_shared/stagelog.ts";
 import { assertPublicUrl, followRedirects, safeFetch } from "../_shared/urlguard.ts";
+import {
+  configureStagingProviders, EXTRACT_VENUE_META, isStagingProviderTarget, providerFetch, withStagingProviderControls,
+} from "../_shared/stagingProviders.ts";
+
+// Staging only: requests pass the access/budget/ledger controls and trim retries.
+// Everywhere else this is a pass-through. See _shared/stagingProviders.ts.
+configureStagingProviders(EXTRACT_VENUE_META);
 
 const RATE_LIMIT = 60;
 const RATE_WINDOW_SECONDS = 60 * 60;
@@ -27,7 +35,59 @@ type MetaResult = {
   oembedAuthor: string | null;
   oembedHtml: string | null;
   fetched: boolean;
+  /** The place the creator tagged on a TikTok (often only a suburb or city), when the page carries one. */
+  location?: { name: string; address: string; kind: string } | null;
+  /** The page's own search keywords: creators often list the venue and its suburb here. */
+  keywords?: string | null;
+  /** An Instagram carousel's slide pictures (Instagram's own image links), for AI Save's slide reading. */
+  slides?: string[];
 };
+
+/** Hosts Instagram serves post pictures from. Nothing else is ever passed on. */
+export const SLIDE_HOSTS = [".cdninstagram.com", ".fbcdn.net"];
+export const MAX_SLIDES = 10;
+
+/**
+ * The slide pictures of an Instagram carousel, from its public embed page: each slide's display_url, in order,
+ * once each. Empty for a single picture or video, and for any link not on Instagram's picture hosts.
+ */
+export function carouselSlides(html: string | null | undefined): string[] {
+  if (!html || !html.includes("GraphSidecar")) return [];
+  const text = html.replace(/\\u0026/g, "&").replace(/\\/g, "").replace(/&amp;/g, "&");
+  const slides: string[] = [];
+  const seen = new Set<string>();
+  for (const [, raw] of text.matchAll(/"display_url"\s*:\s*"(https:\/\/[^"\s]{1,1500})"/g)) {
+    let url: URL;
+    try { url = new URL(raw); } catch { continue; }
+    if (url.protocol !== "https:" || !SLIDE_HOSTS.some((host) => url.hostname.endsWith(host))) continue;
+    // The post's own cover repeats its first slide: the same picture file.
+    const file = url.pathname.split("/").pop() ?? url.pathname;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    slides.push(url.href);
+    if (slides.length >= MAX_SLIDES) break;
+  }
+  return slides;
+}
+
+/**
+ * The location tag in a TikTok page: a flat "poi" object with a name, an address
+ * and a kind ("City", "Other Places", "Restaurant" ...). Only those three short
+ * strings are read, never anything else on the page.
+ */
+export function tiktokLocation(html: string): { name: string; address: string; kind: string } | null {
+  const found = html.match(/"poi":(\{[^{}]{0,800}\})/);
+  if (!found) return null;
+  try {
+    const poi = JSON.parse(found[1]) as Record<string, unknown>;
+    const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+    const name = text(poi.name, 120);
+    if (!name) return null;
+    return { name, address: text(poi.address, 200), kind: text(poi.ttTypeNameTiny, 40) };
+  } catch {
+    return null;
+  }
+}
 
 function detectPlatform(url: string): Platform {
   const lower = url.toLowerCase();
@@ -104,6 +164,7 @@ function extractMeta(html: string): {
   metaDescription: string | null;
   jsonLd: string | null;
   rawText: string | null;
+  keywords: string | null;
 } {
   const getMeta = (property: string): string | null => {
     const re = new RegExp(
@@ -128,6 +189,7 @@ function extractMeta(html: string): {
   const ogDescription = getMeta("og:description");
   const ogSiteName = getMeta("og:site_name");
   const metaDescription = getMeta("description");
+  const keywords = getMeta("keywords")?.trim().slice(0, 400) || null;
 
   // Extract JSON-LD blocks
   const jsonLdMatches = html.matchAll(
@@ -156,7 +218,7 @@ function extractMeta(html: string): {
   if (text.length > 6000) text = text.slice(0, 6000);
   const rawText = text || null;
 
-  return { ogTitle, ogDescription, ogSiteName, pageTitle, metaDescription, jsonLd, rawText };
+  return { ogTitle, ogDescription, ogSiteName, pageTitle, metaDescription, jsonLd, rawText, keywords };
 }
 
 async function fetchWithHeaders(
@@ -256,7 +318,7 @@ async function fetchMetaOEmbed(
       return null;
     }
 
-    const res = await fetch(oembedUrl, {
+    const res = await providerFetch(oembedUrl, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -310,6 +372,7 @@ function canonicalTikTokUrl(url: string): string {
  * TikTok turns away some requests from cloud servers (about one in three in
  * testing, for any video), sometimes for a few seconds at a time, so a failed
  * lookup is retried over ~6s. The AI step after this takes far longer.
+ * Staging retries too: without them about one in three TikTok lookups failed in testing.
  */
 async function fetchTikTokOEmbed(
   videoUrl: string
@@ -328,7 +391,7 @@ async function fetchTikTokOEmbedOnce(
 ): Promise<{ title: string | null; author: string | null; handle: string | null } | null> {
   try {
     const oembedUrl = `https://www.tiktok.com/oembed?url=${encodeURIComponent(videoUrl)}`;
-    const res = await fetch(oembedUrl, {
+    const res = await providerFetch(oembedUrl, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -349,7 +412,7 @@ async function fetchTikTokOEmbedOnce(
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request) => {
   const pre = preflight(req);
   if (pre) return pre;
 
@@ -357,6 +420,7 @@ Deno.serve(async (req: Request) => {
     return json(req, { error: "Method not allowed" }, 405);
   }
 
+  const started = Date.now();
   try {
     // Fetching arbitrary URLs on a caller's behalf is only offered to
     // signed-in users, and is capped per user.
@@ -365,6 +429,7 @@ Deno.serve(async (req: Request) => {
 
     const limit = await consumeRateLimit("extract-venue-meta", auth.user.id, RATE_LIMIT, RATE_WINDOW_SECONDS);
     if (!limit.allowed) {
+      stageLog("extract-venue-meta", "extract", started, "rate_limited");
       return json(
         req,
         { error: "Rate limit reached. Try again shortly." },
@@ -380,6 +445,7 @@ Deno.serve(async (req: Request) => {
 
     const guard = assertPublicUrl(url);
     if (!guard.ok) {
+      stageLog("extract-venue-meta", "extract", started, "url_rejected");
       return json(req, { error: guard.error }, 400);
     }
 
@@ -389,6 +455,26 @@ Deno.serve(async (req: Request) => {
     const platform = detectPlatform(target);
     const contentType = detectContentType(target, platform);
     const handle = extractHandle(target, platform);
+
+    // A carousel's slide pictures, from the same embed page (no extra request).
+    let slides: string[] = [];
+
+    // The public caption embed often has the caption when the Reel page serves a login shell.
+    if (platform === "instagram" && (contentType === "post" || contentType === "reel")) {
+      const shortcode = new URL(target).pathname.match(/\/(?:p|reel)\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+      if (shortcode) {
+        const embed = await fetchWithHeaders("https://www.instagram.com/p/" + shortcode + "/embed/captioned/", false);
+        slides = carouselSlides(embed);
+        const captionHtml = embed?.match(/<div\b[^>]*class=["']Caption["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+        const caption = captionHtml ? extractMeta(captionHtml).rawText?.slice(0, 1200) : null;
+        if (caption) {
+          stageLog("extract-venue-meta", "extract", started, "caption_embed", {
+            platform, content: contentType, caption_chars: caption.length, has_handle: !!handle, slides: slides.length,
+          });
+          return json(req, { platform, contentType, url: target, handle, ogDescription: caption, fetched: true, ...(slides.length ? { slides } : {}) });
+        }
+      }
+    }
 
     // Kick off oEmbed and HTML scrape in parallel for maximum speed
     const oembedPromises: Promise<{ title: string | null; author: string | null; html: string | null } | null>[] = [];
@@ -411,9 +497,10 @@ Deno.serve(async (req: Request) => {
     // HTML scrape — try mobile UA first for Instagram reels, desktop for everything else
     const scrapePromise = (async () => {
       if (platform === "instagram" && contentType === "reel") {
+        // On staging each fetch is a counted provider call, so the fallbacks are skipped.
         let h = await fetchWithHeaders(target, true);
-        if (!h) h = await fetchWithHeaders(target, false);
-        if (!h) {
+        if (!h && !isStagingProviderTarget()) h = await fetchWithHeaders(target, false);
+        if (!h && !isStagingProviderTarget()) {
           const variant = target.includes("?") ? target + "&__d=1" : target + "?__d=1";
           h = await fetchWithHeaders(variant, true);
         }
@@ -463,8 +550,13 @@ Deno.serve(async (req: Request) => {
         oembedTitle,
         oembedAuthor,
         oembedHtml,
-        fetched: oembedTitle !== null || oembedAuthor !== null,
+        fetched: oembedTitle !== null || oembedAuthor !== null || slides.length > 0,
+        ...(slides.length ? { slides } : {}),
       };
+      stageLog("extract-venue-meta", "extract", started, result.fetched ? "oembed_only" : "nothing_fetched", {
+        platform, content: contentType, caption_chars: oembedTitle?.length ?? 0, has_handle: !!creatorHandle,
+        tiktok_oembed: tiktokOembed !== null, meta_oembed: metaOembed !== null, html: false,
+      });
       return json(req, result);
     }
 
@@ -513,11 +605,19 @@ Deno.serve(async (req: Request) => {
       oembedAuthor,
       oembedHtml,
       fetched: true,
+      location: platform === "tiktok" ? tiktokLocation(html) : null,
+      keywords: meta.keywords,
+      ...(slides.length ? { slides } : {}),
     };
 
+    stageLog("extract-venue-meta", "extract", started, finalOgDescription ? "ok" : "no_caption", {
+      platform, content: contentType, caption_chars: finalOgDescription?.length ?? 0, has_handle: !!result.handle,
+      tiktok_oembed: tiktokOembed !== null, meta_oembed: metaOembed !== null, html: true,
+    });
     return json(req, result);
   } catch (err) {
+    stageLog("extract-venue-meta", "extract", started, "internal_error");
     console.error("[extract-venue-meta] internal error", String(err));
     return json(req, { error: "Internal error" }, 500);
   }
-});
+}));

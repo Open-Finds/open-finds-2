@@ -37,6 +37,8 @@
 .reference-progress strong::before { content:''; position:absolute; inset:-4px -7px -3px; border:2px solid hsl(var(--primary)); border-radius:49% 55% 46% 49%; transform:rotate(-8deg); z-index:-1; }
 .reference-progress h2 { margin-top:4px; }
 .reference-progress p { text-align:right; font-size:12px; line-height:1.2; }
+.reference-progress-title { display:block; margin-top:4px; font-size:11px; font-weight:800; text-transform:uppercase; }
+.reference-progress-note { display:flex; align-items:center; justify-content:flex-end; gap:2px; text-align:right; font-size:12px; line-height:1.2; }
 .reference-progress progress { grid-column:1/-1; appearance:none; width:100%; height:11px; overflow:hidden; border:0; border-radius:99px; background:hsl(var(--ai-soft)); color:hsl(var(--primary)); }
 .reference-progress progress::-webkit-progress-bar { background:hsl(var(--ai-soft)); }
 .reference-progress progress::-webkit-progress-value { background:hsl(var(--primary)); border-radius:99px; }
@@ -64,7 +66,8 @@
 .reference-nav .ux-tab[aria-current=page] { color:hsl(var(--primary-text)); }
 .reference-nav .ux-tab[aria-current=page] > span:first-child:not(.ux-plan-button) { background:transparent; }
 .reference-nav .ux-tab[data-tour=tab-planner] { justify-content:center; }
-.reference-nav .ux-plan-button { position:relative; width:52px; height:52px; margin-top:-6px; border:0; border-radius:50%; background:var(--primary-gradient); }
+/* Quick Find (founder, 5 Dec): same size, raised so it sits over the top edge of the menu, its name underneath. */
+.reference-nav .ux-plan-button { position:relative; width:52px; height:52px; margin-top:-30px; border:0; border-radius:50%; background:var(--primary-gradient); }
 .reference-nav .ux-plan-button::before { right:-17px; top:-12px; transform:scaleX(-1); }
 .reference-home button:hover,.reference-nav button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {

@@ -1,5 +1,6 @@
 import { brandAssets } from '../lib/brand';
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
+import { latestRun } from '../lib/latestRun';
 import { useAuth } from '../context/AuthContext';
 import {
   ChevronLeft,
@@ -316,6 +317,9 @@ export function HomePage({
      Instagram) can evict the tab on iOS, reloading the page and wiping every
      piece of wizard state above. Save the user-entered parts and resume. */
   const hydrated = useRef(false);
+  // Only the newest link lookup may fill the form (see latestRun), and the link whose venues fill it now.
+  const qaRuns = useRef(latestRun()).current;
+  const qaFilledFrom = useRef<string | null>(null);
 
   /* ── Duplicate guard (same pattern as the Venues page) ──
      The wizard doesn't hold the user's venue list, so the check reads it
@@ -419,6 +423,8 @@ export function HomePage({
     setQaSelectedItems(new Set());
     setQaExtractedCoords(null);
     setQaError(null);
+    qaRuns.cancel();
+    qaFilledFrom.current = null;
   };
 
   // `shared`: a link that came in through the share menu, before it's in state.
@@ -428,13 +434,24 @@ export function HomePage({
       setQaError('Paste a link first.');
       return;
     }
+    const run = qaRuns.start();
     setQaExtracting(true);
     setQaError(null);
+    // Nothing from an earlier link stays on screen while this one is read.
     setQaExtractedItems([]);
     setQaSelectedItems(new Set());
     setQaExtractedCoords(null);
+    if (qaFilledFrom.current) {
+      setQaName('');
+      setQaAddress('');
+      setQaType('food');
+      setQaTags([]);
+      qaFilledFrom.current = null;
+    }
     try {
       const items = await extractVenuesFromLink(link);
+      if (!qaRuns.isLatest(run)) return;
+      qaFilledFrom.current = link;
       if (items.length === 0) {
         setQaError("Couldn't extract venue details from this link. Try pasting the venue's official page instead, or enter the details manually below.");
       } else if (items.length === 1) {
@@ -449,9 +466,28 @@ export function HomePage({
         setQaSelectedItems(new Set(items.map((_, i) => i)));
       }
     } catch (e) {
+      if (!qaRuns.isLatest(run)) return;
       setQaError(e instanceof UserFacingError ? e.message : "Couldn't extract venue. Please enter details manually below.");
     } finally {
-      setQaExtracting(false);
+      if (qaRuns.isLatest(run)) setQaExtracting(false);
+    }
+  };
+
+  /** A different link in the box: the venues found for the old one (and any lookup still running) are dropped. */
+  const qaChangeLink = (value: string) => {
+    setQaLinkInput(value);
+    if (value.trim() === qaLinkInput.trim()) return;
+    qaRuns.cancel();
+    setQaExtracting(false);
+    setQaExtractedItems([]);
+    setQaSelectedItems(new Set());
+    if (qaFilledFrom.current) {
+      setQaName('');
+      setQaAddress('');
+      setQaType('food');
+      setQaTags([]);
+      setQaExtractedCoords(null);
+      qaFilledFrom.current = null;
     }
   };
 
@@ -924,7 +960,7 @@ export function HomePage({
     }
   };
 
-  const shareUrl = plan ? getShareUrl(plan.id) : '#';
+  const shareUrl = plan && !plan.canceled ? getShareUrl(plan.id) : '';
 
   // Mounted on every page that can save a venue. Radix portals it to <body>,
   // so its position in the tree doesn't matter — only that it's rendered.
@@ -989,7 +1025,7 @@ export function HomePage({
               <input
                 type="url"
                 value={qaLinkInput}
-                onChange={(e) => setQaLinkInput(e.target.value)}
+                onChange={(e) => qaChangeLink(e.target.value)}
                 placeholder="https://instagram.com/..."
                 className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
               />

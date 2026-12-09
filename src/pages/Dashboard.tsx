@@ -5,7 +5,14 @@ import {
   fetchStops,
   fetchRsvps,
   fetchSponsoredVenues,
-  sortStops,
+  sortStopsForNight,
+  deleteStop,
+  reorderStops,
+  fetchPlanCohosts,
+  updatePlan,
+  PrivateEventError,
+  removePlanGuest,
+  type PlanCohost,
   type Plan,
   type Stop,
   type Rsvp,
@@ -13,8 +20,21 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, CalendarPlus, Clock, Check, X, Clock3, Navigation, Share2, Smartphone, Star, Pencil } from 'lucide-react';
+import { ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
+import { EventDetailsEditor } from '../components/EventDetailsEditor';
+import { Cohosts } from '../components/Cohosts';
+import { EventCover } from '../components/EventCover';
+import { RsvpForm } from '../components/RsvpForm';
+import { PrivacySwitch } from '../components/PrivacySwitch';
+import { PrivateEvent } from '../components/PrivateEvent';
+import { EventPasswordDialog } from '../components/EventPassword';
+import { RemovedGuests } from '../components/RemovedGuests';
+import { buildInviteMessage, getShareUrl } from '../lib/invite';
+import { useTwoStepShare } from '../lib/twoStepShare';
+import { ShareLinkStep } from '../components/ShareLinkStep';
+import { formatTime } from '../lib/time';
+import { endDayNote } from '../lib/eventTiming';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
@@ -24,16 +44,28 @@ import { planToCalendarEvent } from '../lib/calendar';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
+/**
+ * The one event page (founder, 7 Dec): the host and co-hosts edit it in place,
+ * and invited guests see the same page and RSVP on it. Someone opening an
+ * invite link without the app gets it on its own, without Back.
+ */
 export function DashboardPage({
   id,
   onBack, onEditPlan,
 }: {
   id: string;
-  onBack: () => void;
-  onEditPlan: (planId: string) => void;
+  onBack?: () => void;
+  onEditPlan?: (planId: string) => void;
 }) {
-  const { session } = useAuth();
+  const { session, displayName } = useAuth();
+  const [privacyError, setPrivacyError] = useState('');
   const [loadError, setLoadError] = useState(false);
+  // Locked private event: null, or whether a password would open it.
+  const [privateEvent, setPrivateEvent] = useState<{ hasPassword: boolean } | null>(null);
+  const [reload, setReload] = useState(0);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [guestError, setGuestError] = useState('');
+  const [removedCount, setRemovedCount] = useState(0);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [stops, setStops] = useState<Stop[]>([]);
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
@@ -43,6 +75,10 @@ export function DashboardPage({
   // Live sponsored venues: after the event, their stops can be reviewed for a credit.
   const [sponsored, setSponsored] = useState<SponsoredVenue[]>([]);
   const [reviewing, setReviewing] = useState<SponsoredVenue | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
+  const [askPassword, setAskPassword] = useState(false);
+  const linkShare = useTwoStepShare({ together: true });
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
@@ -59,6 +95,7 @@ export function DashboardPage({
   useEffect(() => {
     let active = true;
     (async () => {
+      setPrivateEvent(null);
       try {
         const [p, s, r] = await Promise.all([
           fetchPlan(id),
@@ -67,17 +104,18 @@ export function DashboardPage({
         ]);
         if (!active) return;
         setPlan(p);
-        setStops(sortStops(s));
+        setStops(sortStopsForNight(s));
         setRsvps(r);
+        fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
-      } catch { if (active) setLoadError(true); } finally {
+      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else setLoadError(true); } } finally {
         if (active) setLoading(false);
       }
     })();
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, reload]);
 
   if (loading) {
     return (
@@ -86,6 +124,8 @@ export function DashboardPage({
       </div>
     );
   }
+  if (privateEvent) return <PrivateEvent planId={id} hasPassword={privateEvent.hasPassword} signedIn={!!session} onBack={onBack}
+    onUnlocked={() => { setLoading(true); setReload((n) => n + 1); }} />;
   if (loadError) return <div className="ux-page"><p role="alert">Could not load this event.</p><button className="btn-outline mt-4" onClick={onBack}>Back to events</button></div>;
   if (!plan) {
     return (
@@ -101,52 +141,89 @@ export function DashboardPage({
   const confirmedCount = rsvps.filter((r) => r.status === 'in').length;
 
   const isHost = !!session && plan.owner_id === session.user.id;
+  // Co-hosts (founder, 7 Dec) get the same edit controls; only the host manages co-hosts.
+  const canEdit = isHost || (!!session && cohosts.some((c) => c.user_id === session.user.id));
+  // Public (the default): guests can share the link and invite in-app friends. Private: only the host and co-hosts.
+  const isPublic = plan.guests_can_invite !== false;
+  const canShare = canEdit || isPublic;
+  const canInviteInApp = canEdit || (!!session && isPublic);
+  const reloadRsvps = () => { void fetchRsvps(id).then(setRsvps, () => {}); };
+  // Private events: the host or a co-host can remove a guest, which also takes away their access (founder, 8 Dec).
+  const canRemoveGuests = canEdit && !isPublic;
+  const removeGuest = async (r: Rsvp) => {
+    if (removing !== r.id) { setRemoving(r.id); setGuestError(''); return; }
+    try { await removePlanGuest(r.id); setRsvps((list) => list.filter((x) => x.id !== r.id)); setRemoving(null); setRemovedCount((n) => n + 1); }
+    catch (e) { setGuestError(e instanceof Error ? e.message : 'Could not remove this guest.'); }
+  };
+  const setPublic = async (value: boolean) => {
+    setPrivacyError('');
+    const before = plan;
+    setPlan({ ...plan, guests_can_invite: value });
+    try {
+      setPlan(await updatePlan(plan.id, { guests_can_invite: value }));
+      // Going private asks for a password in a pop-up (founder, 8 Dec).
+      if (!value && isHost) setAskPassword(true);
+    }
+    catch { setPlan(before); setPrivacyError('Could not change who can invite. Please try again.'); }
+  };
+  // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
+  const shareLink = () => {
+    setInviteOpen(false);
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: stops[0]?.time }), url: getShareUrl(plan.id) });
+  };
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
 
-  // Time edits preserve the host's chosen itinerary order, including midnight.
+  // After a time change the itinerary goes back into time order, and that order is
+  // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
+  const saveOrder = async (next: Stop[]) => {
+    const ordered = sortStopsForNight(next).map((s, i) => ({ ...s, sort_order: i }));
+    setStops(ordered);
+    if (canEdit && next.some((s, i) => s.id !== ordered[i]?.id)) await reorderStops(plan.id, ordered.map((s) => s.id)).catch(() => {});
+  };
   const handleStopSaved = (updated: Stop) => {
-    const next = stops.map((s) => (s.id === updated.id ? updated : s));
-    setStops(sortStops(next));
+    void saveOrder(stops.map((s) => (s.id === updated.id ? updated : s)));
+  };
+  // A quick way to drop a stop without opening Edit plan; a plan keeps at least one stop.
+  const removeStop = async (stop: Stop) => {
+    await deleteStop(stop.id);
+    await saveOrder(stops.filter((s) => s.id !== stop.id));
   };
 
   return (
-    <div className="ux-page event-summary-page relative pt-20">
-      <button
+    <div className="ux-page event-summary-page relative">
+      {onBack && <button
         onClick={onBack}
         aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 flex size-11 items-center justify-center rounded-full bg-card/90 text-foreground shadow-1 transition-colors hover:bg-muted active:scale-95 lg:left-[calc(16rem+1rem)]"
       >
         <ChevronLeft size={28} strokeWidth={2.5} />
-      </button>
+      </button>}
 
       <div className="mx-auto w-full">
-        {/* Header */}<div className="mb-4 flex items-center justify-between pr-24"><h2 className="text-heading">Event summary</h2>{isHost && <button className="ux-icon text-primary-text" onClick={() => onEditPlan(plan.id)} aria-label="Edit event"><Pencil size={18} /></button>}</div>
-        <div className="rounded-lg border border-border bg-card p-5">
-          <h1 className="text-title text-foreground">{plan.title}</h1><p className="mt-1 text-small text-primary-text">{stops[0]?.time?.slice(0, 5) || "Time to be agreed"}</p>{plan.end_time && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}
-          <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-            <CalendarPlus size={14} className="text-muted-foreground" />
-            {parseLocalDate(plan.date).toLocaleDateString('en-AU', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
-          </p>
+        {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
+        <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
+        {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
+        {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
+          onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
+        <div className="relative rounded-lg border border-border bg-card p-5">
+          {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
+          {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
+          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <p className="mt-1 text-body text-primary-text tabular-nums">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</p>
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
-        </div>
+          {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
+        </div>}
 
-        {/* Countdown */}
+        {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
+        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
+          trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
+        {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
+
+        {/* Countdown: the date and time are already on the card above. */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <Clock size={14} /> Countdown
           </p>
-          {event && (
-            <p className="mt-1 text-sm font-semibold text-foreground">
-              {event.start.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}
-              {' · '}
-              {event.start.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}
-            </p>
-          )}
           <p className="mt-2 text-heading text-foreground">
             {!countdown.isPast
               ? `${plural(countdown.days, 'day')}, ${plural(countdown.hours, 'hour')}, ${plural(countdown.minutes, 'minute')}`
@@ -159,17 +236,15 @@ export function DashboardPage({
           )}
         </div>
 
-        {/* Confirmed count */}
-        <div className="mt-4 flex items-center justify-between rounded-md border border-border bg-card px-4 py-3">
-          <span className="text-sm text-muted-foreground">Confirmed</span>
-          <span className="text-heading text-foreground">
-            {confirmedCount}/{rsvps.length} confirmed
-          </span>
-        </div>
-
         {/* RSVP list */}
         <div className="mt-6">
-          <h2 className="mb-3 text-heading text-foreground">RSVP List</h2>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-heading text-foreground">RSVP</h2>
+            <div className="flex shrink-0 items-center gap-1">
+              <span className="text-label text-foreground tabular-nums">{confirmedCount}/{rsvps.length} confirmed</span>
+              {canInviteInApp && <button className="btn-ghost size-11 p-0 text-info" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><MailPlus size={22} /></button>}
+            </div>
+          </div>
           {rsvps.length === 0 ? (
             <p className="text-sm text-muted-foreground">No RSVPs yet.</p>
           ) : (
@@ -201,10 +276,21 @@ export function DashboardPage({
                       <Clock3 size={16} /> Pending
                     </span>
                   )}
+                  {canRemoveGuests && !r.is_host && (removing === r.id
+                    ? <span className="ml-2 flex shrink-0 gap-1">
+                      <button className="btn-destructive btn-sm" onClick={() => void removeGuest(r)}>Remove</button>
+                      <button className="btn-ghost btn-sm" onClick={() => setRemoving(null)}>Keep</button>
+                    </span>
+                    : <button className="btn-ghost ml-1 size-11 shrink-0 p-0 text-destructive-text" aria-label={`Remove ${r.name} from this event`} onClick={() => void removeGuest(r)}><Trash2 size={16} /></button>)}
                 </li>
               ))}
             </ul>
           )}
+          {canRemoveGuests && <RemovedGuests planId={plan.id} refreshKey={removedCount} />}
+          <ShareLinkStep share={linkShare} className="mt-3" />
+          {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
+          {/* Guests answer right here; the list above updates for everyone. */}
+          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
         </div>
 
         {/* Itinerary */}
@@ -215,7 +301,7 @@ export function DashboardPage({
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={isHost} />
+                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
@@ -225,6 +311,7 @@ export function DashboardPage({
               );
             })}
           </div>
+          {canEdit && onEditPlan && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
 
         {reviewing && (
@@ -247,24 +334,20 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>
-          <AddToCalendar plan={plan} stops={stops} />
-          <button
-            onClick={() => setInviteOpen(true)}
+          <AddToCalendar plan={plan} stops={stops} tone="purple" />
+          {canShare && !plan.canceled && <button
+            onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
           >
-            <Smartphone size={18} /> Invite Friends
-          </button>
-          <button
-            onClick={() => setShareOpen(true)}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-6 py-3 text-base font-medium text-foreground transition-all active:scale-[0.98]"
-          >
-            <Share2 size={18} /> Share your plan
-          </button>
+            <Share2 size={18} /> {canEdit ? 'Share your plan' : 'Share this plan'}
+          </button>}
         </div>
       </div>
 
-      <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id} />
-      <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} />
+      {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id}
+        onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
+      {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} />}
+      {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>
   );
 }

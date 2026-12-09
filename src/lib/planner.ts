@@ -24,13 +24,19 @@ export type PlannerDraft = {
   mode: PlannerMode; step: number; counts: Record<Category, number>; stops: DraftStop[];
   collectionId: string; pendingPlanId?: string; editPlanId?: string; originalType?: string; savedAt: number;
   endTime: string; endNextDay: boolean; vibes: string[];
+  /** Optional finish date; blank ends the same day (or next morning). */
+  endDate?: string;
+  /** What was typed in the "Start your plan" pop-up (founder, 8 Dec); blank means the default. */
+  details?: PlanDetails;
 };
+export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
+export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
 export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 export function emptyDraft(): PlannerDraft {
   return { version: 1, name: '', date: localDate(), startTime: '19:00', location: '', origin: null,
-    radiusKm: 10, mood: '', travelMode: 'driving', maxTravelMinutes: 20, mode: 'saved', step: 0, counts: { food: 0, dessert: 0, bar: 0, activity: 0, nightlife: 0, outdoors: 0 },
+    radiusKm: 10, mood: '', travelMode: 'driving', maxTravelMinutes: 20, mode: 'saved', step: 0, counts: { food: 0, dessert: 0, cafe: 0, bar: 0, activity: 0, nightlife: 0, outdoors: 0 },
     endTime: '', endNextDay: false, vibes: [],
     stops: [], collectionId: '', savedAt: Date.now() };
 }
@@ -152,6 +158,9 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       d.travelMode = ['driving', 'walking', 'transit'].includes(d.travelMode) ? d.travelMode : 'driving';
       d.maxTravelMinutes = (Number.isInteger(d.maxTravelMinutes) && d.maxTravelMinutes >= 1 && d.maxTravelMinutes <= 60) ? d.maxTravelMinutes : 20;
       d.endTime ??= ''; d.endNextDay ??= false; d.vibes ??= [];
+      const det = d.details as Partial<PlanDetails> | undefined;
+      if (det !== undefined && !(det && typeof det === 'object' && (['name', 'date', 'endDate', 'startTime', 'endTime'] as const).every((k) => typeof det[k] === 'string'))) delete d.details;
+      if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'
