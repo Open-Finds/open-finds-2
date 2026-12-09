@@ -215,3 +215,14 @@ it("the host changes a private event's password from the date card's pencil, not
   await waitFor(() => expect(screen.queryByText('nachos')).not.toBeInTheDocument());
   expect(screen.queryByText('tacos')).not.toBeInTheDocument();
 });
+
+it('an older 5-letter password does not stop the host saving other changes (founder, 9 Dec: minimum is now 6)', async () => {
+  mocks.isPublic = false;
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit date and time' }));
+  await waitFor(() => expect(screen.getByLabelText(/Event password/)).toHaveValue('tacos'));
+  await user.click(screen.getByRole('button', { name: /^Save$/ }));
+  await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalled());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(mocks.setPassword).not.toHaveBeenCalled();
+});

@@ -26,6 +26,12 @@ BEGIN
   VALUES ('Public day', current_date + 4, 'Host', 'pw-host-device', h, true, tid, 2);
 
   PERFORM set_config('request.jwt.claim.sub', h::text, true);
+  ok := false;
+  BEGIN
+    PERFORM set_plan_password(pid, 'abcde');
+  EXCEPTION WHEN others THEN ok := SQLERRM LIKE '%6 to 64%';
+  END;
+  IF NOT ok THEN RAISE EXCEPTION 'P0 a 5-character password was accepted (minimum is 6)'; END IF;
   PERFORM set_plan_password(pid, 'Sunset42');
 
   -- A stranger with the link.

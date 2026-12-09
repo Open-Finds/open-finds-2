@@ -32,7 +32,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
   }, [passwordPlanId]);
   const set = (patch: Partial<typeof v>) => setV((old) => ({ ...old, ...patch }));
   const save = async () => {
-    const problem = passwordPlanId ? passwordProblem(password) : '';
+    const problem = passwordPlanId && password.trim() !== savedPassword ? passwordProblem(password) : '';
     if (problem) { setError(problem); return; }
     setBusy(true); setError('');
     try {
