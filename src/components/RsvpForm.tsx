@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, PartyPopper, X } from 'lucide-react';
-import { changeRsvp, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan } from '../lib/supabase';
-import { newGuestKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
+import { changeRsvp, GuestRemovedError, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan } from '../lib/supabase';
+import { forgetMyRsvp, planKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
 import { Confetti } from './Confetti';
 
 /**
@@ -18,8 +18,13 @@ export function RsvpForm({ plan, signedInName, onAnswered }: { plan: Plan; signe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [celebrate, setCelebrate] = useState(false);
+  const [removed, setRemoved] = useState(false);
 
   if (plan.canceled) return null;
+  if (removed) return <section role="alert" className="mt-4 rounded-lg border border-border bg-card p-4">
+    <p className="text-label">The host removed you from this event</p>
+    <p className="mt-1 text-small text-muted-foreground">Your answer was taken off the guest list. Ask the host if you think this is a mistake.</p>
+  </section>;
 
   const answer = async (status: 'in' | 'declined') => {
     const who = (signedInName || name).trim();
@@ -31,7 +36,8 @@ export function RsvpForm({ plan, signedInName, onAnswered }: { plan: Plan; signe
         await changeRsvp(mine.id, mine.key, status, status === 'declined' ? reason.trim() : undefined);
         saved = { ...mine, status };
       } else {
-        const key = newGuestKey();
+        // The same key as a private event's password pass, so removing the guest also locks this phone out.
+        const key = planKey(plan.id);
         const created = await insertRsvp({ plan_id: plan.id, name: who, status, decline_reason: status === 'declined' ? reason.trim() || null : null, guest_key: key });
         saved = { id: created.id, key, name: who, status };
         if (!signedInName) setGuestName(who);
@@ -42,6 +48,12 @@ export function RsvpForm({ plan, signedInName, onAnswered }: { plan: Plan; signe
       void sendGuestRsvpPushNotification({ planId: plan.id, rsvpName: saved.name, rsvpStatus: status }).catch(() => {});
       onAnswered();
     } catch (e) {
+      if (e instanceof GuestRemovedError) {
+        // Their answer is gone: forget it here, say so plainly, and refresh the guest list.
+        forgetMyRsvp(plan.id); setMine(null); setChanging(false); setDeclining(false); setRemoved(true);
+        onAnswered();
+        return;
+      }
       setError(e instanceof Error && e.message ? e.message : 'Your answer could not be saved. Please try again.');
     } finally { setBusy(false); }
   };

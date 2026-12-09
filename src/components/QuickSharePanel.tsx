@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Button } from './ui/button';
 import { ShareMessageComposer } from './ShareMessageComposer';
 import { publishVenue, sendRecommendationLink, sendRecommendationMessage, shareRecommendationOrigin, type SharedVenue } from '../lib/aiSave';
+import { useTwoStepShare } from '../lib/twoStepShare';
+import { ShareLinkStep } from './ShareLinkStep';
 import { cleanVenueName, fallbackImage } from '../lib/publicRecommendation.js';
 import { resolveMessage } from '../lib/shareMessage';
 
@@ -12,7 +14,7 @@ const unverifiedShareLine = 'Address not verified. Your friend will be told to c
 
 /**
  * Quick Share for one venue: the message (written while AI Save was working, or here), the preview card, then two steps:
- * the message goes on its own, then the link, so the other app shows it as a preview card. Used by the link and screenshot sheets.
+ * one Share tap sends the message on its own, then the link, so the other app shows it as a preview card. Used by the link and screenshot sheets.
  */
 export function QuickSharePanel({ venue, message, onMessage, onBack }: {
   venue: SharedVenue;
@@ -21,45 +23,23 @@ export function QuickSharePanel({ venue, message, onMessage, onBack }: {
   onBack: () => void;
 }) {
   const [shareUrl, setShareUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [messageSent, setMessageSent] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState('');
+  const share = useTwoStepShare({ text: (_title, text) => sendRecommendationMessage(text), link: (title, url) => sendRecommendationLink(url, title) });
+  const busy = share.stage === 'busy';
   /** The message with the venue chips filled in from the verified details. */
   const outgoing = resolveMessage(message, venue);
 
-  const sendMessage = async () => {
-    if (!outgoing || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await sendRecommendationMessage(outgoing);
-      if (result !== 'cancelled') setMessageSent(true);
-    } catch {
-      setError('Could not send the message. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const sendLink = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
+  // One tap: the message goes first as its own bubble, then the link alone (founder, 8 Dec).
+  const send = () => void share.start({
+    title: cleanVenueName(venue.name),
+    text: outgoing,
+    url: async () => {
       const url = shareUrl || await publishVenue(venue, undefined, { unverified: !isVerified(venue) });
       setShareUrl(url);
-      const result = await sendRecommendationLink(url, cleanVenueName(venue.name));
-      if (result === 'copied') setCopied(true);
-    } catch {
-      setError('Could not share this venue. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
+      return url;
+    },
+  });
 
   return <>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <ShareMessageComposer value={message} onChange={onMessage} disabled={busy} />
     <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
       <img className="size-14 shrink-0 rounded-lg" src={fallbackImage} alt="" />
@@ -71,12 +51,10 @@ export function QuickSharePanel({ venue, message, onMessage, onBack }: {
       </div>
     </div>
     <div className="grid gap-2">
-      {outgoing && <Button variant="outline" disabled={busy} onClick={() => void sendMessage()}>
-        {messageSent ? 'Message sent. Send again' : '1. Send message'}
+      {share.stage !== 'link' && <Button disabled={busy || !shareRecommendationOrigin()} onClick={send}>
+        {share.stage === 'done' ? 'Share again' : 'Share'}
       </Button>}
-      <Button disabled={busy || !shareRecommendationOrigin()} onClick={() => void sendLink()}>
-        {copied ? 'Link copied' : outgoing ? '2. Send link' : 'Send link'}
-      </Button>
+      <ShareLinkStep share={share} />
       <Button variant="ghost" disabled={busy} onClick={onBack}>Back</Button>
     </div>
   </>;

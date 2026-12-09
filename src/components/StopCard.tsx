@@ -64,27 +64,25 @@ export function StopCard({
     }
   };
 
+  // Looks like the planner's itinerary row (founder, 8 Dec): the venue's photo
+  // with its number on the corner, then time, name and address.
   if (!editing) {
     return (
-      <div className="relative rounded-lg border border-border bg-card p-4">
-        {canEdit && <button
+      <div className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
+        <StopPhoto url={stop.photo_url} number={index + 1} />
+        <div className="min-w-0">
+          <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(stop.time)}</p>
+          <h3 className="truncate text-label text-foreground">{stop.name}</h3>
+          <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
+          <CheckItOut link={stop.vibe_link} variant="pill" className="mt-1.5" />
+        </div>
+        {canEdit ? <button
           onClick={startEdit}
           aria-label="Edit stop"
-          className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text transition-all hover:bg-primary-soft"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-primary-text transition-all hover:bg-primary-soft"
         >
           <Pencil size={13} strokeWidth={2.5} />
-        </button>}
-        <div className="flex items-center gap-3 pr-8">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-border bg-background text-sm font-bold text-foreground">
-            {index + 1}
-          </span>
-          <span className="text-sm font-medium text-foreground">{formatTime(stop.time)}</span>
-        </div>
-        <h3 className="mt-2 font-bold text-foreground">{stop.name}</h3>
-        <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPin size={14} className="text-muted-foreground" /> {stop.address}
-        </p>
-        <CheckItOut link={stop.vibe_link} className="mt-3" />
+        </button> : <span />}
       </div>
     );
   }
@@ -135,4 +133,17 @@ export function StopCard({
       ))}
     </div>
   );
+}
+
+/** The stop's photo as a rounded square with its number on the corner; a pin when there's no photo. */
+function StopPhoto({ url, number }: { url?: string | null; number: number }) {
+  const [broken, setBroken] = useState(false);
+  return <span className="relative block size-16 shrink-0">
+    <span className="flex size-16 items-center justify-center overflow-hidden rounded-md bg-muted text-info" aria-hidden="true">
+      {url && !broken
+        ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setBroken(true)} />
+        : <MapPin size={24} />}
+    </span>
+    <span className="absolute -left-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full border border-border bg-card text-small font-semibold tabular-nums shadow-1">{number}</span>
+  </span>;
 }

@@ -93,7 +93,7 @@ it('lets a message be written while reading, then shares a saved venue with it (
   fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
   expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
   expect(screen.getByLabelText('Write a message')).toHaveValue('Down?');
-  expect(screen.getByRole('button', { name: '1. Send message' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByText('Saved to My Venues')).toBeInTheDocument();
 });

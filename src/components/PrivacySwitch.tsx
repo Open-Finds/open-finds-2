@@ -42,10 +42,11 @@ export function PrivacySwitch({ isPublic, onChange, disabled }: {
     <button type="button" role="switch" aria-checked={!isPublic} aria-label="Private event" disabled={disabled} onClick={toggle}
       className="relative flex h-11 w-[8.5rem] items-center rounded-full border border-border bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
       <span aria-hidden className={cn(
-        'absolute inset-y-1 flex w-[5.5rem] items-center justify-center gap-1.5 rounded-full bg-card text-label text-foreground shadow-1 transition-[left] duration-200 motion-reduce:transition-none',
-        isPublic ? 'left-1' : 'left-[calc(100%-5.75rem)]',
+        'absolute inset-y-1 flex w-[5.5rem] items-center justify-center gap-1.5 rounded-full bg-card text-label shadow-1 transition-[left] duration-200 motion-reduce:transition-none',
+        // Private is blue, the same blue lock the Calendar shows on private events (founder, 8 Dec).
+        isPublic ? 'left-1 text-foreground' : 'left-[calc(100%-5.75rem)] text-info',
       )}>
-        <Icon size={16} className={isPublic ? 'text-info' : 'text-foreground'} />{isPublic ? 'Public' : 'Private'}
+        <Icon size={16} />{isPublic ? 'Public' : 'Private'}
       </span>
     </button>
     {/* The note floats under the switch so the page doesn't jump, then goes away. */}

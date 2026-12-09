@@ -49,3 +49,8 @@ it('guests see nothing when there are no co-hosts', () => {
   const { container } = render(<Cohosts planId="p1" cohosts={[]} isHost={false} myId="g" onChange={vi.fn()} />);
   expect(container).toBeEmptyDOMElement();
 });
+
+it('the Co-host button is purple (founder, 8 Dec)', () => {
+  render(<Cohosts planId="p1" cohosts={[]} isHost myId="host" onChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: /Add co-host/ }).className).toContain('btn-ai-soft');
+});

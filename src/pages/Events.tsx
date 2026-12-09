@@ -12,16 +12,19 @@ import {
   fetchInvitedPlanIds,
   fetchAllTrips,
   fetchTripDays,
+  fetchStopCounts,
+  fetchRsvpsForPlans,
   type Plan,
   type Trip,
   supabase,
 } from '../lib/supabase';
 import { navigate } from '../lib/router';
-import { hasCached, useCachedState } from '../lib/cache';
+import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
+import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
 import { localDate } from '../lib/planner';
-import { CalendarDays, MapPin, Users, ChevronRight, Trash2, X, Compass } from 'lucide-react';
+import { CalendarDays, MapPin, Users, ChevronRight, Trash2, X, Compass, Lock } from 'lucide-react';
 
 type PlanWithMeta = Plan & {
   stopCount: number;
@@ -55,18 +58,27 @@ export function EventsPage({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
-  const enrichPlan = async (
-    p: Plan,
-    isGuest: boolean
-  ): Promise<PlanWithMeta> => {
-    const [stops, rsvps] = await Promise.all([fetchStops(p.id), fetchRsvps(p.id)]);
-    return {
-      ...p,
-      stopCount: stops.length,
-      confirmedCount: rsvps.filter((r) => r.status === 'in').length,
-      rsvpTotal: rsvps.length,
-      isGuest,
-    };
+  /*
+    Stop and RSVP counts for every event in two requests, not two per event
+    (founder, 8 Dec: the Calendar lagged). An event the user hosts with no rows
+    has none; a guest's or invitee's event with no rows may just be hidden from
+    them, so only those are read one by one, through the share view.
+  */
+  const enrichPlans = async (plans: Plan[], isGuest: (p: Plan) => boolean): Promise<PlanWithMeta[]> => {
+    const ids = plans.map((p) => p.id);
+    const [stopCounts, rsvpsByPlan] = await Promise.all([fetchStopCounts(ids), fetchRsvpsForPlans(ids)]);
+    return Promise.all(plans.map(async (p) => {
+      const guest = isGuest(p);
+      const stopCount = stopCounts.get(p.id) ?? (guest ? (await fetchStops(p.id)).length : 0);
+      const rsvps = rsvpsByPlan.get(p.id) ?? (guest ? await fetchRsvps(p.id) : []);
+      return {
+        ...p,
+        stopCount,
+        confirmedCount: rsvps.filter((r) => r.status === 'in').length,
+        rsvpTotal: rsvps.length,
+        isGuest: guest,
+      };
+    }));
   };
 
   /*
@@ -112,10 +124,10 @@ export function EventsPage({
       ).values());
 
       // Stop and RSVP counts for both lists in one go.
-      const [enrichedUpcoming, enrichedCanceled] = await Promise.all([
-        Promise.all(upcomingPlans.map((p) => enrichPlan(p, !hostedIds.has(p.id)))),
-        Promise.all(canceledPlans.map((p) => enrichPlan(p, !hostedIds.has(p.id)))),
-      ]);
+      const guestOf = (p: Plan) => !hostedIds.has(p.id);
+      const enriched = await enrichPlans([...upcomingPlans, ...canceledPlans], guestOf);
+      const enrichedUpcoming = enriched.slice(0, upcomingPlans.length);
+      const enrichedCanceled = enriched.slice(upcomingPlans.length);
       const uid = session?.user.id;
       const markCohost = (p: PlanWithMeta) => ({ ...p, isCohost: !!uid && !!p.owner_id && p.owner_id !== uid && hostedIds.has(p.id) });
       enrichedUpcoming.splice(0, enrichedUpcoming.length, ...enrichedUpcoming.map(markCohost));
@@ -129,13 +141,15 @@ export function EventsPage({
       // Fetch trips in the background
       try {
         const allTrips = await fetchAllTrips();
-        const tripsWithMeta = await Promise.all(
-          allTrips.map(async (t) => {
-            const days = await fetchTripDays(t.id);
-            const stopCounts = await Promise.all(days.map((d) => fetchStops(d.id).then((st) => st.length)));
-            return { ...t, dayCount: days.length, totalStops: stopCounts.reduce((a, b) => a + b, 0) };
-          })
-        );
+        const tripDays = await Promise.all(allTrips.map((t) => fetchTripDays(t.id)));
+        // All the trips' day stops in one go, instead of one request per day.
+        const dayIds = tripDays.flat().map((d) => d.id);
+        const dayStops = dayIds.length ? await fetchStopCounts(dayIds) : new Map<string, number>();
+        const tripsWithMeta = allTrips.map((t, i) => ({
+          ...t,
+          dayCount: tripDays[i].length,
+          totalStops: tripDays[i].reduce((sum, d) => sum + (dayStops.get(d.id) ?? 0), 0),
+        }));
         setTrips(tripsWithMeta);
       } catch {
         // ignore trip fetch errors
@@ -149,6 +163,9 @@ export function EventsPage({
   useEffect(() => {
     void load();
   }, [load]);
+  // Quietly up to date when the signal comes back or the app is reopened.
+  useRefreshOnReturn(() => { void load(); });
+  const online = useOnline();
 
   const handleCancel = async () => {
     if (!confirmId) return;
@@ -183,6 +200,8 @@ export function EventsPage({
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
+            {/* Private events wear the same blue lock as the event page (founder, 8 Dec). */}
+            {p.guests_can_invite === false && <Lock size={16} className="shrink-0 text-info" aria-label="Private event" role="img" />}
             <h3 className="truncate font-bold text-foreground">{p.title}</h3>
             {p.isGuest && (
               <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
@@ -281,6 +300,7 @@ export function EventsPage({
         {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
         {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
 
+        {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading...</p>
         ) : failed && upcoming.length === 0 && canceled.length === 0 ? (

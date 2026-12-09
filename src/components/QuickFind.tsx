@@ -369,7 +369,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               <section aria-labelledby="quick-find-nearby" className="mt-6">
                 <div className="flex items-center justify-between gap-2">
                   <h3 id="quick-find-nearby" className="min-w-0 text-subheading">
-                    {!origin ? 'Your latest saves' : origin.source === 'device' ? 'Your saves near you' : `Your saves near ${shortPlace(origin.label)}`}
+                    {!origin ? 'Your latest saved venues' : origin.source === 'device' ? 'Your saved venues near you' : `Your saved venues near ${shortPlace(origin.label)}`}
                   </h3>
                   {onSeeSaved && (
                     <button type="button" className="btn-ghost btn-sm -mr-2 shrink-0 text-info" onClick={() => onSeeSaved(origin?.source === 'suburb' ? origin.query ?? '' : '')}>
@@ -410,7 +410,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               : finding.status === 'error' && <p role="status" className="mt-3 text-small text-muted-foreground">{finding.message} Showing your saved spots without distances.</p>}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <section aria-label="From your saved places" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
-                <SideLabel text="Your saves" />
+                <SideLabel text="Your saved venues" />
                 {mySpot ? (
                   <PlaceCard
                     name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}

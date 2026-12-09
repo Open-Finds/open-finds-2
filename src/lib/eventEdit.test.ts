@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 it('reads the details from the plan and its first stop', () => {
-  expect(detailsOf(plan, stops)).toEqual({ title: 'Out with Pho Vien', date: '2026-12-07', startTime: '19:00', endTime: '', location: 'Melbourne' });
+  expect(detailsOf(plan, stops)).toEqual({ title: 'Out with Pho Vien', date: '2026-12-07', startTime: '19:00', endTime: '', endDate: '', location: 'Melbourne' });
 });
 
 it('saves name, date and meet-up without touching stops when the start time is the same', async () => {

@@ -44,8 +44,9 @@ export function Cohosts({ planId, cohosts, isHost, myId, onChange, trailing }: {
   // No explanation text on the page; the add sheet says what a co-host can do.
   return <section className="mt-4" aria-labelledby="cohosts-heading">
     <div className="flex items-center justify-between gap-3">
+      {/* Co-host is purple (founder, 8 Dec), the app's soft-purple button style. */}
       {isHost
-        ? <button className="btn-outline btn-sm shrink-0" onClick={() => void openPicker()} disabled={cohosts.length >= 5} aria-label={cohosts.length >= 5 ? 'Up to 5 co-hosts' : 'Add co-host'}><Plus size={16} /> Co-host</button>
+        ? <button className="btn-ai-soft btn-sm shrink-0" onClick={() => void openPicker()} disabled={cohosts.length >= 5} aria-label={cohosts.length >= 5 ? 'Up to 5 co-hosts' : 'Add co-host'}><Plus size={16} /> Co-host</button>
         : <span />}
       {trailing}
     </div>

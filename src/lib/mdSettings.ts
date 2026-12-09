@@ -41,7 +41,7 @@ export const MD_FEATURES: readonly MdFeature[] = [
   { key: 'customQuickButton', category: 'Middle button', tracker: '8', label: 'Choose what the middle button does',
     description: 'Tick what the big middle button opens below. One ticked opens it straight away; several show a menu.' },
   { key: 'fastHome', category: 'Home', tracker: '9', label: 'Load Home instantly',
-    description: "Home shows what was saved on this phone straight away, then refreshes. If it can't refresh (no internet) it says so." },
+    description: "Now built into the main app for everyone (8 Dec): Home shows the phone's copy at once, then refreshes. This switch no longer changes anything." },
   { key: 'pasteText', category: 'Save and plan', tracker: '10, 11', label: 'Paste text to save or plan',
     description: "Paste a message with the details. AI reads the venue, date and time, shows its best guess even when Google can't confirm it, then save the venue or create a plan." },
   { key: 'quickEvent', category: 'Save and plan', tracker: '12', label: 'Quick event (no venue)',

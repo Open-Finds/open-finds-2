@@ -32,3 +32,10 @@ it('the note only shows the first 3 times on this device', async () => {
   expect(toggle).toHaveTextContent('Public');
   expect(screen.getByRole('status')).toHaveTextContent('');
 });
+
+it('private shows blue (founder, 8 Dec)', () => {
+  const { rerender } = render(<PrivacySwitch isPublic={false} onChange={() => {}} />);
+  expect(screen.getByText('Private').className).toContain('text-info');
+  rerender(<PrivacySwitch isPublic onChange={() => {}} />);
+  expect(screen.getByText('Public').className).not.toContain('text-info');
+});
