@@ -12,7 +12,8 @@ import { SavedVenueCard } from './SavedVenueCard';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 import { linkHref } from '../lib/links';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { CATEGORY_EMOJI, CATEGORY_SHORT, categoryOf, tagLabel } from '../lib/taxonomy';
+import { CATEGORY_ICONS } from '../lib/categoryIcons';
+import { CATEGORY_SHORT, categoryOf, tagLabel } from '../lib/taxonomy';
 import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
 import { HeaderActions } from './HeaderActions';
@@ -37,7 +38,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications, onSettings,
-  signedIn = true, onLoginRequired, autoSave = false, onCopied,
+  signedIn = true, asPage = false, onLoginRequired, autoSave = false, onCopied,
   collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
@@ -60,6 +61,8 @@ export function VenueDetails({
   unreadCount?: number;
   onNotifications?: () => void;
   onSettings?: () => void;
+  /** Opened at its own address: the phone's Back goes to the page before it. */
+  asPage?: boolean;
   /** Signed out: Save and Add to plan call onLoginRequired instead. */
   signedIn?: boolean;
   onLoginRequired?: (action: VenueAction | null) => void;
@@ -80,6 +83,7 @@ export function VenueDetails({
   const scroller = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const category = categoryOf(venue);
+  const CategoryIcon = CATEGORY_ICONS[category];
   const source = linkHref(venue.link);
   const origin = source ? sourceOf(source) : null;
   const directions = mapsDirectionsUrl([venue.address], venue.name);
@@ -87,6 +91,17 @@ export function VenueDetails({
   const mapsLink = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: place })}`;
   const area = suburbOf(venue.address);
   const tags = (venue.tags ?? []).filter((t) => !/^favourite$/i.test(t.trim()) && !t.startsWith('category:'));
+
+  // Back from a suggestion returns to the venue it was opened from. (Opened as a page, the address does that.)
+  const trail = useRef<SavedVenue[]>([]);
+  const openSuggestion = (v: SavedVenue) => {
+    if (!asPage && !venue.id.startsWith('quickfind:')) trail.current.push(venue);
+    onOpenVenue?.(v);
+  };
+  const goBack = () => {
+    const last = trail.current.pop();
+    if (last) onOpenVenue?.(related.find((v) => v.id === last.id) ?? last); else onClose();
+  };
 
   // Back to the top when moving to another venue from "You might also like".
   useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setRateError(false); setShared(false); setCopied(null); setEditing(false); }, [venue.id]);
@@ -142,9 +157,9 @@ export function VenueDetails({
   );
 
   return (
-    <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
+    <DialogPrimitive.Root open onOpenChange={(open) => !open && goBack()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Content aria-describedby={undefined}
+        <DialogPrimitive.Content aria-describedby={undefined} data-back={asPage ? 'page' : undefined}
           onOpenAutoFocus={(e) => { e.preventDefault(); scroller.current?.focus(); }}
           className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
@@ -161,7 +176,7 @@ export function VenueDetails({
               </header>
 
               <div className="relative mt-3 grid aspect-[16/10] place-items-center overflow-hidden rounded-[22px] bg-muted">
-                <span aria-hidden className="text-6xl">{CATEGORY_EMOJI[category]}</span>
+                <CategoryIcon size={64} strokeWidth={1.5} className="text-info" aria-hidden />
                 <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
                   canFetch={owned} className="absolute inset-0 size-full rounded-none" />
               </div>
@@ -170,9 +185,9 @@ export function VenueDetails({
                 <span className="reference-stroke">{venue.name}</span>
               </DialogPrimitive.Title>
               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
-                <span className="inline-flex items-center gap-1.5"><MapPin size={19} aria-hidden />{area}</span>
+                <span className="inline-flex items-center gap-1.5"><MapPin size={19} className="text-info" aria-hidden />{area}</span>
                 <span aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1.5"><span aria-hidden>{CATEGORY_EMOJI[category]}</span>{CATEGORY_SHORT[category]}</span>
+                <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
                 {owned && <button type="button" onClick={() => setEditing(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
               </p>
               {!notice && checkAddress && addressUnchecked(venue) && <AddressCheck key={`${venue.id}-${venue.address}`} venueId={venue.id} owned={owned} signedIn={signedIn} onLoginRequired={() => onLoginRequired?.(null)} />}
@@ -197,10 +212,10 @@ export function VenueDetails({
               <section aria-labelledby="glance" className={`${panel} mt-4 p-4`}>
                 <h2 id="glance" className="text-heading font-bold">At a glance</h2>
                 <dl className={`mt-3 grid ${owned ? 'grid-cols-4' : 'grid-cols-2'} divide-x divide-border text-center`}>
-                  <div className="min-w-0 px-1"><dt className="sr-only">Category</dt><dd className="flex flex-col items-center gap-1 text-small"><span aria-hidden className="text-xl">{CATEGORY_EMOJI[category]}</span>{CATEGORY_SHORT[category]}</dd></div>
-                  <div className="min-w-0 px-1"><dt className="sr-only">Area</dt><dd className="flex flex-col items-center gap-1 text-small [overflow-wrap:anywhere]"><MapPin size={20} aria-hidden />{area}</dd></div>
-                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Your rating</dt><dd className="flex flex-col items-center gap-1 text-small tabular-nums"><Star size={20} aria-hidden fill={venue.rating ? 'currentColor' : 'none'} />{venue.rating ? `${venue.rating}/5` : 'Not rated'}</dd></div>}
-                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>}
+                  <div className="min-w-0 px-1"><dt className="sr-only">Category</dt><dd className="flex flex-col items-center gap-1 text-small"><CategoryIcon size={20} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</dd></div>
+                  <div className="min-w-0 px-1"><dt className="sr-only">Area</dt><dd className="flex flex-col items-center gap-1 text-small [overflow-wrap:anywhere]"><MapPin size={20} className="text-info" aria-hidden />{area}</dd></div>
+                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Your rating</dt><dd className="flex flex-col items-center gap-1 text-small tabular-nums"><Star size={20} className="text-info" aria-hidden fill={venue.rating ? 'currentColor' : 'none'} />{venue.rating ? `${venue.rating}/5` : 'Not rated'}</dd></div>}
+                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} className={venue.visited ? undefined : 'text-info'} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>}
                 </dl>
               </section>
 
@@ -235,7 +250,7 @@ export function VenueDetails({
               {source && origin && (
                 <section aria-labelledby="origin" className={`${panel} mt-4 flex items-center gap-4 p-3`}>
                   <span className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-3xl" aria-hidden>
-                    {venue.photo_url ? <img src={venue.photo_url} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : CATEGORY_EMOJI[category]}
+                    {venue.photo_url ? <img src={venue.photo_url} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : <CategoryIcon size={30} className="text-info" />}
                   </span>
                   <div className="min-w-0">
                     <h2 id="origin" className="text-body font-bold">Originally spotted on {origin.name}</h2>
@@ -247,7 +262,7 @@ export function VenueDetails({
                 </section>
               )}
 
-              {onOpenVenue && <AlsoLike key={venue.id} venue={venue} saved={related} onOpen={onOpenVenue} />}
+              {onOpenVenue && <AlsoLike key={venue.id} venue={venue} saved={related} onOpen={openSuggestion} />}
             </div>
           </div>
 

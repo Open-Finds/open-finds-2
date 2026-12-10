@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchVenuePhoto } from '../lib/apiKeys';
-import { TYPE_ICONS } from '../lib/partners';
 import { cn } from '../lib/utils';
 
 /**
@@ -10,7 +9,6 @@ import { cn } from '../lib/utils';
  */
 export function VenueThumb({
   venueId,
-  type,
   photoUrl,
   checked,
   canFetch = true,
@@ -41,23 +39,19 @@ export function VenueThumb({
 
   return (
     <div className={cn('flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-2xl', className)} aria-hidden>
-      {url ? (
-        <img
-          src={url}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="size-full object-cover"
-          // A stored photo address can stop working: look it up again once.
-          onError={() => {
-            if (retried.current || !canFetch) { setUrl(null); return; }
-            retried.current = true;
-            void fetchVenuePhoto(venueId, true).then(setUrl);
-          }}
-        />
-      ) : (
-        <span>{TYPE_ICONS[type] ?? '📍'}</span>
-      )}
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="size-full object-cover"
+        // A stored photo address can stop working: look it up again once.
+        onError={() => {
+          if (retried.current || !canFetch) { setUrl(null); return; }
+          retried.current = true;
+          void fetchVenuePhoto(venueId, true).then(setUrl);
+        }}
+      />
     </div>
   );
 }

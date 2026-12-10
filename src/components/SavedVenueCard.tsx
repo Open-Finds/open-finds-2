@@ -15,8 +15,8 @@ import { CategoryPicker } from './CategoryPicker';
 import { CheckItOut } from './CheckItOut';
 import { AddressInput } from './AddressInput';
 import { VenueThumb } from './VenueThumb';
-import { CATEGORY_EMOJI } from '../lib/taxonomy';
-import { categoryOf, CATEGORY_LABELS } from '../lib/planner';
+import { categoryOf } from '../lib/planner';
+import { CategoryTag } from './CategoryChips';
 
 type Props = {
   onOpen?: () => void;
@@ -338,7 +338,7 @@ export function SavedVenueCard({
             </span>
           ))}
           <span className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-            {CATEGORY_EMOJI[categoryOf(venue)]} {CATEGORY_LABELS[categoryOf(venue)]}
+            <CategoryTag category={categoryOf(venue)} className="text-xs text-foreground" />
           </span>
           {displayTags(tags).map((tag) => (
             <span

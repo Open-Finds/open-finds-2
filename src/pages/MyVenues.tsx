@@ -10,7 +10,8 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { PartnerForm } from '../components/PartnerForm';
 import { RatingLine, Stat, StatusBadge, Badge } from '../components/PartnerBits';
-import { money, typeWithIcon } from '../lib/partners';
+import { money } from '../lib/partners';
+import { TypeTag } from '../components/CategoryChips';
 import { LoadError } from '../components/LoadError';
 
 /**
@@ -111,7 +112,7 @@ export function MyVenuesPage() {
                             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={12} className="shrink-0 text-muted-foreground" /> <span className="truncate">{p.address}</span></p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <Badge tone="gold">{typeWithIcon(p.type)}</Badge>
+                            <Badge tone="gold"><TypeTag type={p.type} /></Badge>
                             <StatusBadge status={status} />
                           </div>
                         </div>

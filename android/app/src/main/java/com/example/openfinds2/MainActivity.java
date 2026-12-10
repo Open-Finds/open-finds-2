@@ -33,16 +33,24 @@ public class MainActivity extends BridgeActivity {
             if (view.getPaddingBottom() != bottom) view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), bottom);
             return insets;
         });
-        // The phone's Back goes back inside the app (closing Quick Find, a venue page, or the last screen) and only
-        // leaves the app when there is nothing left to go back to. Without this, Back always left the app.
+        // The phone's Back goes back inside the app and only leaves it when there is nothing left to go back to.
+        // The app itself is asked first (src/lib/back.ts), so a pop-up or screen that isn't a page closes.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 WebView web = getBridge() == null ? null : getBridge().getWebView();
-                if (web != null && web.canGoBack()) {
-                    web.goBack();
+                if (web == null) {
+                    leave();
                     return;
                 }
+                web.evaluateJavascript("window.unsavedBack ? window.unsavedBack(" + web.canGoBack() + ") : false", handled -> {
+                    if ("true".equals(handled)) return;
+                    if (web.canGoBack()) web.goBack();
+                    else leave();
+                });
+            }
+
+            private void leave() {
                 setEnabled(false);
                 getOnBackPressedDispatcher().onBackPressed();
                 setEnabled(true);

@@ -4,7 +4,8 @@ import { alsoLike, asVenue } from '../lib/alsoLike';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { distanceLabel, roughOrigin } from '../lib/quickFind';
 import { fetchSuggestedVenues, type SavedVenue } from '../lib/supabase';
-import { CATEGORY_EMOJI, categoryOf } from '../lib/taxonomy';
+import { CATEGORY_ICONS } from '../lib/categoryIcons';
+import { categoryOf } from '../lib/taxonomy';
 import { suburbOf } from '../lib/venuePage';
 import { VenueThumb } from './VenueThumb';
 
@@ -31,6 +32,7 @@ export function AlsoLike({ venue, saved, onOpen }: { venue: SavedVenue; saved: S
   const ready = me !== undefined;
   const lat = ready ? origin?.lat : undefined, lon = ready ? origin?.lon : undefined;
   const category = categoryOf(venue);
+  const CategoryIcon = CATEGORY_ICONS[category];
   useEffect(() => {
     setShared(null);
     if (lat === undefined || lon === undefined) return;
@@ -72,7 +74,7 @@ export function AlsoLike({ venue, saved, onOpen }: { venue: SavedVenue; saved: S
           <li key={v.id} className="w-40 shrink-0 snap-start">
             <button type="button" onClick={() => onOpen(v)} className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg bg-muted text-3xl">
-                <span aria-hidden>{CATEGORY_EMOJI[categoryOf(v)]}</span>
+                <CategoryIcon size={30} className="text-info" aria-hidden />
                 <VenueThumb venueId={v.id} type={v.type} photoUrl={v.photo_url} checked canFetch={false} className="absolute inset-0 size-full rounded-none" />
               </span>
               <span className="mt-2 block truncate text-small font-bold">{v.name}</span>
