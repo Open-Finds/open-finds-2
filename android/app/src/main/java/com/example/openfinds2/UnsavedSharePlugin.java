@@ -1,5 +1,6 @@
 package com.example.openfinds2;
 
+import android.app.ActivityManager;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.Intent;
@@ -247,6 +248,24 @@ public class UnsavedSharePlugin extends Plugin {
         call.resolve(result);
     }
 
+    /**
+     * The sheet is normally hidden from recent apps, so after sharing to a chat app there was no way back to it for
+     * the second button. Once something is shared it is listed there until the person closes it.
+     */
+    private void keepInRecents() {
+        if (!(getActivity() instanceof ShareActivity)) return;
+        ActivityManager manager = getActivity().getSystemService(ActivityManager.class);
+        if (manager == null) return;
+        for (ActivityManager.AppTask task : manager.getAppTasks()) {
+            try {
+                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                if (info != null && info.id == getActivity().getTaskId()) task.setExcludeFromRecents(false);
+            } catch (RuntimeException ignored) {
+                // The task has gone, or this phone does not allow it. Sharing still works.
+            }
+        }
+    }
+
     @PluginMethod
     public void send(PluginCall call) {
         String text = call.getString("text");
@@ -259,6 +278,7 @@ public class UnsavedSharePlugin extends Plugin {
                 Intent share = new Intent(Intent.ACTION_SEND);
                 share.setType("text/plain");
                 share.putExtra(Intent.EXTRA_TEXT, text);
+                keepInRecents();
                 getActivity().startActivity(Intent.createChooser(share, null));
                 call.resolve();
             } catch (RuntimeException error) {
