@@ -28,8 +28,8 @@ import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
  * A new plan opens with the "Start your plan" pop-up (founder, 8 Dec): name,
- * start and finish date and time, all optional, then Saved venues or No venues
- * needed (founder, 10 Dec).
+ * start and finish date and time, all optional, then Randomise, Saved venues or
+ * No venues needed (founder, 11 Dec).
  * Own place: type a place, such as someone's house, and what guests should know.
  * Randomise: choose up to six categories, randomise, reshuffle until happy.
  * Saved venues: tap venues to add them. The switch at the top stays, in case
@@ -259,12 +259,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
   return <main className="ux-page planner-page" data-bar={showBar}>
     <header className="mb-6 flex items-center justify-between gap-3">
-      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><PageTitle className="mt-1">{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle></div>
+      <PageTitle>{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
 
-      <SegmentedControl ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
+      <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
         options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
 
       {way === 'own' ? <section className="mt-6 space-y-6" aria-label="Own place">
@@ -337,7 +337,9 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
       {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}
       <p className="text-label">Do you want to pick venues?</p>
+      {/* Randomise purple, Saved venues orange (founder, 11 Dec). */}
       <div className="grid gap-3">
+        <button type="button" className="btn-ai w-full" onClick={() => begin('random')}><Shuffle size={17} className="shrink-0" />Randomise</button>
         <button type="button" className="btn-brand w-full" onClick={() => begin('saved')}><Bookmark size={17} className="shrink-0" />Saved venues</button>
         <button type="button" className="btn-outline w-full" onClick={() => begin('own')}><CalendarPlus size={17} className="shrink-0" />No venues needed</button>
       </div>

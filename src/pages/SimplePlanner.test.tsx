@@ -37,10 +37,8 @@ const sent = () => mocks.confirm.mock.calls[0][0] as PlannerDraft;
 type User = ReturnType<typeof userEvent.setup>;
 /** The "Start your plan" pop-up a new plan opens with (founder, 8 Dec). */
 const begin = async (user: User, way: 'Randomise' | 'Saved venues' | 'No venues needed' = 'Randomise') => {
-  // The pop-up offers two ways (founder, 10 Dec); Randomise is on the switch after it.
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
-  await user.click(dialog.getByRole('button', { name: way === 'Randomise' ? 'Saved venues' : way }));
-  if (way === 'Randomise') await user.click(await screen.findByRole('radio', { name: 'Randomise' }));
+  await user.click(dialog.getByRole('button', { name: way }));
 };
 
 it('random night: pick a mix, randomise, reshuffle, then finalise with every detail left blank', async () => {
@@ -320,12 +318,12 @@ it('a plan started from a venue skips the pop-up', async () => {
   expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument();
 });
 
-it('the pop-up offers Saved venues or No venues needed (founder, 10 Dec)', async () => {
+it('the pop-up offers Randomise, Saved venues or No venues needed (founder, 11 Dec)', async () => {
   renderPlanner();
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
   expect(dialog.getByRole('button', { name: 'Saved venues' })).toBeInTheDocument();
   expect(dialog.getByRole('button', { name: 'No venues needed' })).toBeInTheDocument();
-  expect(dialog.queryByRole('button', { name: 'Randomise' })).not.toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Randomise' })).toBeInTheDocument();
 });
 
 it('no venues needed: own place, event info and extra stops, starting private', async () => {
