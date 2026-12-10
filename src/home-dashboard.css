@@ -17,6 +17,11 @@
 .dark .reference-panel { border-color:hsl(var(--border)); box-shadow:none; }
 .reference-next { width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; min-height:112px; padding:12px; text-align:left; }
 .reference-event-icon { display:grid; place-items:center; width:clamp(48px, 15vw, 72px); height:clamp(58px, 16vw, 77px); border-radius:12px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); }
+/* Calendar list: slim rows, so four or five events fit on a phone. */
+.reference-next-compact { min-height:64px; padding:8px 10px 11px; gap:10px; }
+.reference-next-compact .reference-event-icon { width:46px; height:46px; }
+.reference-next-compact .reference-event-title { font-size:16px; margin-top:2px; }
+.reference-next-compact .reference-event-meta { margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .reference-badge { display:inline-block; padding:3px 7px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:10px; font-weight:800; line-height:1.2; }
 .reference-next .reference-badge { text-transform:uppercase; transform:rotate(-2deg); }
 .reference-event-title { display:block; font-size:clamp(16px, 4.6vw, 22px); font-weight:800; line-height:1.15; margin-top:4px; overflow-wrap:anywhere; }
@@ -69,6 +74,6 @@
 .reference-home button:hover,.reference-nav button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }
-  .reference-next { padding:16px; }
+  .reference-next:not(.reference-next-compact) { padding:16px; }
   .reference-avatar { width:78px; height:78px; }
 }
