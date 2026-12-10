@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddressCheck } from './AddressCheck';
+import { AlsoLike } from './AlsoLike';
 import { PlanIcon } from './PlanIcon';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ChevronRight, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
+  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
 } from 'lucide-react';
 import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { SavedVenueCard } from './SavedVenueCard';
@@ -27,7 +28,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 /**
  * A venue's own page: photo, what it is and where, the two main actions
  * (save state and Add to plan), directions, the map, the post it was saved
- * from, and more saved places like it. Full screen over the current view;
+ * from, and similar places nearby. Full screen over the current view;
  * Back (or Escape) returns to it.
  *
  * Someone else's venue (a shared collection, or a link) offers Save instead
@@ -53,7 +54,7 @@ export function VenueDetails({
   onToggleCollection?: (collectionId: string) => void;
   /** Edit pop-up: Remove venue, when the caller can drop it from its list. */
   onDeleted?: (id: string) => void;
-  /** Other saved venues, for "You might also like". */
+  /** The person's other saved venues, for "You might also like". */
   related?: SavedVenue[];
   onOpenVenue?: (v: SavedVenue) => void;
   unreadCount?: number;
@@ -86,10 +87,6 @@ export function VenueDetails({
   const mapsLink = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: place })}`;
   const area = suburbOf(venue.address);
   const tags = (venue.tags ?? []).filter((t) => !/^favourite$/i.test(t.trim()) && !t.startsWith('category:'));
-  const alsoLike = [
-    ...related.filter((v) => v.id !== venue.id && categoryOf(v) === category),
-    ...related.filter((v) => v.id !== venue.id && categoryOf(v) !== category),
-  ].slice(0, 6);
 
   // Back to the top when moving to another venue from "You might also like".
   useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setRateError(false); setShared(false); setCopied(null); setEditing(false); }, [venue.id]);
@@ -250,26 +247,7 @@ export function VenueDetails({
                 </section>
               )}
 
-              {alsoLike.length > 0 && onOpenVenue && (
-                <section aria-labelledby="also-like" className="mt-7">
-                  <h2 id="also-like" className="text-heading font-bold">You might also like</h2>
-                  <ul className="-mx-4 mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6">
-                    {alsoLike.map((v) => {
-                      const c = categoryOf(v);
-                      return <li key={v.id} className="w-40 shrink-0 snap-start">
-                        <button type="button" onClick={() => onOpenVenue(v)} className="block w-full text-left">
-                          <span className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg bg-muted text-3xl">
-                            <span aria-hidden>{CATEGORY_EMOJI[c]}</span>
-                            <VenueThumb venueId={v.id} type={v.type} photoUrl={v.photo_url} checked canFetch={false} className="absolute inset-0 size-full rounded-none" />
-                          </span>
-                          <span className="mt-2 block truncate text-small font-bold">{v.name}</span>
-                          <span className="flex items-center gap-1 truncate text-caption normal-case text-muted-foreground">{CATEGORY_SHORT[c]} · {suburbOf(v.address)}<ChevronRight size={12} aria-hidden /></span>
-                        </button>
-                      </li>;
-                    })}
-                  </ul>
-                </section>
-              )}
+              {onOpenVenue && <AlsoLike key={venue.id} venue={venue} saved={related} onOpen={onOpenVenue} />}
             </div>
           </div>
 
