@@ -7,7 +7,7 @@ import { cn } from '../lib/utils';
  */
 export function PageTitle({ children, className, truncate = false }: { children: ReactNode; className?: string; truncate?: boolean }) {
   return <h1 className={cn('page-title text-title text-foreground', truncate && 'min-w-0', className)}>
-    <span className={cn('reference-stroke', truncate && 'inline-block max-w-full')}>
+    <span className={cn('reference-stroke', truncate && 'max-w-full')}>
       {truncate ? <span className="block truncate">{children}</span> : children}
     </span>
   </h1>;

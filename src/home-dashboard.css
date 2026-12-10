@@ -46,7 +46,7 @@
 .reference-recommendations { margin-top:14px; }
 .reference-section-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
 .reference-section-heading h2 { font-size:clamp(16px, 4.7vw, 25px); font-weight:800; line-height:1.15; letter-spacing:-.04em; }
-.reference-section-heading .reference-stroke::after { left:0; right:auto; height:6px; bottom:-7px; background:hsl(var(--ai)); }
+.reference-section-heading .reference-stroke::after { left:0; right:0; width:auto; transform:rotate(-1deg); height:6px; bottom:-7px; background:hsl(var(--ai)); }
 .reference-section-heading button { display:flex; align-items:center; gap:1px; flex:none; min-height:32px; color:hsl(var(--primary-text)); font-size:12px; font-weight:800; }
 .reference-venue { overflow:hidden; display:flex; flex-direction:column; }
 .reference-venue-cover { height:clamp(64px, 17vw, 118px); position:relative; overflow:hidden; display:grid; place-items:center; background:hsl(var(--primary-soft)); }
