@@ -19,7 +19,8 @@ import { PartnerForm } from '../components/PartnerForm';
 import { AiSaveResultsPanel } from '../components/AiSaveResultsPanel';
 import { MyVenuesPage } from './MyVenues';
 import { Badge, Figure, RatingLine, Stat, StatusBadge } from '../components/PartnerBits';
-import { money, typeWithIcon } from '../lib/partners';
+import { money } from '../lib/partners';
+import { TypeTag } from '../components/CategoryChips';
 import { cn } from '../lib/utils';
 
 type Tab = 'overview' | 'approvals' | 'venues' | 'team' | 'results';
@@ -567,7 +568,7 @@ function PartnerCard({ p, children }: { p: AdminPartner; children: React.ReactNo
           <p className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><MapPin size={13} className="shrink-0 text-muted-foreground" /> <span className="truncate">{p.address}</span></p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-          <Badge tone="gold">{typeWithIcon(p.type)}</Badge>
+          <Badge tone="gold"><TypeTag type={p.type} /></Badge>
           <StatusBadge status={partnerStatus(p)} />
         </div>
       </div>

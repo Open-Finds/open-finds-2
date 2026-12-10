@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SavedVenue } from '../lib/supabase';
 const update = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
@@ -109,4 +109,25 @@ it('opens Edit as a pop-up over the venue page, without note, been-here or stars
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit venue' })).not.toBeInTheDocument());
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByRole('heading', { name: 'Edit fixture' })).toBeInTheDocument();
+});
+
+// "You might also like": Back goes to the venue it was opened from, then leaves.
+it('goes back through the suggestions that were opened', async () => {
+  const { useState } = await import('react');
+  const near = (id: string, name: string) => ({ id, name, address: `${id} St, Ashfield NSW 2131`, type: 'food', tags: [], link: null, lat: -33, lon: 151 }) as unknown as SavedVenue;
+  const venues = [near('a', 'First cafe'), near('b', 'Second cafe')];
+  const onClose = vi.fn();
+  api.fetchSuggestedVenues.mockResolvedValue([]);
+  function Host() {
+    const [venue, setVenue] = useState(venues[0]);
+    return <VenueDetails venue={venue} owned={false} related={venues} onOpenVenue={setVenue} onClose={onClose} onPlan={vi.fn()} onSaved={vi.fn()} />;
+  }
+  render(<Host />);
+  await userEvent.click(await screen.findByRole('button', { name: /Second cafe/ }));
+  expect(await screen.findByRole('heading', { name: 'Second cafe' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(await screen.findByRole('heading', { name: 'First cafe' })).toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onClose).toHaveBeenCalledOnce();
 });

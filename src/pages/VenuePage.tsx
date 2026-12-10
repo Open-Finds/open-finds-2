@@ -99,7 +99,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
 
   return (
     <>
-      <VenueDetails key={`${venue.id}-${signedIn}`} venue={venue} owned={owned} signedIn={signedIn} autoSave={autoSave}
+      <VenueDetails key={`${venue.id}-${signedIn}`} venue={venue} owned={owned} asPage signedIn={signedIn} autoSave={autoSave}
         related={mySaves} onOpenVenue={openSuggestion}
         onClose={close} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
         shareUrl={quickShare ? quickShareUrl(id, unverified) : undefined}

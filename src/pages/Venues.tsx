@@ -4,6 +4,7 @@ import { PlanIcon } from '../components/PlanIcon';
 import { CategoryChips } from '../components/CategoryChips';
 import { matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   fetchSavedVenues,
@@ -72,6 +73,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
+  useBackHandler(!!openCollectionId, () => setOpenCollectionId(null));
   const { session, subscriptionTier, premiumUnlocked } = useAuth();
   const myId = session?.user.id ?? null;
 

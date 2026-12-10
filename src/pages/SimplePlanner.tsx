@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useBackHandler } from '../lib/back';
 import { PageTitle } from '../components/PageTitle';
 import { Bookmark, CalendarPlus, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
@@ -109,6 +110,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const stops = draft.stops;
   const typedOwn = !!ownPlace(own) || (way === 'own' && !!draft.eventInfo?.trim());
   const dirty = stops.length > 0 || !!editPlanId || typedOwn;
+  // Editing has no address of its own, so the phone's Back would move the page underneath: ask first instead.
+  useBackHandler(!!editPlanId, () => setLeaving(true));
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   // A new plan's draft is kept on the phone; edits to a saved plan are not.
   useEffect(() => { if (!finished.current && !editPlanId) persistPlannerDraft(owner, draft); }, [draft, owner, editPlanId]);
@@ -332,7 +335,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {/* Start your plan (founder, 8 Dec): closing it leaves Create plan. */}
     {/* In the middle of the screen; the keyboard only opens when a box is tapped,
         and the tapped box scrolls into view above it (founder, 8 Dec). */}
-    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby={undefined}>
+    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby={undefined} data-back="page">
       <DialogHeader><DialogTitle className="page-title text-title"><span className="reference-stroke">Start your plan</span></DialogTitle></DialogHeader>
       <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
       {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}

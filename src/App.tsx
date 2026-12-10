@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
+import { useBackHandler, useLastBack } from './lib/back';
 import { clearPlanDraft } from './lib/draft';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
@@ -182,6 +183,24 @@ function AppInner() {
     setHomeResetKey((k) => k + 1);
   }, [tourActive]);
 
+  // Fetch unread notification count
+  const refreshUnread = useCallback(async () => {
+    if (!session) return;
+    try {
+      setUnreadCount(await fetchUnreadNotificationCount());
+    } catch { /* ignore */ }
+  }, [session]);
+
+  // The phone's Back button, where there's no page to go back to (see lib/back).
+  useBackHandler(showNotifications && !editPlanId, () => { setShowNotifications(false); void refreshUnread(); });
+  useLastBack(!!session && !showNotifications && (view !== 'home' || !!dashboardId || route.name !== 'home'), () => {
+    setEditPlanId(null);
+    setDashboardId(null);
+    setView('home');
+    // Replaced, not added: a later Back from Home leaves the app instead of coming back here.
+    window.location.replace('#/');
+  });
+
   // Keep the current tab, and refresh the time as the user leaves, so coming back soon reopens it.
   useEffect(() => {
     const keep = () => rememberPlace({ view, dashboardId });
@@ -225,14 +244,6 @@ function AppInner() {
     const pending = pendingVenueAction();
     if (pending) navigate(pending.path ?? `/place/${pending.id}`);
   }, [session, profileLoaded, username, route.name]);
-
-  // Fetch unread notification count
-  const refreshUnread = useCallback(async () => {
-    if (!session) return;
-    try {
-      setUnreadCount(await fetchUnreadNotificationCount());
-    } catch { /* ignore */ }
-  }, [session]);
 
   useEffect(() => {
     refreshUnread();

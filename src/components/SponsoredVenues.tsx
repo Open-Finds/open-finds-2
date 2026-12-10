@@ -10,7 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CheckItOut } from './CheckItOut';
 import { LoadError } from './LoadError';
 import { Badge, RatingLine } from './PartnerBits';
-import { TYPE_LABELS, typeWithIcon } from '../lib/partners';
+import { TYPE_LABELS } from '../lib/partners';
+import { TypeTag } from './CategoryChips';
 import { cn } from '../lib/utils';
 
 const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
@@ -106,7 +107,7 @@ export function SponsoredVenuePicker({
                   <MapPin size={13} className="shrink-0 text-muted-foreground" /> <span className="truncate">{v.address}</span>
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <Badge tone="gold">{typeWithIcon(v.type)}</Badge>
+                  <Badge tone="gold"><TypeTag type={v.type} /></Badge>
                   <RatingLine average={v.average_rating} count={v.review_count} />
                   <span className="font-semibold text-foreground">Reviews →</span>
                 </div>
@@ -234,7 +235,7 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="gold">{typeWithIcon(venue.type)}</Badge>
+          <Badge tone="gold"><TypeTag type={venue.type} /></Badge>
           <RatingLine average={average} count={count} className="text-sm" />
         </div>
         <div className="flex flex-wrap gap-2">
