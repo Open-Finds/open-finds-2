@@ -4,10 +4,12 @@ import { AiSaveDialog } from './AiSaveDialog';
 import type { SharedVenueResult } from '../lib/aiSave';
 
 const mocks = vi.hoisted(() => ({
-  identifySharedVenue: vi.fn(), publishVenue: vi.fn(), saveSharedVenue: vi.fn(), sendRecommendationLink: vi.fn(), sendRecommendationMessage: vi.fn(),
+  identifySharedVenue: vi.fn(), publishVenue: vi.fn(), saveSharedVenue: vi.fn(),
   shareRecommendationOrigin: () => 'https://www.theunsaved.app',
 }));
 vi.mock('../lib/aiSave', () => mocks);
+const invite = vi.hoisted(() => ({ shareOrCopy: vi.fn(), shareTextOnly: vi.fn(), copyToClipboard: vi.fn() }));
+vi.mock('../lib/invite', async original => ({ ...(await original<typeof import('../lib/invite')>()), ...invite }));
 const store = vi.hoisted(() => ({ readProgress: vi.fn(), writeProgress: vi.fn() }));
 vi.mock('../lib/progressStore', () => store);
 const places = vi.hoisted(() => ({ search: vi.fn() }));
@@ -163,7 +165,7 @@ describe('Shared venue actions', () => {
   it('publishes without saving and reuses the URL after a cancelled share', async () => {
     const url = 'https://www.theunsaved.app/v/id';
     mocks.publishVenue.mockResolvedValue(url);
-    mocks.sendRecommendationLink.mockResolvedValue('cancelled');
+    invite.shareOrCopy.mockResolvedValue('cancelled');
     await start();
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
     expect(mocks.publishVenue).not.toHaveBeenCalled();
@@ -172,8 +174,8 @@ describe('Shared venue actions', () => {
     }
     expect(mocks.publishVenue).toHaveBeenCalledOnce();
     expect(mocks.publishVenue).toHaveBeenCalledWith(venue, undefined, { unverified: false });
-    expect(mocks.sendRecommendationLink).toHaveBeenLastCalledWith(url, 'Test cafe');
-    expect(mocks.sendRecommendationMessage).not.toHaveBeenCalled();
+    expect(invite.shareOrCopy).toHaveBeenLastCalledWith('Test cafe', '', url);
+    expect(invite.shareTextOnly).not.toHaveBeenCalled();
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
   });
 
@@ -569,32 +571,30 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
   it('flags an unverified venue on the shared page, not in the chat message', async () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, lat: null, lon: null });
     mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id?u=1');
-    mocks.sendRecommendationLink.mockResolvedValue('shared');
+    invite.shareOrCopy.mockResolvedValue('shared');
     await start(review);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
     expect(screen.getAllByText(/Address not verified/).length).toBeGreaterThan(0);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
     expect(mocks.publishVenue.mock.calls[0][2]).toEqual({ unverified: true });
-    expect(mocks.sendRecommendationMessage).not.toHaveBeenCalled();
-    expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id?u=1', expect.any(String));
+    expect(invite.shareTextOnly).not.toHaveBeenCalled();
+    expect(invite.shareOrCopy).toHaveBeenCalledWith(expect.any(String), '', 'https://www.theunsaved.app/v/id?u=1');
   });
 
-  it('one Share sends the message first on its own, then the link alone, with the chips filled in', async () => {
+  it('one Share sends the message and the link together, so the preview is never lost (founder phone test, 11 Dec)', async () => {
     mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
-    mocks.sendRecommendationMessage.mockResolvedValue('shared');
-    mocks.sendRecommendationLink.mockResolvedValue('shared');
+    invite.shareOrCopy.mockResolvedValue('shared');
     await start();
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Write a message' }), { target: { value: 'Down?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Venue name' }));
     fireEvent.click(screen.getByRole('button', { name: 'Address' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
-    expect(mocks.sendRecommendationMessage).toHaveBeenCalledWith('Down? Test cafe 1 Test St');
-    expect(mocks.sendRecommendationLink).not.toHaveBeenCalled();
-    // A browser needs a tap for each share menu; Android opens it by itself on return.
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send the link' })));
-    expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id', 'Test cafe');
+    expect(invite.shareOrCopy).toHaveBeenCalledOnce();
+    expect(invite.shareOrCopy).toHaveBeenCalledWith('Test cafe', 'Down? Test cafe 1 Test St', 'https://www.theunsaved.app/v/id');
+    expect(invite.shareTextOnly).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Send the link' })).not.toBeInTheDocument();
   });
 
   it('shows a plus on the venue name and address buttons, and a minus once added to take it out again', async () => {
@@ -621,12 +621,12 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
 
   it('sends just the link when there is no message', async () => {
     mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
-    mocks.sendRecommendationLink.mockResolvedValue('shared');
+    invite.shareOrCopy.mockResolvedValue('shared');
     await start();
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
-    expect(mocks.sendRecommendationMessage).not.toHaveBeenCalled();
-    expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id', 'Test cafe');
+    expect(invite.shareTextOnly).not.toHaveBeenCalled();
+    expect(invite.shareOrCopy).toHaveBeenCalledWith('Test cafe', '', 'https://www.theunsaved.app/v/id');
     expect(screen.queryByRole('button', { name: 'Send the link' })).not.toBeInTheDocument();
   });
 
