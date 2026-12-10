@@ -76,7 +76,7 @@ export function StopCard({
         <div className="min-w-0">
           {!untimed && <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(stop.time)}</p>}
           <h3 className="truncate text-label text-foreground">{stop.name}</h3>
-          <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
+          {stop.address && <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>}
           <CheckItOut link={stop.vibe_link} variant="pill" className="mt-1.5" />
         </div>
         {canEdit ? <button
@@ -99,9 +99,9 @@ export function StopCard({
         <TimeSelect value={time} onChange={setTime} className="min-w-0 flex-1" />
       </div>
       <h3 className="font-bold text-foreground">{stop.name}</h3>
-      <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+      {stop.address && <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
         <MapPin size={14} className="text-muted-foreground" /> {stop.address}
-      </p>
+      </p>}
       {error && (
         <p className="mt-2 text-xs text-destructive-text">{error}</p>
       )}

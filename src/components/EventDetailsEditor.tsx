@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Save, X } from 'lucide-react';
 import { detailsOf, passwordProblem, saveEventDetails } from '../lib/eventEdit';
 import { getPlanPassword, setPlanPassword, type Plan, type Stop } from '../lib/supabase';
+import { EventInfoField } from './EventInfoField';
 import { copyToClipboard } from '../lib/invite';
 
 /**
@@ -70,6 +71,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
     <p className="text-small text-muted-foreground">Leave both times blank for all day. A new start time moves every stop by the same amount.</p>
     <label className="block text-label">Meet up <span className="text-small font-normal text-muted-foreground">· optional</span>
       <input className="ux-field mt-2 w-full" value={v.location} placeholder="Where everyone meets" onChange={(e) => set({ location: e.target.value })} /></label>
+    {plan.event_info !== undefined && <EventInfoField id="event-info-edit" value={v.info} onChange={(info) => set({ info })} />}
     {passwordPlanId && <div>
       <label className="block text-label" htmlFor="event-password-edit">Event password <span className="text-small font-normal text-muted-foreground">· only you see this</span></label>
       <div className="mt-2 flex items-center gap-2">

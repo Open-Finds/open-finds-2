@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn(), info: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
   fetchPlan: mocks.plan, fetchStops: mocks.stops, canEditPlan: async (p: { owner_id?: string } | null, u: string) => p?.owner_id === u, sortStopsForNight: <T,>(rows: T[]) => rows,
-  fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true }));
+  fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true, fetchEventInfoSupport: mocks.info }));
 vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePlannerEdits: mocks.edits }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 import { SimplePlanner } from './SimplePlanner';
@@ -26,6 +26,7 @@ beforeEach(() => {
     { id: 's1', plan_id: 'plan-1', name: 'Food One', address: '9 Restwell St, Bankstown NSW 2200', time: '18:00:00', vibe_link: null, sort_order: 0, venue_partner_id: null },
     { id: 's2', plan_id: 'plan-1', name: 'Sweet One', address: 'd0 Test St', time: '20:15:00', vibe_link: null, sort_order: 1, venue_partner_id: null }]);
   mocks.timing.mockReset().mockResolvedValue(true);
+  mocks.info.mockReset().mockResolvedValue(true); sessionStorage.clear();
   mocks.support.mockReset().mockResolvedValue(true);
   mocks.geocode.mockReset().mockResolvedValue({ lat: -33.8, lon: 151.2 });
 });
@@ -35,8 +36,12 @@ const itinerary = () => within(screen.getByRole('list', { name: 'Itinerary stops
 const sent = () => mocks.confirm.mock.calls[0][0] as PlannerDraft;
 type User = ReturnType<typeof userEvent.setup>;
 /** The "Start your plan" pop-up a new plan opens with (founder, 8 Dec). */
-const begin = async (user: User, way: 'Randomise' | 'Saved venues' = 'Randomise') =>
-  user.click(within(await screen.findByRole('dialog', { name: 'Start your plan' })).getByRole('button', { name: way }));
+const begin = async (user: User, way: 'Randomise' | 'Saved venues' | 'No venues needed' = 'Randomise') => {
+  // The pop-up offers two ways (founder, 10 Dec); Randomise is on the switch after it.
+  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  await user.click(dialog.getByRole('button', { name: way === 'Randomise' ? 'Saved venues' : way }));
+  if (way === 'Randomise') await user.click(await screen.findByRole('radio', { name: 'Randomise' }));
+};
 
 it('random night: pick a mix, randomise, reshuffle, then finalise with every detail left blank', async () => {
   renderPlanner(); const user = userEvent.setup();
@@ -313,4 +318,72 @@ it('a plan started from a venue skips the pop-up', async () => {
   renderPlanner({ seed: [{ id: 's', name: 'Shared Spot', address: '1 Share St', category: 'food', link: null, source: 'external', entityKind: 'venue', lat: null, lon: null, tags: [] }] });
   await screen.findByRole('button', { name: 'Add Food One' });
   expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument();
+});
+
+it('the pop-up offers Saved venues or No venues needed (founder, 10 Dec)', async () => {
+  renderPlanner();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  expect(dialog.getByRole('button', { name: 'Saved venues' })).toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'No venues needed' })).toBeInTheDocument();
+  expect(dialog.queryByRole('button', { name: 'Randomise' })).not.toBeInTheDocument();
+});
+
+it('no venues needed: own place, event info and extra stops, starting private', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  await user.type(dialog.getByLabelText(/Event name/), 'Birthday');
+  await user.click(dialog.getByRole('button', { name: /Date and time/ }));
+  await user.type(dialog.getByLabelText('Start time'), '12:00');
+  await user.click(dialog.getByRole('button', { name: 'No venues needed' }));
+  expect(await screen.findByLabelText(/Event name/)).toHaveValue('Birthday');
+  await user.type(screen.getByLabelText(/^Place/), "Sister's house");
+  await user.type(screen.getByLabelText(/^Address/), '1 Home St');
+  await user.click(screen.getByRole('button', { name: 'Add stop' }));
+  await user.type(await screen.findByLabelText(/Event info/), 'Bring a plate');
+  // Typed but not added still counts.
+  await user.type(screen.getByLabelText(/^Place/), 'The beach');
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
+  expect(sent()).toMatchObject({ name: 'Birthday', isPublic: false, eventInfo: 'Bring a plate' });
+  expect(sent().stops.map((s) => [s.name, s.address, s.time])).toEqual([["Sister's house", '1 Home St', '12:00'], ['The beach', '', '13:30']]);
+  expect(sessionStorage.getItem('unsaved:ask-password')).toBe('new-plan');
+});
+
+it('no venues needed works with nothing filled in, and can be made public', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'No venues needed');
+  await user.click(screen.getByRole('switch', { name: /Private event/ }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ name: 'My plan', isPublic: true });
+  expect(sent().stops.map((s) => s.name)).toEqual(['Place to be confirmed']);
+  expect(sessionStorage.getItem('unsaved:ask-password')).toBeNull();
+});
+
+it('hides event info until the database can store it', async () => {
+  mocks.info.mockResolvedValue(false);
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'No venues needed');
+  expect(screen.queryByLabelText(/Event info/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/^Place/)).toBeInTheDocument();
+});
+
+it('a plan made only from saved venues keeps the usual privacy', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent().isPublic).toBeUndefined();
+});
+
+it('adding a real place to a plan replaces the to-be-confirmed stand-in', async () => {
+  mocks.stops.mockResolvedValue([{ id: 's1', plan_id: 'plan-1', name: 'Place to be confirmed', address: '', time: '18:00:00', vibe_link: null, sort_order: 0, venue_partner_id: null }]);
+  renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
+  await screen.findByText('Place to be confirmed');
+  await user.click(screen.getByRole('radio', { name: 'Own place' }));
+  await user.type(screen.getByLabelText(/^Place/), 'The park');
+  await user.click(screen.getByRole('button', { name: 'Save stops' }));
+  await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
+  expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => [s.name, s.time])).toEqual([['The park', '18:00']]);
 });

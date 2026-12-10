@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 it('reads the details from the plan and its first stop', () => {
-  expect(detailsOf(plan, stops)).toEqual({ title: 'Out with Pho Vien', date: '2026-12-07', startTime: '19:00', endTime: '', endDate: '', location: 'Melbourne' });
+  expect(detailsOf(plan, stops)).toEqual({ title: 'Out with Pho Vien', date: '2026-12-07', startTime: '19:00', endTime: '', endDate: '', location: 'Melbourne', info: '' });
 });
 
 it('saves name, date and meet-up without touching stops when the start time is the same', async () => {
@@ -56,4 +56,12 @@ it('clearing both times makes a timed event all day', async () => {
   const r = await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), startTime: '', endTime: '' });
   expect(r.plan).toMatchObject({ end_time: '23:59', end_date: '2026-12-07' });
   expect(r.stops.map((s) => s.time)).toEqual(['00:00', '00:00']);
+});
+
+it('saves event info only where the database has it (founder, 10 Dec)', async () => {
+  const withInfo = { ...plan, event_info: null };
+  await saveEventDetails(withInfo, stops, { ...detailsOf(withInfo, stops), info: ' Bring a plate ' });
+  expect(mocks.plan).toHaveBeenLastCalledWith(plan.id, expect.objectContaining({ event_info: 'Bring a plate' }));
+  await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), info: 'Bring a plate' });
+  expect(mocks.plan.mock.lastCall![1]).not.toHaveProperty('event_info');
 });

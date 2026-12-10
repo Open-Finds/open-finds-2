@@ -3,7 +3,7 @@ import type { SavedVenue, SponsoredVenue, Stop } from './supabase';
 import { CATEGORIES, categoryOf, normalizeTags, type Category } from './taxonomy';
 export { CATEGORIES, CATEGORY_LABELS, categoryOf } from './taxonomy';
 export type { Category } from './taxonomy';
-export type PlannerMode = 'random' | 'saved' | 'picks' | 'ai';
+export type PlannerMode = 'random' | 'saved' | 'own' | 'picks' | 'ai';
 export const MODES: { id: PlannerMode; label: string; description: string }[] = [
   { id: 'random', label: 'Random Night', description: 'A little spontaneity, from your saved spots.' },
   { id: 'saved', label: 'Saved Venues', description: 'Your favourites. Your kind of plan.' },
@@ -28,6 +28,10 @@ export type PlannerDraft = {
   endDate?: string;
   /** What was typed in the "Start your plan" pop-up (founder, 8 Dec); blank means the default. */
   details?: PlanDetails;
+  /** What guests should know (founder, 10 Dec). */
+  eventInfo?: string;
+  /** Whether a new event starts public; left out, the database's default. */
+  isPublic?: boolean;
 };
 export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
 export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
@@ -48,6 +52,15 @@ export function partnerCandidate(v: SponsoredVenue): PlannerVenue {
   return { id: `partner:${v.id}`, partnerId: v.id, name: v.business_name, address: v.address,
     category: categoryOf({ type: v.type, tags: null, name: v.business_name }), link: v.instagram_link || v.website, source: 'partner', lat: v.lat, lon: v.lon,
     tags: [], entityKind: 'venue' };
+}
+/** Stands in for a place until the host adds one; it holds the event's start time (founder, 10 Dec). */
+export const NO_PLACE = 'Place to be confirmed';
+/** A place typed in by hand: a house, a park, a beach. Null when both boxes are blank. */
+export function ownPlace(p: { name: string; address: string }): PlannerVenue | null {
+  const name = p.name.trim(); const address = p.address.trim();
+  if (!name && !address) return null;
+  return { id: `own:${name}|${address}`, name: name || address, address, category: 'activity', source: 'external',
+    link: null, lat: null, lon: null, tags: [], entityKind: 'venue' };
 }
 export function venueKey(v: Pick<PlannerVenue, 'name' | 'address'>): string {
   return `${v.name}|${v.address}`.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -160,11 +173,12 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       d.endTime ??= ''; d.endNextDay ??= false; d.vibes ??= [];
       const det = d.details as Partial<PlanDetails> | undefined;
       if (det !== undefined && !(det && typeof det === 'object' && (['name', 'date', 'endDate', 'startTime', 'endTime'] as const).every((k) => typeof det[k] === 'string'))) delete d.details;
+      if (d.eventInfo !== undefined && typeof d.eventInfo !== 'string') delete d.eventInfo;
       if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'
-      && MODES.some((m) => m.id === d.mode) && Number.isInteger(d.step) && d.step >= 0 && d.step <= 3
+      && (d.mode === 'own' || MODES.some((m) => m.id === d.mode)) && Number.isInteger(d.step) && d.step >= 0 && d.step <= 3
       && d.counts && CATEGORIES.every((c) => Number.isInteger(d.counts[c]) && d.counts[c] >= 0)
       && Object.values(d.counts).reduce((sum, n) => sum + n, 0) <= 6
       && Array.isArray(d.stops) && d.stops.length <= 6 && d.stops.every((s) => typeof s.name === 'string' && typeof s.address === 'string' && typeof s.time === 'string')
