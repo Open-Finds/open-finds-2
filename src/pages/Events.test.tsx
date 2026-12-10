@@ -1,8 +1,9 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { EventsPage } from './Events';
 import { resetCacheForTests } from '../lib/cache';
+import { localDate } from '../lib/planner';
 
 const api = vi.hoisted(() => ({
   fetchAllPlans: vi.fn(), fetchCanceledPlans: vi.fn(), fetchRsvps: vi.fn(), fetchStops: vi.fn(),
@@ -89,21 +90,24 @@ it('opens a copy kept on the phone before this layout existed', async () => {
   expect(await screen.findByText('Old copy')).toBeInTheDocument();
 });
 
-it('keeps Month or List between tabs, and goes back to Month after leaving the app (founder, 10 Dec)', async () => {
-  const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
-  const first = render(<EventsPage onOpenPlan={vi.fn()} />);
-  expect(pressed('Month')).toBe('true');
-  await userEvent.click(screen.getByRole('button', { name: 'List' }));
-  first.unmount();
-  const second = render(<EventsPage onOpenPlan={vi.fn()} />);
-  expect(pressed('List')).toBe('true');
-  const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-  hidden.mockRestore();
-  expect(pressed('Month')).toBe('true');
-  second.unmount();
+it('past and canceled events are folded away until tapped (founder, 10 Dec)', async () => {
+  api.fetchCanceledPlans.mockResolvedValue([{ ...plan('c1', 'Called off'), date: localDate(), canceled: true }]);
   render(<EventsPage onOpenPlan={vi.fn()} />);
-  expect(pressed('Month')).toBe('true');
+  await screen.findByText('Hosted dinner');
+  expect(within(screen.getByRole('region', { name: 'Later' })).getByText('Hosted dinner')).toBeInTheDocument();
+  expect(screen.queryByText('Called off')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /Past & canceled \(1\)/ }));
+  expect(screen.getByText('Called off')).toBeInTheDocument();
+  // Only upcoming hosted events have a bin: on a past one it did nothing.
+  expect(within(screen.getByRole('region', { name: 'Past and canceled' })).queryByRole('button', { name: 'Cancel event' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Cancel event' })).toHaveLength(2);
+});
+
+it('New starts a plan', async () => {
+  const onPlan = vi.fn();
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'New' }));
+  expect(onPlan).toHaveBeenCalled();
 });
 
 it('an event with no time says All day, not 12:00 AM (founder, 10 Dec)', async () => {

@@ -210,5 +210,6 @@ button.adventure-card:active { transform:scale(.99); }
 /* The event's name sits in a label over its photo, so the line stays inside the label. */
 .event-cover .reference-stroke::after { left:12px; right:12px; bottom:1px; width:auto; transform:rotate(-.6deg); }
 /* The box style from Settings (founder, 10 Dec): orange edge on the left, gradient line along the bottom. */
+.dark .reference-panel.flow-box { border-left-color:hsl(var(--primary)); }
 .flow-box, .reference-panel.flow-box { position:relative; border-radius:5px 17px 7px 15px; border-left:3px solid hsl(var(--primary)); }
 .flow-box::after { content:''; position:absolute; pointer-events:none; left:12px; right:12px; bottom:0; height:5px; background:var(--adventure-gradient); clip-path:var(--urban-rip); opacity:.65; }

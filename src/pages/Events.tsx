@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { isAllDay } from '../lib/allDay';
@@ -29,7 +29,8 @@ import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
 import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
-import { Trash2, X, Compass } from 'lucide-react';
+import { groupEvents } from '../lib/eventGroups';
+import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
 
 type PlanWithMeta = Plan & {
   /** The first stop's time, "19:30"; absent in copies kept before 10 Dec. */
@@ -48,34 +49,12 @@ type TripWithMeta = Trip & {
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
-/*
-  Month or List, kept while moving around the app; leaving for another app goes
-  back to Month, the main view (founder, 10 Dec).
-*/
-let keptView: 'month' | 'list' = 'month';
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keptView = 'month'; });
-}
-
-const VIEW_TABS = [['month', 'Month'], ['list', 'List']] as const;
-
 export function EventsPage({
   onOpenPlan, onPlan,
 }: {
   onOpenPlan: (planId: string) => void; onPlan?: () => void;
 }) {
-  const [view, setView] = useState(keptView);
-  const calendarView = view === 'month';
-  const showView = (next: typeof keptView) => {
-    keptView = next;
-    setView(next);
-    if (next === 'list') setSelectedDate(null);
-  };
-  useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') setView('month'); };
-    document.addEventListener('visibilitychange', onHide);
-    return () => document.removeEventListener('visibilitychange', onHide);
-  }, []);
+  // A day tapped in the calendar: its events are scrolled to and outlined.
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   // Remembered between visits; the fresh lists load behind them.
   const [upcoming, setUpcoming] = useCachedState<PlanWithMeta[]>('events:upcoming', []);
@@ -83,6 +62,8 @@ export function EventsPage({
   const [trips, setTrips] = useCachedState<TripWithMeta[]>('events:trips', []);
   const [loading, setLoading] = useState(() => !hasCached('events:upcoming'));
   const [failed, setFailed] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
@@ -212,6 +193,19 @@ export function EventsPage({
     }
   };
 
+  const past = [...canceled].sort((a, b) => b.date.localeCompare(a.date));
+  const chooseDay = (date: string | null) => {
+    setSelectedDate(date);
+    // A day whose events are all past or canceled opens that list.
+    if (date && past.some((p) => p.date === date) && !upcoming.some((p) => p.date === date)) setPastOpen(true);
+  };
+  useEffect(() => {
+    if (!selectedDate) return;
+    // After the month has folded away and the list is in its final place.
+    const t = window.setTimeout(() => listRef.current?.querySelector(`[data-date="${selectedDate}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
+    return () => window.clearTimeout(t);
+  }, [selectedDate]);
+
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
   // Only the soonest event says "Next up".
@@ -221,13 +215,18 @@ export function EventsPage({
     <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
   );
 
+  // Past and canceled events have nothing left to cancel.
+  const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id);
   const renderPlanCard = (p: PlanWithMeta) => (
-    <div key={p.id} className="relative">
+    <div key={p.id} data-date={p.date} className={`relative scroll-mt-24 ${p.date === selectedDate ? 'rounded-lg ring-2 ring-ring' : ''}`}>
       <EventCard
+        compact
+        hasAction={canCancel(p)}
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        badge={p.id === nextId ? `Next up · ${eventDay(p.date)}` : eventDay(p.date)}
+        // Under Today the date goes without saying.
+        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : p.date === today && !p.canceled ? undefined : eventDay(p.date)}
         tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
         isPublic={p.guests_can_invite !== false}
@@ -235,11 +234,11 @@ export function EventsPage({
         going={p.going}
         coverUrl={p.cover_url}
       />
-      {!p.isGuest && !p.isCohost && (
+      {canCancel(p) && (
         <button
           onClick={() => setConfirmId(p.id)}
           aria-label="Cancel event"
-          className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft active:scale-90"
+          className="absolute right-8 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft active:scale-90"
         >
           <Trash2 size={15} />
         </button>
@@ -255,6 +254,7 @@ export function EventsPage({
 
   const renderTripCard = (t: TripWithMeta) => (
     <EventCard
+      compact
       key={t.id}
       onClick={() => navigate(`/trip/${t.id}`)}
       badge={tripDates(t)}
@@ -268,9 +268,9 @@ export function EventsPage({
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle><div className="flex gap-1 rounded-md bg-muted p-1">{VIEW_TABS.map(([value, label]) => <button key={value} type="button" className={`min-h-11 rounded-sm px-4 text-small ${view === value ? 'bg-ai text-ai-foreground' : 'text-muted-foreground'}`} aria-pressed={view === value} onClick={() => showView(value)}>{label}</button>)}</div></div>
-        {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
-        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={onPlan}><Plus size={17} />New</button>}</div>
+        <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
+        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={onPlan}>Start planning</button></div>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
@@ -286,46 +286,37 @@ export function EventsPage({
                 </p>
               </div>
             ) : (
-              <>
+              <div ref={listRef} className="space-y-6">
+                {groupEvents(upcoming).map((group) => (
+                  <section key={group.label} aria-label={group.label}>
+                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h2>
+                    <div className="listing-grid">{group.events.map(renderPlanCard)}</div>
+                  </section>
+                ))}
+
+                {upcoming.length === 0 && trips.length === 0 && (
+                  <p className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">No upcoming events.</p>
+                )}
+
                 {trips.length > 0 && (
-                  <div className="listing-grid mb-6">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Trips
-                    </h2>
-                    {trips.map(renderTripCard)}
-                  </div>
+                  <section aria-label="Trips">
+                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Trips</h2>
+                    <div className="listing-grid">{trips.map(renderTripCard)}</div>
+                  </section>
                 )}
 
-                {upcoming.length > 0 && (
-                  <div className="listing-grid">
-                    {trips.length > 0 && (
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                        Single Events
-                      </h2>
-                    )}
-                    {upcoming.filter((p) => !selectedDate || p.date === selectedDate).map(renderPlanCard)}
-                  </div>
+                {/* Folded away until asked for (founder, 10 Dec). */}
+                {past.length > 0 && (
+                  <section aria-label="Past and canceled">
+                    <h2><button type="button" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}
+                      className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      Past & canceled ({past.length})
+                      <ChevronDown size={16} aria-hidden className={`transition-transform ${pastOpen ? 'rotate-180' : ''}`} />
+                    </button></h2>
+                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{past.map(renderPlanCard)}</div>}
+                  </section>
                 )}
-
-                {upcoming.length === 0 && canceled.length > 0 && trips.length === 0 && (
-                  <div className="rounded-lg border border-border bg-card p-8 text-center">
-                    <p className="text-sm text-muted-foreground">
-                      No upcoming events. Canceled events shown below.
-                    </p>
-                  </div>
-                )}
-
-                {canceled.length > 0 && (
-                  <div className="mt-8">
-                    <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Past & canceled
-                    </h2>
-                    <div className="space-y-3 opacity-60">
-                      {canceled.filter((p) => !selectedDate || p.date === selectedDate).map(renderPlanCard)}
-                    </div>
-                  </div>
-                )}
-              </>
+              </div>
             )}
           </>
         )}

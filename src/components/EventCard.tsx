@@ -15,8 +15,12 @@ export function eventDay(date: string): string {
  * The event card on Home and in the Calendar (founder, 10 Dec: one layout for both): the
  * event's photo, or the orange icon without one; purple date label; name; time and meet-up.
  */
-export function EventCard({ badge, tags, title, isPublic, meta, going = [], coverUrl, icon: Icon = Utensils, onClick }: {
-  badge: string;
+export function EventCard({ badge, tags, title, isPublic, meta, going = [], coverUrl, icon: Icon = Utensils, onClick, compact = false, hasAction = false }: {
+  /** The Calendar's list, where more events fit on a screen (founder, 10 Dec). */
+  compact?: boolean;
+  /** Compact cards: leave room for a button (the bin) beside the arrow. */
+  hasAction?: boolean;
+  badge?: string;
   /** Guest, Co-host… beside the date. */
   tags?: ReactNode;
   title: string;
@@ -33,21 +37,21 @@ export function EventCard({ badge, tags, title, isPublic, meta, going = [], cove
   const [broken, setBroken] = useState<string | null>(null);
   const Privacy = isPublic ? Globe : Lock;
   return (
-    <button type="button" className="reference-panel reference-next flow-box" onClick={onClick}>
+    <button type="button" className={`reference-panel reference-next flow-box${compact ? ' reference-next-compact' : ''}`} onClick={onClick}>
       <span className="reference-event-icon overflow-hidden">
         {coverUrl && broken !== coverUrl
           ? <img src={coverUrl} alt="" className="size-full object-cover" onError={() => setBroken(coverUrl)} />
-          : <Icon size={28} aria-hidden />}
+          : <Icon size={compact ? 22 : 28} aria-hidden />}
       </span>
-      <span className="min-w-0">
-        <span className="flex flex-wrap items-center gap-2"><span className="reference-badge">{badge}</span>{tags}</span>
+      <span className={`min-w-0 ${hasAction ? 'mr-10' : ''}`}>
+        {(badge || tags) && <span className="flex flex-wrap items-center gap-2">{badge && <span className="reference-badge">{badge}</span>}{tags}</span>}
         {/* Long names are cut short to keep room for the icon. */}
         <span className="reference-event-title"><span className="flex items-center gap-2 leading-snug">
           <span className="min-w-0 truncate">{title}</span>
           {isPublic !== undefined && <Privacy size={16} className="shrink-0 text-info" role="img" aria-label={isPublic ? 'Public event' : 'Private event'} />}
         </span></span>
-        <span className="reference-event-meta">{meta}</span>
-        {going.length > 0 && <span className="reference-going">
+        <span className="reference-event-meta">{meta}{compact && going.length > 0 && ` · ${going.length} going`}</span>
+        {!compact && going.length > 0 && <span className="reference-going">
           {going.slice(0, 3).map((name, i) => <span aria-hidden key={i}>{name.trim().charAt(0).toUpperCase()}</span>)}
           <strong>{going.length} going</strong>
         </span>}
