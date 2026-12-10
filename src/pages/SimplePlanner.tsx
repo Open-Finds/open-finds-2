@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
@@ -216,7 +217,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
   return <main className="ux-page planner-page" data-bar={stops.length > 0}>
     <header className="mb-6 flex items-center justify-between gap-3">
-      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit stops' : 'Create plan'}</h1></div>
+      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><PageTitle className="mt-1">{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle></div>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}

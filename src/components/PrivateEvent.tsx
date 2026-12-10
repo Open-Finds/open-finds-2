@@ -36,7 +36,7 @@ export function PrivateEvent({ planId, hasPassword, signedIn, onBack, onUnlocked
   return <div className="ux-page relative flex min-h-[100dvh] flex-col items-center justify-center pb-10 text-center">
     {onBack && <button onClick={onBack} aria-label="Back" className="ux-icon absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] rounded-full text-foreground"><ChevronLeft size={28} strokeWidth={2.5} /></button>}
     <BrandWordmark className="block w-52 max-w-[60vw]" />
-    <h1 className="mt-8 text-title font-extrabold tracking-tight">Someone saved you a <span className="reference-stroke">spot</span></h1>
+    <h1 className="page-title mt-8 text-title">Someone saved you a <span className="reference-stroke">spot</span></h1>
     <p className="mt-4 inline-flex items-center gap-1.5 text-label text-info"><Lock size={16} aria-hidden />This event is private</p>
     <p className="mt-2 max-w-sm text-body text-muted-foreground">{hasPassword
       ? 'Enter the password the host gave you.'

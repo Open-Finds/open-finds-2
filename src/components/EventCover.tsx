@@ -38,9 +38,9 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
             onKeyDown={(e) => { if (e.key === 'Escape') { setName(plan.title); setNaming(false); } }}
             className="brand-title w-full rounded-md border border-input bg-background px-3 py-1 text-title text-foreground" />
         </form>
-        : canEdit ? <h1 className="max-w-full"><button type="button" className="brand-title block max-w-full truncate rounded-md bg-background/85 px-3 py-1 text-left text-title text-foreground" title="Tap to rename"
+        : canEdit ? <h1 className="reference-stroke max-w-full"><button type="button" className="brand-title block max-w-full truncate rounded-md bg-background/85 px-3 pb-2.5 pt-1 text-left text-title text-foreground" title="Tap to rename"
           onClick={() => { setName(plan.title); setNaming(true); }}>{plan.title}<span className="sr-only">, rename</span></button></h1>
-        : <h1 className="brand-title max-w-full truncate rounded-md bg-background/85 px-3 py-1 text-title text-foreground">{plan.title}</h1>}
+        : <h1 className="reference-stroke max-w-full"><span className="brand-title block max-w-full truncate rounded-md bg-background/85 px-3 pb-2.5 pt-1 text-title text-foreground">{plan.title}</span></h1>}
       </div>
       {canEdit && <div className="absolute bottom-16 right-3 flex gap-2">
         {plan.cover_url && <button type="button" className="ux-icon bg-card/90 text-destructive-text" disabled={busy} aria-label="Remove event photo" onClick={() => void run(() => clearEventPhoto(plan))}><Trash2 size={16} /></button>}

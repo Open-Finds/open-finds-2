@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
 import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, resetOnboarding, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
@@ -179,7 +180,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
       </button>
 
       <div className="mx-auto w-full">
-        <h1 className="text-title text-foreground">Settings</h1>
+        <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
         {onFriends && <button type="button" onClick={onFriends} className="btn-outline mb-6">Friends and group collections</button>}

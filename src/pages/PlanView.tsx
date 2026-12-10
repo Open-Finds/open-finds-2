@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { navigate } from '../lib/router';
 import {
@@ -87,7 +88,7 @@ export function PlanViewPage({ id }: { id: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-20 pt-8">
       {/* Hero */}
       <div className="animate-fade-in rounded-lg border border-border bg-card p-6 text-card-foreground shadow-1">
-        <h1 className="text-title leading-tight">{plan.title}</h1>
+        <PageTitle>{plan.title}</PageTitle>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <CalendarDays size={15} />
@@ -222,7 +223,7 @@ export function SharePage({ id }: { id: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-20 pt-8">
       <BackButton to={`/plan/${id}`} />
 
-      <h1 className="text-title">Share your plan</h1>
+      <PageTitle>Share your plan</PageTitle>
       <p className="mt-2 text-sm text-muted-foreground">
         Send this link to your friends so they can RSVP.
       </p>

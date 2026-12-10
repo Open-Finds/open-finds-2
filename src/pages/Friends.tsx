@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import {
   UserPlus, Check, X, Users, UserMinus,
   Plus, ChevronRight, Loader2, FolderOpen, AtSign,
@@ -192,7 +193,7 @@ export function FriendsPage() {
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <h1 className="mb-2 text-title text-foreground">Your friends</h1><p className="mb-5 text-small text-muted-foreground">{friends.filter((f) => f.status === 'accepted').length} friends connected</p><button className="btn-primary mb-4" onClick={inviteApp}><UserPlus size={17} />Invite friends</button>{inviteStatus && <p role="status" className="mb-4 text-small text-primary-text">{inviteStatus}</p>}
+        <PageTitle className="mb-2">Your friends</PageTitle><p className="mb-5 text-small text-muted-foreground">{friends.filter((f) => f.status === 'accepted').length} friends connected</p><button className="btn-primary mb-4" onClick={inviteApp}><UserPlus size={17} />Invite friends</button>{inviteStatus && <p role="status" className="mb-4 text-small text-primary-text">{inviteStatus}</p>}
 
         {/* Tab switcher */}
         <div className="mb-6 flex min-h-11 gap-1 rounded-md bg-muted p-1" role="tablist">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Loader2, MapPinOff } from 'lucide-react';
 import { fetchPublicVenue, fetchSavedVenue, type PublicVenue, type SavedVenue } from '../lib/supabase';
@@ -80,7 +81,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
         {state === 'loading' ? <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 size={18} className="animate-spin" />Opening venue…</p>
           : <>
             <MapPinOff size={36} aria-hidden className="text-muted-foreground" />
-            <h1 className="text-heading">{state === 'missing' ? 'This venue isn’t available' : 'Could not open this venue'}</h1>
+            <PageTitle>{state === 'missing' ? 'This venue isn’t available' : 'Could not open this venue'}</PageTitle>
             <p className="max-w-sm text-small text-muted-foreground">{state === 'missing' ? 'It may have been removed by the person who shared it.' : 'Check your connection and try again.'}</p>
             {state === 'error' && <button type="button" className="btn-outline" onClick={() => { setState('loading'); setRetry((n) => n + 1); }}>Try again</button>}
             <button type="button" className="btn-primary" onClick={onClose}>Go to The Unsaved</button>
