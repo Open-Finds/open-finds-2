@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Bookmark, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, hasPremium, type SavedVenue } from '../lib/supabase';
@@ -18,6 +19,7 @@ import { VenueThumb } from '../components/VenueThumb';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails } from '../lib/planDetails';
+import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
@@ -79,8 +81,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  // Details: blank means the default (today, 7 pm, suggested name). Kept with the draft.
-  const [details, setDetails] = useState<PlanDetails>(() => draft.details ?? { ...emptyDetails(), name: draft.name });
+  // Details: blank means the default (today, all day, suggested name). Kept with the draft.
+  const [details, setDetails] = useState<PlanDetails>(() => {
+    const start = draft.details ?? { ...emptyDetails(), name: draft.name };
+    // Today is filled in to begin with, and instead of a kept draft's date once that has passed.
+    return { ...start, date: start.date > localDate() ? start.date : localDate() };
+  });
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
   // A new, empty plan starts with the pop-up; a plan from a venue, or one already started, doesn't.
   const [asking, setAsking] = useState(() => !editPlanId && !draft.stops.length);
@@ -136,7 +142,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const suggestedName = stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
   // Stops are 90 minutes apart. When editing with the same start time, a kept stop keeps its own
   // time (set on the itinerary page) as long as it still comes after the stop before it.
-  const timesFrom = (start: string) => stops.reduce<string[]>((times, s, i) => {
+  const timesFrom = (start: string, allDay: boolean) => stops.reduce<string[]>((times, s, i) => {
+    if (allDay) return [...times, start];
     const prev = times[i - 1];
     const keep = !!editPlanId && !!s.existingStopId && start === originalStart.current && i > 0 && s.time > prev;
     return [...times, i === 0 ? start : keep ? s.time : minutesAfter(prev, GAP_MINUTES)];
@@ -185,15 +192,19 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const problem = detailsProblem(details);
       if (problem) throw new Error(problem);
       const settled = settleDetails(details);
-      const start = settled.startTime || DEFAULT_START;
-      const end = settled.endTime;
-      const times = timesFrom(start);
+      // No times: all day. Without end times on the server, it can't be stored, so it starts at 7 pm.
+      const timing = !!settled.endTime && await fetchPlannerTimingSupport();
+      const wantsAllDay = settled.startTime === ALL_DAY_START && settled.endTime === ALL_DAY_END;
+      const allDay = wantsAllDay && timing;
+      const start = wantsAllDay && !allDay ? DEFAULT_START : settled.startTime || DEFAULT_START;
+      const end = wantsAllDay && !allDay ? '' : settled.endTime;
+      const times = timesFrom(start, allDay);
       const final: PlannerDraft = {
         ...draft, name: details.name.trim() || suggestedName, date: details.date || localDate(), startTime: start,
-        endTime: end, endDate: settled.endDate, endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
+        endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         stops: stops.map((s, i) => ({ ...s, time: times[i] })),
       };
-      if (end && !await fetchPlannerTimingSupport()) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
+      if (end && !timing) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
       if (stops.length > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`This server still allows ${legacyLimit} stops. Remove some stops to finalise.`);
       const id = editPlanId ? await savePlannerEdits(final, owner) : await confirmPlannerEvent(final, displayName || 'You', (created) => {
@@ -216,7 +227,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
   return <main className="ux-page planner-page" data-bar={stops.length > 0}>
     <header className="mb-6 flex items-center justify-between gap-3">
-      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><h1 className="mt-1 text-title">{editPlanId ? 'Edit stops' : 'Create plan'}</h1></div>
+      <div><p className="text-caption text-info">Find your vibe. Make it real.</p><PageTitle className="mt-1">{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle></div>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
@@ -281,9 +292,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {/* Start your plan (founder, 8 Dec): closing it leaves Create plan. */}
     {/* In the middle of the screen; the keyboard only opens when a box is tapped,
         and the tapped box scrolls into view above it (founder, 8 Dec). */}
-    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby="start-plan-note">
-      <DialogHeader><DialogTitle>Start your plan</DialogTitle>
-      <DialogDescription id="start-plan-note">Everything here is optional. You can change it later on the event page.</DialogDescription></DialogHeader>
+    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent centered aria-describedby={undefined}>
+      <DialogHeader><DialogTitle className="page-title text-title"><span className="reference-stroke">Start your plan</span></DialogTitle></DialogHeader>
       <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
       {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}
       <p className="text-label">How do you want to pick venues?</p>

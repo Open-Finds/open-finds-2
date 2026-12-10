@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import {
   ChevronLeft, ShieldCheck, Plus, Search, Loader2, Pencil, Trash2, Check, Pause, Play, X,
   Building2, Mail, Phone, MapPin, Users, Lock, UserRound, Clock, Wallet,
@@ -128,7 +129,7 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
             <ChevronLeft size={28} strokeWidth={2.5} />
           </button>
           <ShieldCheck size={28} className="text-muted-foreground" />
-          <h1 className="text-title text-foreground">Admin</h1>
+          <PageTitle>Admin</PageTitle>
           {canManage && <Badge tone="gold">{ROLE_LABELS[role]}</Badge>}
         </div>
 

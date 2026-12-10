@@ -16,7 +16,7 @@ export function PlanDetailsFields({ value, onChange, namePlaceholder = 'Give it 
   const id = useId();
   const set = (patch: Partial<PlanDetails>) => onChange({ ...value, ...patch });
   const optional = <span className="text-small font-normal text-muted-foreground"> · optional</span>;
-  const [open, setOpen] = useState(() => !!(value.date || value.endDate || value.startTime || value.endTime));
+  const [open, setOpen] = useState(() => !!((value.date && value.date !== localDate()) || value.endDate || value.startTime || value.endTime));
   return <div className="space-y-4">
     <div>
       <label className="block text-label" htmlFor={`${id}-name`}>Event name{optional}</label>
@@ -43,7 +43,6 @@ export function PlanDetailsFields({ value, onChange, namePlaceholder = 'Give it 
             onChange={(e) => set({ endDate: e.target.value })} />
         </label>
       </div>
-      <p className="mt-1 text-small text-muted-foreground">Today if blank.</p>
     </fieldset>
     <fieldset>
       <legend className="text-label">Time{optional}</legend>
@@ -55,7 +54,7 @@ export function PlanDetailsFields({ value, onChange, namePlaceholder = 'Give it 
           <input type="time" aria-label="Finish time" className="ux-field mt-1 w-full min-w-0" value={value.endTime} onChange={(e) => set({ endTime: e.target.value })} />
         </label>
       </div>
-      <p className="mt-1 text-small text-muted-foreground">Starts at 7:00 pm if blank.</p>
+      <p className="mt-1 text-small text-muted-foreground">All day if blank.</p>
     </fieldset>
     </div>}
   </div>;

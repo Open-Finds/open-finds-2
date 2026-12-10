@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { parseLocalDate } from '../lib/time';
+import { PageTitle } from '../components/PageTitle';
+import { formatTime, parseLocalDate } from '../lib/time';
+import { isAllDay } from '../lib/allDay';
 import {
   fetchAllPlans,
   fetchCanceledPlans,
@@ -13,6 +15,8 @@ import {
   fetchAllTrips,
   fetchTripDays,
   fetchStopCounts,
+  fetchFirstStopTimes,
+  sortStops,
   fetchRsvpsForPlans,
   type Plan,
   type Trip,
@@ -23,13 +27,15 @@ import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib
 import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
+import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
-import { CalendarDays, MapPin, Users, ChevronRight, Trash2, X, Compass, Lock } from 'lucide-react';
+import { Trash2, X, Compass } from 'lucide-react';
 
 type PlanWithMeta = Plan & {
-  stopCount: number;
-  confirmedCount: number;
-  rsvpTotal: number;
+  /** The first stop's time, "19:30"; absent in copies kept before 10 Dec. */
+  startTime?: string;
+  /** Names of the people who said yes; absent in copies kept before 10 Dec. */
+  going?: string[];
   isGuest: boolean;
   /** Someone else's event the user co-hosts: they can edit it, not cancel it. */
   isCohost?: boolean;
@@ -42,12 +48,34 @@ type TripWithMeta = Trip & {
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
+/*
+  Month or List, kept while moving around the app; leaving for another app goes
+  back to Month, the main view (founder, 10 Dec).
+*/
+let keptView: 'month' | 'list' = 'month';
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keptView = 'month'; });
+}
+
+const VIEW_TABS = [['month', 'Month'], ['list', 'List']] as const;
+
 export function EventsPage({
   onOpenPlan, onPlan,
 }: {
   onOpenPlan: (planId: string) => void; onPlan?: () => void;
 }) {
-  const [calendarView, setCalendarView] = useState(true);
+  const [view, setView] = useState(keptView);
+  const calendarView = view === 'month';
+  const showView = (next: typeof keptView) => {
+    keptView = next;
+    setView(next);
+    if (next === 'list') setSelectedDate(null);
+  };
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') setView('month'); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   // Remembered between visits; the fresh lists load behind them.
   const [upcoming, setUpcoming] = useCachedState<PlanWithMeta[]>('events:upcoming', []);
@@ -59,23 +87,22 @@ export function EventsPage({
   const [canceling, setCanceling] = useState(false);
 
   /*
-    Stop and RSVP counts for every event in two requests, not two per event
+    Start times and RSVPs for every event in two requests, not two per event
     (founder, 8 Dec: the Calendar lagged). An event the user hosts with no rows
     has none; a guest's or invitee's event with no rows may just be hidden from
     them, so only those are read one by one, through the share view.
   */
   const enrichPlans = async (plans: Plan[], isGuest: (p: Plan) => boolean): Promise<PlanWithMeta[]> => {
     const ids = plans.map((p) => p.id);
-    const [stopCounts, rsvpsByPlan] = await Promise.all([fetchStopCounts(ids), fetchRsvpsForPlans(ids)]);
+    const [startTimes, rsvpsByPlan] = await Promise.all([fetchFirstStopTimes(ids), fetchRsvpsForPlans(ids)]);
     return Promise.all(plans.map(async (p) => {
       const guest = isGuest(p);
-      const stopCount = stopCounts.get(p.id) ?? (guest ? (await fetchStops(p.id)).length : 0);
+      const startTime = startTimes.get(p.id) ?? (guest ? sortStops(await fetchStops(p.id))[0]?.time : undefined);
       const rsvps = rsvpsByPlan.get(p.id) ?? (guest ? await fetchRsvps(p.id) : []);
       return {
         ...p,
-        stopCount,
-        confirmedCount: rsvps.filter((r) => r.status === 'in').length,
-        rsvpTotal: rsvps.length,
+        startTime,
+        going: rsvps.filter((r) => r.status === 'in').map((r) => r.name),
         isGuest: guest,
       };
     }));
@@ -118,12 +145,12 @@ export function EventsPage({
       // Upcoming: active plans from today on. Cancelled: cancelled in the last
       // 30 days, plus anything active whose date has passed.
       const allActive = [...hostedActive, ...guestPlans, ...invitedPlans];
-      const upcomingPlans = allActive.filter((p) => p.date >= todayStr);
+      const upcomingPlans = allActive.filter((p) => p.date >= todayStr).sort((a, b) => a.date.localeCompare(b.date));
       const canceledPlans = Array.from(new Map(
         [...hostedCanceled.filter((p) => !isOld(p)), ...allActive.filter((p) => p.date < todayStr)].map((p) => [p.id, p]),
       ).values());
 
-      // Stop and RSVP counts for both lists in one go.
+      // Start times and RSVPs for both lists in one go.
       const guestOf = (p: Plan) => !hostedIds.has(p.id);
       const enriched = await enrichPlans([...upcomingPlans, ...canceledPlans], guestOf);
       const enrichedUpcoming = enriched.slice(0, upcomingPlans.length);
@@ -187,63 +214,32 @@ export function EventsPage({
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
+  // Only the soonest event says "Next up".
+  const today = localDate();
+  const nextId = upcoming.find((p) => p.date >= today)?.id;
+  const tag = (label: string) => (
+    <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
+  );
+
   const renderPlanCard = (p: PlanWithMeta) => (
-    <div
-      key={p.id}
-      className="relative flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition-all hover:border-input"
-    >
-      <button
+    <div key={p.id} className="relative">
+      <EventCard
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.98]"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="min-w-0 truncate font-bold text-foreground">{p.title}</h3>
-            {/* Private events wear the same blue lock as the event page, after the
-                name (founder, 9 Dec); long names are cut short to keep room for it. */}
-            {p.guests_can_invite === false && <Lock size={16} className="shrink-0 text-info" aria-label="Private event" role="img" />}
-            {p.isGuest && (
-              <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
-                Guest
-              </span>
-            )}
-            {p.isCohost && (
-              <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
-                Co-host
-              </span>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays size={14} className="text-muted-foreground" />
-              {parseLocalDate(p.date).toLocaleDateString('en-AU', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={14} className="text-muted-foreground" /> {p.stopCount} stop{p.stopCount === 1 ? '' : 's'}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Users size={14} className="text-muted-foreground" />
-              {p.confirmedCount}/{p.rsvpTotal} confirmed
-            </span>
-          </div>
-        </div>
-        <ChevronRight size={20} className="shrink-0 text-muted-foreground" />
-      </button>
-      {p.isGuest || p.isCohost ? (
-        <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center">
-          <Users size={15} className="text-muted-foreground" />
-        </div>
-      ) : (
+        badge={p.id === nextId ? `Next up · ${eventDay(p.date)}` : eventDay(p.date)}
+        tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
+        title={p.title}
+        isPublic={p.guests_can_invite !== false}
+        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+        going={p.going}
+        coverUrl={p.cover_url}
+      />
+      {!p.isGuest && !p.isCohost && (
         <button
           onClick={() => setConfirmId(p.id)}
           aria-label="Cancel event"
-          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft hover:text-destructive-text active:scale-90"
+          className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft active:scale-90"
         >
           <Trash2 size={15} />
         </button>
@@ -251,53 +247,28 @@ export function EventsPage({
     </div>
   );
 
+  const tripDates = (t: TripWithMeta) => {
+    const last = parseLocalDate(t.start_date);
+    last.setDate(last.getDate() + t.num_days - 1);
+    return t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(localDate(last))}` : eventDay(t.start_date);
+  };
+
   const renderTripCard = (t: TripWithMeta) => (
-    <div
+    <EventCard
       key={t.id}
-      className="relative flex items-center gap-3 rounded-lg border-2 border-border bg-card p-4 transition-all hover:border-input"
-    >
-      <button
-        onClick={() => navigate(`/trip/${t.id}`)}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.98]"
-      >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-background">
-          <Compass size={18} className="text-muted-foreground" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate font-bold text-foreground">{t.name}</h3>
-            <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
-              Trip
-            </span>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={14} className="text-muted-foreground" /> {t.destination}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays size={14} className="text-muted-foreground" />
-              {parseLocalDate(t.start_date).toLocaleDateString('en-AU', {
-                day: 'numeric',
-                month: 'short',
-              })}
-              {t.num_days > 1 && (
-                <> — {new Date(parseLocalDate(t.start_date).getTime() + (t.num_days - 1) * 86400000).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</>
-              )}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Compass size={14} className="text-muted-foreground" /> {t.dayCount} day{t.dayCount === 1 ? '' : 's'} · {t.totalStops} stop{t.totalStops === 1 ? '' : 's'}
-            </span>
-          </div>
-        </div>
-        <ChevronRight size={20} className="shrink-0 text-muted-foreground" />
-      </button>
-    </div>
+      onClick={() => navigate(`/trip/${t.id}`)}
+      badge={tripDates(t)}
+      tags={tag('Trip')}
+      title={t.name}
+      meta={[t.destination, `${t.dayCount} day${t.dayCount === 1 ? '' : 's'}`, `${t.totalStops} stop${t.totalStops === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+      icon={Compass}
+    />
   );
 
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-title">Events</h1><div className="flex gap-1 rounded-md bg-muted p-1"><button className={`min-h-11 rounded-sm px-4 text-small ${calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={calendarView} onClick={() => setCalendarView(true)}>Month</button><button className={`min-h-11 rounded-sm px-4 text-small ${!calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={!calendarView} onClick={() => { setCalendarView(false); setSelectedDate(null); }}>List</button></div></div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle><div className="flex gap-1 rounded-md bg-muted p-1">{VIEW_TABS.map(([value, label]) => <button key={value} type="button" className={`min-h-11 rounded-sm px-4 text-small ${view === value ? 'bg-ai text-ai-foreground' : 'text-muted-foreground'}`} aria-pressed={view === value} onClick={() => showView(value)}>{label}</button>)}</div></div>
         {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
         {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
 

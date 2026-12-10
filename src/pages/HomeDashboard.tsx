@@ -8,9 +8,11 @@ import {
 import { localDate, type PlannerMode } from '../lib/planner';
 import { useAuth } from '../context/AuthContext';
 import { LoadError } from '../components/LoadError';
-import { formatTime, parseLocalDate } from '../lib/time';
+import { formatTime } from '../lib/time';
+import { isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
 import { HeaderActions } from '../components/HeaderActions';
+import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
@@ -73,13 +75,14 @@ export function HomeDashboard({
   const upcoming = plans.filter(plan => plan.date >= today);
   const next = upcoming[0];
   const nextId = next?.id;
+  const nextEnd = next?.end_time;
   const nextTime = nextExtra.id === nextId ? nextExtra.time : '';
   const going = nextExtra.id === nextId ? nextExtra.going : null;
   useEffect(() => {
     if (!nextId) return;
     let live = true;
     void Promise.all([
-      fetchStops(nextId).then(stops => sortStops(stops)[0]?.time).catch(() => undefined),
+      fetchStops(nextId).then(stops => isAllDay({ end_time: nextEnd }, stops) ? 'All day' : sortStops(stops)[0]?.time).catch(() => undefined),
       fetchRsvps(nextId).then(rsvps => rsvps.filter(rsvp => rsvp.status === 'in')).catch(() => undefined),
     ]).then(([time, people]) => {
       if (!live) return;
@@ -93,7 +96,7 @@ export function HomeDashboard({
       });
     });
     return () => { live = false; };
-  }, [nextId, retry, setNextExtra]);
+  }, [nextId, nextEnd, retry, setNextExtra]);
 
   const updateVenue = (updated: SavedVenue) => setVenues(current => current.map(venue => venue.id === updated.id ? updated : venue));
   const toggleFavourite = async (venue: SavedVenue) => {
@@ -146,21 +149,11 @@ export function HomeDashboard({
       {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
-            <button type="button" className="reference-panel reference-next" onClick={() => onEvent(next.id)}>
-              <span className="reference-event-icon"><Utensils size={28} /></span>
-              <span className="min-w-0">
-                <span className="reference-badge">Next up · {parseLocalDate(next.date).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                <span className="reference-event-title">{next.title}</span>
-                <span className="reference-event-meta">{[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}</span>
-                {going && going.length > 0 && <span className="reference-going">
-                  {going.slice(0, 3).map(person => <span aria-hidden key={person.id}>{person.name.trim().charAt(0).toUpperCase()}</span>)}
-                  <strong>{going.length} going</strong>
-                </span>}
-              </span>
-              <ChevronRight size={22} aria-hidden />
-            </button>
+            <EventCard badge={`Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
+              meta={[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+              going={going?.map(person => person.name)} onClick={() => onEvent(next.id)} />
           ) : (
-            <button type="button" className="reference-panel reference-next" onClick={() => onPlan()}>
+            <button type="button" className="reference-panel reference-next flow-box" onClick={() => onPlan()}>
               <span className="reference-event-icon"><CalendarDays size={27} /></span>
               <span><span className="reference-event-title">Make a plan</span><span className="reference-event-meta">No upcoming events yet.</span></span>
               <ChevronRight size={22} aria-hidden />

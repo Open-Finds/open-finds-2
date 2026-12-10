@@ -38,3 +38,22 @@ it('needs a name', async () => {
   await expect(saveEventDetails(plan, stops, { ...detailsOf(plan, stops), title: '  ' })).rejects.toThrow('Add an event name.');
   expect(mocks.plan).not.toHaveBeenCalled();
 });
+
+const allDayPlan = { ...plan, end_time: '23:59:00', end_date: '2026-12-07' };
+const allDayStops = stops.map((s) => ({ ...s, time: '00:00:00' }));
+it('an all-day event shows no times, stays all day when saved, and spaces its stops out once it gets a time (founder, 10 Dec)', async () => {
+  const details = detailsOf(allDayPlan, allDayStops);
+  expect(details).toMatchObject({ startTime: '', endTime: '', endDate: '' });
+  await saveEventDetails(allDayPlan, allDayStops, details);
+  expect(mocks.plan.mock.calls[0][1]).toMatchObject({ end_time: '23:59', end_date: '2026-12-07' });
+  expect(mocks.stop).not.toHaveBeenCalled();
+  await saveEventDetails(allDayPlan, allDayStops, { ...details, startTime: '18:00' });
+  expect(mocks.stop.mock.calls).toEqual([['a', { time: '18:00' }], ['b', { time: '19:30' }]]);
+  expect(mocks.plan.mock.calls[1][1]).toMatchObject({ end_time: null, end_date: null });
+});
+
+it('clearing both times makes a timed event all day', async () => {
+  const r = await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), startTime: '', endTime: '' });
+  expect(r.plan).toMatchObject({ end_time: '23:59', end_date: '2026-12-07' });
+  expect(r.stops.map((s) => s.time)).toEqual(['00:00', '00:00']);
+});

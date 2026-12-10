@@ -1,5 +1,6 @@
 import type { Plan, Stop } from './supabase';
 import { formatTime } from './time';
+import { isUntimed } from './allDay';
 
 /**
  * Calendar export for a plan.
@@ -42,7 +43,7 @@ export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
   }
 
   const description = ordered.length
-    ? ordered.map((s, i) => `${i + 1}. ${formatTime(s.time)} — ${s.name}, ${s.address}`).join('\n')
+    ? ordered.map((s, i) => `${i + 1}. ${isUntimed(plan, s) ? '' : `${formatTime(s.time)} — `}${s.name}, ${s.address}`).join('\n')
     : '';
 
   return {
