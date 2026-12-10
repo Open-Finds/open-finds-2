@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Loader2, LocateFixed } from 'lucide-react';
-import { alsoLike, asVenue } from '../lib/alsoLike';
+import { alsoLike, asVenue, markSuggestionsSeen, suggestionsSeen, takeTurns } from '../lib/alsoLike';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { distanceLabel, roughOrigin } from '../lib/quickFind';
 import { fetchSuggestedVenues, type SavedVenue } from '../lib/supabase';
@@ -12,7 +12,7 @@ import { VenueThumb } from './VenueThumb';
 /**
  * "You might also like": venues of the same category, closest to the person first. Their location is
  * used straight away only if already allowed; until then it's places near this venue, and a button.
- * Hidden when there is nothing within 10 km.
+ * Hidden when there is nothing to suggest. Which ones show takes turns (takeTurns).
  */
 export function AlsoLike({ venue, saved, onOpen }: { venue: SavedVenue; saved: SavedVenue[]; onOpen: (v: SavedVenue) => void }) {
   // undefined: still checking. null: location not allowed (yet).
@@ -21,6 +21,8 @@ export function AlsoLike({ venue, saved, onOpen }: { venue: SavedVenue; saved: S
   const [asking, setAsking] = useState(false);
   const [asked, setAsked] = useState(false);
   const [error, setError] = useState('');
+  // Read once, so the list doesn't change while this page is open.
+  const [seen] = useState(suggestionsSeen);
 
   useEffect(() => {
     let live = true;
@@ -50,8 +52,11 @@ export function AlsoLike({ venue, saved, onOpen }: { venue: SavedVenue; saved: S
     finally { setAsking(false); }
   };
 
+  const picks = useMemo(() => (shared && lat !== undefined && lon !== undefined
+    ? takeTurns(alsoLike(venue, saved, shared, { lat, lon }), seen) : []), [venue, saved, shared, lat, lon, seen]);
+  useEffect(() => { if (picks.length) markSuggestionsSeen(picks.map((p) => p.venue)); }, [picks]);
+
   if (!ready || (origin && !shared)) return null;
-  const picks = origin ? alsoLike(venue, saved, shared ?? [], origin) : [];
   // Nothing nearby: no section, unless they've just asked (an answer) or we have no idea where to look (the button).
   if (!picks.length && origin && !asked) return null;
 
