@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
@@ -57,8 +57,8 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
   const plan = sent();
   expect(plan.name).toMatch(/^Out with /);
   expect(plan.date).toBe(localDate());
-  expect(plan.stops.map((s) => s.time)).toEqual(['19:00', '20:30']);
-  expect(plan.endTime).toBe('');
+  expect(plan.stops.map((s) => s.time)).toEqual(['00:00', '00:00']);
+  expect(plan).toMatchObject({ startTime: '00:00', endTime: '23:59', endNextDay: false });
 });
 
 it('caps each category at how many saves it has, and shows that number', async () => {
@@ -234,9 +234,11 @@ it('the pop-up sits in the middle and does not open the keyboard until a box is 
   // Date and time start folded, showing the defaults; tapping opens them (founder, 8 Dec).
   const when = screen.getByRole('button', { name: /Date and time/ });
   expect(when).toHaveAttribute('aria-expanded', 'false');
-  expect(when).toHaveTextContent('Today, 7:00 pm');
+  expect(when).toHaveTextContent('Today, all day');
   expect(screen.queryByLabelText('Start date')).not.toBeInTheDocument();
   await userEvent.click(when);
+  // Today is already filled in (founder, 10 Dec).
+  expect(screen.getByLabelText('Start date')).toHaveValue(localDate());
   // Date (Start, Finish) then Time (Start, Finish), side by side.
   const date = within(screen.getByRole('group', { name: /^Date/ }));
   const time = within(screen.getByRole('group', { name: /^Time/ }));
@@ -251,9 +253,9 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
   await user.type(dialog.getByLabelText(/Event name/), 'Birthday weekend');
   await user.click(dialog.getByRole('button', { name: /Date and time/ }));
-  await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
+  fireEvent.change(dialog.getByLabelText('Start date'), { target: { value: '2099-12-11' } });
   await user.type(dialog.getByLabelText('Start time'), '18:00');
-  await user.type(dialog.getByLabelText('Finish date'), '2026-12-13');
+  await user.type(dialog.getByLabelText('Finish date'), '2099-12-13');
   await user.type(dialog.getByLabelText('Finish time'), '11:00');
   await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
@@ -265,7 +267,7 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   expect(screen.queryByRole('heading', { name: 'Finalise plan' })).not.toBeInTheDocument();
   await waitFor(() => expect(done).toHaveBeenCalled());
-  expect(sent()).toMatchObject({ name: 'Birthday weekend', date: '2026-12-11', startTime: '18:00', endTime: '11:00', endDate: '2026-12-13' });
+  expect(sent()).toMatchObject({ name: 'Birthday weekend', date: '2099-12-11', startTime: '18:00', endTime: '11:00', endDate: '2099-12-13' });
 });
 
 it('everything in the pop-up is optional: odd combinations still go on (founder phone test, 8 Dec)', async () => {
@@ -273,14 +275,24 @@ it('everything in the pop-up is optional: odd combinations still go on (founder 
   const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
   // A finish date on the start day with no time (the phone showed one by itself) is dropped.
   await user.click(dialog.getByRole('button', { name: /Date and time/ }));
-  await user.type(dialog.getByLabelText('Start date'), '2026-12-11');
-  await user.type(dialog.getByLabelText('Finish date'), '2026-12-11');
+  fireEvent.change(dialog.getByLabelText('Start date'), { target: { value: '2099-12-11' } });
+  await user.type(dialog.getByLabelText('Finish date'), '2099-12-11');
   await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
-  expect(sent()).toMatchObject({ date: '2026-12-11', startTime: '19:00', endTime: '', endDate: '' });
+  expect(sent()).toMatchObject({ date: '2099-12-11', startTime: '00:00', endTime: '23:59', endDate: '' });
+});
+
+it('with no end times on the server, a plan with no times starts at 7 pm instead of failing', async () => {
+  mocks.timing.mockResolvedValue(false);
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ startTime: '19:00', endTime: '', endDate: '' });
 });
 
 it('nothing filled in at all goes straight on', async () => {

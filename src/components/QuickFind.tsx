@@ -325,7 +325,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               <ArrowLeft size={16} aria-hidden />Categories
             </button>
           ) : null}
-          <SheetTitle className="flex items-center gap-2 text-title">{label ? <><CatIcon size={26} className="shrink-0 text-info" aria-hidden />{label.label} near you</> : 'Quick Find'}</SheetTitle>
+          <SheetTitle className="page-title flex items-center gap-2 text-title">{label ? <><CatIcon size={26} className="shrink-0 text-info" aria-hidden /><span className="reference-stroke">{label.label} near you</span></> : <span className="reference-stroke">Quick Find</span>}</SheetTitle>
           <SheetDescription className="text-small text-muted-foreground">
             {category ? 'One of yours, one new. Tap Another to see the next one.' : 'Where are you, and what are you after?'}
           </SheetDescription>

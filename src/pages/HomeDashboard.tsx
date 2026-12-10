@@ -9,6 +9,7 @@ import { localDate, type PlannerMode } from '../lib/planner';
 import { useAuth } from '../context/AuthContext';
 import { LoadError } from '../components/LoadError';
 import { formatTime } from '../lib/time';
+import { isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
 import { HeaderActions } from '../components/HeaderActions';
 import { EventCard, eventDay } from '../components/EventCard';
@@ -74,13 +75,14 @@ export function HomeDashboard({
   const upcoming = plans.filter(plan => plan.date >= today);
   const next = upcoming[0];
   const nextId = next?.id;
+  const nextEnd = next?.end_time;
   const nextTime = nextExtra.id === nextId ? nextExtra.time : '';
   const going = nextExtra.id === nextId ? nextExtra.going : null;
   useEffect(() => {
     if (!nextId) return;
     let live = true;
     void Promise.all([
-      fetchStops(nextId).then(stops => sortStops(stops)[0]?.time).catch(() => undefined),
+      fetchStops(nextId).then(stops => isAllDay({ end_time: nextEnd }, stops) ? 'All day' : sortStops(stops)[0]?.time).catch(() => undefined),
       fetchRsvps(nextId).then(rsvps => rsvps.filter(rsvp => rsvp.status === 'in')).catch(() => undefined),
     ]).then(([time, people]) => {
       if (!live) return;
@@ -94,7 +96,7 @@ export function HomeDashboard({
       });
     });
     return () => { live = false; };
-  }, [nextId, retry, setNextExtra]);
+  }, [nextId, nextEnd, retry, setNextExtra]);
 
   const updateVenue = (updated: SavedVenue) => setVenues(current => current.map(venue => venue.id === updated.id ? updated : venue));
   const toggleFavourite = async (venue: SavedVenue) => {
@@ -151,7 +153,7 @@ export function HomeDashboard({
               meta={[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
               going={going?.map(person => person.name)} onClick={() => onEvent(next.id)} />
           ) : (
-            <button type="button" className="reference-panel reference-next" onClick={() => onPlan()}>
+            <button type="button" className="reference-panel reference-next flow-box" onClick={() => onPlan()}>
               <span className="reference-event-icon"><CalendarDays size={27} /></span>
               <span><span className="reference-event-title">Make a plan</span><span className="reference-event-meta">No upcoming events yet.</span></span>
               <ChevronRight size={22} aria-hidden />

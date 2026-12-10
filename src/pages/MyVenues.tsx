@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Plus, Pencil, MapPin, Loader2, Store, ShieldCheck, Lock } from 'lucide-react';
 import {
   fetchAdminPartners, fetchMySales, partnerStatus, isManagerRole, isTeam,
@@ -68,7 +69,7 @@ export function MyVenuesPage() {
       <div className="mx-auto w-full max-w-3xl">
         <div className="mb-1 flex items-center gap-3">
           <Store size={26} className="text-muted-foreground" />
-          <h1 className="text-title text-foreground">Sponsored Venues</h1>
+          <PageTitle>Sponsored Venues</PageTitle>
         </div>
         <p className="mb-5 text-sm text-muted-foreground">Sponsored venues you've signed up, how they're doing, and your commission.</p>
 

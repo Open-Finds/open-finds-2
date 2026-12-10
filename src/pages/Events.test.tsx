@@ -105,3 +105,11 @@ it('keeps Month or List between tabs, and goes back to Month after leaving the a
   render(<EventsPage onOpenPlan={vi.fn()} />);
   expect(pressed('Month')).toBe('true');
 });
+
+it('an event with no time says All day, not 12:00 AM (founder, 10 Dec)', async () => {
+  api.fetchAllPlans.mockResolvedValue([{ ...plan('h1', 'Beach day'), end_time: '23:59:00', location: 'Bondi' }]);
+  api.fetchFirstStopTimes.mockResolvedValue(new Map([['h1', '00:00:00']]));
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  expect((await screen.findByText('Beach day')).closest('button')).toHaveTextContent('All day · Bondi');
+  expect(screen.queryByText(/12:00 AM/)).toBeNull();
+});

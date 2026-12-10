@@ -169,8 +169,8 @@ export function VenueDetails({
                   canFetch={owned} className="absolute inset-0 size-full rounded-none" />
               </div>
 
-              <DialogPrimitive.Title className="mt-5 text-[clamp(28px,8vw,40px)] font-extrabold leading-[1.08] tracking-[-0.03em] [overflow-wrap:anywhere]">
-                {venue.name}
+              <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
+                <span className="reference-stroke">{venue.name}</span>
               </DialogPrimitive.Title>
               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
                 <span className="inline-flex items-center gap-1.5"><MapPin size={19} aria-hidden />{area}</span>

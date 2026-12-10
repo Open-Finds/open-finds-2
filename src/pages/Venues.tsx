@@ -1,4 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
+import { PageTitle } from '../components/PageTitle';
 import { PlanIcon } from '../components/PlanIcon';
 import { CategoryChips } from '../components/CategoryChips';
 import { matchesVenueSearch } from '../lib/venueSearch';
@@ -388,7 +389,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
             <div className="mb-4 flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-2">
                 <Folder size={22} className="shrink-0 text-primary-text" />
-                <h1 className="truncate text-title text-foreground">{openCollection.name}</h1>
+                <PageTitle truncate>{openCollection.name}</PageTitle>
                 <span className="text-sm text-muted-foreground">{filtered.length}</span>
                 {memberCount > 0 && (
                   <span className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-foreground" title="Shared collection">
@@ -483,7 +484,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
           <>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h1 className="text-title text-foreground">Saved Venues</h1>
+                <PageTitle>Saved Venues</PageTitle>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Your saved spots, searchable and filterable.
                 </p>

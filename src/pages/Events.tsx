@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { formatTime, parseLocalDate } from '../lib/time';
+import { isAllDay } from '../lib/allDay';
 import {
   fetchAllPlans,
   fetchCanceledPlans,
@@ -229,7 +231,7 @@ export function EventsPage({
         tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
         isPublic={p.guests_can_invite !== false}
-        meta={[p.startTime && formatTime(p.startTime), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
         going={p.going}
         coverUrl={p.cover_url}
       />
@@ -266,7 +268,7 @@ export function EventsPage({
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-title">Events</h1><div className="flex gap-1 rounded-md bg-muted p-1">{VIEW_TABS.map(([value, label]) => <button key={value} type="button" className={`min-h-11 rounded-sm px-4 text-small ${view === value ? 'bg-ai text-ai-foreground' : 'text-muted-foreground'}`} aria-pressed={view === value} onClick={() => showView(value)}>{label}</button>)}</div></div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle><div className="flex gap-1 rounded-md bg-muted p-1">{VIEW_TABS.map(([value, label]) => <button key={value} type="button" className={`min-h-11 rounded-sm px-4 text-small ${view === value ? 'bg-ai text-ai-foreground' : 'text-muted-foreground'}`} aria-pressed={view === value} onClick={() => showView(value)}>{label}</button>)}</div></div>
         {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
         {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
 
