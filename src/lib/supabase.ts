@@ -1265,6 +1265,13 @@ export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> 
   return ((data as PublicVenue[] | null)?.[0]) ?? null;
 }
 
+/** Similar venues nearby that people have saved (suggested_venues). Works signed in or out. */
+export async function fetchSuggestedVenues(near: { lat: number; lon: number }, category: string): Promise<PublicVenue[]> {
+  const { data, error } = await supabase.rpc('suggested_venues', { p_lat: near.lat, p_lon: near.lon, p_category: category });
+  if (error) throw error;
+  return (data ?? []) as PublicVenue[];
+}
+
 /**
  * Saves someone else's venue into my library (and a collection, if one is
  * picked). When I already have it (same name and address), that one is used,

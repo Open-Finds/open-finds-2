@@ -5,7 +5,7 @@ import { pendingVenueAction, rememberVenueAction } from '../lib/pendingVenue';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), details: vi.fn() }));
 vi.mock('../lib/aiSave', () => ({ readPublicVenue: mocks.read, shareRecommendationOrigin: () => 'https://share.example' }));
-vi.mock('../lib/supabase', () => ({ fetchPublicVenue: mocks.place, fetchSavedVenue: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ fetchPublicVenue: mocks.place, fetchSavedVenue: vi.fn(), fetchSavedVenues: vi.fn().mockResolvedValue([]) }));
 vi.mock('./Login', () => ({ LoginPage: () => null }));
 vi.mock('../components/VenueDetails', () => ({
   VenueDetails: (props: { venue: { name: string } }) => { mocks.details(props); return <h1>{props.venue.name}</h1>; },
@@ -49,4 +49,19 @@ it('asks whether the address is correct on a saved venue page, not on a Quick Sh
   const props = mocks.details.mock.lastCall![0];
   expect(props.checkAddress).toBe(true);
   expect(props.notice).toBeUndefined();
+});
+
+it('opens a suggestion as its own page, and Back returns to the one before', async () => {
+  mocks.place.mockResolvedValue({ id, name: 'Cafe', address: '1 Main St', type: 'food', link: null, lat: 1, lon: 1, tags: [], photo_url: null, is_mine: false });
+  const onClose = vi.fn();
+  const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+  render(<VenuePage id={id} signedIn={false} onClose={onClose} />);
+  await screen.findByRole('heading', { name: 'Cafe' });
+  mocks.details.mock.lastCall![0].onOpenVenue({ id });
+  expect(window.location.hash).toBe(`#/place/${id}`);
+  mocks.details.mock.lastCall![0].onClose();
+  expect(back).toHaveBeenCalledOnce();
+  mocks.details.mock.lastCall![0].onClose();
+  expect(onClose).toHaveBeenCalledOnce();
+  back.mockRestore();
 });

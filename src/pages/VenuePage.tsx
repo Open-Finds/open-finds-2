@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Loader2, MapPinOff } from 'lucide-react';
-import { fetchPublicVenue, fetchSavedVenue, type PublicVenue, type SavedVenue } from '../lib/supabase';
+import { fetchPublicVenue, fetchSavedVenue, fetchSavedVenues, type PublicVenue, type SavedVenue } from '../lib/supabase';
+import { asVenue, openedFromSuggestion } from '../lib/alsoLike';
+import { navigate } from '../lib/router';
 import { readPublicVenue } from '../lib/aiSave';
 import { publicVenueLink } from '../lib/publicRecommendation.js';
 import { quickShareUrl, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
@@ -10,13 +12,6 @@ import { clearVenueAction, pendingVenueAction, rememberVenueAction, type VenueAc
 import { VenueDetails } from '../components/VenueDetails';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { LoginPage } from './Login';
-
-/** A public venue in the shape the venue page takes; nothing personal in it. */
-const asVenue = (v: PublicVenue): SavedVenue => ({
-  id: v.id, name: v.name, address: v.address, type: v.type, link: v.link, lat: v.lat, lon: v.lon,
-  tags: v.tags ?? [], photo_url: v.photo_url, photo_checked_at: 'public',
-  user_id: '', created_at: '', collection: null, visited: false, personal_note: null, rating: null,
-});
 
 /** A Quick Share link's venue: only the details that were published. */
 const loadRecommended = async (id: string): Promise<PublicVenue | null> => {
@@ -45,6 +40,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
   const [login, setLogin] = useState<VenueAction | null | false>(false);
   const [autoSave, setAutoSave] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [mySaves, setMySaves] = useState<SavedVenue[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -66,6 +62,17 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
     // onPlan is the app's own callback; re-running for it would re-plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, quickShare, signedIn, retry]);
+
+  // For "You might also like", next to what everyone else has saved.
+  useEffect(() => {
+    if (!signedIn) { setMySaves([]); return; }
+    let live = true;
+    fetchSavedVenues().then((rows) => { if (live) setMySaves(rows as SavedVenue[]); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [signedIn]);
+
+  const openSuggestion = (v: SavedVenue) => { openedFromSuggestion.add(v.id); navigate(`/place/${v.id}`); };
+  const close = () => (openedFromSuggestion.delete(id) ? window.history.back() : onClose());
 
   const askLogin = (action: VenueAction | null) => {
     rememberVenueAction(id, action, quickShare ? `/venue/${id}${unverified ? '?u=1' : ''}` : undefined);
@@ -93,7 +100,8 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
   return (
     <>
       <VenueDetails key={`${venue.id}-${signedIn}`} venue={venue} owned={owned} signedIn={signedIn} autoSave={autoSave}
-        onClose={onClose} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
+        related={mySaves} onOpenVenue={openSuggestion}
+        onClose={close} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
         shareUrl={quickShare ? quickShareUrl(id, unverified) : undefined}
         notice={quickShare && unverified ? UNCHECKED_ADDRESS_NOTICE : undefined} checkAddress={!quickShare}
         onLoginRequired={askLogin} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
