@@ -1,4 +1,4 @@
-const defaultOrigin = 'https://www.theunsaved.app';
+const defaultOrigin = 'https://theunsaved.app';
 export const stagingSupabase = 'https://crpkzysdtnoomzimibhe.supabase.co';
 export const stagingBranch = 'feature/ai-save-quick-share';
 export const fallbackImage = '/icon-512.png';
@@ -10,7 +10,7 @@ export function recommendationOrigin(staging, productionUrl, stagingUrl) {
     if (url.protocol !== 'https:' || url.username || url.password || url.port ||
       url.pathname !== '/' || url.search || url.hash) return null;
     if (staging && (!url.hostname.includes('.') || /^(?:\d+\.){3}\d+$|\.(?:localhost|local|internal)$/i.test(url.hostname))) return null;
-    if (staging && [productionUrl, defaultOrigin, 'https://theunsaved.app', 'https://open-finds-2.vercel.app']
+    if (staging && [productionUrl, defaultOrigin, 'https://www.theunsaved.app', 'https://open-finds-2.vercel.app']
       .some(origin => origin?.replace(/\/$/, '') === url.origin)) return null;
     return url.origin;
   } catch {

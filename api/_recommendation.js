@@ -1,5 +1,5 @@
 // Shared by the public venue pages and their share images. Files starting with "_" are not deployed as routes.
-const productionOrigin = 'https://www.theunsaved.app';
+const productionOrigin = 'https://theunsaved.app';
 const stagingOrigin = 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app';
 const stagingSupabase = 'https://crpkzysdtnoomzimibhe.supabase.co';
 const stagingBranch = 'feature/ai-save-quick-share';
@@ -61,7 +61,9 @@ export async function loadEvent(id) {
   if (!data) return { error: { status: 404, message: 'Event not found' } };
   if (data.private || !data.plan) return { event: { private: true }, staging, origin };
   const stops = Array.isArray(data.stops) ? data.stops : [];
-  return { event: { private: false, plan: data.plan, time: stops[0]?.time ?? null }, staging, origin };
+  // An all-day event (every stop at 00:00, ending 23:59; see src/lib/allDay.ts) has no time to show.
+  const allDay = data.plan.end_time?.startsWith('23:59') && stops.every((s) => s.time?.startsWith('00:00'));
+  return { event: { private: false, plan: data.plan, time: allDay ? null : stops[0]?.time ?? null }, staging, origin };
 }
 
 /**

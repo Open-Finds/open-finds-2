@@ -734,12 +734,36 @@ describe('A post that names several venues', () => {
     expect(mocks.saveSharedVenue.mock.calls).toEqual([[alpha.venue, link], [beta.venue, link]]);
     expect(onSaved).toHaveBeenCalledOnce();
     expect(screen.getAllByText('Saved to My Venues')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Save selected (0)' })).toBeDisabled();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Quick Share' })[0]);
+    // Everything ticked is saved: the bottom button becomes Quick Share (founder, 9 Dec 2026).
+    expect(screen.queryByRole('button', { name: /Save selected/ })).not.toBeInTheDocument();
+    const shares = screen.getAllByRole('button', { name: 'Quick Share' });
+    expect(shares).toHaveLength(3);
+    fireEvent.click(shares[0]);
     expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('group', { name: 'Venues found' })).toBeInTheDocument();
+  });
+
+  it('the bottom Quick Share sends the venue saved last', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    await startRows();
+    fireEvent.click(box('Beta'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    const shares = screen.getAllByRole('button', { name: 'Quick Share' });
+    fireEvent.click(shares[shares.length - 1]);
+    expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+  });
+
+  it('ticking another venue after saving brings Save selected back', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    await startRows();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
+    expect(screen.queryByRole('button', { name: /Save selected/ })).not.toBeInTheDocument();
+    fireEvent.click(box('Beta'));
+    expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
   });
 
   // A post with several branches had no way to put them in a collection (phone report, 29 Nov).

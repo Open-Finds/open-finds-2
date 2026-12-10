@@ -7,7 +7,7 @@ import { flushCache, resetCacheForTests } from '../lib/cache';
 const api = vi.hoisted(() => ({
   fetchSavedVenues: vi.fn(),
   fetchAllPlans: vi.fn(),
-  fetchInvitedPlanIds: vi.fn(),
+  fetchInvitedPlanIds: vi.fn(), fetchSavedPlanIds: vi.fn(async (): Promise<string[]> => []),
   fetchPlansByIds: vi.fn(),
   fetchStops: vi.fn(),
   fetchRsvps: vi.fn(),

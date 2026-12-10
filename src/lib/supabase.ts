@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeTags } from './taxonomy';
 import { existingPlanKey, planKey } from './myRsvp';
+import { addLocalSavedPlan, readLocalSavedPlans, removeLocalSavedPlan } from './savedPlans';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
@@ -375,6 +376,8 @@ export const isManagerRole = (role: AppRole) => role === 'manager' || role === '
 
 export type Plan = {
   end_time?: string | null;
+  /** What guests should know (founder, 10 Dec). Undefined on a database without it yet. */
+  event_info?: string | null;
   /** The event's photo, from the event-photos bucket (founder, 7 Dec). */
   cover_url?: string | null;
   /** Public (true): guests may share and invite too. Private: only the host and co-hosts. */
@@ -677,6 +680,21 @@ export async function fetchStopCounts(planIds: string[]): Promise<Map<string, nu
   return counts;
 }
 
+/** When each of many plans starts: its first stop's time, in one request per 40 plans. Same rule as fetchStopCounts. */
+export async function fetchFirstStopTimes(planIds: string[]): Promise<Map<string, string>> {
+  const first = new Map<string, Stop>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('plan_id, time, sort_order').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as Stop[]) {
+      const have = first.get(row.plan_id);
+      first.set(row.plan_id, have ? sortStops([have, row])[0] : row);
+    }
+  }));
+  return new Map([...first].map(([id, stop]) => [id, stop.time]));
+}
+
 /** Every RSVP for many plans, grouped by plan, in one request per 40 plans. Same rule as fetchStopCounts. */
 export async function fetchRsvpsForPlans(planIds: string[]): Promise<Map<string, Rsvp[]>> {
   const byPlan = new Map<string, Rsvp[]>();
@@ -880,7 +898,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'event_info'>>
 ) {
   const { data, error } = await supabase
     .from('plans')
@@ -1848,6 +1866,53 @@ export async function inviteGroupToPlan(planId: string, groupId: string): Promis
   }
 }
 
+/** Whether the database can store an event's info yet. */
+export async function fetchEventInfoSupport(): Promise<boolean> {
+  const { error } = await supabase.from('plans').select('event_info').limit(1);
+  return !error;
+}
+
+/**
+ * Other people's plans this person saved (founder, 10 Dec): on their account,
+ * plus any kept on this phone, which move to the account once signed in.
+ */
+export async function fetchSavedPlanIds(): Promise<string[]> {
+  const local = readLocalSavedPlans();
+  const uid = await getAuthUserId();
+  if (!uid) return local;
+  const { data, error } = await supabase.from('plan_saves').select('plan_id').eq('user_id', uid);
+  if (error) return local; // No account list on this database yet.
+  await Promise.all(local.map(async (id) => {
+    const failed = await saveToAccount(uid, id);
+    // 23503: the event was deleted.
+    if (!failed || failed.code === '23503') removeLocalSavedPlan(id);
+  }));
+  return [...new Set([...local, ...(data ?? []).map((r: { plan_id: string }) => r.plan_id)])];
+}
+
+async function saveToAccount(uid: string, planId: string) {
+  const { error } = await supabase.from('plan_saves')
+    .upsert({ user_id: uid, plan_id: planId }, { onConflict: 'user_id,plan_id', ignoreDuplicates: true });
+  return error;
+}
+
+export async function savePlan(planId: string): Promise<void> {
+  const uid = await getAuthUserId();
+  if (uid && !await saveToAccount(uid, planId)) return;
+  addLocalSavedPlan(planId);
+}
+
+export async function unsavePlan(planId: string): Promise<void> {
+  const uid = await getAuthUserId();
+  const wasLocal = readLocalSavedPlans().includes(planId);
+  if (uid) {
+    const { error } = await supabase.from('plan_saves').delete().eq('user_id', uid).eq('plan_id', planId);
+    if (error && !wasLocal) throw error;
+  }
+  removeLocalSavedPlan(planId);
+}
+
+/** Plans in this person's Calendar that aren't theirs: in-app invites. */
 export async function fetchInvitedPlanIds(): Promise<string[]> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return [];

@@ -202,3 +202,14 @@ button.adventure-card:active { transform:scale(.99); }
 .ux-action-bar { position:fixed; z-index:40; left:12px; right:12px; bottom:calc(100px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:16px; padding:10px 10px 10px 16px; }
 .planner-page[data-bar="true"] { padding-bottom:180px; }
 @media(min-width:1024px) { .ux-action-bar { left:calc(256px + 32px); right:32px; bottom:24px; max-width:720px; margin:0 auto; } }
+/* Page headings (founder, 10 Dec): graffiti lettering, with Home's orange two-stroke line below the letters. */
+.page-title { font-family:'Knewave','Bricolage Grotesque',sans-serif; font-weight:400; letter-spacing:0; padding-bottom:8px; overflow-wrap:anywhere; }
+/* The line runs under the whole heading, not just its end. It tilts less, so a long one stays level. */
+.page-title .reference-stroke { display:inline-block; max-width:100%; }
+.page-title .reference-stroke::after { left:0; right:0; bottom:-7px; width:auto; transform:rotate(-1deg); }
+/* The event's name sits in a label over its photo, so the line stays inside the label. */
+.event-cover .reference-stroke::after { left:12px; right:12px; bottom:1px; width:auto; transform:rotate(-.6deg); }
+/* The box style from Settings (founder, 10 Dec): orange edge on the left, gradient line along the bottom. */
+.dark .reference-panel.flow-box { border-left-color:hsl(var(--primary)); }
+.flow-box, .reference-panel.flow-box { position:relative; border-radius:5px 17px 7px 15px; border-left:3px solid hsl(var(--primary)); }
+.flow-box::after { content:''; position:absolute; pointer-events:none; left:12px; right:12px; bottom:0; height:5px; background:var(--adventure-gradient); clip-path:var(--urban-rip); opacity:.65; }

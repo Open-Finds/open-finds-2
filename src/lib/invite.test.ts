@@ -63,3 +63,11 @@ it('writes the warm invite: name and "you in?", then date and time, then the hos
   expect(buildInviteMessage(plan, { time: '18:00' })).toBe('Out with Pho Vien — you in? 🙌\nSat 12 Dec · 6:00 PM\nRobert is hosting. RSVP here 👇');
   expect(buildInviteMessage(plan)).toBe('Out with Pho Vien — you in? 🙌\nSat 12 Dec\nRobert is hosting. RSVP here 👇');
 });
+
+// The live site is theunsaved.app; www.theunsaved.app was an older, separate site (launch, 10 Dec 2026).
+it('live links use theunsaved.app without www', async () => {
+  const { APP_URL } = await import('./invite');
+  const { recommendationOrigin } = await import('./publicRecommendation.js');
+  expect(APP_URL).toBe('https://theunsaved.app');
+  expect(recommendationOrigin(false, undefined, undefined)).toBe('https://theunsaved.app');
+});

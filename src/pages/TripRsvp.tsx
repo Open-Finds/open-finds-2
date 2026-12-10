@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { navigate } from '../lib/router';
 import {
@@ -185,7 +186,7 @@ export function TripRsvpPage({ tripId }: { tripId: string }) {
             Trip RSVP
           </span>
         </div>
-        <h1 className="mt-1 text-title leading-tight">{trip.name}</h1>
+        <PageTitle className="mt-1">{trip.name}</PageTitle>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <MapPin size={15} /> {trip.destination}

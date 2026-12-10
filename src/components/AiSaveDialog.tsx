@@ -141,6 +141,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const openedAt = useRef(Date.now());
   const shownMs = useRef<number>();
   const [savedRows, setSavedRows] = useState<Record<number, SavedVenue>>({});
+  /** The venue saved last from the list: the bottom Quick Share sends this one (founder, 9 Dec 2026). */
+  const [lastSavedRow, setLastSavedRow] = useState<number>();
   /** Venues of the list found through "Search by name", in the order found: shown after the others, where the user searched. */
   const [searchedRows, setSearchedRows] = useState<number[]>([]);
   /** Places found by the user's own search that are ticked to save together (two or more: "Save selected"). */
@@ -721,17 +723,20 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setError('');
     const done: Record<number, SavedVenue> = { ...savedRows };
     let failed = 0;
+    let last: number | undefined;
     for (const index of [...ticked].sort((a, b) => a - b)) {
       if (done[index]) continue;
       try {
         done[index] = await saveSharedVenue(rows[index].venue, link);
         void afterSaved(done[index].id);
+        last = index;
       } catch {
         failed++;
       }
     }
     setSavedRows(done);
     savedRef.current = done;
+    if (last !== undefined) setLastSavedRow(last);
     // Venues still unsaved keep the whole list waiting under Notifications.
     if (rows.every((_, index) => done[index])) dropDraft();
     else if (Object.keys(done).length) keepDraft();
@@ -759,9 +764,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     } }));
     const done: Record<number, SavedVenue> = {};
     let failed = 0;
+    let last: number | undefined;
     for (const [index, row] of list.entries()) {
       try {
         done[index] = await saveSharedVenue(row.venue, link);
+        last = index;
       } catch {
         failed++;
       }
@@ -771,6 +778,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setTicked(new Set(list.flatMap((_, index) => done[index] ? [] : [index])));
     setSavedRows(done);
     savedRef.current = done;
+    setLastSavedRow(last);
     setPickedPlaces([]);
     setEditing(false);
     setManual(false);
@@ -826,6 +834,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const unsureRow = unsureIndex >= 0 ? unsureIndex : undefined;
   /** Once anything in the list is saved, "Search by name" is no longer offered (founder, 3 Dec 2026). */
   const anySaved = Object.keys(savedRows).length > 0;
+  const shareLastRow = rows && lastSavedRow !== undefined && savedRows[lastSavedRow] && rows[lastSavedRow] ? lastSavedRow
+    : rows && anySaved ? Math.max(...Object.keys(savedRows).map(Number).filter(index => rows[index])) : undefined;
   /** The venue being searched for by name, shown in place of the "unsure" line, under the cards. */
   const searchingRow = editingRow !== undefined && rows?.[editingRow] && !hasCard(rows[editingRow], editingRow) ? editingRow : undefined;
   /** Cards in the order found by AI Save, then the ones found through "Search by name", where the user searched. */
@@ -967,9 +977,13 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           <p className="min-w-0 text-small text-muted-foreground">We're unsure of the rest of the venues, try searching by name.</p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={() => setEditingRow(unsureRow)}>Search by name</Button>
         </div>}
-        <Button disabled={saving || editingRow !== undefined || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
+        {/* Once everything picked is saved, the bottom button shares the venue saved last (founder, 9 Dec 2026):
+            the Quick Share inside its card is often scrolled out of view. */}
+        {shareLastRow !== undefined && !saving && editingRow === undefined && [...ticked].every(index => savedRows[index])
+          ? <Button onClick={() => startSharing(rows[shareLastRow].venue)}>Quick Share</Button>
+          : <Button disabled={saving || editingRow !== undefined || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${[...ticked].filter(index => !savedRows[index]).length})`}
-        </Button>
+        </Button>}
       </> : choosing ? <>
         <div role="radiogroup" aria-label="Possible matches" className="grid gap-2">
           {choices.map((candidate, index) => {

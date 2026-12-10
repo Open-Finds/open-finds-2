@@ -104,7 +104,7 @@ BEGIN
   IF (get_shared_plan(pid, kA) ? 'plan') THEN RAISE EXCEPTION 'P22 let back in without typing the password'; END IF;
   IF NOT unlock_private_plan(pid, 'Moon99xx', kA) THEN RAISE EXCEPTION 'P23 let-back-in guest refused the current password'; END IF;
 
-  RAISE NOTICE 'private event passwords: all checks passed';
+  RAISE NOTICE 'Private event passwords: PASS';
 END $$;
 
 -- Guests who answered keep access (founder, 9 Dec): an event that was public
@@ -146,7 +146,7 @@ BEGIN
   ok := false;
   BEGIN PERFORM submit_plan_rsvp(pid, 'Guest A again', 'in', NULL, kA); EXCEPTION WHEN others THEN ok := true; END;
   IF NOT ok THEN RAISE EXCEPTION 'K9 removed guest answered again'; END IF;
-  RAISE NOTICE 'answered guests keep access: all checks passed';
+  RAISE NOTICE 'Answered guests keep access: PASS';
 END $$;
 
 ROLLBACK;

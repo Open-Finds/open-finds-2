@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Bell, CheckCheck, ChevronLeft, X } from 'lucide-react';
 import {
   fetchNotifications, markNotificationRead, markAllNotificationsRead,
@@ -104,7 +105,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
 
       <div className="mx-auto w-full">
         <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-title text-foreground">Notifications</h1>
+          <PageTitle>Notifications</PageTitle>
           {notifications.some((n) => !n.read) && (
             <button
               onClick={handleMarkAll}

@@ -307,7 +307,7 @@ export function SavedVenueCard({
   return (
     <div
       onClick={selectable ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
-      className={`adventure-card group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
+      className={`adventure-card flow-box group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
         selectable ? 'cursor-pointer active:scale-[0.98]' : ''
       } ${
         isSelected

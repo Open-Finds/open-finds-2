@@ -28,12 +28,15 @@ import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { PrivateEvent } from '../components/PrivateEvent';
+import { SavePlanButton } from '../components/SavePlanButton';
+import { takePasswordPrompt } from '../lib/passwordPrompt';
 import { EventPasswordDialog } from '../components/EventPassword';
 import { RemovedGuests } from '../components/RemovedGuests';
 import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
+import { isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
@@ -104,6 +107,8 @@ export function DashboardPage({
         ]);
         if (!active) return;
         setPlan(p);
+        // A plan just created as private asks its host for a password (founder, 10 Dec).
+        if (p && takePasswordPrompt(p.id)) setAskPassword(true);
         setStops(sortStopsForNight(s));
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
@@ -169,9 +174,10 @@ export function DashboardPage({
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
     setInviteOpen(false);
-    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: stops[0]?.time }), url: getShareUrl(plan.id) });
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : stops[0]?.time }), url: getShareUrl(plan.id) });
   };
-  const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
+  const allDay = isAllDay(plan, stops);
+  const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
@@ -209,7 +215,7 @@ export function DashboardPage({
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          <p className="mt-1 text-body text-primary-text tabular-nums">{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</p>
+          <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}
@@ -218,6 +224,11 @@ export function DashboardPage({
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
+
+        {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
+          <h2 className="text-subheading text-foreground">Event info</h2>
+          <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
+        </section>}
 
         {/* Countdown: the date and time are already on the card above. */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -291,6 +302,7 @@ export function DashboardPage({
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
+          {!canEdit && !plan.canceled && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
 
         {/* Itinerary */}
@@ -301,7 +313,7 @@ export function DashboardPage({
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
+                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
@@ -326,14 +338,15 @@ export function DashboardPage({
 
         {/* Action buttons */}
         <div className="mt-8 space-y-3">
-          <a
+          {/* No address yet, nothing to open (founder, 10 Dec). */}
+          {navUrl && <a
             href={navUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-outline w-full"
           >
             <Navigation size={18} /> Open in Maps
-          </a>
+          </a>}
           <AddToCalendar plan={plan} stops={stops} tone="purple" />
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
