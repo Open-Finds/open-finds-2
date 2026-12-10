@@ -33,7 +33,7 @@ export function EventCard({ badge, tags, title, isPublic, meta, going = [], cove
   const [broken, setBroken] = useState<string | null>(null);
   const Privacy = isPublic ? Globe : Lock;
   return (
-    <button type="button" className="reference-panel reference-next" onClick={onClick}>
+    <button type="button" className="reference-panel reference-next flow-box" onClick={onClick}>
       <span className="reference-event-icon overflow-hidden">
         {coverUrl && broken !== coverUrl
           ? <img src={coverUrl} alt="" className="size-full object-cover" onError={() => setBroken(coverUrl)} />
