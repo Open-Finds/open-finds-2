@@ -5,7 +5,7 @@ Not migrations. The supabase CLI and `supabase/tests/run.sh` never run this fold
 | File | What it is |
 | --- | --- |
 | `staging_provider_ledger.sql` | The spending ledger behind the listed-test-account staging controls (3 tables, 2 functions). Safe to re-run. Matches the live staging project (checked 2026-11-18). Open mode does not use it. |
-| `md_settings.sql` | michael-apk only: MD's Settings (Michael's feature toggles and Quick Share layouts), one row per account, own-row RLS. Applied to staging 2026-12-03. Never production. |
+| `md_settings.sql` | michael-apk only: MD's Settings (Michael's feature toggles and Quick Share layouts), one row per account, own-row RLS. Applied to staging 2026-12-03 and, at the founder's request, live 2026-12-11 (The Unsaved MD uses live data). |
 
 ## Rebuilding a staging project
 1. Apply `supabase/migrations` in order.

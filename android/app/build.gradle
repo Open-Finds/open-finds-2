@@ -13,7 +13,7 @@ android {
         // The build number rises on every GitHub build (the run number), so a new APK can update the one already installed.
         versionCode buildNumber
         versionName "1.0." + buildNumber
-        manifestPlaceholders = [appLabel: "The Unsaved"]
+        manifestPlaceholders = [appLabel: "The Unsaved", authScheme: "theunsaved"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +22,7 @@ android {
         }
     }
     signingConfigs {
-        // The permanent staging key. GitHub supplies it from repository secrets; it is never stored in the project.
+        // The permanent signing key (staging and live). GitHub supplies it from repository secrets; it is never stored in the project.
         staging {
             def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
             if (keystorePath) {
@@ -36,11 +36,15 @@ android {
     buildTypes {
         debug {
             if (System.getenv("ANDROID_KEYSTORE_PATH")) signingConfig signingConfigs.staging
-            // michael-apk: its own app ID and name, so it installs beside The Unsaved Staging instead of replacing it.
-            applicationIdSuffix ".michael"
-            manifestPlaceholders = [appLabel: "The Unsaved MD"]
+            applicationIdSuffix ".staging"
+            manifestPlaceholders = [appLabel: "The Unsaved Staging", authScheme: "theunsaved-staging"]
         }
         release {
+            // michael-apk: the live app under its own ID, name and sign-in address, so it installs beside The Unsaved.
+            applicationIdSuffix ".michael"
+            manifestPlaceholders = [appLabel: "The Unsaved MD", authScheme: "theunsaved-md"]
+            // The same permanent key, so a new APK can update the one installed.
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) signingConfig signingConfigs.staging
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

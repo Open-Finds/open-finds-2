@@ -7,7 +7,7 @@ import { resolveMessage } from './shareMessage';
  * Settings → Advanced settings → Developer options → MD's Settings. Everything is off by default, for new accounts
  * and before anyone signs in, so the base app is unchanged until a feature is switched on.
  *
- * Saved per account in the staging `md_settings` table (supabase/staging-only/md_settings.sql) and cached on the phone,
+ * Saved per account in the `md_settings` table (supabase/staging-only/md_settings.sql, also on live since 11 Dec 2026) and cached on the phone,
  * so the share screen can read them at once and an app update never switches anything back off.
  */
 export type MdFeatureKey =

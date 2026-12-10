@@ -1,5 +1,6 @@
 -- MD's Settings: Michael's feature toggles and Quick Share layouts, one row per account.
--- Staging only (the michael-apk branch). Never apply to production. Safe to re-run.
+-- Only the michael-apk app uses it. Applied by hand to staging (3 Dec 2026) and, at the founder's request, live (11 Dec 2026).
+-- Safe to re-run.
 -- Undo: DROP TABLE IF EXISTS public.md_settings;
 
 CREATE TABLE IF NOT EXISTS public.md_settings (
