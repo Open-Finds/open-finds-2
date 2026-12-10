@@ -24,7 +24,7 @@ export function buildInviteMessage(plan: Plan, opts: { includeUrl?: boolean; tim
 }
 
 /** The app's real address, which links people are sent should always use. */
-export const APP_URL = 'https://www.theunsaved.app';
+export const APP_URL = 'https://theunsaved.app';
 
 /**
  * Start of a link to send someone: the real domain when the app was opened
