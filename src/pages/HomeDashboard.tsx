@@ -8,9 +8,10 @@ import {
 import { localDate, type PlannerMode } from '../lib/planner';
 import { useAuth } from '../context/AuthContext';
 import { LoadError } from '../components/LoadError';
-import { formatTime, parseLocalDate } from '../lib/time';
+import { formatTime } from '../lib/time';
 import { VenueDetails } from '../components/VenueDetails';
 import { HeaderActions } from '../components/HeaderActions';
+import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
 import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
@@ -146,19 +147,9 @@ export function HomeDashboard({
       {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
-            <button type="button" className="reference-panel reference-next" onClick={() => onEvent(next.id)}>
-              <span className="reference-event-icon"><Utensils size={28} /></span>
-              <span className="min-w-0">
-                <span className="reference-badge">Next up · {parseLocalDate(next.date).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                <span className="reference-event-title">{next.title}</span>
-                <span className="reference-event-meta">{[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}</span>
-                {going && going.length > 0 && <span className="reference-going">
-                  {going.slice(0, 3).map(person => <span aria-hidden key={person.id}>{person.name.trim().charAt(0).toUpperCase()}</span>)}
-                  <strong>{going.length} going</strong>
-                </span>}
-              </span>
-              <ChevronRight size={22} aria-hidden />
-            </button>
+            <EventCard badge={`Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
+              meta={[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+              going={going?.map(person => person.name)} onClick={() => onEvent(next.id)} />
           ) : (
             <button type="button" className="reference-panel reference-next" onClick={() => onPlan()}>
               <span className="reference-event-icon"><CalendarDays size={27} /></span>

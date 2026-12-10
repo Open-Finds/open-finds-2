@@ -677,6 +677,21 @@ export async function fetchStopCounts(planIds: string[]): Promise<Map<string, nu
   return counts;
 }
 
+/** When each of many plans starts: its first stop's time, in one request per 40 plans. Same rule as fetchStopCounts. */
+export async function fetchFirstStopTimes(planIds: string[]): Promise<Map<string, string>> {
+  const first = new Map<string, Stop>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('plan_id, time, sort_order').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as Stop[]) {
+      const have = first.get(row.plan_id);
+      first.set(row.plan_id, have ? sortStops([have, row])[0] : row);
+    }
+  }));
+  return new Map([...first].map(([id, stop]) => [id, stop.time]));
+}
+
 /** Every RSVP for many plans, grouped by plan, in one request per 40 plans. Same rule as fetchStopCounts. */
 export async function fetchRsvpsForPlans(planIds: string[]): Promise<Map<string, Rsvp[]>> {
   const byPlan = new Map<string, Rsvp[]>();
