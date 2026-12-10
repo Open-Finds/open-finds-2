@@ -28,7 +28,7 @@ import { isNoCaption, NO_CAPTION_SHOTS, NOT_FOUND_SHOTS, screenshotTip } from '.
 import { captionFromShare } from '../lib/openai';
 import { describeLink, foundByFrom, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, type Outcome, type SearchOutcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
-import { typeWithIcon } from '../lib/partners';
+import { TypeTag } from './CategoryChips';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { cn } from '../lib/utils';
 
@@ -894,7 +894,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="break-words font-semibold">{candidate.name}</span>
                 <span className="break-words text-sm">{candidate.address}</span>
-                <span className="text-sm text-muted-foreground">{typeWithIcon(candidate.type)}</span>
+                <span className="text-sm text-muted-foreground"><TypeTag type={candidate.type} /></span>
               </span>
             </button>;
           })}

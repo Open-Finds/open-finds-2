@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 25
     env:
       VITE_SUPABASE_URL: https://crpkzysdtnoomzimibhe.supabase.co
-      VITE_STAGING_RECOMMENDATION_ORIGIN: ${{ vars.UNSAVED_STAGING_RECOMMENDATION_ORIGIN || 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app' }}
+      VITE_STAGING_RECOMMENDATION_ORIGIN: ${{ vars.UNSAVED_STAGING_RECOMMENDATION_ORIGIN || 'https://theunsaved-git-feature-ai-save-quick-share-date-planner.vercel.app' }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.UNSAVED_STAGING_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4

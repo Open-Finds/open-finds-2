@@ -36,6 +36,9 @@ import {
   Crown,
 } from 'lucide-react';
 
+import { CategoryIcon } from '../components/CategoryChips';
+import { categoryOf } from '../lib/taxonomy';
+
 type Step = 'details' | 'days' | 'generating';
 
 type StopTemplate = {
@@ -56,11 +59,11 @@ const DEFAULT_TEMPLATE: StopTemplate[] = [
   { id: 'drinks', label: 'Drinks', vibe: 'bar', time: '21:30' },
 ];
 
-const VIBE_OPTIONS: { value: VenueType; label: string; icon: string }[] = [
-  { value: 'food', label: 'Food', icon: '🍔' },
-  { value: 'activity', label: 'Activity', icon: '🎯' },
-  { value: 'dessert', label: 'Dessert', icon: '🍰' },
-  { value: 'bar', label: 'Bar', icon: '🍸' },
+const VIBE_OPTIONS: { value: VenueType; label: string }[] = [
+  { value: 'food', label: 'Food' },
+  { value: 'activity', label: 'Activity' },
+  { value: 'dessert', label: 'Dessert' },
+  { value: 'bar', label: 'Bar' },
 ];
 
 function addDays(dateStr: string, days: number): string {
@@ -725,7 +728,7 @@ export function TripSetupPage() {
                                     stop.vibe === v.value ? 'bg-primary-soft text-primary-soft-foreground' : 'border border-border bg-muted text-foreground'
                                   }`}
                                 >
-                                  <span>{v.icon}</span>
+                                  <CategoryIcon category={categoryOf({ type: v.value })} />
                                 </button>
                               ))}
                             </div>

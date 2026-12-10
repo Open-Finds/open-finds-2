@@ -1,4 +1,4 @@
-import { CATEGORIES, CATEGORY_LABELS, type Category } from '../lib/taxonomy';
+import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { cn } from '../lib/utils';
 
@@ -25,6 +25,13 @@ export function CategoryChips({ value, onChange, className }: { value: Category 
 export function CategoryTag({ category, className }: { category: Category; className?: string }) {
   const Icon = CATEGORY_ICONS[category];
   return <span className={cn('inline-flex items-center gap-1 text-small text-muted-foreground', className)}><Icon size={14} className="shrink-0 text-info" aria-hidden />{CATEGORY_LABELS[category]}</span>;
+}
+
+/** A partner venue's type, for a badge: blue icon and name. */
+export function TypeTag({ type }: { type: string }) {
+  const category = categoryOf({ type });
+  const Icon = CATEGORY_ICONS[category];
+  return <span className="inline-flex items-center gap-1"><Icon size={14} className="shrink-0 text-info" aria-hidden />{CATEGORY_LABELS[category]}</span>;
 }
 
 /** Just the category's blue icon, with its name for screen readers. */

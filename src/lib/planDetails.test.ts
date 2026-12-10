@@ -1,7 +1,11 @@
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { detailsProblem, endsNextDay, settleDetails } from './planDetails';
 
 const d = (patch: Partial<Parameters<typeof settleDetails>[0]>) => ({ name: '', date: '2026-12-11', endDate: '', startTime: '', endTime: '', ...patch });
+
+// A fixed day, so the dates below never turn into "Today".
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T12:00:00') }); });
+afterEach(() => { vi.useRealTimers(); });
 
 it('never blocks the pop-up for blanks or odd combinations (founder, 8 Dec)', () => {
   for (const x of [d({}), d({ endDate: '2026-12-11' }), d({ endDate: '2026-12-10' }), d({ endDate: '2026-12-13' }),
