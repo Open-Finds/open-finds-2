@@ -42,15 +42,16 @@ export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
     end = new Date(start.getTime() + DEFAULT_DURATION_HOURS * 60 * 60 * 1000);
   }
 
-  const description = ordered.length
-    ? ordered.map((s, i) => `${i + 1}. ${isUntimed(plan, s) ? '' : `${formatTime(s.time)} — `}${s.name}, ${s.address}`).join('\n')
+  const itinerary = ordered.length
+    ? ordered.map((s, i) => `${i + 1}. ${isUntimed(plan, s) ? '' : `${formatTime(s.time)} — `}${[s.name, s.address].filter(Boolean).join(', ')}`).join('\n')
     : '';
+  const description = [plan.event_info?.trim(), itinerary].filter(Boolean).join('\n\n');
 
   return {
     title: plan.title,
     start,
     end,
-    location: ordered[0]?.address ?? plan.location ?? '',
+    location: ordered.find((s) => s.address)?.address ?? plan.location ?? '',
     description,
     uid: `plan-${plan.id}@openfinds`,
   };

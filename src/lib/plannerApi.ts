@@ -7,7 +7,7 @@ export function validateEventDraft(d: PlannerDraft): void {
   endFields(d);
   if (!d.stops.length || d.stops.length > 6) throw new Error('Choose between one and six stops.');
   if (new Set(d.stops.map(venueKey)).size !== d.stops.length) throw new Error('Remove duplicate venues before confirming.');
-  if (d.stops.some((s) => !s.name.trim() || !s.address.trim() || !isTime(s.time))) throw new Error('Every stop needs a name, address and valid time.');
+  if (d.stops.some((s) => !s.name.trim() || !isTime(s.time))) throw new Error('Every stop needs a name and valid time.');
 }
 const rows = (d: PlannerDraft) => d.stops.map((s, i) => ({ name: s.name, address: s.address, time: s.time,
   vibe_link: s.link, sort_order: i, venue_partner_id: s.partnerId ?? null }));
@@ -19,7 +19,8 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
   let id = d.pendingPlanId;
   if (!id) {
     const plan = await createPlan({ title: d.name.trim(), date: d.date, location: d.location.trim() || null,
-      host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', ...endFields(d) });
+      host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', ...endFields(d),
+      ...(d.isPublic === false ? { guests_can_invite: false } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}) });
     id = plan.id; onCreated(id);
   }
   const [existing, pending] = await Promise.all([fetchStops(id), d.pendingPlanId ? fetchPlan(id) : Promise.resolve(null)]);
@@ -32,6 +33,7 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
   }
   // A pending row reflects an earlier attempt; reconcile details before retrying stops.
   if (pending) await updatePlan(id, { title: d.name.trim(), date: d.date, location: d.location.trim() || null,
+    ...(d.isPublic !== undefined ? { guests_can_invite: d.isPublic } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}),
     type: [...new Set(d.stops.map(s => s.category))].join(','),
     ...(d.endTime ? endFields(d) : pending.end_time || pending.end_date ? { end_time: null, end_date: null } : {}) });
   if (!existing.length) await createStops(id, rows(d));

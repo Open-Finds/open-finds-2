@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
 import {
-  fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps,
+  fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchSavedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps,
   sortStops, updateSavedVenue, type SavedVenue, type Plan, type Rsvp,
 } from '../lib/supabase';
 import { localDate, type PlannerMode } from '../lib/planner';
@@ -54,7 +54,7 @@ export function HomeDashboard({
     setRefreshFailed(false);
     // Saved venues and plans each show as soon as they arrive, not when both have.
     const venuesDone = fetchSavedVenues().then(saved => { if (live) setVenues(saved); });
-    const plansDone = Promise.all([fetchAllPlans(), fetchInvitedPlanIds().then(fetchPlansByIds)]).then(([own, invited]) => {
+    const plansDone = Promise.all([fetchAllPlans(), Promise.all([fetchInvitedPlanIds(), fetchSavedPlanIds()]).then(([a, b]) => fetchPlansByIds([...new Set([...a, ...b])]))]).then(([own, invited]) => {
       if (!live) return;
       setPlans([...new Map([...own, ...invited].map(plan => [plan.id, plan])).values()]
         .filter(plan => !plan.canceled && plan.date >= localDate()).sort((a, b) => a.date.localeCompare(b.date)));

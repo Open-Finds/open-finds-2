@@ -8,7 +8,7 @@ import { localDate } from '../lib/planner';
 const api = vi.hoisted(() => ({
   fetchAllPlans: vi.fn(), fetchCanceledPlans: vi.fn(), fetchRsvps: vi.fn(), fetchStops: vi.fn(),
   markPlanCanceled: vi.fn(), getGuestName: vi.fn(() => ''), fetchConfirmedPlanIds: vi.fn(),
-  fetchPlansByIds: vi.fn(), fetchInvitedPlanIds: vi.fn(), fetchAllTrips: vi.fn(), fetchTripDays: vi.fn(),
+  fetchPlansByIds: vi.fn(), fetchInvitedPlanIds: vi.fn(), fetchSavedPlanIds: vi.fn(async (): Promise<string[]> => []), fetchAllTrips: vi.fn(), fetchTripDays: vi.fn(),
   fetchStopCounts: vi.fn(), fetchFirstStopTimes: vi.fn(), sortStops: vi.fn((stops) => stops), fetchRsvpsForPlans: vi.fn(),
   supabase: { auth: { getSession: vi.fn() } },
 }));

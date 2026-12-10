@@ -28,6 +28,8 @@ import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { PrivateEvent } from '../components/PrivateEvent';
+import { SavePlanButton } from '../components/SavePlanButton';
+import { takePasswordPrompt } from '../lib/passwordPrompt';
 import { EventPasswordDialog } from '../components/EventPassword';
 import { RemovedGuests } from '../components/RemovedGuests';
 import { buildInviteMessage, getShareUrl } from '../lib/invite';
@@ -105,6 +107,8 @@ export function DashboardPage({
         ]);
         if (!active) return;
         setPlan(p);
+        // A plan just created as private asks its host for a password (founder, 10 Dec).
+        if (p && takePasswordPrompt(p.id)) setAskPassword(true);
         setStops(sortStopsForNight(s));
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
@@ -173,7 +177,7 @@ export function DashboardPage({
     void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : stops[0]?.time }), url: getShareUrl(plan.id) });
   };
   const allDay = isAllDay(plan, stops);
-  const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location) ?? '#';
+  const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
@@ -220,6 +224,11 @@ export function DashboardPage({
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
+
+        {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
+          <h2 className="text-subheading text-foreground">Event info</h2>
+          <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
+        </section>}
 
         {/* Countdown: the date and time are already on the card above. */}
         <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -293,6 +302,7 @@ export function DashboardPage({
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
+          {!canEdit && !plan.canceled && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
 
         {/* Itinerary */}
@@ -328,14 +338,15 @@ export function DashboardPage({
 
         {/* Action buttons */}
         <div className="mt-8 space-y-3">
-          <a
+          {/* No address yet, nothing to open (founder, 10 Dec). */}
+          {navUrl && <a
             href={navUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-outline w-full"
           >
             <Navigation size={18} /> Open in Maps
-          </a>
+          </a>}
           <AddToCalendar plan={plan} stops={stops} tone="purple" />
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}

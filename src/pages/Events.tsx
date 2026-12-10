@@ -12,6 +12,7 @@ import {
   fetchConfirmedPlanIds,
   fetchPlansByIds,
   fetchInvitedPlanIds,
+  fetchSavedPlanIds,
   fetchAllTrips,
   fetchTripDays,
   fetchStopCounts,
@@ -105,16 +106,17 @@ export function EventsPage({
       // Signed-in users already get hosted + invited plans; guest-name RSVP
       // matching is only for anonymous RSVP discovery.
       const { data: { session } } = await supabase.auth.getSession();
-      const [hostedActive, hostedCanceled, invitedIds, confirmedIds] = await Promise.all([
+      const [hostedActive, hostedCanceled, invitedIds, savedIds, confirmedIds] = await Promise.all([
         fetchAllPlans(),
         fetchCanceledPlans(),
         fetchInvitedPlanIds(),
+        fetchSavedPlanIds(),
         session ? Promise.resolve<string[]>([]) : fetchConfirmedPlanIds(getGuestName()),
       ]);
 
       const hostedIds = new Set([...hostedActive, ...hostedCanceled].map((p) => p.id));
       const guestOnlyIds = confirmedIds.filter((id) => !hostedIds.has(id));
-      const invitedOnlyIds = invitedIds.filter((id) => !hostedIds.has(id) && !confirmedIds.includes(id));
+      const invitedOnlyIds = [...new Set([...invitedIds, ...savedIds])].filter((id) => !hostedIds.has(id) && !confirmedIds.includes(id));
       const [guestPlans, invitedPlans] = await Promise.all([
         fetchPlansByIds(guestOnlyIds),
         fetchPlansByIds(invitedOnlyIds),
