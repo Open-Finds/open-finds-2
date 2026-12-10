@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { ChevronLeft, Check, Crown, Zap, Infinity as InfinityIcon, Sparkles, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -213,7 +214,7 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
       <div className="mx-auto w-full max-w-6xl">
         <div className="mb-2 flex items-center gap-3">
           <Sparkles size={28} className="text-muted-foreground" />
-          <h1 className="text-title text-foreground">Choose Your Plan</h1>
+          <PageTitle>Choose Your Plan</PageTitle>
         </div>
         <p className="mb-8 text-sm text-muted-foreground">
           You're currently on <span className="font-semibold text-foreground">{SUBSCRIPTION_PLANS[subscriptionTier].label}</span>.

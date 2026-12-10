@@ -1,7 +1,7 @@
 import { displayTags, tagLabel } from '../lib/taxonomy';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { useState } from 'react';
-import { MapPin, Pencil, Save, X, Plus, Tag, Folder, Check, Star, CheckCircle2, Trash2, BookmarkCheck } from 'lucide-react';
+import { MapPin, Pencil, Save, X, Plus, Tag, Folder, Check, Star, CheckCircle2, Trash2 } from 'lucide-react';
 import {
   deleteSavedVenue,
   updateSavedVenue,
@@ -15,8 +15,8 @@ import { CategoryPicker } from './CategoryPicker';
 import { CheckItOut } from './CheckItOut';
 import { AddressInput } from './AddressInput';
 import { VenueThumb } from './VenueThumb';
-import { CATEGORY_EMOJI } from '../lib/taxonomy';
-import { categoryOf, CATEGORY_LABELS } from '../lib/planner';
+import { categoryOf } from '../lib/planner';
+import { CategoryTag } from './CategoryChips';
 
 type Props = {
   onOpen?: () => void;
@@ -88,9 +88,6 @@ export function SavedVenueCard({
     }
   };
   const [editCollection, setEditCollection] = useState(venue.collection ?? '');
-  const [editNote, setEditNote] = useState(venue.personal_note ?? '');
-  const [editRating, setEditRating] = useState(venue.rating ?? 0);
-  const [editVisited, setEditVisited] = useState(venue.visited ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -144,9 +141,7 @@ export function SavedVenueCard({
         type: editType,
         tags: editTags,
         collection: editCollection.trim() || null,
-        personal_note: editNote.trim() || null,
-        rating: editRating || null,
-        visited: editVisited,
+        // Rating and Mark visited live on the venue page now; an old note is kept as it is.
       });
       if (editAddress.trim() !== venue.address.trim()) {
         const coords = await geocodeAddress(editAddress.trim());
@@ -244,29 +239,6 @@ export function SavedVenueCard({
               </div>
             )}
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Personal note</label>
-            <textarea
-              value={editNote}
-              onChange={(e) => setEditNote(e.target.value)}
-              rows={2}
-              placeholder="What should you remember about this place?"
-              className="w-full resize-none rounded-lg border border-input bg-card dark:bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2">
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <input type="checkbox" checked={editVisited} onChange={(e) => setEditVisited(e.target.checked)} className="accent-primary" />
-              Been here
-            </label>
-            <div className="flex items-center gap-1" aria-label="Rating">
-              {[1, 2, 3, 4, 5].map((value) => (
-                <button key={value} type="button" onClick={() => setEditRating(editRating === value ? 0 : value)} className="p-0.5 text-primary-text transition-transform hover:scale-110">
-                  <Star size={16} fill={value <= editRating ? 'currentColor' : 'none'} />
-                </button>
-              ))}
-            </div>
-          </div>
           {collections.length > 0 && onToggleCollection && (
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Collections</label>
@@ -335,7 +307,7 @@ export function SavedVenueCard({
   return (
     <div
       onClick={selectable ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
-      className={`adventure-card group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
+      className={`adventure-card flow-box group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
         selectable ? 'cursor-pointer active:scale-[0.98]' : ''
       } ${
         isSelected
@@ -350,7 +322,6 @@ export function SavedVenueCard({
           <MapPin size={13} className="mt-1 shrink-0 text-muted-foreground" /> {venue.address}{(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {!readOnly && <span className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2.5 py-0.5 text-xs font-medium text-info"><BookmarkCheck size={11} />Saved</span>}
           {/* Visited, rating and note are the owner's own; other members don't see them. */}
           {!readOnly && venue.visited && (
             <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success"><CheckCircle2 size={11} /> Visited</span>
@@ -367,7 +338,7 @@ export function SavedVenueCard({
             </span>
           ))}
           <span className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-            {CATEGORY_EMOJI[categoryOf(venue)]} {CATEGORY_LABELS[categoryOf(venue)]}
+            <CategoryTag category={categoryOf(venue)} className="text-xs text-foreground" />
           </span>
           {displayTags(tags).map((tag) => (
             <span

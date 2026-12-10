@@ -27,6 +27,16 @@ BEGIN
   SET LOCAL ROLE anon;
   snapshot := read_venue_recommendation(share_id);
   PERFORM rep('AI4 anonymous snapshot exact fields', snapshot = payload);
+  -- The saved venue's photo is added, and withdrawn once the venue is changed to somewhere else.
+  RESET ROLE;
+  UPDATE saved_venues SET photo_url = 'https://lh3.googleusercontent.com/test' WHERE id = private_id;
+  SET LOCAL ROLE anon;
+  PERFORM rep('AI8 photo added to a saved-venue share',
+    read_venue_recommendation(share_id) = payload || '{"photo_url":"https://lh3.googleusercontent.com/test"}'::jsonb);
+  RESET ROLE;
+  UPDATE saved_venues SET address = '2 Other St' WHERE id = private_id;
+  SET LOCAL ROLE anon;
+  PERFORM rep('AI9 no photo after the venue moves', read_venue_recommendation(share_id) = payload);
   PERFORM rep('AI5 private ID is not a share ID', read_venue_recommendation(private_id) IS NULL);
   -- The shared CI fixture grants table privileges to exercise RLS.
   -- Check the actual visibility of the known row even under those grants.

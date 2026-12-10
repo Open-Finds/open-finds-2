@@ -9,9 +9,27 @@ export function nextDate(value: string): string {
   const d = new Date(`${value}T12:00:00`); d.setDate(d.getDate() + 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-export function endFields(d: { date: string; startTime: string; endTime: string; endNextDay: boolean }) {
-  if (!d.endTime) return {};
+/**
+ * The end of an event. `endDate` (a finish date, founder 8 Dec) wins when set;
+ * otherwise it ends the same day, or the next morning with `endNextDay`.
+ */
+export function endFields(d: { date: string; startTime: string; endTime: string; endNextDay: boolean; endDate?: string }) {
+  if (!d.endTime) {
+    if (d.endDate) throw new Error('Add a finish time, or clear the finish date.');
+    return {};
+  }
   if (!isDate(d.date) || !isTime(d.startTime) || !isTime(d.endTime)) throw new Error('Enter a valid date, start time and end time.');
+  if (d.endDate) {
+    if (!isDate(d.endDate) || d.endDate < d.date) throw new Error('The finish date must be on or after the start date.');
+    if (d.endDate === d.date && d.endTime <= d.startTime) throw new Error('The finish time must be after the start time.');
+    return { end_time: d.endTime, end_date: d.endDate };
+  }
   if (!d.endNextDay && d.endTime <= d.startTime) throw new Error('End time must be after the start. Select next day for an overnight event.');
   return { end_time: d.endTime, end_date: d.endNextDay ? nextDate(d.date) : d.date };
+}
+/** After the end time: "(next day)", or the finish date for events over several days. */
+export function endDayNote(date: string, endDate: string | null | undefined): string {
+  if (!endDate || endDate <= date) return '';
+  if (endDate === nextDate(date)) return ' (next day)';
+  return ` (${new Date(`${endDate}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '')})`;
 }

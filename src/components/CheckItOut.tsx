@@ -1,3 +1,4 @@
+import { Smartphone } from 'lucide-react';
 import { linkHref } from '../lib/links';
 import { cn } from '../lib/utils';
 
@@ -30,7 +31,8 @@ export function CheckItOut({
         className,
       )}
     >
-      <span aria-hidden="true">🎬</span> Check it out
+      {/* A blue phone, drawn like the app's other icons (founder, 8 Dec). */}
+      <Smartphone size={variant === 'pill' ? 14 : 16} aria-hidden className="shrink-0 text-info" /> Check it out
     </a>
   );
 }

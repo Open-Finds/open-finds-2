@@ -1,10 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeTags } from './taxonomy';
+import { existingPlanKey, planKey } from './myRsvp';
+import { addLocalSavedPlan, readLocalSavedPlans, removeLocalSavedPlan } from './savedPlans';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const stagingEmailRedirect = supabaseUrl === 'https://crpkzysdtnoomzimibhe.supabase.co'
-  ? 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app/'
+  ? 'https://theunsaved-git-feature-ai-save-quick-share-date-planner.vercel.app/'
   : undefined;
 
 // Catches Safari private-mode SecurityError so the app never crashes on startup,
@@ -254,13 +256,61 @@ async function mineFilter(): Promise<string> {
   return uid ? `owner_id.eq.${uid},${device}` : device;
 }
 
-/** Throws unless the stop is on one of the caller's own plans. */
+/* ── Co-hosts (founder, 7 Dec) ──
+ * A host can let in-app friends edit an event. The database decides who may
+ * edit (plan_cohosts and the plans policies); these filters only keep the app's
+ * own queries in step with it. */
+
+/** Ids of the plans the signed-in user co-hosts. */
+export async function fetchCohostedPlanIds(): Promise<string[]> {
+  const uid = await getAuthUserId();
+  if (!uid) return [];
+  const { data, error } = await supabase.from('plan_cohosts').select('plan_id').eq('user_id', uid);
+  if (error) return []; // Older backends have no co-hosts table: treat as none.
+  return (data ?? []).map((r: { plan_id: string }) => r.plan_id);
+}
+
+/** The host or a co-host may edit a plan. */
+export async function canEditPlan(plan: Pick<Plan, 'id' | 'owner_id'> | null, userId: string): Promise<boolean> {
+  if (!plan) return false;
+  return plan.owner_id === userId || (await fetchCohostedPlanIds()).includes(plan.id);
+}
+
+/** The caller's own plans, plus the ones they co-host. */
+async function editableFilter(): Promise<string> {
+  const ids = await fetchCohostedPlanIds();
+  return ids.length ? `${await mineFilter()},id.in.(${ids.join(',')})` : mineFilter();
+}
+
+export type PlanCohost = { user_id: string; display_name: string };
+
+export async function fetchPlanCohosts(planId: string): Promise<PlanCohost[]> {
+  const { data, error } = await supabase.from('plan_cohosts').select('user_id, created_at').eq('plan_id', planId).order('created_at');
+  if (error) return [];
+  const ids = (data ?? []).map((r: { user_id: string }) => r.user_id);
+  const profiles = await fetchPublicProfiles(ids).catch(() => new Map<string, PublicProfile>());
+  return ids.map((id) => ({ user_id: id, display_name: (profiles.get(id) as { display_name?: string } | undefined)?.display_name || 'A co-host' }));
+}
+
+/** Host only, friends only, up to five: the database enforces all three. */
+export async function addPlanCohost(planId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('plan_cohosts').insert({ plan_id: planId, user_id: userId });
+  if (error) throw new Error(error.message.includes('5 co-hosts') ? 'An event can have up to 5 co-hosts.' : 'Could not add this co-host. Only the host can add friends as co-hosts.');
+}
+
+/** The host removes a co-host, or a co-host steps down. */
+export async function removePlanCohost(planId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('plan_cohosts').delete().eq('plan_id', planId).eq('user_id', userId);
+  if (error) throw error;
+}
+
+/** Throws unless the stop is on one of the caller's own (or co-hosted) plans. */
 async function assertOwnStop(id: string): Promise<void> {
   const { data, error } = await supabase
     .from('stops')
     .select('id, plans!inner(id)')
     .eq('id', id)
-    .or(await mineFilter(), { referencedTable: 'plans' })
+    .or(await editableFilter(), { referencedTable: 'plans' })
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('That stop is not on one of your plans.');
@@ -326,6 +376,12 @@ export const isManagerRole = (role: AppRole) => role === 'manager' || role === '
 
 export type Plan = {
   end_time?: string | null;
+  /** What guests should know (founder, 10 Dec). Undefined on a database without it yet. */
+  event_info?: string | null;
+  /** The event's photo, from the event-photos bucket (founder, 7 Dec). */
+  cover_url?: string | null;
+  /** Public (true): guests may share and invite too. Private: only the host and co-hosts. */
+  guests_can_invite?: boolean;
   end_date?: string | null;
   id: string;
   /** auth.users id once the plan has been claimed; null for device-only rows. */
@@ -387,6 +443,8 @@ export type Stop = {
   user_id: string;
   /** The sponsored venue this stop is, when it was picked from Sponsored Venues. */
   venue_partner_id?: string | null;
+  /** The venue's photo, copied from the saved venue by the database (never sent by the app). */
+  photo_url?: string | null;
 };
 
 export type RsvpStatus = 'pending' | 'in' | 'declined';
@@ -453,6 +511,15 @@ export function sortStops(stops: Stop[]): Stop[] {
   );
 }
 
+/**
+ * A night out in time order (founder, 7 Dec): times before 5 am count as after
+ * midnight, so a 12:30 am stop stays after an 11 pm one.
+ */
+export function sortStopsForNight(stops: Stop[]): Stop[] {
+  const key = (t: string) => (t < '05:00' ? '1' : '0') + t;
+  return [...stops].sort((a, b) => key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
+}
+
 /** Chronological order, without touching what is stored. */
 export function sortStopsByTime(stops: Stop[]): Stop[] {
   return [...stops].sort((a, b) => a.time.localeCompare(b.time) || a.sort_order - b.sort_order);
@@ -471,10 +538,67 @@ export function sortStopsByTime(stops: Stop[]): Stop[] {
  */
 type SharedPlanPayload = { plan: Plan; stops: Stop[]; rsvps: Rsvp[] } | null;
 
+/** A private event, opened by someone without an invite or the password (founder, 7-8 Dec). */
+export class PrivateEventError extends Error {
+  constructor(public hasPassword = false) { super('This is a private event.'); this.name = 'PrivateEventError'; }
+}
+
 async function fetchSharedPlanPayload(planId: string): Promise<SharedPlanPayload> {
-  const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId });
+  // This phone's pass, if it entered a private event's password.
+  const key = existingPlanKey(planId);
+  const { data, error } = await supabase.rpc('get_shared_plan', { p_plan_id: planId, ...(key ? { p_guest_key: key } : {}) });
   if (error) throw error;
+  // The database says only that the event is private (and whether a password opens it), nothing else.
+  const locked = data as { private?: boolean; has_password?: boolean } | null;
+  if (locked?.private) throw new PrivateEventError(!!locked.has_password);
   return (data ?? null) as SharedPlanPayload;
+}
+
+/** Someone with the link types a private event's password. True when it opens. */
+export async function unlockPrivatePlan(planId: string, password: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('unlock_private_plan', { p_plan: planId, p_password: password, p_guest_key: planKey(planId) });
+  if (error) throw new Error(error.message || 'Could not check the password.');
+  return data === true;
+}
+
+/** Host only: the private event's password, or null when there is none. */
+export async function getPlanPassword(planId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('get_plan_password', { p_plan: planId });
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+
+/** Host only: set, change or (with '') remove the password. */
+export async function setPlanPassword(planId: string, password: string): Promise<void> {
+  const { error } = await supabase.rpc('set_plan_password', { p_plan: planId, p_password: password });
+  if (error) throw new Error(error.message || 'Could not save the password.');
+}
+
+/** Host or co-host: remove a guest and their access. */
+export async function removePlanGuest(rsvpId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_plan_guest', { p_rsvp_id: rsvpId });
+  if (error) throw new Error(error.message || 'Could not remove this guest.');
+}
+
+/** Someone the host or a co-host removed from a private event. */
+export type RemovedGuest = { id: string; name: string; removed_at: string };
+
+/** Host or co-host: who was removed from this event (founder, 9 Dec). */
+export async function fetchRemovedGuests(planId: string): Promise<RemovedGuest[]> {
+  const { data, error } = await supabase.rpc('list_removed_guests', { p_plan: planId });
+  if (error) throw new Error(error.message || 'Could not load removed guests.');
+  return (data ?? []) as RemovedGuest[];
+}
+
+/**
+ * Host or co-host: let one removed person back in. 'password' means they can
+ * open the event again with the current password; 'account' means they are
+ * invited again in the app.
+ */
+export async function letGuestBackIn(id: string): Promise<'password' | 'account'> {
+  const { data, error } = await supabase.rpc('let_guest_back_in', { p_id: id });
+  if (error) throw new Error(error.message || 'Could not let this guest back in.');
+  return data === 'account' ? 'account' : 'password';
 }
 
 export async function fetchPlan(id: string) {
@@ -532,10 +656,63 @@ export async function fetchRsvps(planId: string) {
   return (shared?.rsvps ?? []) as Rsvp[];
 }
 
+/** Splits a long id list so each request stays short (and under the 1000-row page). */
+function chunks<T>(items: T[], size = 40): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * How many stops each plan has, in one request per 40 plans instead of one
+ * per plan (the Calendar was slow with many events, founder 8 Dec). Plans
+ * with no rows readable here are left out: the caller decides whether that
+ * means none, or a shared plan to read another way.
+ */
+export async function fetchStopCounts(planIds: string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('plan_id').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as { plan_id: string }[]) counts.set(row.plan_id, (counts.get(row.plan_id) ?? 0) + 1);
+  }));
+  return counts;
+}
+
+/** When each of many plans starts: its first stop's time, in one request per 40 plans. Same rule as fetchStopCounts. */
+export async function fetchFirstStopTimes(planIds: string[]): Promise<Map<string, string>> {
+  const first = new Map<string, Stop>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('plan_id, time, sort_order').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as Stop[]) {
+      const have = first.get(row.plan_id);
+      first.set(row.plan_id, have ? sortStops([have, row])[0] : row);
+    }
+  }));
+  return new Map([...first].map(([id, stop]) => [id, stop.time]));
+}
+
+/** Every RSVP for many plans, grouped by plan, in one request per 40 plans. Same rule as fetchStopCounts. */
+export async function fetchRsvpsForPlans(planIds: string[]): Promise<Map<string, Rsvp[]>> {
+  const byPlan = new Map<string, Rsvp[]>();
+  const ids = [...new Set(planIds)];
+  await Promise.all(chunks(ids).map(async (part) => {
+    const { data, error } = await supabase.from('rsvps').select('*').in('plan_id', part).order('created_at', { ascending: true });
+    if (error) throw error;
+    for (const row of (data ?? []) as Rsvp[]) byPlan.set(row.plan_id, [...(byPlan.get(row.plan_id) ?? []), row]);
+  }));
+  return byPlan;
+}
+
 export async function insertRsvp(
   rsvp: Omit<Rsvp, 'id' | 'created_at' | 'decline_reason' | 'user_id' | 'auth_uid'> & {
     decline_reason?: string | null;
     auth_uid?: string | null;
+    /** A secret this device keeps so it can change its answer later. */
+    guest_key?: string | null;
   }
 ) {
   // Guests no longer INSERT directly. The RPC validates the plan exists and is
@@ -545,8 +722,26 @@ export async function insertRsvp(
     p_name: rsvp.name,
     p_status: rsvp.status,
     p_decline_reason: rsvp.decline_reason ?? null,
+    ...(rsvp.guest_key ? { p_guest_key: rsvp.guest_key } : {}),
   });
   if (error) throw error;
+  return data as Rsvp;
+}
+
+/** Changes an answer this device (or this account) gave earlier, instead of adding a second one. */
+/** The host removed this guest, so their answer is gone (founder phone test, 8 Dec). */
+export class GuestRemovedError extends Error {
+  constructor() { super('The host removed you from this event.'); this.name = 'GuestRemovedError'; }
+}
+
+export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'declined', declineReason?: string): Promise<Rsvp> {
+  const { data, error } = await supabase.rpc('change_plan_rsvp', {
+    p_rsvp_id: rsvpId, p_guest_key: guestKey, p_status: status, p_decline_reason: declineReason ?? null,
+  });
+  if (error) {
+    if (error.hint === 'removed') throw new GuestRemovedError();
+    throw new Error(error.message || 'Your answer could not be saved. Please try again.');
+  }
   return data as Rsvp;
 }
 
@@ -614,7 +809,7 @@ export async function fetchAllPlans() {
   const { data, error } = await supabase
     .from('plans')
     .select('*')
-    .or(await mineFilter())
+    .or(await editableFilter())
     .eq('canceled', false)
     .order('date', { ascending: true });
   if (error) throw error;
@@ -703,13 +898,13 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'event_info'>>
 ) {
   const { data, error } = await supabase
     .from('plans')
     .update(updates)
     .eq('id', id)
-    .or(await mineFilter())
+    .or(await editableFilter())
     .select()
     .single();
   if (error) throw error;
@@ -1052,6 +1247,51 @@ async function findSavedVenueByNameAndAddress(name: string, address: string): Pr
   return rows.find((row) => sameText(row.name, name) && sameText(row.address, address)) ?? null;
 }
 
+/** One of my own saved venues, or null (deleted, or not mine). */
+export async function fetchSavedVenue(id: string): Promise<SavedVenue | null> {
+  const { data, error } = await supabase.from('saved_venues').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return (data ?? null) as SavedVenue | null;
+}
+
+/** A venue's public page: the place, without anything personal to whoever saved it. */
+export type PublicVenue = Pick<SavedVenue, 'id' | 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'> & { is_mine: boolean };
+
+/** Works signed in or out (get_public_venue). Null when there's no such venue. */
+export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabase.rpc('get_public_venue', { p_id: id });
+  if (error) throw error;
+  return ((data as PublicVenue[] | null)?.[0]) ?? null;
+}
+
+/** Similar venues nearby that people have saved (suggested_venues). Works signed in or out. */
+export async function fetchSuggestedVenues(near: { lat: number; lon: number }, category: string): Promise<PublicVenue[]> {
+  const { data, error } = await supabase.rpc('suggested_venues', { p_lat: near.lat, p_lon: near.lon, p_category: category });
+  if (error) throw error;
+  return (data ?? []) as PublicVenue[];
+}
+
+/**
+ * Saves someone else's venue into my library (and a collection, if one is
+ * picked). When I already have it (same name and address), that one is used,
+ * so saving twice never makes a duplicate.
+ */
+export async function copyVenueToLibrary(
+  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>,
+  collectionId: string | null,
+): Promise<{ venue: SavedVenue; existed: boolean }> {
+  const key = (v: { name: string; address: string }) => `${v.name.trim().toLowerCase()}|${v.address.trim().toLowerCase()}`;
+  const mine = (await fetchSavedVenues()).find((v) => key(v) === key(venue));
+  const saved = mine ?? await insertSavedVenue({
+    name: venue.name, address: venue.address, type: venue.type, link: venue.link,
+    lat: venue.lat, lon: venue.lon, tags: venue.tags ?? [], photo_url: venue.photo_url ?? null,
+    ...(venue.photo_url ? { photo_checked_at: new Date().toISOString() } : {}),
+  });
+  if (collectionId) await addVenueToCollection(collectionId, saved.id);
+  return { venue: saved, existed: !!mine };
+}
+
 export async function deleteSavedVenue(id: string) {
   const { error } = await supabase
     .from('saved_venues')
@@ -1366,7 +1606,7 @@ export async function searchUsers(query: string): Promise<PublicProfile[]> {
 }
 
 /** Names for friends, pending requests and group members; others are omitted. */
-async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
+export async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
   if (ids.length === 0) return new Map();
   const { data, error } = await supabase.rpc('get_public_profiles', { p_ids: [...new Set(ids)] });
   if (error) throw error;
@@ -1633,6 +1873,53 @@ export async function inviteGroupToPlan(planId: string, groupId: string): Promis
   }
 }
 
+/** Whether the database can store an event's info yet. */
+export async function fetchEventInfoSupport(): Promise<boolean> {
+  const { error } = await supabase.from('plans').select('event_info').limit(1);
+  return !error;
+}
+
+/**
+ * Other people's plans this person saved (founder, 10 Dec): on their account,
+ * plus any kept on this phone, which move to the account once signed in.
+ */
+export async function fetchSavedPlanIds(): Promise<string[]> {
+  const local = readLocalSavedPlans();
+  const uid = await getAuthUserId();
+  if (!uid) return local;
+  const { data, error } = await supabase.from('plan_saves').select('plan_id').eq('user_id', uid);
+  if (error) return local; // No account list on this database yet.
+  await Promise.all(local.map(async (id) => {
+    const failed = await saveToAccount(uid, id);
+    // 23503: the event was deleted.
+    if (!failed || failed.code === '23503') removeLocalSavedPlan(id);
+  }));
+  return [...new Set([...local, ...(data ?? []).map((r: { plan_id: string }) => r.plan_id)])];
+}
+
+async function saveToAccount(uid: string, planId: string) {
+  const { error } = await supabase.from('plan_saves')
+    .upsert({ user_id: uid, plan_id: planId }, { onConflict: 'user_id,plan_id', ignoreDuplicates: true });
+  return error;
+}
+
+export async function savePlan(planId: string): Promise<void> {
+  const uid = await getAuthUserId();
+  if (uid && !await saveToAccount(uid, planId)) return;
+  addLocalSavedPlan(planId);
+}
+
+export async function unsavePlan(planId: string): Promise<void> {
+  const uid = await getAuthUserId();
+  const wasLocal = readLocalSavedPlans().includes(planId);
+  if (uid) {
+    const { error } = await supabase.from('plan_saves').delete().eq('user_id', uid).eq('plan_id', planId);
+    if (error && !wasLocal) throw error;
+  }
+  removeLocalSavedPlan(planId);
+}
+
+/** Plans in this person's Calendar that aren't theirs: in-app invites. */
 export async function fetchInvitedPlanIds(): Promise<string[]> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return [];
@@ -2059,6 +2346,22 @@ export type TeamMember = {
   role: AppRole;
   sales: SalesSummary;
 };
+
+export type AiUsageSummary = {
+  totals: { calls: number; tokens: number; cost_usd: number; users: number };
+  by_purpose: { purpose: string; model: string; calls: number; tokens: number; cost_usd: number }[];
+};
+
+/** Admin only: AI call totals for the last N days (ai_usage). Estimates; check against OpenRouter. */
+export async function fetchAiUsageSummary(days = 30): Promise<AiUsageSummary> {
+  const { data, error } = await supabase.rpc('admin_ai_usage_summary', { p_days: days });
+  if (error) throw error;
+  const summary = (data ?? {}) as Partial<AiUsageSummary>;
+  return {
+    totals: { calls: 0, tokens: 0, cost_usd: 0, users: 0, ...summary.totals },
+    by_purpose: summary.by_purpose ?? [],
+  };
+}
 
 export async function fetchAdminPartners(): Promise<AdminPartner[]> {
   const { data, error } = await supabase.rpc('admin_partner_overview');
@@ -2602,4 +2905,37 @@ export async function startCardUpdate(): Promise<string> {
 
 export function saveCard(setupIntentId: string): Promise<BillingSummary> {
   return callBilling('stripe-billing', { action: 'card-save', setupIntentId });
+}
+
+/**
+ * "Is this address correct?" for a venue Google has not confirmed: whether it is confirmed (Yes leads No by ten,
+ * counted per place in the database) and my own answer. No totals: the page does not show a count.
+ */
+export type AddressCheck = { my_answer: boolean | null; confirmed: boolean };
+
+/** Works signed in or out (get_address_check). Null when there's no such venue. */
+export async function fetchAddressCheck(venueId: string): Promise<AddressCheck | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(venueId)) return null;
+  const { data, error } = await supabase.rpc('get_address_check', { p_venue: venueId });
+  if (error) throw error;
+  return ((data as AddressCheck[] | null)?.[0]) ?? null;
+}
+
+/** Why an answer was refused, in words the person can read. */
+export const ADDRESS_CHECK_REFUSALS: Record<string, string> = {
+  account_too_new: 'New accounts can answer after their first day.',
+  already_confirmed: 'Google Maps has already confirmed this address.',
+  sign_in_required: 'Log in to answer.',
+};
+
+/** Signed in only (answer_address_check). Answering again changes the earlier answer. */
+export async function answerAddressCheck(venueId: string, correct: boolean): Promise<AddressCheck> {
+  const { data, error } = await supabase.rpc('answer_address_check', { p_venue: venueId, p_correct: correct });
+  if (error) {
+    const refusal = Object.keys(ADDRESS_CHECK_REFUSALS).find((key) => error.message?.includes(key));
+    throw new Error(refusal ? ADDRESS_CHECK_REFUSALS[refusal] : 'Could not send your answer. Try again.');
+  }
+  const row = (data as AddressCheck[] | null)?.[0];
+  if (!row) throw new Error('Could not send your answer. Try again.');
+  return row;
 }

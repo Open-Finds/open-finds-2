@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { parseLocalDate } from '../lib/time';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
+import { formatTime, parseLocalDate } from '../lib/time';
+import { isAllDay } from '../lib/allDay';
 import {
   fetchAllPlans,
   fetchCanceledPlans,
@@ -10,24 +12,35 @@ import {
   fetchConfirmedPlanIds,
   fetchPlansByIds,
   fetchInvitedPlanIds,
+  fetchSavedPlanIds,
   fetchAllTrips,
   fetchTripDays,
+  fetchStopCounts,
+  fetchFirstStopTimes,
+  sortStops,
+  fetchRsvpsForPlans,
   type Plan,
   type Trip,
   supabase,
 } from '../lib/supabase';
 import { navigate } from '../lib/router';
-import { hasCached, useCachedState } from '../lib/cache';
+import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
+import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
+import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
-import { CalendarDays, MapPin, Users, ChevronRight, Trash2, X, Compass } from 'lucide-react';
+import { groupEvents } from '../lib/eventGroups';
+import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
 
 type PlanWithMeta = Plan & {
-  stopCount: number;
-  confirmedCount: number;
-  rsvpTotal: number;
+  /** The first stop's time, "19:30"; absent in copies kept before 10 Dec. */
+  startTime?: string;
+  /** Names of the people who said yes; absent in copies kept before 10 Dec. */
+  going?: string[];
   isGuest: boolean;
+  /** Someone else's event the user co-hosts: they can edit it, not cancel it. */
+  isCohost?: boolean;
 };
 
 type TripWithMeta = Trip & {
@@ -42,7 +55,7 @@ export function EventsPage({
 }: {
   onOpenPlan: (planId: string) => void; onPlan?: () => void;
 }) {
-  const [calendarView, setCalendarView] = useState(true);
+  // A day tapped in the calendar: its events are scrolled to and outlined.
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   // Remembered between visits; the fresh lists load behind them.
   const [upcoming, setUpcoming] = useCachedState<PlanWithMeta[]>('events:upcoming', []);
@@ -50,21 +63,31 @@ export function EventsPage({
   const [trips, setTrips] = useCachedState<TripWithMeta[]>('events:trips', []);
   const [loading, setLoading] = useState(() => !hasCached('events:upcoming'));
   const [failed, setFailed] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
-  const enrichPlan = async (
-    p: Plan,
-    isGuest: boolean
-  ): Promise<PlanWithMeta> => {
-    const [stops, rsvps] = await Promise.all([fetchStops(p.id), fetchRsvps(p.id)]);
-    return {
-      ...p,
-      stopCount: stops.length,
-      confirmedCount: rsvps.filter((r) => r.status === 'in').length,
-      rsvpTotal: rsvps.length,
-      isGuest,
-    };
+  /*
+    Start times and RSVPs for every event in two requests, not two per event
+    (founder, 8 Dec: the Calendar lagged). An event the user hosts with no rows
+    has none; a guest's or invitee's event with no rows may just be hidden from
+    them, so only those are read one by one, through the share view.
+  */
+  const enrichPlans = async (plans: Plan[], isGuest: (p: Plan) => boolean): Promise<PlanWithMeta[]> => {
+    const ids = plans.map((p) => p.id);
+    const [startTimes, rsvpsByPlan] = await Promise.all([fetchFirstStopTimes(ids), fetchRsvpsForPlans(ids)]);
+    return Promise.all(plans.map(async (p) => {
+      const guest = isGuest(p);
+      const startTime = startTimes.get(p.id) ?? (guest ? sortStops(await fetchStops(p.id))[0]?.time : undefined);
+      const rsvps = rsvpsByPlan.get(p.id) ?? (guest ? await fetchRsvps(p.id) : []);
+      return {
+        ...p,
+        startTime,
+        going: rsvps.filter((r) => r.status === 'in').map((r) => r.name),
+        isGuest: guest,
+      };
+    }));
   };
 
   /*
@@ -83,16 +106,17 @@ export function EventsPage({
       // Signed-in users already get hosted + invited plans; guest-name RSVP
       // matching is only for anonymous RSVP discovery.
       const { data: { session } } = await supabase.auth.getSession();
-      const [hostedActive, hostedCanceled, invitedIds, confirmedIds] = await Promise.all([
+      const [hostedActive, hostedCanceled, invitedIds, savedIds, confirmedIds] = await Promise.all([
         fetchAllPlans(),
         fetchCanceledPlans(),
         fetchInvitedPlanIds(),
+        fetchSavedPlanIds(),
         session ? Promise.resolve<string[]>([]) : fetchConfirmedPlanIds(getGuestName()),
       ]);
 
       const hostedIds = new Set([...hostedActive, ...hostedCanceled].map((p) => p.id));
       const guestOnlyIds = confirmedIds.filter((id) => !hostedIds.has(id));
-      const invitedOnlyIds = invitedIds.filter((id) => !hostedIds.has(id) && !confirmedIds.includes(id));
+      const invitedOnlyIds = [...new Set([...invitedIds, ...savedIds])].filter((id) => !hostedIds.has(id) && !confirmedIds.includes(id));
       const [guestPlans, invitedPlans] = await Promise.all([
         fetchPlansByIds(guestOnlyIds),
         fetchPlansByIds(invitedOnlyIds),
@@ -104,16 +128,20 @@ export function EventsPage({
       // Upcoming: active plans from today on. Cancelled: cancelled in the last
       // 30 days, plus anything active whose date has passed.
       const allActive = [...hostedActive, ...guestPlans, ...invitedPlans];
-      const upcomingPlans = allActive.filter((p) => p.date >= todayStr);
+      const upcomingPlans = allActive.filter((p) => p.date >= todayStr).sort((a, b) => a.date.localeCompare(b.date));
       const canceledPlans = Array.from(new Map(
         [...hostedCanceled.filter((p) => !isOld(p)), ...allActive.filter((p) => p.date < todayStr)].map((p) => [p.id, p]),
       ).values());
 
-      // Stop and RSVP counts for both lists in one go.
-      const [enrichedUpcoming, enrichedCanceled] = await Promise.all([
-        Promise.all(upcomingPlans.map((p) => enrichPlan(p, !hostedIds.has(p.id)))),
-        Promise.all(canceledPlans.map((p) => enrichPlan(p, !hostedIds.has(p.id)))),
-      ]);
+      // Start times and RSVPs for both lists in one go.
+      const guestOf = (p: Plan) => !hostedIds.has(p.id);
+      const enriched = await enrichPlans([...upcomingPlans, ...canceledPlans], guestOf);
+      const enrichedUpcoming = enriched.slice(0, upcomingPlans.length);
+      const enrichedCanceled = enriched.slice(upcomingPlans.length);
+      const uid = session?.user.id;
+      const markCohost = (p: PlanWithMeta) => ({ ...p, isCohost: !!uid && !!p.owner_id && p.owner_id !== uid && hostedIds.has(p.id) });
+      enrichedUpcoming.splice(0, enrichedUpcoming.length, ...enrichedUpcoming.map(markCohost));
+      enrichedCanceled.splice(0, enrichedCanceled.length, ...enrichedCanceled.map(markCohost));
 
       setUpcoming(enrichedUpcoming);
       setCanceled(enrichedCanceled);
@@ -123,13 +151,15 @@ export function EventsPage({
       // Fetch trips in the background
       try {
         const allTrips = await fetchAllTrips();
-        const tripsWithMeta = await Promise.all(
-          allTrips.map(async (t) => {
-            const days = await fetchTripDays(t.id);
-            const stopCounts = await Promise.all(days.map((d) => fetchStops(d.id).then((st) => st.length)));
-            return { ...t, dayCount: days.length, totalStops: stopCounts.reduce((a, b) => a + b, 0) };
-          })
-        );
+        const tripDays = await Promise.all(allTrips.map((t) => fetchTripDays(t.id)));
+        // All the trips' day stops in one go, instead of one request per day.
+        const dayIds = tripDays.flat().map((d) => d.id);
+        const dayStops = dayIds.length ? await fetchStopCounts(dayIds) : new Map<string, number>();
+        const tripsWithMeta = allTrips.map((t, i) => ({
+          ...t,
+          dayCount: tripDays[i].length,
+          totalStops: tripDays[i].reduce((sum, d) => sum + (dayStops.get(d.id) ?? 0), 0),
+        }));
         setTrips(tripsWithMeta);
       } catch {
         // ignore trip fetch errors
@@ -143,6 +173,9 @@ export function EventsPage({
   useEffect(() => {
     void load();
   }, [load]);
+  // Quietly up to date when the signal comes back or the app is reopened.
+  useRefreshOnReturn(() => { void load(); });
+  const online = useOnline();
 
   const handleCancel = async () => {
     if (!confirmId) return;
@@ -162,57 +195,52 @@ export function EventsPage({
     }
   };
 
+  const past = [...canceled].sort((a, b) => b.date.localeCompare(a.date));
+  const chooseDay = (date: string | null) => {
+    setSelectedDate(date);
+    // A day whose events are all past or canceled opens that list.
+    if (date && past.some((p) => p.date === date) && !upcoming.some((p) => p.date === date)) setPastOpen(true);
+  };
+  useEffect(() => {
+    if (!selectedDate) return;
+    // After the month has folded away and the list is in its final place.
+    const t = window.setTimeout(() => listRef.current?.querySelector(`[data-date="${selectedDate}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
+    return () => window.clearTimeout(t);
+  }, [selectedDate]);
+
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
+  // Only the soonest event says "Next up".
+  const today = localDate();
+  const nextId = upcoming.find((p) => p.date >= today)?.id;
+  const tag = (label: string) => (
+    <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
+  );
+
+  // Past and canceled events have nothing left to cancel.
+  const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id);
   const renderPlanCard = (p: PlanWithMeta) => (
-    <div
-      key={p.id}
-      className="relative flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition-all hover:border-input"
-    >
-      <button
+    <div key={p.id} data-date={p.date} className={`relative scroll-mt-24 ${p.date === selectedDate ? 'rounded-lg ring-2 ring-ring' : ''}`}>
+      <EventCard
+        compact
+        hasAction={canCancel(p)}
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.98]"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate font-bold text-foreground">{p.title}</h3>
-            {p.isGuest && (
-              <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
-                Guest
-              </span>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays size={14} className="text-muted-foreground" />
-              {parseLocalDate(p.date).toLocaleDateString('en-AU', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={14} className="text-muted-foreground" /> {p.stopCount} stop{p.stopCount === 1 ? '' : 's'}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Users size={14} className="text-muted-foreground" />
-              {p.confirmedCount}/{p.rsvpTotal} confirmed
-            </span>
-          </div>
-        </div>
-        <ChevronRight size={20} className="shrink-0 text-muted-foreground" />
-      </button>
-      {p.isGuest ? (
-        <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center">
-          <Users size={15} className="text-muted-foreground" />
-        </div>
-      ) : (
+        // Under Today the date goes without saying.
+        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : p.date === today && !p.canceled ? undefined : eventDay(p.date)}
+        tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
+        title={p.title}
+        isPublic={p.guests_can_invite !== false}
+        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+        going={p.going}
+        coverUrl={p.cover_url}
+      />
+      {canCancel(p) && (
         <button
           onClick={() => setConfirmId(p.id)}
           aria-label="Cancel event"
-          className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft hover:text-destructive-text active:scale-90"
+          className="absolute right-8 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft active:scale-90"
         >
           <Trash2 size={15} />
         </button>
@@ -220,56 +248,33 @@ export function EventsPage({
     </div>
   );
 
+  const tripDates = (t: TripWithMeta) => {
+    const last = parseLocalDate(t.start_date);
+    last.setDate(last.getDate() + t.num_days - 1);
+    return t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(localDate(last))}` : eventDay(t.start_date);
+  };
+
   const renderTripCard = (t: TripWithMeta) => (
-    <div
+    <EventCard
+      compact
       key={t.id}
-      className="relative flex items-center gap-3 rounded-lg border-2 border-border bg-card p-4 transition-all hover:border-input"
-    >
-      <button
-        onClick={() => navigate(`/trip/${t.id}`)}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.98]"
-      >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-background">
-          <Compass size={18} className="text-muted-foreground" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate font-bold text-foreground">{t.name}</h3>
-            <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">
-              Trip
-            </span>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={14} className="text-muted-foreground" /> {t.destination}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays size={14} className="text-muted-foreground" />
-              {parseLocalDate(t.start_date).toLocaleDateString('en-AU', {
-                day: 'numeric',
-                month: 'short',
-              })}
-              {t.num_days > 1 && (
-                <> — {new Date(parseLocalDate(t.start_date).getTime() + (t.num_days - 1) * 86400000).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</>
-              )}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Compass size={14} className="text-muted-foreground" /> {t.dayCount} day{t.dayCount === 1 ? '' : 's'} · {t.totalStops} stop{t.totalStops === 1 ? '' : 's'}
-            </span>
-          </div>
-        </div>
-        <ChevronRight size={20} className="shrink-0 text-muted-foreground" />
-      </button>
-    </div>
+      onClick={() => navigate(`/trip/${t.id}`)}
+      badge={tripDates(t)}
+      tags={tag('Trip')}
+      title={t.name}
+      meta={[t.destination, `${t.dayCount} day${t.dayCount === 1 ? '' : 's'}`, `${t.totalStops} stop${t.totalStops === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+      icon={Compass}
+    />
   );
 
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 pr-24"><h1 className="text-title">Events</h1><div className="flex gap-1 rounded-md bg-muted p-1"><button className={`min-h-11 rounded-sm px-4 text-small ${calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={calendarView} onClick={() => setCalendarView(true)}>Month</button><button className={`min-h-11 rounded-sm px-4 text-small ${!calendarView ? 'bg-card text-primary-text' : 'text-muted-foreground'}`} aria-pressed={!calendarView} onClick={() => { setCalendarView(false); setSelectedDate(null); }}>List</button></div></div>
-        {calendarView && <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={setSelectedDate} />}
-        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-primary" onClick={onPlan}>Start planning</button></div>}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={onPlan}><Plus size={17} />New</button>}</div>
+        <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
+        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={onPlan}>Start planning</button></div>}
 
+        {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading...</p>
         ) : failed && upcoming.length === 0 && canceled.length === 0 ? (
@@ -283,46 +288,37 @@ export function EventsPage({
                 </p>
               </div>
             ) : (
-              <>
+              <div ref={listRef} className="space-y-6">
+                {groupEvents(upcoming).map((group) => (
+                  <section key={group.label} aria-label={group.label}>
+                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h2>
+                    <div className="listing-grid">{group.events.map(renderPlanCard)}</div>
+                  </section>
+                ))}
+
+                {upcoming.length === 0 && trips.length === 0 && (
+                  <p className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">No upcoming events.</p>
+                )}
+
                 {trips.length > 0 && (
-                  <div className="listing-grid mb-6">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Trips
-                    </h2>
-                    {trips.map(renderTripCard)}
-                  </div>
+                  <section aria-label="Trips">
+                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Trips</h2>
+                    <div className="listing-grid">{trips.map(renderTripCard)}</div>
+                  </section>
                 )}
 
-                {upcoming.length > 0 && (
-                  <div className="listing-grid">
-                    {trips.length > 0 && (
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                        Single Events
-                      </h2>
-                    )}
-                    {upcoming.filter((p) => !selectedDate || p.date === selectedDate).map(renderPlanCard)}
-                  </div>
+                {/* Folded away until asked for (founder, 10 Dec). */}
+                {past.length > 0 && (
+                  <section aria-label="Past and canceled">
+                    <h2><button type="button" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}
+                      className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      Past & canceled ({past.length})
+                      <ChevronDown size={16} aria-hidden className={`transition-transform ${pastOpen ? 'rotate-180' : ''}`} />
+                    </button></h2>
+                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{past.map(renderPlanCard)}</div>}
+                  </section>
                 )}
-
-                {upcoming.length === 0 && canceled.length > 0 && trips.length === 0 && (
-                  <div className="rounded-lg border border-border bg-card p-8 text-center">
-                    <p className="text-sm text-muted-foreground">
-                      No upcoming events. Canceled events shown below.
-                    </p>
-                  </div>
-                )}
-
-                {canceled.length > 0 && (
-                  <div className="mt-8">
-                    <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Past & canceled
-                    </h2>
-                    <div className="space-y-3 opacity-60">
-                      {canceled.filter((p) => !selectedDate || p.date === selectedDate).map(renderPlanCard)}
-                    </div>
-                  </div>
-                )}
-              </>
+              </div>
             )}
           </>
         )}

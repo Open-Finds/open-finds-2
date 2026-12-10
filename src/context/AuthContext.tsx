@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, fetchProfile, fetchPremiumUnlocked, claimDeviceRows, arrivedFromPasswordReset, type AppRole, type SubscriptionTier } from '../lib/supabase';
 import { setMonitoringUser } from '../lib/monitoring';
-import { setCacheOwner } from '../lib/cache';
+import { clearCache, setCacheOwner } from '../lib/cache';
 
 type AuthContextType = {
   session: Session | null;
@@ -64,6 +64,9 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
   const [isVenuePartner, setIsVenuePartner] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(arrivedFromPasswordReset);
 
+  /** Whose profile is on screen. A failed reload for the same person keeps it instead of starting them over. */
+  const profileUser = useRef<string | null>(null);
+
   const loadProfile = async (userId: string) => {
     try {
       const profile = await fetchProfile(userId);
@@ -77,7 +80,11 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       setPremiumUnlocked(await fetchPremiumUnlocked().catch(() => false));
       setIsVenuePartner(profile?.is_venue_partner ?? false);
       setRole(profile?.role ?? 'user');
+      profileUser.current = userId;
     } catch {
+      // Coming back to the app, the network is often not ready yet. Treating that as a new account
+      // replayed the walkthrough, which sent the user to Home and cleared their plan draft.
+      if (profileUser.current === userId) return;
       setOnboardingCompletedState(false);
       setDietaryPreferences([]);
       setSubscriptionTier('free');
@@ -128,8 +135,13 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       if (event === 'SIGNED_OUT') setPasswordRecovery(false);
       setSession(s);
       setMonitoringUser(s?.user.id ?? null);
-      setCacheOwner(s?.user.id ?? null);
-      setProfileLoaded(false);
+      // Signing out empties the copy kept on the phone; a new account replaces it.
+      if (event === 'SIGNED_OUT') clearCache(); else setCacheOwner(s?.user.id ?? null);
+      // The same person again (a refreshed sign-in when coming back to the app) keeps the screen as it is.
+      const samePerson = !!s?.user.id && s.user.id === profileUser.current;
+      if (samePerson && event === 'TOKEN_REFRESHED') return;
+      if (!samePerson) setProfileLoaded(false);
+      if (!s?.user.id) profileUser.current = null;
       (async () => {
         if (s?.user.id && !compact) {
           await loadProfile(s.user.id);

@@ -184,7 +184,7 @@ describe('unified planner interactions', () => {
       expect(screen.getByRole('button', { name: 'Remove Fixture Café 0' })).toBeInTheDocument();
     }
     expect(within(screen.getByRole('heading', { name: 'Make it your event' }).closest('section')!).queryByLabelText('Starting location')).not.toBeInTheDocument();
-  });
+  }, 20_000); // Clicks through 60 limits: over 5s when the whole suite runs at once.
   it('supports keyboard reorder on drag handles and displays separate per-leg estimates', async () => {
     renderPlanner(); const user = await start();
     for (let i = 0; i < 2; i++) await user.click(screen.getAllByRole('button', { name: 'Add to itinerary' })[0]);

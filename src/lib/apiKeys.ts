@@ -278,10 +278,13 @@ export async function findVenueAddress(
   }
 }
 
-/** A Google place the user can choose from. Chosen by the user, so it is not verified by the app. */
-export type GooglePlaceChoice = { name: string; address: string; lat: number; lon: number; type?: VenueType | null };
+/**
+ * A Google place the user can choose from. Chosen by the user, so it is not verified by the app.
+ * `venueToken` is resolve-place's signed note of Google's details, used to link the save to the shared venue.
+ */
+export type GooglePlaceChoice = { name: string; address: string; lat: number; lon: number; type?: VenueType | null; venueToken?: string };
 
-export type VerifiedPlace = { name: string; address: string; lat: number; lon: number; type?: VenueType | null };
+export type VerifiedPlace = { name: string; address: string; lat: number; lon: number; type?: VenueType | null; venueToken?: string };
 
 /**
  * A name+address check: `match` only when Google confirmed exactly one place.
@@ -341,13 +344,14 @@ export async function verifyVenuePlace(
  * "Change location": Google places matching what the user typed. Nothing is
  * verified or saved by this; the user picks one place and then confirms the save.
  */
-export async function searchGooglePlaces(query: string, attemptId?: string): Promise<GooglePlaceChoice[]> {
+export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null, limit?: number): Promise<GooglePlaceChoice[]> {
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
-      body: JSON.stringify({ search: true, query, ...(attemptId ? { attempt_id: attemptId } : {}) }),
+      // `near`: the phone's rough position, only to rank nearby places first.
+      body: JSON.stringify({ search: true, query, ...(near ? { near } : {}), ...(attemptId ? { attempt_id: attemptId } : {}), ...(limit ? { limit } : {}) }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {
@@ -359,7 +363,23 @@ export async function searchGooglePlaces(query: string, attemptId?: string): Pro
     .map((c: GooglePlaceChoice) => ({ ...c, address: tidyAddress(c.address) }));
 }
 
+// Each place is looked up once per phone: Google lookups are limited (staging: 20 a day).
+const GEOCODE_CACHE = 'unsaved:geocode-cache';
+function cachedGeocode(address: string): { lat: number; lon: number } | null {
+  try { return (JSON.parse(localStorage.getItem(GEOCODE_CACHE) ?? '{}') as Record<string, { lat: number; lon: number }>)[address.trim().toLowerCase()] ?? null; } catch { return null; }
+}
+function rememberGeocode(address: string, coord: { lat: number; lon: number }) {
+  try {
+    const all = JSON.parse(localStorage.getItem(GEOCODE_CACHE) ?? '{}') as Record<string, { lat: number; lon: number }>;
+    const keys = Object.keys(all);
+    if (keys.length >= 100) delete all[keys[0]];
+    all[address.trim().toLowerCase()] = coord;
+    localStorage.setItem(GEOCODE_CACHE, JSON.stringify(all));
+  } catch { /* optional */ }
+}
 export async function geocodeAddress(address: string): Promise<{ lat: number; lon: number } | null> {
+  const known = cachedGeocode(address);
+  if (known) return known;
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/geocode`, {
       method: 'POST',
@@ -369,6 +389,7 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; lo
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.lat == null || data?.lon == null) return null;
+    rememberGeocode(address, { lat: data.lat, lon: data.lon });
     return { lat: data.lat, lon: data.lon };
   } catch {
     return null;
@@ -395,12 +416,13 @@ export async function fetchPickedPlace(placeId: string): Promise<PickedPlace | n
 }
 
 /** Addresses (and places) matching what's been typed so far, nearest first when `near` is known. Empty on any failure. */
+let suggestUnavailable = false;
 export async function suggestAddresses(
   input: string,
   near?: { lat: number; lon: number } | null,
   signal?: AbortSignal,
 ): Promise<AddressSuggestion[]> {
-  if (input.trim().length < 3) return [];
+  if (input.trim().length < 3 || suggestUnavailable) return [];
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/address-suggest`, {
       method: 'POST',
@@ -408,6 +430,8 @@ export async function suggestAddresses(
       body: JSON.stringify({ input, lat: near?.lat, lon: near?.lon }),
       signal,
     });
+    // Not deployed here (staging): stop asking on every keystroke.
+    if (res.status === 404) suggestUnavailable = true;
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.suggestions) ? data.suggestions as AddressSuggestion[] : [];
@@ -423,6 +447,22 @@ export async function suggestAddresses(
  */
 const photoQueue: (() => void)[] = [];
 let photoRunning = 0;
+/** Quick Find: a photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
+export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+      method: 'POST',
+      headers: await edgeAuthHeaders(),
+      body: JSON.stringify({ venue_token: venueToken }),
+    });
+    if (!res.ok) return null;
+    const url = (await res.json())?.url;
+    return typeof url === 'string' && url.startsWith('https://') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchVenuePhoto(venueId: string, refresh = false): Promise<string | null> {
   if (photoRunning >= 3) await new Promise<void>((resolve) => photoQueue.push(resolve));
   photoRunning++;

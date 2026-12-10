@@ -7,7 +7,6 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   nightlife: 'Nightlife', outdoors: 'Nature',
 };
 export const CATEGORY_SHORT: Record<Category, string> = { ...CATEGORY_LABELS };
-export const CATEGORY_EMOJI: Record<Category, string> = { food: '🍔', dessert: '🍰', cafe: '☕', bar: '🍸', activity: '🎯', nightlife: '🎵', outdoors: '🏞️' };
 export type StorageType = 'food' | 'dessert' | 'bar' | 'activity';
 const key = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim();
 const aliases: Record<string, string> = {

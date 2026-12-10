@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Plus, Pencil, MapPin, Loader2, Store, ShieldCheck, Lock } from 'lucide-react';
 import {
   fetchAdminPartners, fetchMySales, partnerStatus, isManagerRole, isTeam,
@@ -9,7 +10,8 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { PartnerForm } from '../components/PartnerForm';
 import { RatingLine, Stat, StatusBadge, Badge } from '../components/PartnerBits';
-import { money, typeWithIcon } from '../lib/partners';
+import { money } from '../lib/partners';
+import { TypeTag } from '../components/CategoryChips';
 import { LoadError } from '../components/LoadError';
 
 /**
@@ -68,7 +70,7 @@ export function MyVenuesPage() {
       <div className="mx-auto w-full max-w-3xl">
         <div className="mb-1 flex items-center gap-3">
           <Store size={26} className="text-muted-foreground" />
-          <h1 className="text-title text-foreground">Sponsored Venues</h1>
+          <PageTitle>Sponsored Venues</PageTitle>
         </div>
         <p className="mb-5 text-sm text-muted-foreground">Sponsored venues you've signed up, how they're doing, and your commission.</p>
 
@@ -110,7 +112,7 @@ export function MyVenuesPage() {
                             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={12} className="shrink-0 text-muted-foreground" /> <span className="truncate">{p.address}</span></p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <Badge tone="gold">{typeWithIcon(p.type)}</Badge>
+                            <Badge tone="gold"><TypeTag type={p.type} /></Badge>
                             <StatusBadge status={status} />
                           </div>
                         </div>

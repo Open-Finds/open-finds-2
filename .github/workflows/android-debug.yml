@@ -2,7 +2,7 @@ name: Android staging APK
 
 on:
   push:
-    branches: [feature/ai-save-quick-share, feature/staging-reconciliation]
+    branches: [feature/ai-save-quick-share, feature/staging-reconciliation, feature/universal-venues-phase-1, public-venue-page-staging, staging-combined, quick-find, feature/simple-create-plan, feature/calendar-cards]
   workflow_dispatch:
 
 permissions:
@@ -10,12 +10,12 @@ permissions:
 
 jobs:
   apk:
-    if: github.ref == 'refs/heads/feature/ai-save-quick-share' || github.ref == 'refs/heads/feature/staging-reconciliation'
+    if: github.ref == 'refs/heads/feature/ai-save-quick-share' || github.ref == 'refs/heads/feature/staging-reconciliation' || github.ref == 'refs/heads/feature/universal-venues-phase-1' || github.ref == 'refs/heads/public-venue-page-staging' || github.ref == 'refs/heads/staging-combined' || github.ref == 'refs/heads/quick-find' || github.ref == 'refs/heads/feature/simple-create-plan' || github.ref == 'refs/heads/feature/calendar-cards'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       VITE_SUPABASE_URL: https://crpkzysdtnoomzimibhe.supabase.co
-      VITE_STAGING_RECOMMENDATION_ORIGIN: ${{ vars.UNSAVED_STAGING_RECOMMENDATION_ORIGIN || 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app' }}
+      VITE_STAGING_RECOMMENDATION_ORIGIN: ${{ vars.UNSAVED_STAGING_RECOMMENDATION_ORIGIN || 'https://theunsaved-git-feature-ai-save-quick-share-date-planner.vercel.app' }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.UNSAVED_STAGING_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -146,8 +146,15 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: bash gradlew --no-daemon :app:assembleDebug
+      - name: Remove the signing key file
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_PATH:-}" ]]; then rm -f "$ANDROID_KEYSTORE_PATH"; fi
       - name: Verify and prepare APK
         shell: bash
+        env:
+          ANDROID_STAGING_CERT_SHA256: ${{ vars.ANDROID_STAGING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           apk=android/app/build/outputs/apk/debug/app-debug.apk
@@ -156,12 +163,19 @@ jobs:
           # Signed with our own permanent key, never the throwaway debug key a runner makes.
           if grep -q 'CN=Android Debug' "$RUNNER_TEMP/signing.txt"; then echo "::error::The APK was signed with the throwaway debug key."; exit 1; fi
           grep 'certificate SHA-256 digest' "$RUNNER_TEMP/signing.txt"
+          # The approved staging key (repository variable): a different key could not update the installed app.
+          if [[ -n "$ANDROID_STAGING_CERT_SHA256" ]]; then
+            expected=$(printf '%s' "$ANDROID_STAGING_CERT_SHA256" | tr 'A-F' 'a-f' | tr -d ': ')
+            actual=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2)}' "$RUNNER_TEMP/signing.txt" | tr -d ' :')
+            if [[ "$actual" != "$expected" ]]; then echo "::error::The APK signing key does not match the approved staging key."; exit 1; fi
+          fi
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='com.example.openfinds2.staging'" "$RUNNER_TEMP/badging.txt"
           grep -o "versionCode='[0-9]*'" "$RUNNER_TEMP/badging.txt"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'android.intent.action.SEND' "$RUNNER_TEMP/manifest.txt"
           grep -q 'text/plain' "$RUNNER_TEMP/manifest.txt"
+          grep -q 'android.permission.ACCESS_COARSE_LOCATION' "$RUNNER_TEMP/manifest.txt"
           python - "$apk" <<'PY'
           import base64
           import json
