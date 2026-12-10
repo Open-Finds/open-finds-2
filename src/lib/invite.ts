@@ -36,6 +36,8 @@ export function appBase(): string {
     const origin = recommendationOrigin(true, import.meta.env.VITE_RECOMMENDATION_ORIGIN, import.meta.env.VITE_STAGING_RECOMMENDATION_ORIGIN);
     return origin ? origin + '/' : '';
   }
+  // The Android app runs on https://localhost, which is useless to anyone it's sent to.
+  if (Capacitor.getPlatform() === 'android') return `${APP_URL}/`;
   const { hostname, origin, pathname } = window.location;
   return hostname.endsWith('.vercel.app') ? `${APP_URL}/` : `${origin}${pathname}`;
 }

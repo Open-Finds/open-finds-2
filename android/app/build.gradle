@@ -13,7 +13,7 @@ android {
         // The build number rises on every GitHub build (the run number), so a new APK can update the one already installed.
         versionCode buildNumber
         versionName "1.0." + buildNumber
-        manifestPlaceholders = [appLabel: "The Unsaved"]
+        manifestPlaceholders = [appLabel: "The Unsaved", authScheme: "theunsaved"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +22,7 @@ android {
         }
     }
     signingConfigs {
-        // The permanent staging key. GitHub supplies it from repository secrets; it is never stored in the project.
+        // The permanent signing key (staging and live). GitHub supplies it from repository secrets; it is never stored in the project.
         staging {
             def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
             if (keystorePath) {
@@ -37,9 +37,11 @@ android {
         debug {
             if (System.getenv("ANDROID_KEYSTORE_PATH")) signingConfig signingConfigs.staging
             applicationIdSuffix ".staging"
-            manifestPlaceholders = [appLabel: "The Unsaved Staging"]
+            manifestPlaceholders = [appLabel: "The Unsaved Staging", authScheme: "theunsaved-staging"]
         }
         release {
+            // The same permanent key, so a new live APK can update the one installed.
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) signingConfig signingConfigs.staging
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

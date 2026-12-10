@@ -31,8 +31,39 @@ public class UnsavedSharePlugin extends Plugin {
     private static final String PLAN_ACTION = "com.example.openfinds2.OPEN_SHARED_PLAN";
     private static final AtomicReference<String> pendingPlan = new AtomicReference<>();
 
+    /** Where Google sign-in in the phone's browser came back to (<scheme>://auth?...), until the sign-in page takes it. */
+    private static final AtomicReference<String> pendingAuth = new AtomicReference<>();
+
+    @Override
+    public void load() {
+        // The app was closed while the browser was open: it starts on the sign-in's own address.
+        rememberAuth(getActivity().getIntent());
+    }
+
+    private boolean rememberAuth(Intent intent) {
+        if (getActivity() instanceof ShareActivity || intent == null || intent.getData() == null
+                || !Intent.ACTION_VIEW.equals(intent.getAction()) || !"auth".equals(intent.getData().getHost())) return false;
+        String value = intent.getData().toString();
+        // Taken once: a restarted screen must not try the same sign-in again.
+        intent.setData(null);
+        if (value.length() > 4000) return false;
+        pendingAuth.set(value);
+        return true;
+    }
+
+    @PluginMethod
+    public void takeAuth(PluginCall call) {
+        JSObject result = new JSObject();
+        if (!(getActivity() instanceof ShareActivity)) result.put("value", pendingAuth.getAndSet(null));
+        call.resolve(result);
+    }
+
     @Override
     protected void handleOnNewIntent(Intent intent) {
+        if (rememberAuth(intent)) {
+            notifyListeners("auth", new JSObject());
+            return;
+        }
         if (getActivity() instanceof ShareActivity) {
             notifyListeners("incoming", new JSObject());
         } else if (intent != null && PLAN_ACTION.equals(intent.getAction())) {

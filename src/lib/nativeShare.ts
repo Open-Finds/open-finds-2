@@ -12,8 +12,10 @@ export const nativeShare = registerPlugin<{
   dismiss(options: { id: string }): Promise<void>;
   openPlan(options: { id: string; value: string }): Promise<void>;
   takePlan(): Promise<{ value?: string }>;
+  /** The address Google/Facebook sign-in came back to the app with, once. */
+  takeAuth(): Promise<{ value?: string }>;
   working(options: { id: string; working: boolean }): Promise<void>;
   background(options: { id: string }): Promise<{ moved: boolean }>;
   ready(options: { id: string; found: boolean }): Promise<void>;
-  addListener(event: 'incoming' | 'plan' | 'close', listener: () => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'incoming' | 'plan' | 'close' | 'auth', listener: () => void): Promise<{ remove(): Promise<void> }>;
 }>('UnsavedShare');

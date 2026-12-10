@@ -71,3 +71,9 @@ it('live links use theunsaved.app without www', async () => {
   expect(APP_URL).toBe('https://theunsaved.app');
   expect(recommendationOrigin(false, undefined, undefined)).toBe('https://theunsaved.app');
 });
+
+it('sends the real website link from the live Android app, never https://localhost', () => {
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://wfrlkifdlgmlbffumglt.supabase.co');
+  vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+  expect(getShareUrl('plan-id')).toBe('https://theunsaved.app/e/plan-id');
+});

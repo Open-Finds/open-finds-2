@@ -1,6 +1,8 @@
 import { BRAND } from '../lib/brand';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { nativeShare } from '../lib/nativeShare';
 import { Mail, Lock, Eye, EyeOff, LogIn, UserPlus, User, AtSign, Check, X, Loader2, ChevronLeft } from 'lucide-react';
 import {
   signIn,
@@ -70,6 +72,23 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
     return () => { live = false; };
   }, [compact]);
 
+  // The Android app: Google sign-in happens in the phone's browser, which then reopens the app here.
+  useEffect(() => {
+    if (compact || Capacitor.getPlatform() !== 'android') return;
+    let live = true;
+    const finish = async () => {
+      try {
+        const { finishNativeSignIn } = await import('../lib/nativeAuth');
+        await finishNativeSignIn();
+      } catch (err) {
+        if (live) setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
+      }
+    };
+    void finish();
+    const listener = nativeShare.addListener('auth', () => { void finish(); });
+    return () => { live = false; void listener.then((l) => l.remove()).catch(() => {}); };
+  }, [compact]);
+
   // An expired email link leaves #error=… in the address; tidy it once shown.
   useEffect(() => {
     if (authLinkError) window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -102,7 +121,8 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
     setLoading(true);
     setError(null);
     try {
-      await signInWithProvider(provider); // leaves the page on success
+      await signInWithProvider(provider); // leaves the page on success, except in the Android app
+      if (Capacitor.getPlatform() === 'android') setLoading(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
       setLoading(false);
