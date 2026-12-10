@@ -11,6 +11,7 @@ export function StopCard({
   onSaved,
   onRemove,
   canEdit = true,
+  untimed = false,
 }: {
   stop: Stop;
   index: number;
@@ -18,6 +19,8 @@ export function StopCard({
   /** Shown as "Remove stop" while editing; leave out when the stop can't be removed. */
   onRemove?: () => Promise<void>;
   canEdit?: boolean;
+  /** An all-day event's stop: no time to show. */
+  untimed?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [time, setTime] = useState(stop.time);
@@ -71,7 +74,7 @@ export function StopCard({
       <div className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
         <StopPhoto url={stop.photo_url} number={index + 1} />
         <div className="min-w-0">
-          <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(stop.time)}</p>
+          {!untimed && <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(stop.time)}</p>}
           <h3 className="truncate text-label text-foreground">{stop.name}</h3>
           <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
           <CheckItOut link={stop.vibe_link} variant="pill" className="mt-1.5" />

@@ -436,7 +436,7 @@ export function FriendsPage() {
                             <button
                               onClick={() => setSharing(c)}
                               aria-label={`Add friends to ${c.name}`}
-                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary-text transition-colors hover:bg-muted"
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-info text-info-foreground transition-opacity hover:opacity-90"
                             >
                               <UserPlus size={16} />
                             </button>
@@ -467,9 +467,9 @@ export function FriendsPage() {
                           <span className="truncate text-sm text-foreground">{c.name}</span>
                           <button
                             onClick={() => setSharing(c)}
-                            className="flex shrink-0 items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium text-foreground transition-all hover:bg-muted active:scale-95"
+                            className="flex shrink-0 items-center gap-1.5 rounded-md bg-info px-3 py-1.5 text-xs font-medium text-info-foreground transition-all hover:opacity-90 active:scale-95"
                           >
-                            <UserPlus size={13} className="text-primary-text" /> Add friends
+                            <UserPlus size={13} /> Add friends
                           </button>
                         </div>
                       ))}
