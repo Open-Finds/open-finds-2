@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from './ui/button';
 import { ShareMessageComposer } from './ShareMessageComposer';
-import { publishVenue, sendRecommendationLink, sendRecommendationMessage, shareRecommendationOrigin, type SharedVenue } from '../lib/aiSave';
+import { publishVenue, shareRecommendationOrigin, type SharedVenue } from '../lib/aiSave';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from './ShareLinkStep';
 import { cleanVenueName, fallbackImage } from '../lib/publicRecommendation.js';
@@ -13,8 +13,8 @@ const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venu
 const unverifiedShareLine = 'Address not verified. Your friend will be told to check it before they go.';
 
 /**
- * Quick Share for one venue: the message (written while AI Save was working, or here), the preview card, then two steps:
- * one Share tap sends the message on its own, then the link, so the other app shows it as a preview card. Used by the link and screenshot sheets.
+ * Quick Share for one venue: the message (written while AI Save was working, or here), the preview card, then
+ * one Share tap sends the message with the link, so the other app shows a preview card. Used by the link and screenshot sheets.
  */
 export function QuickSharePanel({ venue, message, onMessage, onBack }: {
   venue: SharedVenue;
@@ -23,12 +23,12 @@ export function QuickSharePanel({ venue, message, onMessage, onBack }: {
   onBack: () => void;
 }) {
   const [shareUrl, setShareUrl] = useState('');
-  const share = useTwoStepShare({ text: (_title, text) => sendRecommendationMessage(text), link: (title, url) => sendRecommendationLink(url, title) });
+  const share = useTwoStepShare({ together: true });
   const busy = share.stage === 'busy';
   /** The message with the venue chips filled in from the verified details. */
   const outgoing = resolveMessage(message, venue);
 
-  // One tap: the message goes first as its own bubble, then the link alone (founder, 8 Dec).
+  // The message and the link go as one message. Sent apart, the link's share menu often never opened and it was lost.
   const send = () => void share.start({
     title: cleanVenueName(venue.name),
     text: outgoing,
