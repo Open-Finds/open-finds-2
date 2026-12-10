@@ -76,7 +76,7 @@ export function AlsoLike({ venue, saved, onOpen }: { venue: SavedVenue; saved: S
                 <VenueThumb venueId={v.id} type={v.type} photoUrl={v.photo_url} checked canFetch={false} className="absolute inset-0 size-full rounded-none" />
               </span>
               <span className="mt-2 block truncate text-small font-bold">{v.name}</span>
-              <span className="block truncate text-caption normal-case tabular-nums text-muted-foreground">{distanceLabel(km)} · {suburbOf(v.address)}</span>
+              <span className="block truncate text-small tabular-nums text-muted-foreground">{distanceLabel(km)} · {suburbOf(v.address)}</span>
             </button>
           </li>
         ))}
