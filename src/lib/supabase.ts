@@ -6,7 +6,7 @@ import { addLocalSavedPlan, readLocalSavedPlans, removeLocalSavedPlan } from './
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const stagingEmailRedirect = supabaseUrl === 'https://crpkzysdtnoomzimibhe.supabase.co'
-  ? 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app/'
+  ? 'https://theunsaved-git-feature-ai-save-quick-share-date-planner.vercel.app/'
   : undefined;
 
 // Catches Safari private-mode SecurityError so the app never crashes on startup,

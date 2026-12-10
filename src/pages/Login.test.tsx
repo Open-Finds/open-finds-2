@@ -27,7 +27,7 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ session: mocks.session, refreshProfile: mocks.refreshProfile }),
 }));
 
-const stagingHome = 'https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app/';
+const stagingHome = 'https://theunsaved-git-feature-ai-save-quick-share-date-planner.vercel.app/';
 
 describe('staging email authentication', () => {
   it('waits for verification and preserves the profile choices for completion after sign-in', async () => {

@@ -155,7 +155,7 @@ it held only a local address (`http://127.0.0.1:5176`), so the Vercel test site 
 anything: the browser blocked every request ("AI Save is temporarily unavailable"; the app now says
 it can't reach the server). Whenever it is edited, paste the full list, comma-separated:
 
-- `https://open-finds-2-bnuk-git-feature-ai-save-quick-share-date-planner.vercel.app` (the public test site)
+- `https://theunsaved-git-feature-ai-save-quick-share-date-planner.vercel.app` (the public test site)
 - `https://localhost` (the Android app)
 - any local address still in use for testing, e.g. `http://127.0.0.1:5176`
 
