@@ -4,7 +4,7 @@ name: Android live APK
 # start it from the Actions page (it builds the branch picked there).
 on:
   push:
-    branches: [feature/live-apk]
+    branches: [feature/live-apk, feature/middle-menu-button]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   apk:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/live-apk'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/live-apk' || github.ref == 'refs/heads/feature/middle-menu-button'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
