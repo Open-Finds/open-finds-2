@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
 import { normalizeTags } from './taxonomy';
 import { existingPlanKey, planKey } from './myRsvp';
 import { addLocalSavedPlan, readLocalSavedPlans, removeLocalSavedPlan } from './savedPlans';
@@ -11,7 +12,7 @@ const stagingEmailRedirect = supabaseUrl === 'https://crpkzysdtnoomzimibhe.supab
 
 // Catches Safari private-mode SecurityError so the app never crashes on startup,
 // while still persisting sessions normally in regular browsers.
-const safeStorage = {
+export const safeStorage = {
   getItem: (key: string): string | null => {
     try { return localStorage.getItem(key); } catch { return null; }
   },
@@ -140,7 +141,8 @@ export async function signIn(email: string, password: string) {
 export async function sendPasswordReset(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     // No hash route here: the reset link appends its own #access_token=….
-    redirectTo: stagingEmailRedirect ?? `${window.location.origin}/`,
+    // The Android app's own address (https://localhost) can't be opened from an email.
+    redirectTo: stagingEmailRedirect ?? (Capacitor.getPlatform() === 'android' ? 'https://theunsaved.app/' : `${window.location.origin}/`),
   });
   if (error) throw error;
 }
@@ -168,6 +170,10 @@ export async function fetchEnabledSignInProviders(): Promise<Set<OAuthProvider>>
 
 /** Leaves for Google/Facebook; the session is picked up from the URL on return. */
 export async function signInWithProvider(provider: OAuthProvider) {
+  if (Capacitor.getPlatform() === 'android') {
+    const { startNativeSignIn } = await import('./nativeAuth');
+    return startNativeSignIn(provider);
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {

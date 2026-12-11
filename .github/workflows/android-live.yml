@@ -1,0 +1,113 @@
+name: Android live APK
+
+# The real app: live data, installs beside the staging app. Never runs by itself on main:
+# start it from the Actions page (it builds the branch picked there).
+on:
+  push:
+    branches: [feature/live-apk]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/live-apk'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VITE_SUPABASE_URL: https://wfrlkifdlgmlbffumglt.supabase.co
+      # The public client key, the same one theunsaved.app sends to every visitor. Not a secret.
+      VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndmcmxraWZkbGdtbGJmZnVtZ2x0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI3MzE5NTUsImV4cCI6MjA5ODMwNzk1NX0.6Ibme58mJRi1pliJOFxe6Vh38fNK0rQl9MXNN1hs2WI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install dependencies and build the live web bundle
+        run: |
+          npm ci
+          npm run build
+          npx --no-install cap sync android
+      - name: Prepare Android SDK 35
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" ||
+                ! -x "$sdk/build-tools/35.0.0/apksigner" ||
+                ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)
+            test -n "$manager"
+            "$manager" "--sdk_root=$sdk" 'platforms;android-35' 'build-tools;35.0.0' 'build-tools;34.0.0'
+          fi
+      - name: Prepare the permanent signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo "::error::Add the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets. Without them every build gets a new key and cannot update the installed app."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/live.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/live.keystore" >> "$GITHUB_ENV"
+      - name: Assemble signed live APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: bash gradlew --no-daemon :app:assembleRelease
+      - name: Remove the signing key file
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_PATH:-}" ]]; then rm -f "$ANDROID_KEYSTORE_PATH"; fi
+      - name: Verify and prepare APK
+        shell: bash
+        env:
+          CERT: ${{ vars.ANDROID_STAGING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/signing.txt"
+          expected=$(printf '%s' "$CERT" | tr 'A-F' 'a-f' | tr -d ': ')
+          actual=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2)}' "$RUNNER_TEMP/signing.txt" | tr -d ' :')
+          if [[ -z "$expected" || "$actual" != "$expected" ]]; then echo "::error::The APK is not signed with the approved key."; exit 1; fi
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep "package: name='com.example.openfinds2'" "$RUNNER_TEMP/badging.txt"
+          grep "application-label:'The Unsaved'" "$RUNNER_TEMP/badging.txt"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/badging.txt"; then echo "::error::The live APK must not be debuggable."; exit 1; fi
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -q 'android.intent.action.SEND' "$RUNNER_TEMP/manifest.txt"
+          grep -q '"theunsaved"' "$RUNNER_TEMP/manifest.txt"
+          python - "$apk" <<'PY'
+          import re
+          import sys
+          import zipfile
+
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              bundle = b"\n".join(apk.read(name) for name in apk.namelist()
+                                  if name.startswith("assets/public/") and name.endswith(".js"))
+          if b"https://wfrlkifdlgmlbffumglt.supabase.co" not in bundle:
+              raise SystemExit("Live origin missing from packaged web bundle")
+          if re.search(rb"(?:sk-or-v1-[a-fA-F0-9]{64}|AIza[A-Za-z0-9_-]{35}|sb_secret_[A-Za-z0-9_-]+)", bundle):
+              raise SystemExit("A private credential pattern was found in the packaged web bundle")
+          PY
+          mkdir -p artifact
+          cp "$apk" artifact/the-unsaved.apk
+          (cd artifact && sha256sum the-unsaved.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-unsaved-live
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 14
