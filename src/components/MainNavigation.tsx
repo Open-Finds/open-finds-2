@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Home, CalendarDays, Bookmark, ChevronLeft, ChevronRight, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, ChevronsLeft, ChevronsRight, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
 import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
@@ -132,23 +132,31 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
     if (by === 0 && index === active) onChoose(wheel[index].id); else turn(by);
   };
 
-  // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
+  // Where each button sits: a wider gap beside the orange circle, then even steps, with room for the arrows at the edges.
   const reach = Math.min(half, 240);
-  const near = reach * 0.36;
-  const step = (reach - 26 - near) / 2;
+  const near = reach * 0.33;
+  const step = (reach - 40 - near) / 2;
   const place = (d: number) => {
     const far = Math.abs(d);
     const x = Math.sign(d) * (far <= 1 ? far * near : near + (far - 1) * step);
     return { x, y: TOP + 20 + SAG * (x / half) ** 2, tilt: Math.atan((2 * SAG * x) / half ** 2) };
   };
 
+  const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
   return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
     {!folded && <>
-      <svg className="arc-band" aria-hidden="true"><path d={`M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG} V300 H-2 Z`} /></svg>
-      <button type="button" className="arc-arrow left-1" aria-label="Previous page" onClick={() => turn(-1)}><span><ChevronLeft size={20} /></span></button>
-      <button type="button" className="arc-arrow right-1" aria-label="Next page" onClick={() => turn(1)}><span><ChevronRight size={20} /></span></button>
+      <svg className="arc-band" aria-hidden="true">
+        <defs><linearGradient id="arc-streak-colour"><stop className="arc-orange" /><stop className="arc-purple" offset="1" /></linearGradient></defs>
+        <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
+        <path className="arc-streak" d={edge} pathLength="100" stroke="url(#arc-streak-colour)" />
+      </svg>
+      {/* Once each way when the menu appears, to show it spins. */}
+      <span className="arc-runner" data-way="right" style={{ offsetPath: `path("${edge}")` }} aria-hidden="true"><ChevronsRight size={24} strokeWidth={3} stroke="url(#arc-streak-colour)" /></span>
+      <span className="arc-runner" data-way="left" style={{ offsetPath: `path("${edge}")` }} aria-hidden="true"><ChevronsLeft size={24} strokeWidth={3} stroke="url(#arc-streak-colour)" /></span>
+      <button type="button" className="arc-arrow left-0" aria-label="Previous page" onClick={() => turn(-1)}><ChevronsLeft size={22} strokeWidth={2.75} /></button>
+      <button type="button" className="arc-arrow right-0" aria-label="Next page" onClick={() => turn(1)}><ChevronsRight size={22} strokeWidth={2.75} /></button>
     </>}
     <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
     {!folded && wheel.map(({ id, label, short, Icon }, index) => {
