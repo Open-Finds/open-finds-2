@@ -46,6 +46,18 @@ it('tapping a page spins it to the middle and opens it', async () => {
   await waitFor(() => expect(middle(nav)).toBe('Calendar'));
 });
 
+it('shoots a line along the arc when the wheel is turned, not before, and not again when the menu comes back', async () => {
+  const { user, nav, phone } = setup();
+  expect(nav.querySelector('canvas')).toBeNull();
+  swipe(nav, -5);
+  expect(nav.querySelector('canvas')).toBeNull();
+  swipe(nav, -60);
+  expect(nav.querySelector('canvas')).not.toBeNull();
+  await user.click(phone.getByRole('button', { name: 'Hide menu' }));
+  await user.click(phone.getByRole('button', { name: 'Show menu' }));
+  expect(nav.querySelector('canvas')).toBeNull();
+});
+
 it('goes round the ends', async () => {
   const { nav, phone, onChange } = setup({ start: 'friends' });
   expect(phone.queryByRole('button', { name: /Previous page|Next page/ })).toBeNull();

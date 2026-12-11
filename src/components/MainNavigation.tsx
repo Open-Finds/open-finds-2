@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Home, CalendarDays, Bookmark, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
-import { ARROW_PX, drawArrow, routeThrough } from '../lib/paintArrow';
-import { PaintArrow, type Moment } from './PaintArrow';
+import { drawDot, drawTrail, routeThrough } from '../lib/edgeTrail';
+import { EdgeCanvas, type Moment } from './EdgeCanvas';
 import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
@@ -51,28 +51,34 @@ function useHalfWidth() {
   return half;
 }
 
-const ARROW_WAIT_S = 0.8;
-const ARROW_RUN_S = 1.57;
-/** How far the arrow's canvas starts above the menu (.arc-nav > canvas), so its wiggle isn't cut off. */
+/** How far the canvas starts above the menu (.arc-nav > canvas). */
 const ABOVE = 20;
-/** When the menu appears, the painted arrow runs along the arc once each way, to show it spins. */
-const alongTheArc: Moment = (ctx, seconds, width) => {
-  const run = (seconds - ARROW_WAIT_S) / ARROW_RUN_S;
-  if (run < 0) return true;
-  if (run >= 2) return false;
-  const points = Array.from({ length: 81 }, (_, i): [number, number] => {
-    const across = i / 40 - 1;
-    return [(width / 2) * (1 + across), ABOVE + TOP + SAG * across ** 2];
-  });
-  const back = run >= 1;
-  const route = routeThrough(back ? points.reverse() : points);
-  drawArrow(ctx, route, (run % 1) * (route.length + ARROW_PX), seconds, back);
+const SHOT_S = 0.9;
+const LINE_PX = 4;
+/** Each turn of the wheel: an orange line grows from the circle to the edge of the screen, the way they swiped, then
+ * disappears from the circle outwards. The purple dot overtakes it on the way. */
+const shootOut = (way: 1 | -1): Moment => (ctx, seconds, width, _height, colour) => {
+  const p = seconds / SHOT_S;
+  if (p >= 1) return false;
+  const half = width / 2;
+  const route = routeThrough(Array.from({ length: 41 }, (_, i): [number, number] => {
+    const out = i / 40;
+    return [half + way * half * out, ABOVE + TOP + SAG * out ** 2];
+  }));
+  const end = route.length + 4;
+  ctx.strokeStyle = colour('--primary');
+  drawTrail(ctx, route, end * Math.max(0, (p - 0.55) / 0.45), end * Math.min(1, p / 0.55), LINE_PX, false);
+  const dot = (p - 0.1) * route.length * 2.4;
+  // Once its trail no longer shows on the far side of the circle.
+  if (dot > 10) drawDot(ctx, route, dot, colour('--ai'), LINE_PX);
   return true;
 };
 
 function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) => void }) {
   const half = useHalfWidth();
   const [folded, setFolded] = useState(false);
+  const [shot, setShot] = useState<{ way: 1 | -1 } | null>(null);
+  const shooting = useMemo(() => shot && shootOut(shot.way), [shot]);
   const [pos, setPosState] = useState(active);
   const position = useRef(active);
   const goal = useRef(active);
@@ -135,6 +141,8 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
     }
     setPos(held.start - dx / STEP_PX);
   };
+  /** Turning on to a page further right moves the icons, and the thumb, to the left. */
+  const shoot = (steps: number) => { if (steps) setShot({ way: steps > 0 ? -1 : 1 }); };
   const endDrag = (choose: boolean) => {
     const held = drag.current;
     drag.current = null;
@@ -144,13 +152,14 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
     const turned = position.current - base;
     // A short swipe still counts as one page.
     const steps = Math.round(turned) || (Math.abs(turned) > 0.25 ? Math.sign(turned) : 0);
+    if (choose) shoot(steps);
     spinTo(choose ? base + steps : base, choose);
   };
-  const turn = (by: number) => spinTo(Math.round(goal.current) + by, true);
   const pick = (index: number) => {
     const by = wrap(index - mod(goal.current));
     // Already in the middle: go to the top of that page, as the old menu did.
-    if (by === 0 && index === active) onChoose(wheel[index].id); else turn(by);
+    if (by === 0 && index === active) onChoose(wheel[index].id);
+    else { shoot(by); spinTo(Math.round(goal.current) + by, true); }
   };
 
   // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
@@ -171,7 +180,7 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
       <svg className="arc-band" aria-hidden="true">
         <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
       </svg>
-      <PaintArrow moment={alongTheArc} className="" />
+      {shooting && <EdgeCanvas moment={shooting} className="" />}
     </>}
     <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
     {!folded && wheel.map(({ id, label, short, Icon }, index) => {
@@ -184,7 +193,7 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
         <Icon size={21} /><span>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
       </button>;
     })}
-    <button type="button" className="arc-toggle" aria-expanded={!folded} aria-label={folded ? 'Show menu' : 'Hide menu'} onClick={() => setFolded(!folded)} />
+    <button type="button" className="arc-toggle" aria-expanded={!folded} aria-label={folded ? 'Show menu' : 'Hide menu'} onClick={() => { setFolded(!folded); setShot(null); }} />
   </nav>;
 }
 
