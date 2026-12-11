@@ -7,20 +7,22 @@ afterEach(() => { vi.useRealTimers(); });
 const days = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed')).map((b) => b.textContent);
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
-it('shows one week, opens to the month, and closes again when a day is chosen (founder, 10 Dec)', () => {
+it('shows the whole month first, keeps it open when a day is chosen, and folds to a week (founder, 12 Dec)', () => {
   const onSelect = vi.fn();
-  render(<EventCalendar dates={['2026-12-12']} selected={null} onSelect={onSelect} />);
-  expect(days()).toEqual(['7', '8', '9', '10', '11', '12', '13']);
-  expect(screen.getAllByRole('button', { name: /events planned/ })).toHaveLength(1);
-  click(/December 2026/);
+  const { rerender } = render(<EventCalendar dates={['2026-12-12']} selected={null} onSelect={onSelect} />);
   expect(days()).toHaveLength(31);
+  expect(screen.getAllByRole('button', { name: /events planned/ })).toHaveLength(1);
   click(/^25\/12\/2026/);
   expect(onSelect).toHaveBeenLastCalledWith('2026-12-25');
+  rerender(<EventCalendar dates={['2026-12-12']} selected="2026-12-25" onSelect={onSelect} />);
+  expect(days()).toHaveLength(31);
+  click(/December 2026/);
   expect(days()).toEqual(['21', '22', '23', '24', '25', '26', '27']);
 });
 
 it('moves a week at a time, names the month most of the week is in, and comes back with Today', () => {
   render(<EventCalendar dates={[]} selected={null} onSelect={vi.fn()} />);
+  click(/December 2026/);
   expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
   for (let i = 0; i < 3; i++) click('Next week');
   expect(days()).toEqual(['28', '29', '30', '31', '1', '2', '3']);

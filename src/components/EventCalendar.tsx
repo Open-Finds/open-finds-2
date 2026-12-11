@@ -6,14 +6,13 @@ import { weekStart } from '../lib/eventGroups';
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 /**
- * One week of days above the event list, so the events are on screen straight
- * away (founder, 10 Dec). Tapping the month opens the whole month; choosing a
- * day closes it again.
+ * The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps
+ * the month open; tapping the month folds it to one week.
  */
 export function EventCalendar({ dates, selected, onSelect }: { dates: string[]; selected: string | null; onSelect: (date: string | null) => void }) {
   // Any day in the week (or month) on show.
   const [anchor, setAnchor] = useState(() => new Date());
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const today = localDate();
   const monday = weekStart(anchor);
   // A week over two months goes by the month most of it is in: its Thursday's.
@@ -30,15 +29,16 @@ export function EventCalendar({ dates, selected, onSelect }: { dates: string[]; 
     onSelect(null);
   };
   const toggle = () => {
-    // Opening shows the month named in the heading; closing a month with today in it goes back to this week.
-    setAnchor(open ? (showsToday ? new Date() : first) : first);
+    // Opening shows the month named in the heading. Folding shows the week of the day chosen in this month,
+    // else this week if today is in it, else the month's first week.
+    const chosen = selected ? days.find((d) => localDate(d) === selected) : undefined;
+    setAnchor(open ? (chosen ?? (showsToday ? new Date() : first)) : first);
     setOpen(!open);
   };
   const choose = (day: Date) => {
     const date = localDate(day);
     onSelect(selected === date ? null : date);
     setAnchor(day);
-    setOpen(false);
   };
 
   return <section className="mb-5 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
