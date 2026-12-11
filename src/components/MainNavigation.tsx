@@ -1,140 +1,175 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Home, CalendarDays, Bookmark, Orbit, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Home, CalendarDays, Bookmark, ChevronLeft, ChevronRight, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
 import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
 // (they opened the same planner). The 'discover' view still exists for old links.
 type TabId = AppView | 'quickfind';
-type Tab = { id: TabId; label: string; Icon: LucideIcon | typeof PlanIcon };
+/** `short` is the name on the phone wheel, where seven have to fit side by side. */
+type Tab = { id: TabId; label: string; short?: string; Icon: LucideIcon | typeof PlanIcon };
 const tabs: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'venues', label: 'Saved', Icon: Bookmark },
-  { id: 'quickfind', label: 'Quick Find', Icon: Zap },
+  { id: 'quickfind', label: 'Quick Find', short: 'Find', Icon: Zap },
   // "Calendar", not Plans, next to Create plans (founder, 8 Dec).
   { id: 'events', label: 'Calendar', Icon: CalendarDays },
   // Two people, not +: + means save (founder, 5 Dec).
-  { id: 'planner', label: 'Create plans', Icon: PlanIcon },
+  { id: 'planner', label: 'Create plans', short: 'Create', Icon: PlanIcon },
 ];
 const extras: Tab[] = [
   { id: 'friends', label: 'Friends', Icon: Users },
   { id: 'settings', label: 'Settings', Icon: Settings },
 ];
-// Phones (founder, 11 Dec): the middle button fans out every page. Where each one sits:
-// x from -1 (left edge) to 1 (right edge), y in px above the menu. Pop Market and Discover go here later.
-const fan: { id: TabId; x: number; y: number }[] = [
-  { id: 'home', x: -1, y: 157 },
-  { id: 'venues', x: -0.58, y: 88 },
-  { id: 'friends', x: -0.41, y: 224 },
-  { id: 'quickfind', x: 0, y: 144 },
-  { id: 'settings', x: 0.41, y: 224 },
-  { id: 'events', x: 0.58, y: 88 },
-  { id: 'planner', x: 1, y: 157 },
-];
-const HOLD_MS = 300;
-const SLIDE_PX = 12;
-const isTabId = (id: string | undefined): id is TabId => fan.some((spot) => spot.id === id);
+// Phones (founder, 11 Dec): every page on one arc that spins; the page you're on sits in the orange circle.
+// Pop Market and Discover join here later.
+const wheel: Tab[] = [...tabs, ...extras];
+const COUNT = wheel.length;
+const SPIN_MS = 220;
+/** How far a thumb moves for one page. */
+const STEP_PX = 62;
+const SLOP_PX = 8;
+/** The arc, in px from the top of the menu: its highest point, and how much lower the screen edges are. */
+const TOP = 16;
+const SAG = 30;
 
-export function MainNavigation({ view, onChange, onQuickFind }: { view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [over, setOver] = useState<TabId | null>(null);
-  const middle = useRef<HTMLButtonElement>(null);
-  const firstItem = useRef<HTMLButtonElement>(null);
-  const focusFirst = useRef(false);
-  const hold = useRef<{ x: number; y: number; timer: number; holding: boolean } | null>(null);
-  const skipClick = useRef(false);
+const mod = (n: number) => ((n % COUNT) + COUNT) % COUNT;
+/** The short way round the wheel, from -3.5 to 3.5. */
+const wrap = (n: number) => mod(n + COUNT / 2) - COUNT / 2;
+const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-  const press = (id: TabId) => {
-    setOpen(false);
-    if (id === 'quickfind') onQuickFind(); else onChange(id);
-  };
-  const isCurrent = (id: TabId) => id === view || (id === 'planner' && view === 'discover');
-
-  // Escape is also what the phone's Back button sends (lib/back.ts).
+function useHalfWidth() {
+  const [half, setHalf] = useState(() => (document.documentElement.clientWidth || window.innerWidth) / 2);
   useEffect(() => {
-    if (!open) return;
-    if (focusFirst.current) firstItem.current?.focus();
-    focusFirst.current = false;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      middle.current?.focus();
+    const measure = () => setHalf((document.documentElement.clientWidth || window.innerWidth) / 2);
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  return half;
+}
+
+function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) => void }) {
+  const half = useHalfWidth();
+  const [folded, setFolded] = useState(false);
+  const [pos, setPosState] = useState(active);
+  const position = useRef(active);
+  const goal = useRef(active);
+  const frame = useRef(0);
+  const settle = useRef(0);
+  const drag = useRef<{ x: number; start: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
+  const latest = useRef({ active, onChoose });
+  latest.current = { active, onChoose };
+
+  const setPos = useCallback((next: number) => { position.current = next; setPosState(next); }, []);
+  const spinTo = useCallback((target: number, choose: boolean) => {
+    cancelAnimationFrame(frame.current);
+    window.clearTimeout(settle.current);
+    const from = position.current;
+    goal.current = target;
+    const done = () => {
+      const index = mod(target);
+      goal.current = index;
+      setPos(index);
+      if (!choose || index === latest.current.active) return;
+      latest.current.onChoose(wheel[index].id);
+      // The page did not change (an unsaved plan asked first): go back to where they are.
+      settle.current = window.setTimeout(() => {
+        const now = latest.current.active;
+        if (!drag.current && goal.current !== now) spinTo(goal.current + wrap(now - goal.current), false);
+      }, 500);
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
-  useEffect(() => () => window.clearTimeout(hold.current?.timer), []);
+    if (lessMotion()) { done(); return; }
+    let began: number | undefined;
+    const tick = (now: number) => {
+      began ??= now;
+      const t = (now - began) / SPIN_MS;
+      if (t >= 1) { done(); return; }
+      setPos(from + (target - from) * (1 - (1 - t) ** 3));
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+  }, [setPos]);
+  useEffect(() => () => { cancelAnimationFrame(frame.current); window.clearTimeout(settle.current); }, []);
+  // The page changed some other way (Back, a button on the page): the wheel follows.
+  useEffect(() => {
+    if (!drag.current && mod(goal.current) !== active) spinTo(goal.current + wrap(active - goal.current), false);
+  }, [active, spinTo]);
 
-  const spotAt = (x: number, y: number): TabId | null => {
-    const id = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-orbit]')?.dataset.orbit;
-    return isTabId(id) ? id : null;
-  };
-  const startHolding = () => {
-    if (!hold.current) return;
-    window.clearTimeout(hold.current.timer);
-    hold.current.holding = true;
-    skipClick.current = true;
-    setOpen(true);
-  };
-  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     skipClick.current = false;
-    if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    hold.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(startHolding, HOLD_MS), holding: false };
+    if (event.button === 0 && !folded) drag.current = { x: event.clientX, start: position.current, moved: false };
   };
-  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const held = hold.current;
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const held = drag.current;
     if (!held) return;
-    if (!held.holding && Math.hypot(event.clientX - held.x, event.clientY - held.y) > SLIDE_PX) startHolding();
-    if (held.holding) setOver(spotAt(event.clientX, event.clientY));
+    const dx = event.clientX - held.x;
+    if (!held.moved) {
+      if (Math.abs(dx) < SLOP_PX) return;
+      held.moved = true;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      cancelAnimationFrame(frame.current);
+      window.clearTimeout(settle.current);
+    }
+    setPos(held.start - dx / STEP_PX);
   };
-  const endHold = (event: ReactPointerEvent<HTMLButtonElement>, choose: boolean) => {
-    const held = hold.current;
-    hold.current = null;
-    window.clearTimeout(held?.timer);
-    setOver(null);
-    if (!held?.holding || !choose) return;
-    // Letting go on a page opens it; anywhere else leaves the fan open to tap.
-    const id = spotAt(event.clientX, event.clientY);
-    if (id) press(id);
+  const endDrag = (choose: boolean) => {
+    const held = drag.current;
+    drag.current = null;
+    if (!held?.moved) return;
+    skipClick.current = true;
+    const base = Math.round(held.start);
+    const turned = position.current - base;
+    // A short swipe still counts as one page.
+    const steps = Math.round(turned) || (Math.abs(turned) > 0.25 ? Math.sign(turned) : 0);
+    spinTo(choose ? base + steps : base, choose);
+  };
+  const turn = (by: number) => spinTo(Math.round(goal.current) + by, true);
+  const pick = (index: number) => {
+    const by = wrap(index - mod(goal.current));
+    // Already in the middle: go to the top of that page, as the old menu did.
+    if (by === 0 && index === active) onChoose(wheel[index].id); else turn(by);
   };
 
-  return <>
-    {open && <div role="dialog" aria-label="All pages" data-state="open" className="orbit lg:hidden" onClick={() => setOpen(false)}>
-      {fan.map(({ id, x, y }, index) => {
-        const { label, Icon } = [...tabs, ...extras].find((tab) => tab.id === id)!;
-        return <button key={id} ref={index === 0 ? firstItem : undefined} type="button" data-orbit={id} data-over={over === id || undefined}
-          aria-current={isCurrent(id) ? 'page' : undefined} className="orbit-item"
-          style={{ '--orbit-x': x, '--orbit-y': `${y}px`, animationDelay: `${index * 25}ms` } as CSSProperties}
-          onClick={(event) => { event.stopPropagation(); press(id); }}>
-          <span className="orbit-icon"><Icon size={22} /></span><span>{label}</span>
-        </button>;
-      })}
-    </div>}
-    <nav className="ux-bottom reference-nav" aria-label="Primary"><div className="mx-auto flex max-w-xl items-end justify-around">{tabs.map(({ id, label, Icon }) => {
-      if (id === 'quickfind') {
-        // Tap: the fan. Tap again: Quick Find. Hold and slide: straight to a page.
-        const name = open ? label : 'More';
-        return <button key={id} ref={middle} type="button" data-tour={`tab-${id}`} className="ux-tab orbit-button text-muted-foreground"
-          aria-label={name} aria-haspopup="dialog" aria-expanded={open}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-          onPointerUp={(event) => endHold(event, true)} onPointerCancel={(event) => endHold(event, false)}
-          onContextMenu={(event) => event.preventDefault()}
-          onClick={(event) => {
-            // detail 0: a keyboard or screen reader press, never the end of a hold.
-            if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; }
-            if (open) { press('quickfind'); return; }
-            focusFirst.current = event.detail === 0;
-            setOpen(true);
-          }}>
-          <span className="ux-plan-button">{open ? <Icon size={26} /> : <Orbit size={28} />}</span><span className="text-caption">{name}</span>
-        </button>;
-      }
-      const current = isCurrent(id);
-      return <button key={id} data-tour={`tab-${id}`} onClick={() => press(id)} aria-label={label} aria-current={current ? 'page' : undefined}
-        className={`ux-tab ${current ? 'text-primary-text' : 'text-muted-foreground'}`}>
-        <span className="flex h-8 items-center justify-center"><Icon size={21} /></span><span className="text-caption">{label}</span>
+  // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
+  const reach = Math.min(half, 240);
+  const near = reach * 0.36;
+  const step = (reach - 26 - near) / 2;
+  const place = (d: number) => {
+    const far = Math.abs(d);
+    const x = Math.sign(d) * (far <= 1 ? far * near : near + (far - 1) * step);
+    return { x, y: TOP + 20 + SAG * (x / half) ** 2, tilt: Math.atan((2 * SAG * x) / half ** 2) };
+  };
+
+  return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
+    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
+    onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
+    {!folded && <>
+      <svg className="arc-band" aria-hidden="true"><path d={`M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG} V300 H-2 Z`} /></svg>
+      <button type="button" className="arc-arrow left-1" aria-label="Previous page" onClick={() => turn(-1)}><span><ChevronLeft size={20} /></span></button>
+      <button type="button" className="arc-arrow right-1" aria-label="Next page" onClick={() => turn(1)}><span><ChevronRight size={20} /></span></button>
+    </>}
+    <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
+    {!folded && wheel.map(({ id, label, short, Icon }, index) => {
+      const d = wrap(index - pos);
+      const { x, y, tilt } = place(d);
+      const centre = Math.max(0, 1 - Math.abs(d));
+      return <button key={id} type="button" data-tour={`tab-${id}`} aria-label={label} aria-current={index === active ? 'page' : undefined}
+        data-centre={Math.abs(d) < 0.5 || undefined} className="arc-item" onClick={() => pick(index)}
+        style={{ left: half + x, top: y, opacity: Math.min(1, (3.5 - Math.abs(d)) * 2), transform: `rotate(${tilt}rad)`, '--arc-centre': centre } as CSSProperties}>
+        <Icon size={21} /><span>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
       </button>;
-    })}</div></nav>
+    })}
+    <button type="button" className="arc-toggle" aria-expanded={!folded} aria-label={folded ? 'Show menu' : 'Hide menu'} onClick={() => setFolded(!folded)} />
+  </nav>;
+}
+
+export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = false }: {
+  view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void; quickFindOpen?: boolean;
+}) {
+  const press = (id: TabId) => id === 'quickfind' ? onQuickFind() : onChange(id);
+  const isCurrent = (id: TabId) => id === view || (id === 'planner' && view === 'discover');
+  return <>
+    <ArcWheel active={wheel.findIndex(({ id }) => quickFindOpen ? id === 'quickfind' : isCurrent(id))} onChoose={press} />
     <aside className="ux-sidebar">
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />

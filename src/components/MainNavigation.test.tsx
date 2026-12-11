@@ -1,103 +1,115 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
-import { handleBack } from '../lib/back';
-import { MainNavigation } from './MainNavigation';
+import { useState } from 'react';
+import { expect, it, vi } from 'vitest';
+import { MainNavigation, type AppView } from './MainNavigation';
 
-const ALL = ['Home', 'Saved', 'Friends', 'Quick Find', 'Settings', 'Calendar', 'Create plans'];
-const setup = () => {
+const ALL = ['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Friends', 'Settings'];
+/** `stay`: the app refuses to change page, as it does when a plan is unsaved. */
+function setup({ start = 'home' as AppView, stay = false } = {}) {
   const onChange = vi.fn();
   const onQuickFind = vi.fn();
-  render(<MainNavigation view="home" onChange={onChange} onQuickFind={onQuickFind} />);
-  const bottom = within(screen.getByRole('navigation', { name: 'Primary' }));
-  return { user: userEvent.setup(), onChange, onQuickFind, bottom };
+  function App() {
+    const [view, setView] = useState<AppView>(start);
+    const [finding, setFinding] = useState(false);
+    return <>
+      <MainNavigation view={view} quickFindOpen={finding} onQuickFind={() => { onQuickFind(); setFinding(true); }}
+        onChange={(next) => { onChange(next); if (!stay) setView(next); }} />
+      <button onClick={() => setFinding(false)}>Close Quick Find</button>
+    </>;
+  }
+  render(<App />);
+  const nav = screen.getByRole('navigation', { name: 'Primary' });
+  return { user: userEvent.setup(), onChange, onQuickFind, nav, phone: within(nav) };
+}
+const middle = (nav: HTMLElement) => nav.querySelector('[data-centre]')?.getAttribute('aria-label');
+const swipe = (nav: HTMLElement, dx: number) => {
+  fireEvent.pointerDown(nav, { button: 0, clientX: 200 });
+  fireEvent.pointerMove(nav, { clientX: 200 + dx });
+  fireEvent.pointerUp(nav, { clientX: 200 + dx });
 };
-const fan = () => screen.queryByRole('dialog', { name: 'All pages' });
-const original = document.elementFromPoint;
-afterEach(() => { document.elementFromPoint = original; vi.useRealTimers(); });
 
-it('keeps the five buttons on the phone menu, with More in the middle', async () => {
-  const { user, onChange, bottom } = setup();
-  expect(bottom.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Saved', 'More', 'Calendar', 'Create plans']);
-  expect(screen.queryByRole('button', { name: 'Discover' })).not.toBeInTheDocument();
-  await user.click(bottom.getByRole('button', { name: 'Create plans' }));
-  expect(onChange).toHaveBeenCalledWith('planner');
+it('puts all seven pages on the phone wheel, with this page in the middle', () => {
+  const { nav, phone } = setup();
+  expect(ALL.map((name) => phone.getByRole('button', { name }).getAttribute('aria-label'))).toEqual(ALL);
+  expect(middle(nav)).toBe('Home');
+  expect(phone.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('tapping a page spins it to the middle and opens it', async () => {
+  const { user, nav, phone, onChange } = setup();
+  await user.click(phone.getByRole('button', { name: 'Calendar' }));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('events'));
+  await waitFor(() => expect(middle(nav)).toBe('Calendar'));
+});
+
+it('the arrows go one page at a time, round the ends too', async () => {
+  const { user, phone, onChange } = setup();
+  await user.click(phone.getByRole('button', { name: 'Previous page' }));
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('settings'));
+  await user.click(phone.getByRole('button', { name: 'Next page' }));
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('home'));
+});
+
+it('quick arrow taps only open the page they stop on', async () => {
+  const { phone, onChange, onQuickFind } = setup();
+  const next = phone.getByRole('button', { name: 'Next page' });
+  fireEvent.click(next); fireEvent.click(next); fireEvent.click(next);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('events'));
+  expect(onChange).toHaveBeenCalledOnce();
+  expect(onQuickFind).not.toHaveBeenCalled();
+});
+
+it('a short swipe left opens the next page; a tiny one does nothing', async () => {
+  const { nav, onChange } = setup();
+  swipe(nav, -5);
+  swipe(nav, -12);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+  expect(onChange).not.toHaveBeenCalled();
+  swipe(nav, -25);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('venues'));
+  swipe(nav, 60);
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('home'));
+});
+
+it('closing Quick Find spins back to the page underneath', async () => {
+  const { user, nav, phone, onQuickFind } = setup();
+  await user.click(phone.getByRole('button', { name: 'Quick Find' }));
+  await waitFor(() => expect(onQuickFind).toHaveBeenCalledOnce());
+  await waitFor(() => expect(middle(nav)).toBe('Quick Find'));
+  await user.click(screen.getByText('Close Quick Find'));
+  await waitFor(() => expect(middle(nav)).toBe('Home'));
+});
+
+it('spins back when the page did not change', async () => {
+  const { user, nav, phone, onChange } = setup({ start: 'planner', stay: true });
+  await user.click(phone.getByRole('button', { name: 'Friends' }));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('friends'));
+  await waitFor(() => expect(middle(nav)).toBe('Create plans'), { timeout: 2000 });
+});
+
+it('the orange circle only hides and shows the menu', async () => {
+  const { user, phone, onChange, onQuickFind } = setup();
+  await user.click(phone.getByRole('button', { name: 'Hide menu' }));
+  expect(phone.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Show menu']);
+  await user.click(phone.getByRole('button', { name: 'Show menu' }));
+  expect(phone.getByRole('button', { name: 'Friends' })).toBeInTheDocument();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onQuickFind).not.toHaveBeenCalled();
 });
 
 it('leaves the computer menu as it was', async () => {
   const { user, onQuickFind } = setup();
   const side = within(screen.getByRole('navigation', { name: 'Desktop primary' }));
-  expect(side.getAllByRole('button').map((b) => b.textContent)).toEqual(['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Friends', 'Settings']);
+  expect(side.getAllByRole('button').map((b) => b.textContent)).toEqual(ALL);
   await user.click(side.getByRole('button', { name: 'Quick Find' }));
   expect(onQuickFind).toHaveBeenCalledOnce();
-  expect(fan()).toBeNull();
 });
 
-it('a tap fans out all seven, and choosing one opens it and closes the fan', async () => {
-  const { user, onChange, bottom } = setup();
-  await user.click(bottom.getByRole('button', { name: 'More' }));
-  expect(within(fan()!).getAllByRole('button').map((b) => b.textContent)).toEqual(ALL);
-  await user.click(within(fan()!).getByRole('button', { name: 'Friends' }));
-  expect(onChange).toHaveBeenCalledWith('friends');
-  expect(fan()).toBeNull();
-});
-
-it('a second tap goes to Quick Find', async () => {
-  const { user, onQuickFind, bottom } = setup();
-  await user.dblClick(bottom.getByRole('button', { name: 'More' }));
-  expect(onQuickFind).toHaveBeenCalledOnce();
-  expect(fan()).toBeNull();
-});
-
-it('the phone Back button, or a tap outside, closes the fan', async () => {
-  const { user, onChange, bottom } = setup();
-  await user.click(bottom.getByRole('button', { name: 'More' }));
-  act(() => { expect(handleBack(true)).toBe(true); });
-  expect(fan()).toBeNull();
-  await user.click(bottom.getByRole('button', { name: 'More' }));
-  await user.click(fan()!);
-  expect(fan()).toBeNull();
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-it('hold, slide and let go opens the page under the thumb', () => {
-  vi.useFakeTimers();
-  const { onChange, onQuickFind, bottom } = setup();
-  const more = bottom.getByRole('button', { name: 'More' });
-  fireEvent.pointerDown(more, { button: 0 });
-  act(() => { vi.advanceTimersByTime(350); });
-  const friends = within(fan()!).getByRole('button', { name: 'Friends' });
-  document.elementFromPoint = () => friends;
-  fireEvent.pointerMove(more);
-  expect(friends).toHaveAttribute('data-over');
-  fireEvent.pointerUp(more);
-  fireEvent.click(more, { detail: 1 });
-  expect(onChange).toHaveBeenCalledWith('friends');
-  expect(onQuickFind).not.toHaveBeenCalled();
-  expect(fan()).toBeNull();
-});
-
-it('holding and letting go on the button leaves the fan open', () => {
-  vi.useFakeTimers();
-  const { onQuickFind, bottom } = setup();
-  const more = bottom.getByRole('button', { name: 'More' });
-  document.elementFromPoint = () => more;
-  fireEvent.pointerDown(more, { button: 0 });
-  act(() => { vi.advanceTimersByTime(350); });
-  fireEvent.pointerUp(more);
-  fireEvent.click(more, { detail: 1 });
-  expect(fan()).not.toBeNull();
-  expect(onQuickFind).not.toHaveBeenCalled();
-});
-
-it('shows Create a plan as current on an old Discover link', () => {
-  render(<MainNavigation view="discover" onChange={vi.fn()} onQuickFind={vi.fn()} />);
-  expect(screen.getAllByRole('button', { name: 'Create plans' })[0]).toHaveAttribute('aria-current', 'page');
-});
-
-it('Create a plan shows two people, not a + (+ means save)', () => {
-  render(<MainNavigation view="home" onChange={vi.fn()} onQuickFind={vi.fn()} />);
-  const create = screen.getAllByRole('button', { name: 'Create plans' })[0];
+it('shows Create a plan as current on an old Discover link, with two people, not a + (+ means save)', () => {
+  const { phone } = setup({ start: 'discover' });
+  const create = phone.getByRole('button', { name: 'Create plans' });
+  expect(create).toHaveAttribute('aria-current', 'page');
   expect(create.querySelector('[data-icon="plan"]')).not.toBeNull();
   expect(create.querySelector('.lucide-plus')).toBeNull();
 });
