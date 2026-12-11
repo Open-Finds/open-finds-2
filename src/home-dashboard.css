@@ -71,6 +71,20 @@
 .reference-nav .ux-tab[data-tour=tab-planner] { justify-content:center; }
 /* Quick Find (founder, 5 Dec): same size, raised so it sits over the top edge of the menu, its name underneath. */
 .reference-nav .ux-plan-button { position:relative; width:52px; height:52px; margin-top:-30px; border:0; border-radius:50%; background:var(--primary-gradient); }
+/* Phones (founder, 11 Dec): the middle button fans out every page. */
+.orbit-button { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.orbit-button .ux-plan-button > svg { animation:orbit-spin .35s ease-out; }
+.orbit { position:fixed; inset:0; z-index:50; background:hsl(var(--background) / .92); animation:orbit-fade .15s ease-out; }
+.orbit-item { position:absolute; left:calc(50% + var(--orbit-x) * min(50vw - 42px, 150px)); bottom:calc(max(env(safe-area-inset-bottom), 10px) + 62px + var(--orbit-y)); transform:translate(-50%,50%); display:flex; flex-direction:column; align-items:center; gap:4px; width:76px; font-size:12px; font-weight:600; line-height:1.2; white-space:nowrap; color:hsl(var(--foreground)); animation:orbit-pop .2s ease-out backwards; }
+.orbit-icon { display:grid; place-items:center; width:50px; height:50px; border-radius:50%; border:1px solid hsl(var(--border)); background:hsl(var(--card)); box-shadow:var(--shadow-2); transition:scale .12s ease; }
+.orbit-item[aria-current=page] { color:hsl(var(--primary-text)); }
+.orbit-item[data-over] .orbit-icon,.orbit-item:active .orbit-icon { scale:1.18; border-color:transparent; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); }
+.orbit-item:focus-visible { outline:none; }
+.orbit-item:focus-visible .orbit-icon { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+@keyframes orbit-fade { from { opacity:0; } }
+@keyframes orbit-pop { from { opacity:0; scale:.4; translate:0 60px; } }
+@keyframes orbit-spin { from { rotate:-180deg; } }
+@media(prefers-reduced-motion:reduce) { .orbit,.orbit-item,.orbit-button .ux-plan-button > svg { animation:none; } }
 .reference-home button:hover,.reference-nav button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }
