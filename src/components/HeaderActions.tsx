@@ -1,8 +1,8 @@
-import { Bell, Menu } from 'lucide-react';
+import { Bell, Menu, Settings } from 'lucide-react';
 
 /**
  * The top-right pair on Home and venue pages: notifications, then the
- * Settings menu as a hamburger (2026-11-28: the profile picture was not
+ * Settings menu as a gear on phones (founder, 11 Dec) and a hamburger on computers (2026-11-28: the profile picture was not
  * an obvious way into Settings).
  */
 export function HeaderActions({ unreadCount = 0, onNotifications, onSettings, tour = false }: {
@@ -23,7 +23,7 @@ export function HeaderActions({ unreadCount = 0, onNotifications, onSettings, to
       )}
       {onSettings && (
         <button type="button" data-tour={tour ? 'tab-settings' : undefined} onClick={onSettings} className="reference-bell" aria-label="Settings">
-          <Menu size={22} />
+          <Settings size={22} className="lg:hidden" /><Menu size={22} className="hidden lg:block" />
         </button>
       )}
     </div>
