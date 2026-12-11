@@ -65,7 +65,7 @@
 .reference-plan { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:36px; margin-top:auto; border:2px solid transparent; border-radius:99px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); font-size:14px; font-weight:800; }
 .reference-venue:nth-child(even) .reference-plan { background:transparent; border-color:hsl(var(--accent-highlight)); color:hsl(var(--accent-highlight)); }
 /* Phones (founder, 11 Dec): an arc that spins, with the page you're on in the orange circle. Hidden on computers. */
-.arc-nav { position:fixed; inset:auto 0 0; z-index:50; height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.arc-nav { position:fixed; inset:auto 0 0; z-index:65; /* over pop-ups, so it always turns */ height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 .arc-nav button,.arc-fill { pointer-events:auto; }
 .arc-band { position:absolute; inset:0; width:100%; height:100%; }
 .arc-fill { fill:hsl(var(--card)); stroke:hsl(var(--border)); stroke-width:1.5; }
@@ -83,6 +83,14 @@
 .arc-nav button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; border-radius:50%; }
 @media(max-width:359px) { .arc-item:not([data-centre]) > span { display:none; } }
 @media(min-width:1024px) { .arc-nav { display:none; } }
+/* Room for the menu under whatever it sits over. */
+@media(max-width:1023px) {
+  body:has(.arc-nav) .dialog-room { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
+  body:has(.arc-nav) .venue-room { padding-bottom:calc(14rem + env(safe-area-inset-bottom,0px)); }
+  body:has(.arc-nav) .venue-dock { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
+}
+/* While typing in a pop-up, the little space above the keyboard is the pop-up's. */
+@media(max-height:560px) { body:has([role=dialog] :is(input,textarea):focus) .arc-nav { z-index:40; } }
 .reference-home button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }

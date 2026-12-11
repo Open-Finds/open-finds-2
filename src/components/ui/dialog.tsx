@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ignoreMenu } from '@/lib/menuTouch';
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -30,10 +31,10 @@ const DialogContent = React.forwardRef<
    * A window taller than the screen scrolls from anywhere, the dark area round it too (founder, 11 Dec).
    */
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, onFocus, onPointerDownOutside, ...props }, ref) => (
+>(({ className, children, onOpenAutoFocus, onFocus, onPointerDownOutside, onInteractOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className="overflow-y-auto overscroll-contain">
-    <div className="grid min-h-full grid-cols-1 place-items-center p-4 pt-[max(1rem,env(safe-area-inset-top,0px))]">
+    <div className="dialog-room grid min-h-full grid-cols-1 place-items-center p-4 pt-[max(1rem,env(safe-area-inset-top,0px))]">
     <DialogPrimitive.Content
       ref={ref}
       // The keyboard only opens when someone taps a box (founder, 8 Dec): focus the pop-up itself, not
@@ -47,6 +48,7 @@ const DialogContent = React.forwardRef<
           window.setTimeout(() => box.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 350);
         }
       }}
+      onInteractOutside={(e) => { onInteractOutside?.(e); ignoreMenu(e); }}
       // Dragging a computer's scrollbar is not a tap outside.
       onPointerDownOutside={(e) => {
         onPointerDownOutside?.(e);

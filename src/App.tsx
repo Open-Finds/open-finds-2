@@ -63,6 +63,7 @@ function Shell({
   children,
   view,
   onChangeView,
+  onMenu,
   unreadCount,
   onOpenNotifications,
   isEditingItinerary = false,
@@ -75,6 +76,7 @@ function Shell({
   children: React.ReactNode;
   view: View;
   onChangeView: (v: View) => void;
+  onMenu: (v: View) => void;
   unreadCount: number;
   onOpenNotifications: () => void;
   isEditingItinerary?: boolean;
@@ -108,7 +110,7 @@ function Shell({
       </button>}
 
       {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Settings size={19} className="lg:hidden" /><Menu size={19} className="hidden lg:block" /></button>}
-      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} />
+      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} />
       {guard}
     </>
   );
@@ -140,6 +142,8 @@ function AppInner() {
   const middle = quickActions(mdSettings);
   const customMiddle = middle.length > 1 || middle[0] !== 'quickFind';
   const [quickRequest, setQuickRequest] = useState(0);
+  /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
+  const [leaveAiSave, setLeaveAiSave] = useState(0);
   // Quick Find's See more: Saved opens with this search filled in, once.
   const [savedSearch, setSavedSearch] = useState<string | null>(null);
   useEffect(() => { if (view !== 'venues') setSavedSearch(null); }, [view]);
@@ -409,6 +413,8 @@ function AppInner() {
   const shellProps = {
     view,
     onChangeView: switchView,
+    // The menu works over pop-ups, so changing page with it closes the ones that aren't part of a page.
+    onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
     onQuickFind: () => customMiddle ? setQuickRequest(count => count + 1) : setQuickFind(true),
@@ -436,10 +442,10 @@ function AppInner() {
         </DialogContent>
       </Dialog>
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
-        onClose={() => setIncomingShare(null)} onPlan={planFromShare}
+        closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
       {openAiSave && <AiSaveDialog key={openAiSave.link} link={openAiSave.link} sharedText={openAiSave.sharedText} stored={openAiSave}
-        onClose={() => setOpenAiSave(null)}
+        closeRequest={leaveAiSave} onClose={() => setOpenAiSave(null)}
         onPlan={venue => { setOpenAiSave(null); setShowNotifications(false); planFromShare(venue); }}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
     </>,

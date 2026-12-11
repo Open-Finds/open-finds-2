@@ -179,6 +179,8 @@ function ArcWheel({ active, onChoose, custom }: { active: number; onChoose: (id:
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
   return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
+    // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
+    onMouseDown={(event) => event.preventDefault()}
     onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
     {!folded && <>
       <svg className="arc-band" aria-hidden="true">
