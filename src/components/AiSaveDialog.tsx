@@ -374,8 +374,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   };
   const closer = useRef(close);
   closer.current = close;
+  const firstRequest = useRef(closeRequest);
   useEffect(() => {
-    if (closeRequest) void closer.current();
+    if (closeRequest !== firstRequest.current) void closer.current();
   }, [closeRequest]);
 
   const retryLookup = () => {

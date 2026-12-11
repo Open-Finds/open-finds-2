@@ -22,6 +22,7 @@ import { SaveVenueSheet } from './SaveVenueSheet';
 import type { VenueAction } from '../lib/pendingVenue';
 import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
+import { ignoreMenu } from '../lib/menuTouch';
 
 const pill = 'inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-body font-bold transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:border-border dark:shadow-none';
@@ -161,9 +162,10 @@ export function VenueDetails({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content aria-describedby={undefined} data-back={asPage ? 'page' : undefined}
           onOpenAutoFocus={(e) => { e.preventDefault(); scroller.current?.focus(); }}
+          onInteractOutside={ignoreMenu}
           className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
-            <div className="mx-auto w-full max-w-2xl px-4 pb-32 pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
+            <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
               <header className="flex min-h-16 items-center gap-2">
                 <DialogPrimitive.Close className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Back">
                   <ChevronLeft size={24} />
@@ -279,7 +281,7 @@ export function VenueDetails({
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}
-            className={`fixed inset-x-0 bottom-0 border-t border-border bg-background/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 transition-transform duration-200 motion-reduce:transition-none ${showDock ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
+            className={`venue-dock fixed inset-x-0 bottom-0 border-t border-border bg-background/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 transition-transform duration-200 motion-reduce:transition-none ${showDock ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
             <div className="mx-auto max-w-2xl">{mainActions(true)}</div>
           </div>
         </DialogPrimitive.Content>
