@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Home, CalendarDays, Bookmark, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { ARROW_PX, drawArrow, routeThrough } from '../lib/paintArrow';
+import { PaintArrow, type Moment } from './PaintArrow';
 import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
@@ -49,11 +51,24 @@ function useHalfWidth() {
   return half;
 }
 
-/** A torn strip of paint ending in >>, like the orange-to-purple strip along the bottom of the cards. */
-const PaintArrow = () => <svg width="108" height="22" viewBox="0 0 108 22">
-  <defs><linearGradient id="arc-paint" gradientUnits="userSpaceOnUse" x2="108"><stop className="arc-orange" /><stop className="arc-purple" offset="1" /></linearGradient></defs>
-  <path fill="url(#arc-paint)" d="M0 8 7 5.5 11 9 22 6.5 28 9 39 6 46 9.5 58 6.5 64 9.5 75 6 84 8.5 82 14.5 77 16.5 70 13.5 61 16 50 13.5 40 16.5 33 13 20 16 12 13.5 3 16.5Z M83 4 88.5 3 97 11 87.5 19 82 17.5 90 11.3Z M93 4 98.5 3 107 11 97.5 19 92 17.5 100 11.3Z" />
-</svg>;
+const ARROW_WAIT_S = 0.8;
+const ARROW_RUN_S = 1.7;
+/** How far the arrow's canvas starts above the menu (.arc-nav > canvas), so its wiggle isn't cut off. */
+const ABOVE = 20;
+/** When the menu appears, the painted arrow runs along the arc once each way, to show it spins. */
+const alongTheArc: Moment = (ctx, seconds, width) => {
+  const run = (seconds - ARROW_WAIT_S) / ARROW_RUN_S;
+  if (run < 0) return true;
+  if (run >= 2) return false;
+  const points = Array.from({ length: 81 }, (_, i): [number, number] => {
+    const across = i / 40 - 1;
+    return [(width / 2) * (1 + across), ABOVE + TOP + SAG * across ** 2];
+  });
+  const back = run >= 1;
+  const route = routeThrough(back ? points.reverse() : points);
+  drawArrow(ctx, route, (run % 1) * (route.length + ARROW_PX), seconds, back);
+  return true;
+};
 
 function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) => void }) {
   const half = useHalfWidth();
@@ -149,10 +164,6 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
   };
 
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  // The same curve carried on past both edges, so the paint strip starts and ends out of sight.
-  const wide = half + 70;
-  const dip = SAG * (wide / (half + 2)) ** 2;
-  const run = { offsetPath: `path("M-70 ${TOP + dip} Q${half} ${TOP - dip} ${half + wide} ${TOP + dip}")` };
   return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
@@ -160,9 +171,7 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
       <svg className="arc-band" aria-hidden="true">
         <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
       </svg>
-      {/* Once each way when the menu appears, to show it spins. */}
-      <span className="arc-runner" data-way="right" style={run} aria-hidden="true"><PaintArrow /></span>
-      <span className="arc-runner" data-way="left" style={run} aria-hidden="true"><PaintArrow /></span>
+      <PaintArrow moment={alongTheArc} className="" />
     </>}
     <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
     {!folded && wheel.map(({ id, label, short, Icon }, index) => {
