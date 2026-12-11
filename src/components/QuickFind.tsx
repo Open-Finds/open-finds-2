@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
 import { fetchPlacePhoto, searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
@@ -14,7 +14,6 @@ import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
-import { useSwipeDown } from '../lib/useSwipeDown';
 import { useCachedState } from '../lib/cache';
 import { ProgressBorder } from './ProgressBorder';
 import { categoryOf, type Category } from '../lib/taxonomy';
@@ -123,7 +122,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const request = useRef(0);
   const [ringOn, setRingOn] = useState(false);
   const [ringKey, setRingKey] = useState(0);
-  const swipe = useSwipeDown(onClose);
   // Places shown recently, read once per category picked, so Another keeps a steady order while browsing.
   const [seen, setSeen] = useState<Map<string, number>>(() => new Map());
 
@@ -311,26 +309,21 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     <>
     {/* While a venue page is open, Quick Find steps aside (its suggestions stay in this component) so the venue page is
         the same full page as everywhere else and scrolls normally; Back brings Quick Find straight back. */}
-    <Sheet open={open && !detail} onOpenChange={(value) => !value && onClose()}>
-      <SheetContent side="bottom" closeButton={false} style={swipe.style} className="pt-2 lg:mx-auto lg:max-w-2xl">
+    <Dialog open={open && !detail} onOpenChange={(value) => !value && onClose()}>
+      <DialogContent className="isolate sm:max-w-2xl">
         {ringOn && <ProgressBorder key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} />}
-        <div {...swipe.handlers} data-testid="quick-find-grab" className="-mx-5 -mt-2 cursor-grab select-none px-5 pt-2 active:cursor-grabbing">
-        <div className="flex flex-col items-center gap-1 pb-3" aria-hidden>
-          <span className="h-1.5 w-12 rounded-full bg-border" />
-          <span className="flex items-center gap-1 text-caption text-muted-foreground"><ChevronDown size={14} />Slide down to close</span>
-        </div>
-        <SheetHeader className="pr-0 text-left">
+        <div className="min-w-0">
+        <DialogHeader>
           {category ? (
             <button type="button" className="btn-ghost btn-sm -ml-2 w-fit" onClick={() => { request.current++; setCategory(null); }}>
               <ArrowLeft size={16} aria-hidden />Categories
             </button>
           ) : null}
-          <SheetTitle className="page-title flex items-center gap-2 text-title">{label ? <><CatIcon size={26} className="shrink-0 text-info" aria-hidden /><span className="reference-stroke">{label.label} near you</span></> : <span className="reference-stroke">Quick Find</span>}</SheetTitle>
-          <SheetDescription className="text-small text-muted-foreground">
+          <DialogTitle className="page-title flex items-center gap-2 text-title">{label ? <><CatIcon size={26} className="shrink-0 text-info" aria-hidden /><span className="reference-stroke">{label.label} near you</span></> : <span className="reference-stroke">Quick Find</span>}</DialogTitle>
+          <DialogDescription className="text-small text-muted-foreground">
             {category ? 'One of yours, one new. Tap Another to see the next one.' : 'Where are you, and what are you after?'}
-          </SheetDescription>
-        </SheetHeader>
-        </div>
+          </DialogDescription>
+        </DialogHeader>
 
         {!category ? (
           <>
@@ -449,8 +442,9 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
             </div>
           </>
         )}
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl} checkAddress={detail.owned}
       unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings}
       onClose={() => setDetail(null)}

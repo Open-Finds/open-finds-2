@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { SavedVenueCard } from './SavedVenueCard';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { linkHref } from '../lib/links';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -268,14 +268,14 @@ export function VenueDetails({
 
           {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
           <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-10 h-[env(safe-area-inset-top,0px)] bg-background" />
-          {owned && <Sheet open={editing} onOpenChange={(open) => !open && setEditing(false)}>
-            <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
-              <SheetHeader><SheetTitle>Edit venue</SheetTitle><SheetDescription>Changes update your saved venues.</SheetDescription></SheetHeader>
+          {owned && <Dialog open={editing} onOpenChange={(open) => !open && setEditing(false)}>
+            <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
+              <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>
               {editing && <SavedVenueCard venue={venue} isEditing onEditStart={() => {}} onEditEnd={() => setEditing(false)} onSaved={onSaved}
                 collections={collections} venueCollectionIds={venueCollectionIds} onToggleCollection={onToggleCollection}
                 onDeleted={onDeleted && ((id) => { setEditing(false); onDeleted(id); })} />}
-            </SheetContent>
-          </Sheet>}
+            </div></DialogContent>
+          </Dialog>}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}

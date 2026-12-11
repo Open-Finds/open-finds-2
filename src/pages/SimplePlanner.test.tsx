@@ -232,7 +232,7 @@ it('the pop-up sits in the middle and does not open the keyboard until a box is 
   const dialog = await screen.findByRole('dialog', { name: 'Start your plan' });
   await waitFor(() => expect(dialog).toHaveFocus());
   expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
-  expect(dialog.className).toContain('top-1/2');
+  expect(dialog.parentElement).toHaveClass('place-items-center');
   expect(dialog.className).not.toContain('bottom-0');
   // Date and time start folded, showing the defaults; tapping opens them (founder, 8 Dec).
   const when = screen.getByRole('button', { name: /Date and time/ });
