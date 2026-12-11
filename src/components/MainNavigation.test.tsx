@@ -46,18 +46,18 @@ it('tapping a page spins it to the middle and opens it', async () => {
   await waitFor(() => expect(middle(nav)).toBe('Calendar'));
 });
 
-it('the arrows go one page at a time, round the ends too', async () => {
-  const { user, phone, onChange } = setup({ start: 'friends' });
-  await user.click(phone.getByRole('button', { name: 'Previous page' }));
+it('goes round the ends', async () => {
+  const { nav, phone, onChange } = setup({ start: 'friends' });
+  expect(phone.queryByRole('button', { name: /Previous page|Next page/ })).toBeNull();
+  swipe(nav, 25);
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('settings'));
-  await user.click(phone.getByRole('button', { name: 'Next page' }));
+  swipe(nav, -25);
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('friends'));
 });
 
-it('quick arrow taps only open the page they stop on', async () => {
+it('quick taps only open the page they stop on', async () => {
   const { phone, onChange, onQuickFind } = setup();
-  const next = phone.getByRole('button', { name: 'Next page' });
-  fireEvent.click(next); fireEvent.click(next); fireEvent.click(next);
+  for (const name of ['Quick Find', 'Saved', 'Settings']) fireEvent.click(phone.getByRole('button', { name }));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith('settings'));
   expect(onChange).toHaveBeenCalledOnce();
   expect(onQuickFind).not.toHaveBeenCalled();
