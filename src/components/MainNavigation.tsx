@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Home, CalendarDays, Bookmark, ChevronsLeft, ChevronsRight, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
 import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
@@ -48,6 +48,12 @@ function useHalfWidth() {
   }, []);
   return half;
 }
+
+/** A torn strip of paint ending in >>, like the orange-to-purple strip along the bottom of the cards. */
+const PaintArrow = () => <svg width="116" height="22" viewBox="0 0 116 22">
+  <defs><linearGradient id="arc-paint" gradientUnits="userSpaceOnUse" x2="116"><stop className="arc-orange" /><stop className="arc-purple" offset="1" /></linearGradient></defs>
+  <path fill="url(#arc-paint)" d="M0 8 7 5.5 11 9 22 6.5 28 9 39 6 46 9.5 58 6.5 64 9.5 75 6 84 8.5 82 14.5 77 16.5 70 13.5 61 16 50 13.5 40 16.5 33 13 20 16 12 13.5 3 16.5Z M81 2 88 0 101 11 89 22 82 20 92 11.5Z M95 1 102 0 115 11 103 22 96 20.5 106 11.5Z" />
+</svg>;
 
 function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) => void }) {
   const half = useHalfWidth();
@@ -132,10 +138,10 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
     if (by === 0 && index === active) onChoose(wheel[index].id); else turn(by);
   };
 
-  // Where each button sits: a wider gap beside the orange circle, then even steps, with room for the arrows at the edges.
+  // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
   const reach = Math.min(half, 240);
-  const near = reach * 0.33;
-  const step = (reach - 40 - near) / 2;
+  const near = reach * 0.36;
+  const step = (reach - 26 - near) / 2;
   const place = (d: number) => {
     const far = Math.abs(d);
     const x = Math.sign(d) * (far <= 1 ? far * near : near + (far - 1) * step);
@@ -143,20 +149,20 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
   };
 
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
+  // The same curve carried on past both edges, so the paint strip starts and ends out of sight.
+  const wide = half + 70;
+  const dip = SAG * (wide / (half + 2)) ** 2;
+  const run = { offsetPath: `path("M-70 ${TOP + dip} Q${half} ${TOP - dip} ${half + wide} ${TOP + dip}")` };
   return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
     {!folded && <>
       <svg className="arc-band" aria-hidden="true">
-        <defs><linearGradient id="arc-streak-colour"><stop className="arc-orange" /><stop className="arc-purple" offset="1" /></linearGradient></defs>
         <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
-        <path className="arc-streak" d={edge} pathLength="100" stroke="url(#arc-streak-colour)" />
       </svg>
       {/* Once each way when the menu appears, to show it spins. */}
-      <span className="arc-runner" data-way="right" style={{ offsetPath: `path("${edge}")` }} aria-hidden="true"><ChevronsRight size={24} strokeWidth={3} stroke="url(#arc-streak-colour)" /></span>
-      <span className="arc-runner" data-way="left" style={{ offsetPath: `path("${edge}")` }} aria-hidden="true"><ChevronsLeft size={24} strokeWidth={3} stroke="url(#arc-streak-colour)" /></span>
-      <button type="button" className="arc-arrow left-0" aria-label="Previous page" onClick={() => turn(-1)}><ChevronsLeft size={22} strokeWidth={2.75} /></button>
-      <button type="button" className="arc-arrow right-0" aria-label="Next page" onClick={() => turn(1)}><ChevronsRight size={22} strokeWidth={2.75} /></button>
+      <span className="arc-runner" data-way="right" style={run} aria-hidden="true"><PaintArrow /></span>
+      <span className="arc-runner" data-way="left" style={run} aria-hidden="true"><PaintArrow /></span>
     </>}
     <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
     {!folded && wheel.map(({ id, label, short, Icon }, index) => {
