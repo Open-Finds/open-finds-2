@@ -427,8 +427,7 @@ function AppInner() {
       <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }}
-        onSettings={() => { setQuickFind(false); switchView('settings'); }}
-        onSeeSaved={(search) => { setQuickFind(false); setSavedSearch(search); switchView('venues'); }} />
+        onSettings={() => { setQuickFind(false); switchView('settings'); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>

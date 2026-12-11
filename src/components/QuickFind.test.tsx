@@ -79,7 +79,7 @@ describe('QuickFind overlay', () => {
     await within(mine).findByRole('heading', { name: 'Closer Diner' });
     await user.click(within(mine).getByRole('button', { name: 'Another' }));
     expect(within(mine).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Categories' }));
+    await user.click(screen.getByRole('button', { name: 'Change search' }));
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
     expect(mocks.search).toHaveBeenCalledTimes(1);
   });
@@ -379,42 +379,44 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
   });
 
-  it('fills the space under the categories with your saves near the chosen area; tapping one opens it', async () => {
+  it('opens with the pop-up first, without your latest saved venues; picking closes it and shows the result on the page (founder, 12 Dec)', async () => {
     const user = userEvent.setup();
-    mocks.search.mockResolvedValueOnce([{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.87, lon: 151.21 }]);
     show();
-    expect(await screen.findByRole('heading', { name: 'Your latest saved venues' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown{Enter}');
-    const row = await screen.findByRole('region', { name: 'Your saved venues near Newtown' });
-    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Open Sweet Spot', 'Open Closer Diner', 'Open Old Faithful']);
-    await user.click(within(row).getByRole('button', { name: 'Open Sweet Spot' }));
-    expect(screen.getByRole('dialog', { name: 'Venue page Sweet Spot' })).toBeInTheDocument();
+    const popup = screen.getByRole('dialog', { name: 'Quick Find' });
+    expect(screen.queryByText(/Your latest saved venues|Your saved venues near/)).toBeNull();
+    expect(within(popup).getByRole('button', { name: /^Food$/ })).toBeInTheDocument();
+    await user.click(within(popup).getByRole('button', { name: /^Food$/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const page = screen.getByRole('region', { name: 'Quick Find' });
+    expect(await within(page).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(within(page).getByRole('heading', { level: 1, name: /Food near you/ })).toBeInTheDocument();
+    // Change search brings the pop-up back; closing it keeps the result.
+    await user.click(within(page).getByRole('button', { name: 'Change search' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Quick Find' })).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(page).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });
 
-  it('See more opens your saved venues searching for the place chosen here', async () => {
+  it('closing the pop-up before picking leaves Quick Find, like Create plans', async () => {
     const user = userEvent.setup();
-    const onSeeSaved = vi.fn();
-    mocks.search.mockResolvedValueOnce([{ name: 'Sydney', address: 'Sydney NSW, Australia', lat: -33.87, lon: 151.21 }]);
-    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} onSeeSaved={onSeeSaved} />);
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Sydney{Enter}');
-    const row = await screen.findByRole('region', { name: 'Your saved venues near Sydney' });
-    await user.click(within(row).getByRole('button', { name: /See more/ }));
-    expect(onSeeSaved).toHaveBeenCalledWith('Sydney');
+    const onClose = vi.fn();
+    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
+    await user.click(within(screen.getByRole('dialog', { name: 'Quick Find' })).getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('the page is not a pop-up, so the menu wheel works over it', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const page = screen.getByRole('region', { name: 'Quick Find' });
+    expect(page.closest('[role=dialog]')).toBeNull();
+    expect(document.body.style.pointerEvents).not.toBe('none');
   });
 
   it('fits its content instead of always filling the screen', () => {
     show();
     expect(screen.getByRole('dialog').className.split(/\s+/)).not.toContain('h-[92dvh]');
-  });
-
-  it('makes every card in the saves row the same size', async () => {
-    show();
-    const row = await screen.findByRole('region', { name: 'Your latest saved venues' });
-    for (const card of within(row).getAllByRole('button', { name: /^Open / })) {
-      expect(card.className).toContain('h-full');
-      expect(card.closest('li')!.className).toContain('flex');
-      expect(card.querySelector('.line-clamp-2')!.className).toContain('min-h-[2.5rem]');
-    }
   });
 
   it('starts finding the suburb while you type, so tapping a category needs just the one search', async () => {
@@ -445,7 +447,7 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('runs the Quick Save loading ring round the overlay (not the card) while searching', async () => {
+  it('runs the Quick Save loading ring round the results (not one card) while searching', async () => {
     const user = userEvent.setup();
     let finish: (v: unknown) => void = () => {};
     mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
@@ -453,7 +455,7 @@ describe('QuickFind overlay', () => {
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
     const ring = await screen.findByRole('progressbar', { name: 'Quick Find progress' });
     expect(within(screen.getByRole('region', { name: 'New from Google' })).queryByRole('progressbar')).toBeNull();
-    expect(ring.parentElement?.parentElement).toBe(screen.getByRole('dialog'));
+    expect(ring.parentElement?.parentElement?.querySelectorAll('section')).toHaveLength(2);
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
     expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });

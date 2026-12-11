@@ -14,3 +14,12 @@ export function matchesVenueSearch(v: Searchable, query: string, collectionNames
     categoriesOf(v).map((c) => CATEGORY_LABELS[c]).join(' '), collectionNames].join(' ').toLowerCase();
   return words.every((w) => text.includes(w) || matchesTaxonomy({ ...v, tags: v.tags ?? [] }, w));
 }
+
+/**
+ * The Saved page's dietary buttons: the venue must have a tag for every need chosen (a vegan and a halal
+ * friend need both). "gluten-free" also matches a tag written "attribute:gluten_free".
+ */
+export function matchesDietary(tags: string[] | null | undefined, wanted: string[]): boolean {
+  const plain = (tags ?? []).map((tag) => tag.toLowerCase().replace(/_/g, '-'));
+  return wanted.every((want) => plain.some((tag) => tag.includes(want)));
+}
