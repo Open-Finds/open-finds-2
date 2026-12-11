@@ -52,7 +52,7 @@ function useHalfWidth() {
 }
 
 const ARROW_WAIT_S = 0.8;
-const ARROW_RUN_S = 1.7;
+const ARROW_RUN_S = 1.57;
 /** How far the arrow's canvas starts above the menu (.arc-nav > canvas), so its wiggle isn't cut off. */
 const ABOVE = 20;
 /** When the menu appears, the painted arrow runs along the arc once each way, to show it spins. */
