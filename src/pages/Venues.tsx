@@ -1,8 +1,9 @@
 import { tagLabel } from '../lib/taxonomy';
+import { DIETARY_OPTIONS } from '../lib/tour';
 import { PageTitle } from '../components/PageTitle';
 import { PlanIcon } from '../components/PlanIcon';
 import { CategoryChips } from '../components/CategoryChips';
-import { matchesVenueSearch } from '../lib/venueSearch';
+import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown, ChevronDown, ChevronUp } from 'lucide-react';
@@ -58,7 +59,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState(initialSearch ?? '');
-  const [dietaryFilter, setDietaryFilter] = useState('');
+  // Dietary buttons, folded away until asked for (founder, 12 Dec). A venue must have every one chosen.
+  const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
+  const [dietaryOpen, setDietaryOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
@@ -180,9 +183,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       const theirs = sharedVenues.filter((v) => !mineIds.has(v.id) && v.user_id !== myId);
       result = [...mine, ...theirs];
     }
-    if (dietaryFilter) {
-      result = result.filter((v) => (v.tags ?? []).some((tag) => tag.toLowerCase().includes(dietaryFilter)));
-    }
+    if (dietaryFilter.length) result = result.filter((v) => matchesDietary(v.tags, dietaryFilter));
     if (q) {
       const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
       result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
@@ -337,10 +338,10 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     }
   };
 
-  const hasFilters = search.trim() !== '' || dietaryFilter !== '';
+  const hasFilters = search.trim() !== '' || dietaryFilter.length > 0;
   const clearFilters = () => {
     setSearch('');
-    setDietaryFilter('');
+    setDietaryFilter([]);
   };
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
@@ -770,18 +771,26 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               )}
             </div>
 
-            <p className="mt-4 text-xs text-muted-foreground">Use tags such as vegan, halal, vegetarian, or gluten-free to narrow your saved spots.</p>
-
-            <div className="mt-3 flex items-center gap-3">
-              <label htmlFor="dietary-filter" className="text-sm text-muted-foreground">Dietary tag</label>
-              <input
-                id="dietary-filter"
-                type="text"
-                value={dietaryFilter}
-                onChange={(e) => setDietaryFilter(e.target.value.trim().toLowerCase())}
-                placeholder="e.g. vegan, halal, gluten-free"
-                className="min-w-0 flex-1 rounded-md border border-input bg-card dark:bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-              />
+            <div className="mt-4">
+              <button type="button" className="btn-ghost btn-sm -ml-2" aria-expanded={dietaryOpen} aria-controls="dietary-filter"
+                onClick={() => setDietaryOpen((v) => !v)}>
+                Dietary{dietaryFilter.length > 0 && <span className="tabular-nums text-muted-foreground"> ({dietaryFilter.length})</span>}
+                {dietaryOpen ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+              </button>
+              {dietaryOpen && (
+                <div id="dietary-filter" role="group" aria-label="Dietary" className="mt-2 flex flex-wrap gap-2">
+                  {DIETARY_OPTIONS.map((opt) => {
+                    const on = dietaryFilter.includes(opt.key);
+                    return (
+                      <button key={opt.key} type="button" aria-pressed={on}
+                        onClick={() => setDietaryFilter((list) => on ? list.filter((k) => k !== opt.key) : [...list, opt.key])}
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-small font-medium transition-colors ${on ? 'border-transparent bg-ai-soft text-ai-soft-foreground' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
+                        {on && <Check size={14} aria-hidden />}{opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Results count */}
