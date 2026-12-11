@@ -81,7 +81,7 @@ export function AddToCollection({ venueId }: { venueId: string }) {
         value={query} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); enter(); } }} />
       {!loaded && !error && <p role="status" className="text-sm text-muted-foreground">Loading your collections…</p>}
-      {matches.length > 0 && <div role="group" aria-label="Your collections" className="scrollbar-visible grid max-h-[252px] grid-cols-1 gap-2 overflow-y-auto overscroll-contain pr-2">
+      {matches.length > 0 && <div role="group" aria-label="Your collections" className="scrollbar-visible grid max-h-[252px] grid-cols-1 gap-2 overflow-y-auto pr-2">
         {matches.map(collection => {
           const on = ticked.has(collection.id);
           return <Button key={collection.id} variant="outline" aria-pressed={on} disabled={busy}

@@ -50,9 +50,9 @@ function useHalfWidth() {
 }
 
 /** A torn strip of paint ending in >>, like the orange-to-purple strip along the bottom of the cards. */
-const PaintArrow = () => <svg width="116" height="22" viewBox="0 0 116 22">
-  <defs><linearGradient id="arc-paint" gradientUnits="userSpaceOnUse" x2="116"><stop className="arc-orange" /><stop className="arc-purple" offset="1" /></linearGradient></defs>
-  <path fill="url(#arc-paint)" d="M0 8 7 5.5 11 9 22 6.5 28 9 39 6 46 9.5 58 6.5 64 9.5 75 6 84 8.5 82 14.5 77 16.5 70 13.5 61 16 50 13.5 40 16.5 33 13 20 16 12 13.5 3 16.5Z M81 2 88 0 101 11 89 22 82 20 92 11.5Z M95 1 102 0 115 11 103 22 96 20.5 106 11.5Z" />
+const PaintArrow = () => <svg width="108" height="22" viewBox="0 0 108 22">
+  <defs><linearGradient id="arc-paint" gradientUnits="userSpaceOnUse" x2="108"><stop className="arc-orange" /><stop className="arc-purple" offset="1" /></linearGradient></defs>
+  <path fill="url(#arc-paint)" d="M0 8 7 5.5 11 9 22 6.5 28 9 39 6 46 9.5 58 6.5 64 9.5 75 6 84 8.5 82 14.5 77 16.5 70 13.5 61 16 50 13.5 40 16.5 33 13 20 16 12 13.5 3 16.5Z M83 4 88.5 3 97 11 87.5 19 82 17.5 90 11.3Z M93 4 98.5 3 107 11 97.5 19 92 17.5 100 11.3Z" />
 </svg>;
 
 function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) => void }) {

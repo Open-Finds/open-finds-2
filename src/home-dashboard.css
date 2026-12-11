@@ -65,7 +65,7 @@
 .reference-plan { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:36px; margin-top:auto; border:2px solid transparent; border-radius:99px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); font-size:14px; font-weight:800; }
 .reference-venue:nth-child(even) .reference-plan { background:transparent; border-color:hsl(var(--accent-highlight)); color:hsl(var(--accent-highlight)); }
 /* Phones (founder, 11 Dec): an arc that spins, with the page you're on in the orange circle. Hidden on computers. */
-.arc-nav { position:fixed; inset:auto 0 0; z-index:50; height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.arc-nav { position:fixed; inset:auto 0 0; z-index:50; height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 .arc-nav button,.arc-fill { pointer-events:auto; }
 .arc-band { position:absolute; inset:0; width:100%; height:100%; }
 .arc-fill { fill:hsl(var(--card)); stroke:hsl(var(--border)); stroke-width:1.5; }

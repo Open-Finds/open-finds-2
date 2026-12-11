@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import { ProgressBorder } from './ProgressBorder';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
@@ -265,7 +266,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
       {phase === 'reading' ? <div className="grid gap-2">
-        <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue. You can close this and we'll keep reading.</p>
+        <p role="note" className="flex items-center gap-2 rounded-md bg-muted p-3 text-small"><Info size={16} aria-hidden="true" className="shrink-0 text-info" />You can close this window. AI Save keeps working in the background.</p>
+        <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue.</p>
         <ShareMessageComposer value={message} onChange={setMessage} />
       </div> : <>
         {rows.length > 0 && <div role="group" aria-label="Venues found" className="grid gap-2">

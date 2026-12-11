@@ -453,7 +453,7 @@ describe('QuickFind overlay', () => {
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
     const ring = await screen.findByRole('progressbar', { name: 'Quick Find progress' });
     expect(within(screen.getByRole('region', { name: 'New from Google' })).queryByRole('progressbar')).toBeNull();
-    expect(ring.parentElement).toBe(screen.getByRole('dialog'));
+    expect(ring.parentElement?.parentElement).toBe(screen.getByRole('dialog'));
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
     expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });
