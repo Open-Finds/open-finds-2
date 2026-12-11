@@ -52,7 +52,7 @@ export function ProgressBorder({ value, done = false, onFilled, label = 'AI Save
   </div>;
 }
 
-const LAP_S = 4;
+const LAP_S = 3.33;
 
 /** The menu's painted arrow, round and round the window's edge. */
 const roundTheWindow: Moment = (ctx, seconds, width, height) => {
