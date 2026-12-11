@@ -96,7 +96,7 @@ export function CheckoutDialog({
     <Dialog open onOpenChange={(open) => !open && !paying && onClose()}>
       {/* The dialog itself does not scroll: the form scrolls inside it and the
           pay button stays pinned at the bottom, however short the screen. */}
-      <DialogContent className="overflow-hidden sm:max-h-[90dvh] sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-h-[90dvh] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-foreground">
             {tier === 'lifetime' ? 'Buy Lifetime' : `Upgrade to ${SUBSCRIPTION_PLANS[tier].label}`}

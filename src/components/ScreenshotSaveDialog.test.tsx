@@ -105,7 +105,7 @@ it('keeps reading in the background when closed mid-read, then tells the phone i
   await act(async () => { render(<ScreenshotSaveDialog count={1} loadImages={async () => images} onClose={onClose}
     onBackground={onBackground} onReady={onReady} onWorking={onWorking} />); });
   expect(onWorking).toHaveBeenLastCalledWith(true);
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: /Swipe down to close. We'll keep reading/ })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Close' })));
   expect(onBackground).toHaveBeenCalled();
   expect(onClose).not.toHaveBeenCalled();
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
@@ -118,7 +118,7 @@ it('hides while reading where there is no phone share screen, and comes back whe
   let finish: (rows: unknown[]) => void = () => {};
   mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   const onClose = await open();
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: /We'll keep reading/ })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Close' })));
   expect(screen.getByRole('status')).toHaveTextContent('still reading your screenshots');
   expect(onClose).not.toHaveBeenCalled();
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));

@@ -219,7 +219,7 @@ html, body { overscroll-behavior-y: contain; }
   /* Reserve room for the mobile tab bar; reclaimed on desktop
      where navigation moves into the sidebar. */
   .app-main {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(6.75rem + env(safe-area-inset-bottom, 0px));
   }
   @media (min-width: 1024px) {
     .app-main {
@@ -407,18 +407,6 @@ input[type='date']::-webkit-calendar-picker-indicator {
   animation: confetti-fall 1.5s ease-in forwards;
   z-index: 100;
   pointer-events: none;
-}
-/* AI Save's loading ring (ProgressBorder): two dots running round the border. An approved exception to "no looping motion". */
-.ai-save-dots {
-  animation: ai-save-dots 3s linear infinite;
-}
-
-@keyframes ai-save-dots {
-  to { stroke-dashoffset: -100; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-save-dots { display: none; }
 }
 
 @layer utilities {

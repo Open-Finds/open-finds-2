@@ -1,6 +1,6 @@
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
@@ -189,25 +189,18 @@ describe('QuickFind overlay', () => {
     }
   });
 
-  it('closes by sliding down, with a hint and no X button', () => {
+  it('is a window with an X, and no slide-down hint', async () => {
     const onClose = vi.fn();
     render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    expect(screen.getByText('Slide down to close')).toBeInTheDocument();
-    expect(document.querySelector('.lucide-x')).toBeNull();
-    const grab = screen.getByTestId('quick-find-grab');
-    fireEvent.pointerDown(grab, { button: 0, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(grab, { clientY: 120, pointerId: 1 });
-    fireEvent.pointerUp(grab, { clientY: 120, pointerId: 1 });
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.pointerDown(grab, { button: 0, clientY: 100, pointerId: 2 });
-    fireEvent.pointerMove(grab, { clientY: 260, pointerId: 2 });
-    fireEvent.pointerUp(grab, { clientY: 260, pointerId: 2 });
+    expect(screen.queryByText(/slide down/i)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a Close button for screen readers', () => {
-    render(<QuickFind open onClose={vi.fn()} userId="me" onPlan={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('sr-only');
+  it('opens without the keyboard: the suburb box waits for a tap (regression)', async () => {
+    show();
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
+    expect(screen.getByLabelText('Suburb or postcode')).not.toHaveFocus();
   });
 
   it('Plan it on the Google card hands the new place to the planner (regression: only the saved card had it)', async () => {
@@ -460,7 +453,7 @@ describe('QuickFind overlay', () => {
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
     const ring = await screen.findByRole('progressbar', { name: 'Quick Find progress' });
     expect(within(screen.getByRole('region', { name: 'New from Google' })).queryByRole('progressbar')).toBeNull();
-    expect(ring.parentElement).toBe(screen.getByRole('dialog'));
+    expect(ring.parentElement?.parentElement).toBe(screen.getByRole('dialog'));
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
     expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });

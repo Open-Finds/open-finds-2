@@ -28,7 +28,7 @@ import type { SharedVenue } from './lib/aiSave';
 import { GuidedTour } from './components/GuidedTour';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
-import { Bell, Menu } from 'lucide-react';
+import { Bell, Menu, Settings } from 'lucide-react';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
 
@@ -66,6 +66,7 @@ function Shell({
   guard,
   inlineNotifications = false,
   onQuickFind,
+  quickFindOpen,
 }: {
   children: React.ReactNode;
   view: View;
@@ -76,6 +77,7 @@ function Shell({
   guard?: React.ReactNode;
   inlineNotifications?: boolean;
   onQuickFind: () => void;
+  quickFindOpen: boolean;
 }) {
   return (
     <>
@@ -100,8 +102,8 @@ function Shell({
         )}
       </button>}
 
-      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Menu size={19} /></button>}
-      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} />
+      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Settings size={19} className="lg:hidden" /><Menu size={19} className="hidden lg:block" /></button>}
+      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} />
       {guard}
     </>
   );
@@ -393,6 +395,7 @@ function AppInner() {
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
     onQuickFind: () => setQuickFind(true),
+    quickFindOpen: quickFind,
     guard: <>
       <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
