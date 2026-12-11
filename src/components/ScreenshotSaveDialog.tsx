@@ -72,7 +72,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   const background = useRef<'asking' | 'waiting' | 'refused'>();
   const working = useRef(true);
   const found = useRef(false);
-  const swipe = useRef<number>();
 
   useEffect(() => {
     let active = true;
@@ -126,7 +125,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
     else if (background.current === 'refused') background.current = undefined;
   }, [phase]);
 
-  /** The X, the swipe down, a tap outside and the back button all close. While reading, the reading carries on (as on the link sheet). */
+  /** The X, a tap outside and the back button all close. While reading, the reading carries on (as on the link sheet). */
   const close = async () => {
     if (!working.current) return onClose();
     if (!onBackground) return setHidden(true);
@@ -247,25 +246,13 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   </p>;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
-    {/* Phones close with the swipe line; the X is only for wide screens, where there is nothing to swipe. */}
-    <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0" closeClassName="hidden sm:flex"
+    <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0"
       onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}>
       {(phase === 'reading' || !ringFilled) && <ProgressBorder value={ring} done={phase !== 'reading'}
         onFilled={() => setRingFilled(true)} />}
-      <div className="touch-none" onPointerDown={event => {
-        swipe.current = event.clientY;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }} onPointerUp={event => {
-        if (swipe.current !== undefined && event.clientY - swipe.current > 60) void close();
-        swipe.current = undefined;
-      }} onPointerCancel={() => { swipe.current = undefined; }}>
-        <button type="button" onClick={() => void close()}
-          className="-mt-2 mb-2 grid w-full justify-items-center gap-1.5 rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden">
-          <span aria-hidden="true" className="h-1 w-10 rounded-full bg-muted-foreground/70" />
-          <span className="text-xs text-muted-foreground">{phase === 'reading' ? "Swipe down to close. We'll keep reading." : 'Swipe down to close'}</span>
-        </button>
+      <div>
       <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
-      <div className="sm:pr-10">
+      <div className="pr-10">
       <DialogTitle>{sharing ? 'Quick Share' : 'AI Save from screenshots'}</DialogTitle>
       <DialogDescription aria-live="polite">
         {sharing ? 'Recommend this venue to a friend.' : phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
@@ -278,7 +265,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
       {phase === 'reading' ? <div className="grid gap-2">
-        <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue.</p>
+        <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue. You can close this and we'll keep reading.</p>
         <ShareMessageComposer value={message} onChange={setMessage} />
       </div> : <>
         {rows.length > 0 && <div role="group" aria-label="Venues found" className="grid gap-2">

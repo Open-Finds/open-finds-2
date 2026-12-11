@@ -25,16 +25,12 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-    closeClassName?: string;
-    /**
-     * A pop-up in the middle of the screen on phones too, not a sheet from the
-     * bottom (founder, 8 Dec). It never fits taller than the space left above
-     * the keyboard, and scrolls inside, so the keyboard can't hide it.
-     */
-    centered?: boolean;
-  }
->(({ className, children, closeClassName, centered, onOpenAutoFocus, onFocus, ...props }, ref) => (
+  /**
+   * Every pop-up is a window in the middle of the screen with an X, on phones too (founder, 8 and 11 Dec).
+   * It never fits taller than the space left above the keyboard, and scrolls inside.
+   */
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ className, children, onOpenAutoFocus, onFocus, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -51,28 +47,22 @@ const DialogContent = React.forwardRef<
         }
       }}
       className={cn(
-        'fixed z-50 flex flex-col gap-4 border border-border bg-popover text-popover-foreground shadow-3 duration-200',
+        'fixed z-50 flex flex-col gap-4 focus-visible:outline-none focus-visible:ring-0 border border-border bg-popover text-popover-foreground shadow-3 duration-200',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
-        centered
-          ? ['left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-lg p-5 sm:p-6',
-            'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95']
-          : [
-            // Phones: a bottom sheet pinned to the safe area. Tablets up: a centred dialog.
-            'inset-x-0 bottom-0 max-h-[92dvh] overflow-y-auto rounded-t-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]',
-            'data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
-            'sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:p-6 sm:pb-6',
-            'sm:data-[state=closed]:slide-out-to-left-1/2 sm:data-[state=closed]:slide-out-to-top-[48%] sm:data-[state=open]:slide-in-from-left-1/2 sm:data-[state=open]:slide-in-from-top-[48%]',
-            'sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95',
-          ],
+        'left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-lg p-5 sm:p-6',
+        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
         className
       )}
       {...props}
     >
+      {/* Sticks to the top corner, so the X is still there after scrolling down a long window. */}
+      <div className="sticky top-0 z-10 -mb-4 h-0 self-end">
+        <DialogPrimitive.Close className="-mr-3 -mt-3 flex size-11 items-center justify-center rounded-full bg-popover text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
+          <X className="size-5" />
+          <span className="sr-only">Close</span>
+        </DialogPrimitive.Close>
+      </div>
       {children}
-      <DialogPrimitive.Close className={cn('absolute right-4 top-4 flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none', closeClassName)}>
-        <X className="size-4" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
 ));

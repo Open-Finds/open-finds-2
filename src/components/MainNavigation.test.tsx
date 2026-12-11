@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { MainNavigation, type AppView } from './MainNavigation';
 
 const ALL = ['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Friends', 'Settings'];
+const WHEEL = ['Friends', 'Create plans', 'Calendar', 'Home', 'Quick Find', 'Saved', 'Settings'];
 /** `stay`: the app refuses to change page, as it does when a plan is unsaved. */
 function setup({ start = 'home' as AppView, stay = false } = {}) {
   const onChange = vi.fn();
@@ -31,7 +32,9 @@ const swipe = (nav: HTMLElement, dx: number) => {
 
 it('puts all seven pages on the phone wheel, with this page in the middle', () => {
   const { nav, phone } = setup();
-  expect(ALL.map((name) => phone.getByRole('button', { name }).getAttribute('aria-label'))).toEqual(ALL);
+  expect(phone.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((name) => ALL.includes(name!))).toEqual(WHEEL);
+  const left = WHEEL.map((name) => parseFloat(phone.getByRole('button', { name }).style.left));
+  expect([...left].sort((a, b) => a - b)).toEqual(left);
   expect(middle(nav)).toBe('Home');
   expect(phone.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 });
@@ -44,32 +47,32 @@ it('tapping a page spins it to the middle and opens it', async () => {
 });
 
 it('the arrows go one page at a time, round the ends too', async () => {
-  const { user, phone, onChange } = setup();
+  const { user, phone, onChange } = setup({ start: 'friends' });
   await user.click(phone.getByRole('button', { name: 'Previous page' }));
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('settings'));
   await user.click(phone.getByRole('button', { name: 'Next page' }));
-  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('home'));
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('friends'));
 });
 
 it('quick arrow taps only open the page they stop on', async () => {
   const { phone, onChange, onQuickFind } = setup();
   const next = phone.getByRole('button', { name: 'Next page' });
   fireEvent.click(next); fireEvent.click(next); fireEvent.click(next);
-  await waitFor(() => expect(onChange).toHaveBeenCalledWith('events'));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('settings'));
   expect(onChange).toHaveBeenCalledOnce();
   expect(onQuickFind).not.toHaveBeenCalled();
 });
 
 it('a short swipe left opens the next page; a tiny one does nothing', async () => {
-  const { nav, onChange } = setup();
+  const { nav, onChange } = setup({ start: 'planner' });
   swipe(nav, -5);
   swipe(nav, -12);
   await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
   expect(onChange).not.toHaveBeenCalled();
   swipe(nav, -25);
-  await waitFor(() => expect(onChange).toHaveBeenCalledWith('venues'));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('events'));
   swipe(nav, 60);
-  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('home'));
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('planner'));
 });
 
 it('closing Quick Find spins back to the page underneath', async () => {
