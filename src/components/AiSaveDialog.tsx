@@ -157,7 +157,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const progressListener = useRef(onProgress);
   progressListener.current = onProgress;
   const job = useRef<{ attempt: number; promise: ReturnType<typeof identifySharedVenue> }>();
-  const swipe = useRef<number>();
   /** When nothing could be confirmed, Google is searched once on its own so the user can tap a place instead of typing. */
   const autoSearch = useRef<(query: string) => void>();
   const autoSearched = useRef(false);
@@ -352,7 +351,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     else if (background.current === 'refused') background.current = undefined;
   }, [busy]);
 
-  /** The X, the swipe down, a tap outside and the back button all close. While searching, the search carries on. */
+  /** The X, a tap outside and the back button all close. While searching, the search carries on. */
   const close = async () => {
     if (!working.current) return onClose();
     if (!onBackground) return setHidden(true);
@@ -779,24 +778,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
-    {/* Phones close with the swipe line; the X is only for wide screens, where there is nothing to swipe. */}
-    <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0" closeClassName="hidden sm:flex"
+    <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0"
       onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}>
       {(busy || !ringFilled) && <ProgressBorder key={attempt} value={ringStep} done={!busy} onFilled={() => setRingFilled(true)} />}
-      <div className="touch-none" onPointerDown={event => {
-        swipe.current = event.clientY;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }} onPointerUp={event => {
-        if (swipe.current !== undefined && event.clientY - swipe.current > 60) void close();
-        swipe.current = undefined;
-      }} onPointerCancel={() => { swipe.current = undefined; }}>
-        <button type="button" onClick={() => void close()}
-          className="-mt-2 mb-2 grid w-full justify-items-center gap-1.5 rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden">
-          <span aria-hidden="true" className="h-1 w-10 rounded-full bg-muted-foreground/70" />
-          <span className="text-xs text-muted-foreground">{busy ? "Swipe down to close. We'll keep searching." : 'Swipe down to close'}</span>
-        </button>
+      <div>
         {compact && <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />}
-        <div className="sm:pr-10">
+        <div className="pr-10">
         <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
         <DialogDescription aria-live="polite">{busy ? (issue?.stage === 'verify' ? 'Verifying venue…' : 'Finding the venue…')
           : sharing ? 'Recommend this venue to a friend.'
@@ -812,7 +799,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {busy && !sharing && <div className="grid gap-2">
-        <p className="text-small text-muted-foreground">While we check the venue, write a message to send with it.</p>
+        <p className="text-small text-muted-foreground">While we check the venue, write a message to send with it. You can close this and we'll keep searching.</p>
         <ShareMessageComposer value={message} onChange={setMessage} />
       </div>}
       {sharing && venue ? <>
@@ -949,7 +936,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         <div className="grid gap-2 rounded-lg border p-3">
           <label className="grid gap-1 text-sm" htmlFor="ai-save-place-search">Change location: search Google Places</label>
           <div className="flex gap-2">
-            <Input id="ai-save-place-search" autoFocus={candidates.length === 0} maxLength={200} value={placeQuery} placeholder="Enter venue name…"
+            <Input id="ai-save-place-search" maxLength={200} value={placeQuery} placeholder="Enter venue name…"
               onChange={event => setPlaceQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void searchPlaces(); } }} />
             <Button type="button" variant="outline" disabled={searching || !placeQuery.trim() || saving} onClick={() => void searchPlaces()}>
               {searching ? 'Searching…' : 'Search'}

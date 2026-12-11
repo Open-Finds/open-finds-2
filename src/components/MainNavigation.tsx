@@ -22,7 +22,9 @@ const extras: Tab[] = [
 ];
 // Phones (founder, 11 Dec): every page on one arc that spins; the page you're on sits in the orange circle.
 // Pop Market and Discover join here later.
-const wheel: Tab[] = [...tabs, ...extras];
+// Left to right, in the founder's order: Home starts in the middle, with three pages either side.
+const ORDER: TabId[] = ['friends', 'planner', 'events', 'home', 'quickfind', 'venues', 'settings'];
+const wheel: Tab[] = ORDER.map((id) => [...tabs, ...extras].find((tab) => tab.id === id)!);
 const COUNT = wheel.length;
 const SPIN_MS = 220;
 /** How far a thumb moves for one page. */
