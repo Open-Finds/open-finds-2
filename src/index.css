@@ -408,17 +408,27 @@ input[type='date']::-webkit-calendar-picker-indicator {
   z-index: 100;
   pointer-events: none;
 }
-/* AI Save's loading ring (ProgressBorder): two dots running round the border. An approved exception to "no looping motion". */
-.ai-save-dots {
-  animation: ai-save-dots 3s linear infinite;
+/* AI Save's loading ring (ProgressBorder): a painted arrow running round the border. An approved exception to "no looping motion". */
+.running-arrow > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 8px;
+  background-color: hsl(var(--primary));
+  clip-path: polygon(0 20%, 45% 0, 100% 15%, 94% 85%, 50% 100%, 6% 80%);
+  animation: running-arrow 3s linear infinite;
 }
+.running-arrow > span:nth-child(even) { clip-path: polygon(0 5%, 50% 25%, 100% 0, 96% 100%, 48% 78%, 4% 96%); }
+.running-arrow > span[data-head] { width: 15px; height: 16px; clip-path: polygon(7% 6%, 43% 0, 100% 50%, 37% 100%, 0 91%, 53% 52%); }
 
-@keyframes ai-save-dots {
-  to { stroke-dashoffset: -100; }
+@keyframes running-arrow {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-save-dots { display: none; }
+  .running-arrow { display: none; }
 }
 
 @layer utilities {

@@ -112,7 +112,7 @@ export function PartnerForm({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-foreground">
             {partner ? `Edit ${partner.business_name}` : canManage ? 'Add venue partner' : 'Submit new venue'}
