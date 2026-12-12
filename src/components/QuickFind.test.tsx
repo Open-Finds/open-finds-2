@@ -457,6 +457,8 @@ describe('QuickFind overlay', () => {
     expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
     expect(screen.queryByText(/One of yours, one new/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Change search' })).toHaveClass('btn-add');
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.lastElementChild?.tagName.toLowerCase()).toBe('svg'); // the category icon sits after "… near you"
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
     expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });

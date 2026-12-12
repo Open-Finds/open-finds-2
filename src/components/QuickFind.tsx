@@ -331,7 +331,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
         </header>
 
         <h1 className="page-title mt-3 flex items-center gap-2 text-title">
-          {label ? <><CatIcon size={26} className="shrink-0 text-info" aria-hidden /><span className="reference-stroke">{label.label} near you</span></> : <span className="reference-stroke">Quick Find</span>}
+          {label ? <><span className="reference-stroke">{label.label} near you</span><CatIcon size={26} className="shrink-0 text-info" aria-hidden /></> : <span className="reference-stroke">Quick Find</span>}
         </h1>
         {category ? (
           <>
