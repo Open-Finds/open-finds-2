@@ -447,15 +447,16 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('runs the Quick Save loading ring round the results (not one card) while searching', async () => {
+  it('runs a loading ring on each card on its own (founder, 12 Dec), not one round both', async () => {
     const user = userEvent.setup();
     let finish: (v: unknown) => void = () => {};
     mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
     show();
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const ring = await screen.findByRole('progressbar', { name: 'Quick Find progress' });
-    expect(within(screen.getByRole('region', { name: 'New from Google' })).queryByRole('progressbar')).toBeNull();
-    expect(ring.parentElement?.parentElement?.querySelectorAll('section')).toHaveLength(2);
+    expect(await within(screen.getByRole('region', { name: 'New from Google' })).findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+    expect(screen.queryByText(/One of yours, one new/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change search' })).toHaveClass('btn-add');
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
     expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });
