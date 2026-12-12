@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { VenueThumb } from './VenueThumb';
@@ -19,6 +19,9 @@ import { ProgressBorder } from './ProgressBorder';
 import { type Category } from '../lib/taxonomy';
 import { BrandWordmark } from './BrandWordmark';
 import { HeaderActions } from './HeaderActions';
+
+/** The venue cards wear the Settings card look (founder, 12 Dec); each has its own loading ring. */
+const CARD = 'flow-box relative isolate flex min-w-0 flex-col border border-border bg-card';
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
 /** Where to search from: the phone's position, or a suburb the user typed. */
@@ -317,7 +320,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     <>
     {/* The page. It is not a pop-up, so the menu wheel works on it as on any page. */}
     <section aria-label="Quick Find" hidden={!!detail} className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-background text-foreground">
-      <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
+      <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-[calc(13rem+env(safe-area-inset-bottom,0px))] pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
         <header className="flex min-h-16 items-center gap-2">
           <button type="button" onClick={onClose} className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Close Quick Find">
             <ChevronLeft size={24} />
@@ -336,14 +339,13 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               {origin
                 ? <p className="flex min-w-0 items-center gap-2 text-small text-muted-foreground"><MapPin size={14} aria-hidden className="shrink-0" /><span className="truncate">Near {origin.label}</span></p>
                 : finding.status === 'error' ? <p role="status" className="min-w-0 text-small text-muted-foreground">{finding.message} Showing your saved spots without distances.</p> : <span />}
-              <button type="button" className="btn-outline btn-sm shrink-0" onClick={() => setAsking(true)}>
-                <SlidersHorizontal size={15} aria-hidden />Change search
+              <button type="button" className="btn-add h-9 px-3 text-sm font-medium" onClick={() => setAsking(true)}>
+                <Search size={16} aria-hidden />Change search
               </button>
             </div>
-            <p className="mt-1 text-small text-muted-foreground">One of yours, one new. Tap Another to see the next one.</p>
-            <div className="relative isolate mt-4 grid grid-cols-2 gap-3 rounded-lg">
-              {!asking && ring}
-              <section aria-label="From your saved places" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <section aria-label="From your saved places" className={CARD}>
+                {!asking && ring}
                 <SideLabel text="Your saved venues" />
                 {mySpot ? (
                   <PlaceCard
@@ -358,7 +360,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
 
-              <section aria-label="New from Google" className="flex min-w-0 flex-col rounded-lg border border-border bg-card shadow-1">
+              <section aria-label="New from Google" className={CARD}>
+                {!asking && ring}
                 <SideLabel text="The Unsaved" />
                 {google.status === 'loading' || google.status === 'idle' ? (
                   <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>
@@ -472,7 +475,7 @@ function SaveButton({ name, state, onSave }: { name: string; state: 'saving' | '
 }
 
 function SideLabel({ text }: { text: string }) {
-  return <p className="border-b border-border px-3 py-2 text-caption text-muted-foreground">{text}</p>;
+  return <p className="border-b border-border px-3 py-2 text-caption text-accent-highlight">{text}</p>;
 }
 
 function Empty({ text }: { text: string }) {
