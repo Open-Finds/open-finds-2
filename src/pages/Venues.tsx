@@ -7,9 +7,12 @@ import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import {
-  AllCollectionsDialog, CollectionDialog, CollectionTabs, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
+  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
 } from '../components/SavedVenuesControls';
-import { formatKm, loadVenuePrefs, needsLocation, rankCollections, saveVenuePrefs, shownCollections, sortVenues, usedDietary, venueKm, type VenuePrefs } from '../lib/venueSort';
+import {
+  collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, needsLocation, pageCollections as linedUp, rankCollections, saveCollectionSort,
+  saveVenuePrefs, sortCollections, sortVenues, usedDietary, venueKm, type CollectionSort, type VenuePrefs,
+} from '../lib/venueSort';
 import { locateUser, GeolocationFailure, type Coord } from '../lib/geolocation';
 import {
   fetchSavedVenues,
@@ -23,6 +26,9 @@ import {
   removeVenueFromCollection,
   fetchAllCollectionMemberships,
   fetchCollectionLastAdded,
+  fetchCollectionPositions,
+  saveCollectionPositions,
+  type CollectionMember,
   fetchCollectionVenues,
   fetchCollectionMembers,
   removeCollectionMember,
@@ -62,6 +68,14 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [collections, setCollections] = useCachedState<Collection[]>('venues:collections', []);
   const [memberships, setMemberships] = useCachedState<Record<string, string[]>>('venues:memberships', {});
   const [lastAdded, setLastAdded] = useCachedState<Record<string, string>>('venues:collection-added', {});
+  // Your own drag order (collection_positions), and how the All collections window sorts (founder, 14 Dec).
+  const [positions, setPositions] = useCachedState<Record<string, number>>('venues:collection-positions', {});
+  const [collectionSort, setCollectionSort] = useState<CollectionSort>(loadCollectionSort);
+  useEffect(() => saveCollectionSort(collectionSort), [collectionSort]);
+  // Other people in each collection, for the faces in the window; looked up when it opens.
+  const [collectionPeople, setCollectionPeople] = useState<Record<string, CollectionMember[]>>({});
+  const [shareTarget, setShareTarget] = useState<Collection | null>(null);
+  const [leaveTarget, setLeaveTarget] = useState<Collection | null>(null);
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState(initialSearch ?? '');
@@ -130,7 +144,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
      merges them: my rows stay live and editable, theirs render read-only. */
   const [sharedVenues, setSharedVenues] = useState<CollectionVenue[]>([]);
   const [memberCount, setMemberCount] = useState(0);
-  const [showShare, setShowShare] = useState(false);
 
   /* ── Duplicate guard ──
      Before any save, look for venues the user already has that are probably
@@ -183,23 +196,25 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     if (!hasCached('venues')) setLoading(true);
     setLoadFailed(false);
     try {
-      const [v, c, m, added] = await Promise.all([
+      const [v, c, m, added, pos] = await Promise.all([
         fetchSavedVenues(),
         fetchCollections(),
         fetchAllCollectionMemberships(),
         // Only orders the collections: the page still loads without it.
         fetchCollectionLastAdded().catch(() => null),
+        fetchCollectionPositions().catch(() => null),
       ]);
       setVenues(v);
       setCollections(c);
       setMemberships(m);
       if (added) setLastAdded(added);
+      if (pos) setPositions(pos);
     } catch {
       setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [setVenues, setCollections, setMemberships, setLastAdded]);
+  }, [setVenues, setCollections, setMemberships, setLastAdded, setPositions]);
 
   useEffect(() => {
     loadAll();
@@ -449,8 +464,32 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   };
 
   const total = venues.length;
-  const rankedCollections = useMemo(() => rankCollections(collections, lastAdded), [collections, lastAdded]);
-  const pageCollections = useMemo(() => shownCollections(rankedCollections, openCollectionId), [rankedCollections, openCollectionId]);
+  // The page line stays most recently added to first (founder, 14 Dec); the window has its own sort.
+  const pageCollections = useMemo(() => linedUp(rankCollections(collections, lastAdded), openCollectionId), [collections, lastAdded, openCollectionId]);
+  const windowCollections = useMemo(() => sortCollections(collections, collectionSort, lastAdded, collectionCounts, positions),
+    [collections, collectionSort, lastAdded, collectionCounts, positions]);
+  const covers = useMemo(() => collectionCovers(venues, memberships), [venues, memberships]);
+  useEffect(() => {
+    if (!allCollectionsOpen || !collections.length) return;
+    let live = true;
+    void Promise.all(collections.map((c) => fetchCollectionMembers(c.id).then((m) => [c.id, m] as const).catch(() => [c.id, []] as const)))
+      .then((rows) => { if (live) setCollectionPeople(Object.fromEntries(rows.map(([id, m]) => [id, m.filter((p) => p.user_id !== myId)]))); });
+    return () => { live = false; };
+  }, [allCollectionsOpen, collections, myId]);
+  const handleLeaveCollection = async (id: string) => {
+    if (!myId) return;
+    try {
+      await removeCollectionMember(id, myId);
+      if (openCollectionId === id) setOpenCollectionId(null);
+      setCollections((prev) => prev.filter((c) => c.id !== id));
+    } catch {
+      setPageError('Could not leave that collection. Try again.');
+    }
+  };
+  const handleReorder = (ids: string[]) => {
+    setPositions(Object.fromEntries(ids.map((id, i) => [id, i])));
+    void saveCollectionPositions(ids).catch(() => setPageError('Could not save your collection order. Try again.'));
+  };
 
   return (
     <div className="ux-page">
@@ -478,13 +517,29 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       <AllCollectionsDialog
         open={allCollectionsOpen}
         onOpenChange={setAllCollectionsOpen}
-        collections={rankedCollections}
+        collections={windowCollections}
         counts={collectionCounts}
+        covers={covers}
+        members={collectionPeople}
         myId={myId}
         active={openCollectionId}
+        sort={collectionSort}
+        onSort={setCollectionSort}
         onSelect={setOpenCollectionId}
         onNew={() => { setAllCollectionsOpen(false); setCollectionDialog({ open: true, editing: null }); }}
-        onOptions={(c) => { setAllCollectionsOpen(false); setCollectionDialog({ open: true, editing: c }); }}
+        onShare={setShareTarget}
+        onRename={handleRenameCollection}
+        onDelete={handleDeleteCollection}
+        onLeave={handleLeaveCollection}
+        onReorder={handleReorder}
+      />
+      <ConfirmDialog
+        open={!!leaveTarget}
+        onOpenChange={(o) => { if (!o) setLeaveTarget(null); }}
+        title={leaveTarget ? `Leave “${leaveTarget.name}”?` : ''}
+        body="You'll stop seeing this collection. Your own saved venues stay saved. The owner can add you again."
+        confirm="Leave collection"
+        onConfirm={async () => { if (leaveTarget) await handleLeaveCollection(leaveTarget.id); }}
       />
       <CollectionDialog
         open={collectionDialog.open}
@@ -494,12 +549,15 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         onRename={handleRenameCollection}
         onDelete={handleDeleteCollection}
       />
-      {openCollection && (
+      {shareTarget && (
         <ShareCollectionModal
-          collection={openCollection}
-          open={showShare}
-          onOpenChange={setShowShare}
-          onChanged={() => loadCollectionContents(openCollection.id)}
+          collection={shareTarget}
+          open
+          onOpenChange={(o) => { if (!o) setShareTarget(null); }}
+          onChanged={() => {
+            if (openCollectionId === shareTarget.id) void loadCollectionContents(shareTarget.id);
+            void fetchCollectionMembers(shareTarget.id).then((m) => setCollectionPeople((prev) => ({ ...prev, [shareTarget.id]: m.filter((p) => p.user_id !== myId) }))).catch(() => {});
+          }}
         />
       )}
 
@@ -668,10 +726,10 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
           <FilterButton count={filterCount} onClick={() => setFilterOpen(true)} />
         </div>
 
-        {/* All, the five collections most recently added to, then All collections (founder, 14 Dec) */}
+        {/* All, as many collections as fit on one line, then the All button (founder, 14 Dec) */}
         <CollectionTabs
           className="mt-3"
-          shown={pageCollections}
+          collections={pageCollections}
           allCount={collections.length}
           counts={collectionCounts}
           total={total}
@@ -688,19 +746,12 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               </span>
             )}
             {openCollection.user_id === myId ? (
-              <button onClick={() => setShowShare(true)} className="btn-outline btn-sm">
+              <button onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
                 <Share2 size={16} /> Share
               </button>
             ) : (
               <button
-                onClick={async () => {
-                  if (!myId) return;
-                  try {
-                    await removeCollectionMember(openCollectionId!, myId);
-                    setOpenCollectionId(null);
-                    setCollections((prev) => prev.filter((c) => c.id !== openCollectionId));
-                  } catch { /* ignore */ }
-                }}
+                onClick={() => setLeaveTarget(openCollection)}
                 className="btn-outline btn-sm text-muted-foreground"
               >
                 <UserMinus size={16} /> Leave

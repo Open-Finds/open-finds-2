@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatKm, loadVenuePrefs, rankCollections, saveVenuePrefs, shownCollections, sortVenues, usedDietary } from './venueSort';
+import { collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, pageCollections, rankCollections, saveCollectionSort, saveVenuePrefs, sortCollections, sortVenues, usedDietary } from './venueSort';
 
 const sydney = { lat: -33.87, lon: 151.21 };
 const v = (id: string, created: string, lat: number | null, lon: number | null, tags: string[] = []) =>
@@ -72,10 +72,41 @@ describe('collections order', () => {
     expect(rankCollections(cols, added).map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f', 'e', 'd']);
   });
 
-  it('shows five, swapping in the chosen one when it is further down', () => {
+  it('puts the chosen collection first on the page line so it is always in view', () => {
     const ranked = rankCollections(cols, added);
-    expect(shownCollections(ranked, null).map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f']);
-    expect(shownCollections(ranked, 'new').map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f']);
-    expect(shownCollections(ranked, 'd').map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'd']);
+    expect(pageCollections(ranked, null).map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f', 'e', 'd']);
+    expect(pageCollections(ranked, 'd').map((x) => x.id)).toEqual(['d', 'busy', 'new', 'old', 'g', 'f', 'e']);
+  });
+});
+
+describe('All collections window', () => {
+  const c = (id: string, name: string, created: string) => ({ id, name, created_at: created });
+  const cols = [c('a', 'zoo', '2026-12-01T00:00:00Z'), c('b', 'Apple', '2026-11-01T00:00:00Z'), c('d', 'item 10', '2026-10-01T00:00:00Z'), c('e', 'item 9', '2026-09-01T00:00:00Z')];
+  const ids = (list: { id: string }[]) => list.map((x) => x.id);
+
+  it('sorts A to Z (ignoring case, numbers in order), newest, most saved, or custom', () => {
+    expect(ids(sortCollections(cols, 'az', {}, {}, {}))).toEqual(['b', 'e', 'd', 'a']);
+    expect(ids(sortCollections(cols, 'newest', { e: '2026-12-13T00:00:00Z' }, {}, {}))).toEqual(['e', 'a', 'b', 'd']);
+    expect(ids(sortCollections(cols, 'most', {}, { d: 9, b: 3, a: 3 }, {}))).toEqual(['d', 'a', 'b', 'e']);
+    // Never-dragged ones come after the dragged ones, most recent first.
+    expect(ids(sortCollections(cols, 'custom', {}, {}, { d: 0, b: 1 }))).toEqual(['d', 'b', 'a', 'e']);
+  });
+
+  it('remembers the window sort on the device', () => {
+    localStorage.clear();
+    expect(loadCollectionSort()).toBe('newest');
+    saveCollectionSort('custom');
+    expect(loadCollectionSort()).toBe('custom');
+    localStorage.setItem('unsaved:collections-sort', 'weird');
+    expect(loadCollectionSort()).toBe('newest');
+  });
+
+  it('covers each collection with its newest venue that has a photo', () => {
+    const venues = [
+      { id: 'v1', created_at: '2026-12-01', photo_url: 'old.jpg' },
+      { id: 'v2', created_at: '2026-12-05', photo_url: 'new.jpg' },
+      { id: 'v3', created_at: '2026-12-09', photo_url: null },
+    ];
+    expect(collectionCovers(venues, { v1: ['x', 'y'], v2: ['x'], v3: ['x', 'z'] })).toEqual({ x: 'new.jpg', y: 'old.jpg' });
   });
 });

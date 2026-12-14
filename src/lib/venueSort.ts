@@ -62,12 +62,54 @@ export function rankCollections<C extends { id: string; created_at: string }>(co
   return [...collections].sort((a, b) => when(b) - when(a));
 }
 
-/** The collections shown on the page: the first `max`, with the chosen one swapped in for the last if it's further down. */
-export function shownCollections<C extends { id: string }>(ranked: C[], active: string | null, max = 5): C[] {
-  const top = ranked.slice(0, max);
-  if (!active || top.some((c) => c.id === active)) return top;
-  const chosen = ranked.find((c) => c.id === active);
-  return chosen ? [...top.slice(0, max - 1), chosen] : top;
+/** The collections for the page's single line: the chosen one first so it's always in view, then the rest in order. */
+export function pageCollections<C extends { id: string }>(ranked: C[], active: string | null): C[] {
+  const chosen = active ? ranked.find((c) => c.id === active) : undefined;
+  return chosen ? [chosen, ...ranked.filter((c) => c !== chosen)] : ranked;
+}
+
+/** How the All collections window orders them (founder, 14 Dec). Remembered on the device. */
+export const COLLECTION_SORTS = ['az', 'newest', 'most', 'custom'] as const;
+export type CollectionSort = typeof COLLECTION_SORTS[number];
+export const COLLECTION_SORT_LABELS: Record<CollectionSort, string> = { az: 'A–Z', newest: 'Newest', most: 'Most saved', custom: 'Custom' };
+
+export function sortCollections<C extends { id: string; name: string; created_at: string }>(
+  collections: C[], sort: CollectionSort, lastAdded: Record<string, string>, counts: Record<string, number>, positions: Record<string, number>,
+): C[] {
+  const recent = rankCollections(collections, lastAdded);
+  const recency = new Map(recent.map((c, i) => [c.id, i]));
+  const byRecent = (a: C, b: C) => recency.get(a.id)! - recency.get(b.id)!;
+  const list = [...collections];
+  switch (sort) {
+    case 'az': return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+    case 'most': return list.sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0) || byRecent(a, b));
+    // Ones never dragged (new, or shared since) sit after the ordered ones, most recent first.
+    case 'custom': return list.sort((a, b) => (positions[a.id] ?? Infinity) - (positions[b.id] ?? Infinity) || byRecent(a, b));
+    default: return recent;
+  }
+}
+
+const COLLECTION_SORT_KEY = 'unsaved:collections-sort';
+export function loadCollectionSort(): CollectionSort {
+  try {
+    const v = localStorage.getItem(COLLECTION_SORT_KEY) as CollectionSort | null;
+    return v && COLLECTION_SORTS.includes(v) ? v : 'newest';
+  } catch { return 'newest'; }
+}
+export function saveCollectionSort(sort: CollectionSort) {
+  try { localStorage.setItem(COLLECTION_SORT_KEY, sort); } catch { /* private mode */ }
+}
+
+/** Each collection's cover: the photo of its newest venue that has one (from your own venues). */
+export function collectionCovers(venues: { id: string; created_at: string; photo_url?: string | null }[], memberships: Record<string, string[]>): Record<string, string> {
+  const newest: Record<string, { at: string; url: string }> = {};
+  for (const v of venues) {
+    if (!v.photo_url) continue;
+    for (const cid of memberships[v.id] ?? []) {
+      if (!newest[cid] || v.created_at > newest[cid].at) newest[cid] = { at: v.created_at, url: v.photo_url };
+    }
+  }
+  return Object.fromEntries(Object.entries(newest).map(([cid, n]) => [cid, n.url]));
 }
 
 const PREFS_KEY ='unsaved:saved-venues-view';
