@@ -63,11 +63,23 @@ EXCEPTION WHEN insufficient_privilege OR check_violation THEN
   PERFORM rep('P8 a stranger cannot order a collection they cannot see', true);
 END $$;
 
-RESET ROLE;
-SELECT rep('P9 signed-out visitors have no access to it',
-  NOT has_table_privilege('anon', 'collection_positions', 'SELECT')
-  AND NOT has_table_privilege('anon', 'collection_positions', 'INSERT'));
+-- 01_write_policies grants every table to the API roles, so this checks what a signed-out visitor can
+-- actually see and write, not the grant list (live has no anon grant at all; checked 14 Dec).
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claim.sub', '', true);
+DO $$
+DECLARE seen int; wrote boolean;
+BEGIN
+  BEGIN SELECT count(*) INTO seen FROM collection_positions; EXCEPTION WHEN insufficient_privilege THEN seen := 0; END;
+  BEGIN
+    INSERT INTO collection_positions (user_id, collection_id, position)
+    VALUES ('32320000-0000-4000-8000-000000000003', '32320000-0000-4000-8000-0000000000c1', 3);
+    wrote := true;
+  EXCEPTION WHEN insufficient_privilege OR check_violation THEN wrote := false; END;
+  PERFORM rep('P9 signed-out visitors see and write nothing', seen = 0 AND NOT wrote);
+END $$;
 
+RESET ROLE;
 -- Deleting a collection takes everyone's position for it.
 DELETE FROM collections WHERE id = '32320000-0000-4000-8000-0000000000c1';
 SELECT rep('P10 deleting a collection removes its positions', NOT EXISTS (
