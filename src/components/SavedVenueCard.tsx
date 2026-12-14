@@ -42,6 +42,8 @@ type Props = {
   onSaveToMine?: () => Promise<void>;
   /** The viewer already has this venue in their own list. */
   savedToMine?: boolean;
+  /** "2.1 km": shown under the address when the page is sorted by distance. */
+  distanceLabel?: string | null;
 };
 
 export function SavedVenueCard({
@@ -61,6 +63,7 @@ export function SavedVenueCard({
   onToggleCollection,
   onSaveToMine,
   savedToMine = false,
+  distanceLabel,
 }: Props) {
   const [savingToMine, setSavingToMine] = useState(false);
   const [editName, setEditName] = useState(venue.name);
@@ -321,6 +324,7 @@ export function SavedVenueCard({
         <p className="mt-1 flex items-start gap-1 text-sm text-muted-foreground">
           <MapPin size={13} className="mt-1 shrink-0 text-muted-foreground" /> {venue.address}{(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}
         </p>
+        {distanceLabel && <p className="mt-1 text-small font-medium tabular-nums text-foreground">{distanceLabel} away</p>}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {/* Visited, rating and note are the owner's own; other members don't see them. */}
           {!readOnly && venue.visited && (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fetchVenuePhoto } from '../lib/apiKeys';
 import { cn } from '../lib/utils';
 
@@ -13,7 +13,10 @@ export function VenueThumb({
   checked,
   canFetch = true,
   className,
+  fallback,
 }: {
+  /** Shown in the tile when there's no photo; without it, no tile. */
+  fallback?: ReactNode;
   venueId: string;
   type: string;
   photoUrl?: string | null;
@@ -34,8 +37,12 @@ export function VenueThumb({
   }, [venueId, photoUrl, checked, canFetch]);
 
   // No photo, no tile: the category already shows on the card's badge
-  // (Robert, 2026-10-15: the big icon repeated it).
-  if (!url) return null;
+  // (Robert, 2026-10-15: the big icon repeated it). Grid and photo views pass
+  // a fallback (the category icon) so every tile keeps its place.
+  if (!url) {
+    if (!fallback) return null;
+    return <div className={cn('flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted', className)} aria-hidden>{fallback}</div>;
+  }
 
   return (
     <div className={cn('flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-2xl', className)} aria-hidden>
