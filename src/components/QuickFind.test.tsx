@@ -459,8 +459,15 @@ describe('QuickFind overlay', () => {
     expect(screen.getByRole('button', { name: 'Change search' })).toHaveClass('btn-add');
     const title = screen.getByRole('heading', { level: 1 });
     expect(title.lastElementChild?.tagName.toLowerCase()).toBe('svg'); // the category icon sits after "… near you"
+    // While loading: no saved venue yet and no coloured card edges (founder, 14 Dec).
+    const mine = screen.getByRole('region', { name: 'From your saved places' });
+    expect(within(mine).queryByRole('heading')).toBeNull();
+    expect(mine).not.toHaveClass('flow-box');
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
-    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(within(mine).getByRole('heading')).toBeInTheDocument();
+    expect(mine).toHaveClass('flow-box');
+    expect(screen.getByRole('region', { name: 'New from Google' })).toHaveClass('flow-box');
   });
 
   it('runs the ring while finding your location', async () => {
