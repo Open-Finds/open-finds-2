@@ -20,8 +20,12 @@ import { type Category } from '../lib/taxonomy';
 import { BrandWordmark } from './BrandWordmark';
 import { HeaderActions } from './HeaderActions';
 
-/** The venue cards wear the Settings card look (founder, 12 Dec); each has its own loading ring. */
-const CARD = 'flow-box relative isolate flex min-w-0 flex-col border border-border bg-card';
+/**
+ * The venue cards wear the Settings card look (founder, 12 Dec); each has its own loading ring. The coloured edges
+ * (orange left side, torn line underneath) only appear once loading is done, so they don't fight the ring (14 Dec).
+ */
+const CARD = 'relative isolate flex min-w-0 flex-col border border-border bg-card';
+const cardClass = (loaded: boolean) => `${CARD} ${loaded ? 'flow-box' : 'rounded-lg'}`;
 
 type GoogleState = { status: 'idle' | 'loading' } | { status: 'ready'; places: GooglePlaceChoice[] } | { status: 'error'; message: string };
 /** Where to search from: the phone's position, or a suburb the user typed. */
@@ -313,6 +317,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   useBackToClose(!!detail, () => setDetail(null));
   const CatIcon = label?.Icon ?? MapPin;
 
+  // Both cards show their place together, once the Google search is done and the ring has finished (founder, 14 Dec).
+  const loaded = settled && !ringOn;
   const ring = ringOn && <ProgressBorder key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} />;
 
   if (!open) return null;
@@ -344,10 +350,12 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               </button>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <section aria-label="From your saved places" className={CARD}>
+              <section aria-label="From your saved places" className={cardClass(loaded)}>
                 {!asking && ring}
                 <SideLabel text="Your saved venues" />
-                {mySpot ? (
+                {!loaded ? (
+                  <p role="status" className="p-3 text-small text-muted-foreground">Looking through your saves…</p>
+                ) : mySpot ? (
                   <PlaceCard
                     name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}
                     image={<VenueThumb venueId={mySpot.id} type={mySpot.type} photoUrl={mySpot.photo_url} checked={!!mySpot.photo_checked_at}
@@ -360,10 +368,10 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
 
-              <section aria-label="New from Google" className={CARD}>
+              <section aria-label="New from Google" className={cardClass(loaded)}>
                 {!asking && ring}
                 <SideLabel text="The Unsaved" />
-                {google.status === 'loading' || google.status === 'idle' ? (
+                {!loaded ? (
                   <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>
                 ) : google.status === 'error' ? (
                   <div className="p-3">
