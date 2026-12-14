@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatKm, loadVenuePrefs, saveVenuePrefs, sortVenues, usedDietary } from './venueSort';
+import { formatKm, loadVenuePrefs, rankCollections, saveVenuePrefs, shownCollections, sortVenues, usedDietary } from './venueSort';
 
 const sydney = { lat: -33.87, lon: 151.21 };
 const v = (id: string, created: string, lat: number | null, lon: number | null, tags: string[] = []) =>
@@ -59,5 +59,23 @@ describe('venue prefs', () => {
     expect(loadVenuePrefs()).toEqual({ sort: 'newest', view: 'grid' });
     localStorage.setItem('unsaved:saved-venues-view', 'not json');
     expect(loadVenuePrefs()).toEqual({ sort: 'newest', view: 'list' });
+  });
+});
+
+describe('collections order', () => {
+  const c = (id: string, created: string) => ({ id, created_at: created });
+  const cols = [c('old', '2026-11-01T00:00:00Z'), c('busy', '2026-10-01T00:00:00Z'), c('new', '2026-12-10T00:00:00Z'), c('d', '2026-09-01T00:00:00Z'),
+    c('e', '2026-09-02T00:00:00Z'), c('f', '2026-09-03T00:00:00Z'), c('g', '2026-09-04T00:00:00Z')];
+  const added = { busy: '2026-12-12T00:00:00Z', old: '2026-11-05T00:00:00Z' };
+
+  it('puts the collection most recently added to first, counting a new empty one from when it was made', () => {
+    expect(rankCollections(cols, added).map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f', 'e', 'd']);
+  });
+
+  it('shows five, swapping in the chosen one when it is further down', () => {
+    const ranked = rankCollections(cols, added);
+    expect(shownCollections(ranked, null).map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f']);
+    expect(shownCollections(ranked, 'new').map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'f']);
+    expect(shownCollections(ranked, 'd').map((x) => x.id)).toEqual(['busy', 'new', 'old', 'g', 'd']);
   });
 });

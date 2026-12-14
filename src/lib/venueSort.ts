@@ -53,7 +53,24 @@ export function usedDietary(venues: { tags: string[] | null }[]): string[] {
   return DIETARY_OPTIONS.map((o) => o.key).filter((key) => venues.some((v) => matchesDietary(v.tags, [key])));
 }
 
-const PREFS_KEY = 'unsaved:saved-venues-view';
+/**
+ * Collections, most recently added to first (founder, 14 Dec). A collection nothing has been added to
+ * counts from when it was made, so a new one comes first.
+ */
+export function rankCollections<C extends { id: string; created_at: string }>(collections: C[], lastAdded: Record<string, string>): C[] {
+  const when = (c: C) => Math.max(Date.parse(lastAdded[c.id] ?? '') || 0, Date.parse(c.created_at) || 0);
+  return [...collections].sort((a, b) => when(b) - when(a));
+}
+
+/** The collections shown on the page: the first `max`, with the chosen one swapped in for the last if it's further down. */
+export function shownCollections<C extends { id: string }>(ranked: C[], active: string | null, max = 5): C[] {
+  const top = ranked.slice(0, max);
+  if (!active || top.some((c) => c.id === active)) return top;
+  const chosen = ranked.find((c) => c.id === active);
+  return chosen ? [...top.slice(0, max - 1), chosen] : top;
+}
+
+const PREFS_KEY ='unsaved:saved-venues-view';
 export type VenuePrefs = { sort: VenueSort; view: VenueView };
 const DEFAULT_PREFS: VenuePrefs = { sort: 'newest', view: 'list' };
 

@@ -2,12 +2,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../lib/geolocation', async (real) => ({ ...(await real<typeof import('../lib/geolocation')>()), locateUser: mocks.locate }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, subscriptionTier: 'free', premiumUnlocked: false }) }));
 vi.mock('../lib/supabase', () => ({
-  fetchSavedVenues: mocks.saved, fetchCollections: mocks.collections, fetchAllCollectionMemberships: mocks.memberships,
+  fetchSavedVenues: mocks.saved, fetchCollections: mocks.collections, fetchAllCollectionMemberships: mocks.memberships, fetchCollectionLastAdded: mocks.added,
   createCollection: mocks.create, renameCollection: vi.fn(), deleteCollection: vi.fn(),
   addVenueToCollection: vi.fn(), removeVenueFromCollection: vi.fn(),
   fetchCollectionVenues: async () => [], fetchCollectionMembers: async () => [], removeCollectionMember: vi.fn(),
@@ -36,6 +36,7 @@ beforeEach(() => {
   resetCacheForTests();
   mocks.saved.mockReset().mockResolvedValue(saves);
   mocks.collections.mockReset().mockResolvedValue([{ id: 'col1', name: 'Date nights', user_id: 'me', created_at: '' }]);
+  mocks.added.mockReset().mockResolvedValue({});
   mocks.memberships.mockReset().mockResolvedValue({ b: ['col1'] });
   mocks.create.mockReset().mockResolvedValue({ id: 'col2', name: 'Brunch', user_id: 'me', created_at: '' });
   mocks.geocode.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
@@ -90,21 +91,38 @@ it('filters by dietary need in the filter window, offering only tags in use', as
   expect(screen.getByRole('button', { name: 'Filters, 1 on' })).toBeInTheDocument();
 });
 
-it('shows collections as tabs and makes a new one in a window', async () => {
+it('shows collections as tabs and makes a new one from the All collections window', async () => {
   page();
   await waitFor(() => expect(order()).toHaveLength(4));
   const tabs = within(screen.getByRole('group', { name: 'Collections' }));
   await userEvent.click(tabs.getByRole('button', { name: /Date nights/ }));
   expect(order()).toEqual(['b']);
-  await userEvent.click(tabs.getByRole('button', { name: /^All/ }));
+  await userEvent.click(tabs.getByRole('button', { name: /^All \d/ }));
   expect(order()).toHaveLength(4);
-  await userEvent.click(tabs.getByRole('button', { name: 'New collection' }));
+  await userEvent.click(tabs.getByRole('button', { name: /All collections/ }));
+  const all = within(await screen.findByRole('dialog', { name: 'Collections' }));
+  await userEvent.click(all.getByRole('button', { name: 'New collection' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'New collection' }));
   await userEvent.type(dialog.getByLabelText('Name'), 'Brunch');
   await userEvent.click(dialog.getByRole('button', { name: 'Create collection' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('Brunch'));
   expect(await tabs.findByRole('button', { name: /^Brunch\s*\d/ })).toHaveAttribute('aria-pressed', 'true');
-  expect(tabs.getByRole('button', { name: 'Brunch options' })).toBeInTheDocument();
+});
+
+it('shows the five collections most recently added to; the rest are in the window', async () => {
+  const col = (n: number) => ({ id: `c${n}`, name: `Col ${n}`, user_id: 'me', created_at: `2026-0${n}-01T00:00:00Z` });
+  mocks.collections.mockResolvedValue([1, 2, 3, 4, 5, 6, 7].map(col));
+  mocks.added.mockResolvedValue({ c1: '2026-12-13T00:00:00Z' });
+  page();
+  const tabs = within(screen.getByRole('group', { name: 'Collections' }));
+  await waitFor(() => expect(tabs.getAllByRole('button').map((b) => b.textContent)).toEqual(
+    ['All 4', 'Col 1 0', 'Col 7 0', 'Col 6 0', 'Col 5 0', 'Col 4 0', 'All collections 7']));
+  await userEvent.click(tabs.getByRole('button', { name: /All collections/ }));
+  const all = within(await screen.findByRole('dialog', { name: 'Collections' }));
+  await userEvent.click(all.getByRole('button', { name: /^Col 2/ }));
+  // Picked from the window: it takes the fifth place so it shows as chosen.
+  expect(tabs.getByRole('button', { name: /^Col 2/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(tabs.queryByRole('button', { name: /^Col 4/ })).not.toBeInTheDocument();
 });
 
 it('opens Save Venues as a window instead of a form above the list', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronRight, Folder, Grid3x3, LayoutGrid, LayoutList, MoreHorizontal, Plus, RectangleVertical, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import { Check, ChevronRight, Folder, Folders, Grid3x3, LayoutGrid, LayoutList, MoreHorizontal, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import type { Collection, SavedVenue } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -126,49 +126,108 @@ export function VenueFilterDialog({ open, onOpenChange, category, onCategory, di
   );
 }
 
-/* ── Collections as tabs ── */
+/* ── Collections: five on the page, the rest in a window (founder, 14 Dec), all purple ── */
 
-export function CollectionTabs({ collections, counts, total, myId, active, onSelect, onNew, onOptions, className }: {
+const pill = (on: boolean) => cn('inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-small transition-colors',
+  on ? 'border-accent-highlight bg-accent-highlight/15 font-medium text-accent-highlight'
+    : 'border-accent-highlight/40 bg-card text-accent-highlight hover:bg-accent-highlight/10');
+
+export function CollectionTabs({ shown, allCount, counts, total, active, onSelect, onShowAll, className }: {
   className?: string;
-  collections: Collection[];
+  /** Already ordered and trimmed to the five shown. */
+  shown: Collection[];
+  /** How many collections there are in all, for the All collections button. */
+  allCount: number;
   counts: Record<string, number>;
   total: number;
-  myId: string | null;
   active: string | null;
   onSelect: (id: string | null) => void;
+  onShowAll: () => void;
+}) {
+  return (
+    <div className={cn('flex flex-wrap gap-2', className)} role="group" aria-label="Collections">
+      <button type="button" aria-pressed={active === null} className={pill(active === null)} onClick={() => onSelect(null)}>
+        All <span className="tabular-nums text-accent-highlight/70">{total}</span>
+      </button>
+      {shown.map((c) => {
+        const on = active === c.id;
+        return (
+          <button key={c.id} type="button" aria-pressed={on} className={pill(on)} onClick={() => onSelect(on ? null : c.id)}>
+            {c.name} <span className="tabular-nums text-accent-highlight/70">{counts[c.id] ?? 0}</span>
+          </button>
+        );
+      })}
+      <button type="button" onClick={onShowAll} className="btn-add min-h-11 rounded-full px-4 text-small">
+        <Folders size={16} aria-hidden />{allCount ? <>All collections <span className="tabular-nums">{allCount}</span></> : 'New collection'}
+      </button>
+    </div>
+  );
+}
+
+/** Every collection, newest activity first: search, pick one, edit your own, or start a new one. */
+export function AllCollectionsDialog({ open, onOpenChange, collections, counts, myId, active, onSelect, onNew, onOptions }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  collections: Collection[];
+  counts: Record<string, number>;
+  myId: string | null;
+  active: string | null;
+  onSelect: (id: string) => void;
   onNew: () => void;
   onOptions: (c: Collection) => void;
 }) {
-  const tab = (on: boolean) => cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-small transition-colors',
-    on ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card text-foreground hover:bg-muted');
+  const [query, setQuery] = useState('');
+  useEffect(() => { if (open) setQuery(''); }, [open]);
+  const q = query.trim().toLowerCase();
+  const list = q ? collections.filter((c) => c.name.toLowerCase().includes(q)) : collections;
   return (
-    <div className={cn('-mx-1 flex gap-2 overflow-x-auto px-1 pb-1', className)} role="group" aria-label="Collections">
-      <button type="button" aria-pressed={active === null} className={tab(active === null)} onClick={() => onSelect(null)}>
-        All <span className="tabular-nums text-muted-foreground">{total}</span>
-      </button>
-      {collections.map((c) => {
-        const on = active === c.id;
-        const mine = c.user_id === myId;
-        return (
-          <div key={c.id} className={cn(tab(on), 'pr-1', !(on && mine) && 'pr-4')}>
-            <button type="button" aria-pressed={on} className="inline-flex items-center gap-1.5" onClick={() => onSelect(on ? null : c.id)}>
-              {mine ? <Folder size={14} className="text-info" aria-hidden /> : <Users size={14} className="text-info" aria-label="Shared with you" />}
-              {c.name}
-              <span className="tabular-nums text-muted-foreground">{counts[c.id] ?? 0}</span>
-            </button>
-            {on && mine && (
-              <button type="button" aria-label={`${c.name} options`} onClick={() => onOptions(c)}
-                className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
-                <MoreHorizontal size={16} aria-hidden />
-              </button>
-            )}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Collections</DialogTitle>
+          <DialogDescription className="sr-only">Pick a collection, edit one, or make a new one.</DialogDescription>
+        </DialogHeader>
+        {collections.length > 5 && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden />
+            <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Find a collection" placeholder="Find a collection"
+              className="h-11 w-full rounded-md border border-input bg-card pl-9 pr-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background" />
           </div>
-        );
-      })}
-      <button type="button" onClick={onNew} aria-label="New collection" className={cn(tab(false), 'px-3 text-info')}>
-        <Plus size={16} aria-hidden />New
-      </button>
-    </div>
+        )}
+        {collections.length === 0 ? (
+          <p className="text-small text-muted-foreground">No collections yet. Make one to group venues, such as date nights or a trip.</p>
+        ) : list.length === 0 ? (
+          <p className="text-small text-muted-foreground">No collection called “{query.trim()}”.</p>
+        ) : (
+          <ul className="-mx-1 divide-y divide-border" aria-label="All collections">
+            {list.map((c) => {
+              const mine = c.user_id === myId;
+              const on = active === c.id;
+              return (
+                <li key={c.id} className="flex items-center gap-1">
+                  <button type="button" aria-pressed={on} onClick={() => { onSelect(c.id); onOpenChange(false); }}
+                    className={cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-muted', on && 'font-medium')}>
+                    {mine ? <Folder size={18} className="shrink-0 text-accent-highlight" aria-hidden /> : <Users size={18} className="shrink-0 text-accent-highlight" aria-label="Shared with you" />}
+                    <span className="min-w-0 flex-1 truncate text-body text-foreground">{c.name}</span>
+                    <span className="shrink-0 text-small tabular-nums text-muted-foreground">{counts[c.id] ?? 0}</span>
+                    {on && <Check size={16} className="shrink-0 text-accent-highlight" aria-hidden />}
+                  </button>
+                  {mine ? (
+                    <button type="button" aria-label={`Edit ${c.name}`} onClick={() => onOptions(c)}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
+                      <MoreHorizontal size={18} aria-hidden />
+                    </button>
+                  ) : <span className="size-11 shrink-0" aria-hidden />}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <button type="button" className="btn-add min-h-11 w-full" onClick={onNew}>
+          <Plus size={16} aria-hidden />New collection
+        </button>
+      </DialogContent>
+    </Dialog>
   );
 }
 
