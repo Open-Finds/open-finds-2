@@ -1493,6 +1493,24 @@ export async function fetchCollectionLastAdded(): Promise<Record<string, string>
   return latest;
 }
 
+/** The person's own drag-to-reorder order for collections (collection_positions, 14 Dec): id → place, 0 first. */
+export async function fetchCollectionPositions(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from('collection_positions').select('collection_id, position');
+  if (error) throw error;
+  const out: Record<string, number> = {};
+  for (const row of data ?? []) out[row.collection_id as string] = row.position as number;
+  return out;
+}
+
+/** Saves the whole custom order: the first id is place 0. Each row is the signed-in person's own (RLS). */
+export async function saveCollectionPositions(ids: string[]): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error('Sign in required');
+  const rows = ids.map((collection_id, position) => ({ user_id: session.user.id, collection_id, position, updated_at: new Date().toISOString() }));
+  const { error } = await supabase.from('collection_positions').upsert(rows, { onConflict: 'user_id,collection_id' });
+  if (error) throw error;
+}
+
 /* ── Guest name (for discovering confirmed plans without an account) ── */
 
 const GUEST_NAME_KEY = 'onlyfinds_guest_name';

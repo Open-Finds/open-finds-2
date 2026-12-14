@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Check, ChevronRight, Folder, Folders, Grid3x3, LayoutGrid, LayoutList, MoreHorizontal, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Reorder, useDragControls } from 'framer-motion';
+import { SegmentedControl } from './ui/segmented-control';
+import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, Loader2, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import type { Collection, SavedVenue } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { DIETARY_ICONS } from '../lib/dietaryIcons';
 import { DIETARY_OPTIONS } from '../lib/tour';
-import { SORTS, SORT_LABELS, VIEWS, VIEW_LABELS, type VenueSort, type VenueView } from '../lib/venueSort';
+import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VIEW_LABELS, type CollectionSort, type VenueSort, type VenueView } from '../lib/venueSort';
 import { AppSelect } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { VenueThumb } from './VenueThumb';
@@ -126,17 +128,20 @@ export function VenueFilterDialog({ open, onOpenChange, category, onCategory, di
   );
 }
 
-/* ── Collections: five on the page, the rest in a window (founder, 14 Dec), all purple ── */
+/* ── Collections: one line on the page, the rest in a window (founder, 14 Dec), all purple ── */
 
-const pill = (on: boolean) => cn('inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-small transition-colors',
+const pill = (on: boolean) => cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-small transition-colors',
   on ? 'border-accent-highlight bg-accent-highlight/15 font-medium text-accent-highlight'
     : 'border-accent-highlight/40 bg-card text-accent-highlight hover:bg-accent-highlight/10');
 
-export function CollectionTabs({ shown, allCount, counts, total, active, onSelect, onShowAll, className }: {
+/**
+ * All, then as many collections as fit on one line, then the All button, which never moves to a second line.
+ * Pills that would wrap are hidden (and out of the tab order), so nothing scrolls sideways.
+ */
+export function CollectionTabs({ collections, allCount, counts, total, active, onSelect, onShowAll, className }: {
   className?: string;
-  /** Already ordered and trimmed to the five shown. */
-  shown: Collection[];
-  /** How many collections there are in all, for the All collections button. */
+  /** In page order: the chosen one first, then most recently added to. */
+  collections: Collection[];
   allCount: number;
   counts: Record<string, number>;
   total: number;
@@ -144,90 +149,290 @@ export function CollectionTabs({ shown, allCount, counts, total, active, onSelec
   onSelect: (id: string | null) => void;
   onShowAll: () => void;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const ids = collections.map((c) => c.id).join(',');
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const measure = () => {
+      const items = Array.from(el.querySelectorAll<HTMLElement>('[data-pill]'));
+      const top = items[0]?.offsetTop ?? 0;
+      const next = new Set(items.filter((i) => i.offsetTop > top).map((i) => i.dataset.pill!));
+      setHidden((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ids, total]);
   return (
-    <div className={cn('flex flex-wrap gap-2', className)} role="group" aria-label="Collections">
-      <button type="button" aria-pressed={active === null} className={pill(active === null)} onClick={() => onSelect(null)}>
-        All <span className="tabular-nums text-accent-highlight/70">{total}</span>
-      </button>
-      {shown.map((c) => {
-        const on = active === c.id;
-        return (
-          <button key={c.id} type="button" aria-pressed={on} className={pill(on)} onClick={() => onSelect(on ? null : c.id)}>
-            {c.name} <span className="tabular-nums text-accent-highlight/70">{counts[c.id] ?? 0}</span>
-          </button>
-        );
-      })}
-      <button type="button" onClick={onShowAll} className="btn-add min-h-11 rounded-full px-4 text-small">
-        <Folders size={16} aria-hidden />{allCount ? <>All collections <span className="tabular-nums">{allCount}</span></> : 'New collection'}
+    <div className={cn('flex items-start gap-2', className)}>
+      <div ref={row} role="group" aria-label="Collections" className="flex h-11 min-w-0 flex-1 flex-wrap gap-2 overflow-hidden">
+        <button type="button" data-pill="all" aria-pressed={active === null} className={pill(active === null)} onClick={() => onSelect(null)}>
+          All <span className="tabular-nums text-accent-highlight/70">{total}</span>
+        </button>
+        {collections.map((c) => {
+          const on = active === c.id;
+          const off = hidden.has(c.id);
+          return (
+            <button key={c.id} type="button" data-pill={c.id} aria-pressed={on} aria-hidden={off || undefined} tabIndex={off ? -1 : undefined}
+              className={cn(pill(on), 'max-w-[12rem]', off && 'invisible')} onClick={() => onSelect(on ? null : c.id)}>
+              <span className="truncate">{c.name}</span> <span className="tabular-nums text-accent-highlight/70">{counts[c.id] ?? 0}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
+        className="btn-add min-h-11 shrink-0 rounded-full px-4 text-small">
+        <Folders size={16} aria-hidden />{allCount ? <>All <span className="tabular-nums">{allCount}</span></> : 'New'}
       </button>
     </div>
   );
 }
 
-/** Every collection, newest activity first: search, pick one, edit your own, or start a new one. */
-export function AllCollectionsDialog({ open, onOpenChange, collections, counts, myId, active, onSelect, onNew, onOptions }: {
+/** Small round faces for the people in a shared collection. */
+function Faces({ people }: { people: { user_id: string; display_name: string | null; username: string | null }[] }) {
+  const name = (p: typeof people[number]) => p.display_name || p.username || 'Friend';
+  const shown = people.slice(0, 3);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="flex shrink-0 pl-1.5" aria-hidden>
+        {shown.map((p) => (
+          <span key={p.user_id} className="-ml-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-accent-highlight/20 text-[11px] font-medium text-accent-highlight">
+            {name(p).charAt(0).toUpperCase()}
+          </span>
+        ))}
+      </span>
+      <span className="truncate">with {people.map(name).join(', ')}</span>
+    </span>
+  );
+}
+
+/** A window that asks before something can't be undone (founder, 14 Dec). */
+export function ConfirmDialog({ open, onOpenChange, title, body, confirm, onConfirm }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  collections: Collection[];
-  counts: Record<string, number>;
-  myId: string | null;
-  active: string | null;
-  onSelect: (id: string) => void;
-  onNew: () => void;
-  onOptions: (c: Collection) => void;
+  title: string;
+  body: string;
+  confirm: string;
+  onConfirm: () => Promise<void>;
 }) {
-  const [query, setQuery] = useState('');
-  useEffect(() => { if (open) setQuery(''); }, [open]);
-  const q = query.trim().toLowerCase();
-  const list = q ? collections.filter((c) => c.name.toLowerCase().includes(q)) : collections;
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Collections</DialogTitle>
-          <DialogDescription className="sr-only">Pick a collection, edit one, or make a new one.</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{body}</DialogDescription>
         </DialogHeader>
-        {collections.length > 5 && (
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden />
-            <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Find a collection" placeholder="Find a collection"
-              className="h-11 w-full rounded-md border border-input bg-card pl-9 pr-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background" />
-          </div>
-        )}
-        {collections.length === 0 ? (
-          <p className="text-small text-muted-foreground">No collections yet. Make one to group venues, such as date nights or a trip.</p>
-        ) : list.length === 0 ? (
-          <p className="text-small text-muted-foreground">No collection called “{query.trim()}”.</p>
-        ) : (
-          <ul className="-mx-1 divide-y divide-border" aria-label="All collections">
-            {list.map((c) => {
-              const mine = c.user_id === myId;
-              const on = active === c.id;
-              return (
-                <li key={c.id} className="flex items-center gap-1">
-                  <button type="button" aria-pressed={on} onClick={() => { onSelect(c.id); onOpenChange(false); }}
-                    className={cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-muted', on && 'font-medium')}>
-                    {mine ? <Folder size={18} className="shrink-0 text-accent-highlight" aria-hidden /> : <Users size={18} className="shrink-0 text-accent-highlight" aria-label="Shared with you" />}
-                    <span className="min-w-0 flex-1 truncate text-body text-foreground">{c.name}</span>
-                    <span className="shrink-0 text-small tabular-nums text-muted-foreground">{counts[c.id] ?? 0}</span>
-                    {on && <Check size={16} className="shrink-0 text-accent-highlight" aria-hidden />}
-                  </button>
-                  {mine ? (
-                    <button type="button" aria-label={`Edit ${c.name}`} onClick={() => onOptions(c)}
-                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
-                      <MoreHorizontal size={18} aria-hidden />
-                    </button>
-                  ) : <span className="size-11 shrink-0" aria-hidden />}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <button type="button" className="btn-add min-h-11 w-full" onClick={onNew}>
-          <Plus size={16} aria-hidden />New collection
+        <button type="button" className="btn-destructive w-full" disabled={busy}
+          onClick={async () => { setBusy(true); try { await onConfirm(); onOpenChange(false); } finally { setBusy(false); } }}>
+          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}{confirm}
         </button>
+        <button type="button" className="btn-ghost w-full" onClick={() => onOpenChange(false)}>Cancel</button>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type Member = { user_id: string; display_name: string | null; username: string | null };
+
+/**
+ * Every collection: sort (A–Z, Newest, Most saved, Custom), drag to reorder in Custom, a photo for each,
+ * friends' faces on shared ones; add a friend, rename in place, or delete your own; leave a friend's.
+ */
+export function AllCollectionsDialog({
+  open, onOpenChange, collections, counts, covers, members, myId, active, sort, onSort,
+  onSelect, onNew, onShare, onRename, onDelete, onLeave, onReorder,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Already in the chosen sort. */
+  collections: Collection[];
+  counts: Record<string, number>;
+  covers: Record<string, string>;
+  /** Other people in each collection (not you), once loaded. */
+  members: Record<string, Member[]>;
+  myId: string | null;
+  active: string | null;
+  sort: CollectionSort;
+  onSort: (sort: CollectionSort) => void;
+  onSelect: (id: string) => void;
+  onNew: () => void;
+  onShare: (c: Collection) => void;
+  onRename: (id: string, name: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onLeave: (id: string) => Promise<void>;
+  /** Custom order changed: the full list of ids, first is top. */
+  onReorder: (ids: string[]) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: 'delete' | 'leave'; c: Collection } | null>(null);
+  const [order, setOrder] = useState<string[]>([]);
+  useEffect(() => { if (open) { setQuery(''); setRenaming(null); } }, [open]);
+  const ids = collections.map((c) => c.id).join(',');
+  useEffect(() => setOrder(collections.map((c) => c.id)), [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byId = new Map(collections.map((c) => [c.id, c]));
+  const q = query.trim().toLowerCase();
+  const dragging = sort === 'custom' && !q;
+  const list = (dragging ? order.map((id) => byId.get(id)).filter((c): c is Collection => !!c) : collections)
+    .filter((c) => !q || c.name.toLowerCase().includes(q));
+
+  const saveName = async () => {
+    if (!renaming) return;
+    const name = renaming.name.trim();
+    const current = byId.get(renaming.id)?.name;
+    if (name && name !== current) await onRename(renaming.id, name);
+    setRenaming(null);
+  };
+  const move = (id: string, by: number) => {
+    const i = order.indexOf(id);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    const next = [...order];
+    [next[i], next[j]] = [next[j], next[i]];
+    setOrder(next);
+    onReorder(next);
+  };
+
+  const row = (c: Collection) => {
+    const mine = c.user_id === myId;
+    const on = active === c.id;
+    const people = members[c.id] ?? [];
+    const editing = renaming?.id === c.id;
+    const cover = covers[c.id];
+    const body = (
+      <>
+        {dragging && (
+          <ReorderGrip label={`Move ${c.name}`} onUp={() => move(c.id, -1)} onDown={() => move(c.id, 1)} />
+        )}
+        <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-accent-highlight/10" aria-hidden>
+          {cover ? <img src={cover} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-cover" />
+            : mine ? <Folder size={16} className="text-accent-highlight" /> : <Users size={16} className="text-accent-highlight" />}
+        </span>
+        {editing ? (
+          <>
+            <label htmlFor={`rename-${c.id}`} className="sr-only">Collection name</label>
+            <input id={`rename-${c.id}`} autoFocus value={renaming.name} onChange={(e) => setRenaming({ id: c.id, name: e.target.value })}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveName(); } }}
+              className="h-10 min-w-0 flex-1 rounded-md border border-ring bg-card px-2 text-foreground focus:outline-none dark:bg-background" />
+            <button type="button" aria-label="Save name" onClick={() => void saveName()} className="flex size-10 shrink-0 items-center justify-center rounded-full text-success hover:bg-muted"><Check size={18} aria-hidden /></button>
+            <button type="button" aria-label="Cancel rename" onClick={() => setRenaming(null)} className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"><X size={18} aria-hidden /></button>
+          </>
+        ) : (
+          <>
+            <button type="button" aria-pressed={on} onClick={() => { onSelect(c.id); onOpenChange(false); }}
+              className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-md px-1 text-left hover:bg-muted">
+              <span className={cn('flex min-w-0 items-center gap-1.5 text-body text-foreground', on && 'font-medium')}>
+                <span className="truncate">{c.name}</span>
+                <span className="shrink-0 text-small tabular-nums text-muted-foreground">{counts[c.id] ?? 0}</span>
+                {on && <Check size={14} className="shrink-0 text-accent-highlight" aria-label="Open now" />}
+              </span>
+              {!mine ? <span className="truncate text-xs text-muted-foreground">Shared with you{people.length ? ` · with ${people.map((p) => p.display_name || p.username || 'Friend').join(', ')}` : ''}</span>
+                : people.length > 0 && <Faces people={people} />}
+            </button>
+            {mine ? (
+              <span className="flex shrink-0 items-center">
+                <button type="button" aria-label={`Add friends to ${c.name}`} onClick={() => onShare(c)} className="flex size-10 items-center justify-center rounded-full text-info hover:bg-muted"><UserPlus size={18} aria-hidden /></button>
+                <button type="button" aria-label={`Rename ${c.name}`} onClick={() => setRenaming({ id: c.id, name: c.name })} className="flex size-10 items-center justify-center rounded-full text-info hover:bg-muted"><Pencil size={17} aria-hidden /></button>
+                <button type="button" aria-label={`Delete ${c.name}`} onClick={() => setConfirm({ kind: 'delete', c })} className="flex size-10 items-center justify-center rounded-full text-destructive-text hover:bg-muted"><Trash2 size={17} aria-hidden /></button>
+              </span>
+            ) : (
+              <button type="button" onClick={() => setConfirm({ kind: 'leave', c })} className="btn-outline btn-sm shrink-0">Leave</button>
+            )}
+          </>
+        )}
+      </>
+    );
+    return dragging ? (
+      <DraggableRow key={c.id} id={c.id} onDrop={() => onReorder(orderRef.current)}>{body}</DraggableRow>
+    ) : (
+      <li key={c.id} className="flex min-w-0 items-center gap-1.5 py-1.5">{body}</li>
+    );
+  };
+
+  // The latest order, for saving once a drag is let go.
+  const orderRef = useRef(order);
+  orderRef.current = order;
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        {/* Escape while renaming cancels the rename, not the whole window. */}
+        <DialogContent onEscapeKeyDown={(e) => { if (renaming) { e.preventDefault(); setRenaming(null); } }}>
+          <DialogHeader>
+            <DialogTitle>Collections</DialogTitle>
+            <DialogDescription className="sr-only">Sort, open, share, rename, delete, or make a new collection.</DialogDescription>
+          </DialogHeader>
+          <SegmentedControl ariaLabel="Sort collections" value={sort} onChange={onSort} className="w-full grid-cols-4"
+            options={COLLECTION_SORTS.map((s) => ({ value: s, label: COLLECTION_SORT_LABELS[s] }))} />
+          {collections.length > 5 && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden />
+              <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Find a collection" placeholder="Find a collection"
+                className="h-11 w-full rounded-md border border-input bg-card pl-9 pr-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background" />
+            </div>
+          )}
+          {dragging && collections.length > 1 && <p className="-mt-2 text-small text-muted-foreground">Drag the handles to put them in your own order.</p>}
+          {collections.length === 0 ? (
+            <p className="text-small text-muted-foreground">No collections yet. Make one to group venues, such as date nights or a trip.</p>
+          ) : list.length === 0 ? (
+            <p className="text-small text-muted-foreground">No collection called “{query.trim()}”.</p>
+          ) : dragging ? (
+            <Reorder.Group as="ul" axis="y" values={order} onReorder={setOrder} aria-label="All collections" className="-mx-1 divide-y divide-border">
+              {list.map(row)}
+            </Reorder.Group>
+          ) : (
+            <ul aria-label="All collections" className="-mx-1 divide-y divide-border">{list.map(row)}</ul>
+          )}
+          <button type="button" className="btn-add min-h-11 w-full" onClick={onNew}>
+            <Plus size={16} aria-hidden />New collection
+          </button>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => { if (!o) setConfirm(null); }}
+        title={confirm ? (confirm.kind === 'delete' ? `Delete “${confirm.c.name}”?` : `Leave “${confirm.c.name}”?`) : ''}
+        body={confirm?.kind === 'delete'
+          ? `${(counts[confirm.c.id] ?? 0) === 0 ? "It's empty." : `The ${counts[confirm.c.id]} venue${counts[confirm.c.id] === 1 ? '' : 's'} in it stay in your saved venues.`} Anyone you shared it with loses access. This can't be undone.`
+          : "You'll stop seeing this collection. Your own saved venues stay saved. The owner can add you again."}
+        confirm={confirm?.kind === 'delete' ? 'Delete collection' : 'Leave collection'}
+        onConfirm={async () => { if (!confirm) return; if (confirm.kind === 'delete') await onDelete(confirm.c.id); else await onLeave(confirm.c.id); }}
+      />
+    </>
+  );
+}
+
+/** A row that drags by its handle only, so the list still scrolls with a finger elsewhere. */
+function DraggableRow({ id, onDrop, children }: { id: string; onDrop: () => void; children: ReactNode }) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item as="li" value={id} dragListener={false} dragControls={controls} onDragEnd={onDrop}
+      className="relative flex min-w-0 items-center gap-1.5 bg-popover py-1.5">
+      <GripContext.Provider value={controls}>{children}</GripContext.Provider>
+    </Reorder.Item>
+  );
+}
+
+const GripContext = createContext<ReturnType<typeof useDragControls> | null>(null);
+
+/** The drag handle. With a keyboard, the arrow keys move the row up and down. */
+function ReorderGrip({ label, onUp, onDown }: { label: string; onUp: () => void; onDown: () => void }) {
+  const controls = useContext(GripContext);
+  return (
+    <button type="button" aria-label={`${label}. Use the arrow keys to move it.`}
+      onPointerDown={(e) => { e.preventDefault(); controls?.start(e); }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp') { e.preventDefault(); onUp(); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); onDown(); }
+      }}
+      className="flex h-11 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing">
+      <GripVertical size={18} aria-hidden />
+    </button>
   );
 }
 
