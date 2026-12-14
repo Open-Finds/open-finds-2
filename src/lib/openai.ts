@@ -3,6 +3,7 @@ import type { VenueType, SavedVenue, PlanHistoryEntry } from './supabase';
 import { areaOf, findVenueAddress, hasStreetNumber, isAustralianAddress, isGoogleMapsLink, resolveGoogleMapsLink } from './apiKeys';
 import { findSimilarVenues, type KnownVenue } from './venueMatch';
 import { edgeAuthHeaders } from './edgeAuth';
+import { linkHref } from './links';
 
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
@@ -253,8 +254,11 @@ function buildExtractionPrompt(meta: MetaResult | null, link: string): string {
 }
 
 export async function extractVenuesFromLink(
-  link: string
+  rawLink: string
 ): Promise<ExtractedVenueItem[]> {
+  // A pasted link may lack "https://" ("google.com/maps/place/…"). The edge
+  // functions only read full URLs, so add it here, once, for every kind of link.
+  const link = linkHref(rawLink) ?? rawLink.trim();
   // If this is a Google Maps link, resolve it directly via the Google APIs
   // instead of scraping the page (which mostly returns empty for Maps pages).
   if (isGoogleMapsLink(link)) {
