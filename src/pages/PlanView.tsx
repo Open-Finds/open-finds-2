@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { navigate } from '../lib/router';
 import {
@@ -13,7 +14,7 @@ import {
 import { Timeline, RsvpList, BackButton } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { CalendarDays, MapPin, Send, LayoutDashboard, Smartphone, Share2, UserPlus } from 'lucide-react';
-import { appBase, buildInviteMessage, shareOrCopy } from '../lib/invite';
+import { getShareUrl, buildInviteMessage, shareOrCopy } from '../lib/invite';
 
 export function PlanViewPage({ id }: { id: string }) {
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -74,7 +75,11 @@ export function PlanViewPage({ id }: { id: string }) {
 
   const handleInviteFriend = async () => {
     const message = buildInviteMessage(plan);
-    await shareOrCopy(plan.title, message, `${appBase()}#/plan/${id}/rsvp`);
+    const url = plan.canceled ? "" : getShareUrl(id);
+    if (!url) return;
+    try {
+      if (await shareOrCopy(plan.title, message, url) === "cancelled") return;
+    } catch { return; }
     setInviteCopied(true);
     setTimeout(() => setInviteCopied(false), 2000);
   };
@@ -83,7 +88,7 @@ export function PlanViewPage({ id }: { id: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-20 pt-8">
       {/* Hero */}
       <div className="animate-fade-in rounded-lg border border-border bg-card p-6 text-card-foreground shadow-1">
-        <h1 className="text-title leading-tight">{plan.title}</h1>
+        <PageTitle>{plan.title}</PageTitle>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <CalendarDays size={15} />
@@ -137,7 +142,7 @@ export function PlanViewPage({ id }: { id: string }) {
           <UserPlus size={18} /> Invite Friends
         </button>
         <button
-          onClick={handleInviteFriend}
+          disabled={plan.canceled || !getShareUrl(id)} onClick={handleInviteFriend}
           className="btn-outline w-full"
         >
           <Smartphone size={18} /> {inviteCopied ? 'Copied!' : 'Copy Invite Link'}
@@ -203,51 +208,35 @@ export function SharePage({ id }: { id: string }) {
     );
   }
 
-  const shareUrl = `${appBase()}#/plan/${id}`;
+  const shareUrl = plan.canceled ? "" : getShareUrl(id);
   const shareMessage = `You're invited to ${plan.title} by ${plan.host_name}! Open here: ${shareUrl}`;
   const confirmedCount = rsvps.filter((r) => r.status === 'in').length;
 
   const handleCopy = async () => {
+    if (!shareUrl) return;
     try {
-      await navigator.clipboard.writeText(shareMessage);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: plan.title,
-          text: shareMessage,
-          url: shareUrl,
-        });
-      } catch {
-        // user cancelled
-      }
-    }
+      if (await shareOrCopy(plan.title, shareMessage, shareUrl) === 'copied') setCopied(true);
+    } catch { setCopied(false); }
   };
 
   return (
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-20 pt-8">
       <BackButton to={`/plan/${id}`} />
 
-      <h1 className="text-title">Share your plan</h1>
+      <PageTitle>Share your plan</PageTitle>
       <p className="mt-2 text-sm text-muted-foreground">
         Send this link to your friends so they can RSVP.
       </p>
 
       <div className="card mt-6 break-all text-sm text-muted-foreground">
-        {shareMessage}
+        {shareUrl ? shareMessage : 'Public sharing is unavailable.'}
       </div>
 
-      <button onClick={handleCopy} className="btn-primary mt-4 w-full">
+      <button disabled={!shareUrl} onClick={handleCopy} className="btn-primary mt-4 w-full">
         <Share2 size={18} /> {copied ? 'Copied!' : 'Copy Link'}
       </button>
       <p className="mt-2 text-center text-xs text-muted-foreground">
-        {typeof navigator.share === 'function'
-          ? 'Opens share sheet for WhatsApp, Telegram, Instagram...'
-          : 'Link copied to clipboard'}
+        {shareUrl ? 'Share with another app or copy the link.' : 'Public sharing is unavailable.'}
       </p>
 
       <section className="mt-8">

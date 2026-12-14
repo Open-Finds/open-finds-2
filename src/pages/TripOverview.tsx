@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { navigate } from '../lib/router';
 import {
@@ -115,12 +116,16 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
 
   const handleInvite = async () => {
     const message = `Join my trip "${trip.name}" to ${trip.destination}! ${trip.num_days} day${trip.num_days === 1 ? '' : 's'} of fun. RSVP to each stop here:`;
-    const link = `${appBase()}#/trip/${tripId}/rsvp`;
-    await shareOrCopy(trip.name, message, link);
+    const base = appBase();
+    if (!base) return;
+    const link = `${base}#/trip/${tripId}/rsvp`;
+    try { await shareOrCopy(trip.name, message, link); } catch { setShowShareCopied(false); }
   };
 
   const handleShare = async () => {
-    const link = `${appBase()}#/trip/${tripId}`;
+    const base = appBase();
+    if (!base) return;
+    const link = `${base}#/trip/${tripId}`;
     const message = `Check out our trip "${trip.name}" to ${trip.destination}! ${link}`;
     try {
       await navigator.clipboard.writeText(message);
@@ -158,7 +163,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
             Trip
           </span>
         </div>
-        <h1 className="mt-1 text-title leading-tight">{trip.name}</h1>
+        <PageTitle className="mt-1">{trip.name}</PageTitle>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <MapPin size={15} /> {trip.destination}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import {
   ChevronLeft,
   Building2,
@@ -85,7 +86,7 @@ export function VenuePortalPage({ onBack }: { onBack: () => void }) {
             <Building2 size={24} className="text-muted-foreground" />
           </div>
           <div>
-            <h1 className="text-title text-foreground">Venue Partner Portal</h1>
+            <PageTitle>Venue Partner Portal</PageTitle>
             <p className="text-sm text-muted-foreground">Promote your venue and track performance</p>
           </div>
         </div>

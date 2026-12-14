@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Check, Eye, EyeOff, KeyRound, Loader2, Lock } from 'lucide-react';
 import { updateUserPassword } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -55,7 +56,7 @@ export function ResetPasswordPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
             <KeyRound size={26} className="text-muted-foreground" />
           </div>
-          <h1 className="mt-4 text-title text-foreground">{done ? 'Password updated' : 'Set a new password'}</h1>
+          <PageTitle className="mt-4">{done ? 'Password updated' : 'Set a new password'}</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">
             {done ? "You're signed in. Use the new password next time." : 'Choose the password you’ll sign in with from now on.'}
           </p>

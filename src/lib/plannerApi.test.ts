@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const api = vi.hoisted(() => ({ createPlan: vi.fn(), createStops: vi.fn(), fetchStops: vi.fn(), fetchPlan: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), insertStop: vi.fn(), deleteStop: vi.fn(), reorderStops: vi.fn() }));
+const api = vi.hoisted(() => ({ createPlan: vi.fn(), createStops: vi.fn(), fetchStops: vi.fn(), fetchPlan: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), insertStop: vi.fn(), deleteStop: vi.fn(), reorderStops: vi.fn(), canEditPlan: vi.fn() }));
 vi.mock('./supabase', () => api);
 import { confirmPlannerEvent, savePlannerEdits } from './plannerApi';
 import { emptyDraft, plannerReducer, venueKey, type PlannerDraft } from './planner';
 const draft = (): PlannerDraft => ({ ...plannerReducer(emptyDraft(), { type: 'add', venue: { id: 'v', name: 'Test café', address: '1 Test St', category: 'food', source: 'saved', link: null, lat: null, lon: null, tags: [], entityKind: 'venue' } }), name: 'Test event' });
-beforeEach(() => { Object.values(api).forEach((fn) => fn.mockReset()); api.createPlan.mockResolvedValue({ id: 'plan' }); api.fetchStops.mockResolvedValue([]); api.fetchPlan.mockResolvedValue({ id: 'plan', title: 'Test event', end_time: null, end_date: null }); api.createStops.mockResolvedValue([]); });
+beforeEach(() => { Object.values(api).forEach((fn) => fn.mockReset()); api.createPlan.mockResolvedValue({ id: 'plan' }); api.fetchStops.mockResolvedValue([]); api.fetchPlan.mockResolvedValue({ id: 'plan', title: 'Test event', end_time: null, end_date: null }); api.createStops.mockResolvedValue([]); api.canEditPlan.mockImplementation(async (p: { owner_id?: string } | null, u: string) => p?.owner_id === u); });
 describe('planner confirmation boundary', () => {
   it('persists an explicit overnight end without deriving it from itinerary stops', async () => {
     await confirmPlannerEvent({ ...draft(), endTime: '02:00', endNextDay: true, date: '2026-12-31' }, 'Host', vi.fn());
@@ -47,10 +47,17 @@ describe('planner confirmation boundary', () => {
     await expect(savePlannerEdits({ ...d, editPlanId: 'plan' }, 'me')).rejects.toThrow('event changed');
     expect(api.updatePlan).not.toHaveBeenCalled();
   });
-  it('refuses non-host editing before any write', async () => {
+  it('refuses editing by anyone but the host or a co-host, before any write', async () => {
     api.fetchPlan.mockResolvedValue({ id: 'plan', owner_id: 'other' });
-    await expect(savePlannerEdits({ ...draft(), editPlanId: 'plan' }, 'me')).rejects.toThrow('Only the event host');
+    await expect(savePlannerEdits({ ...draft(), editPlanId: 'plan' }, 'me')).rejects.toThrow('Only the host or a co-host');
     expect(api.updatePlan).not.toHaveBeenCalled(); expect(api.deleteStop).not.toHaveBeenCalled();
+  });
+  it("lets a co-host save edits to the host's event (founder, 7 Dec)", async () => {
+    api.fetchPlan.mockResolvedValue({ id: 'plan', owner_id: 'host', end_time: null });
+    api.canEditPlan.mockResolvedValue(true);
+    api.updatePlan.mockResolvedValue({}); api.insertStop.mockResolvedValue({ id: 'new' }); api.reorderStops.mockResolvedValue(undefined);
+    await expect(savePlannerEdits({ ...draft(), editPlanId: 'plan' }, 'cohost')).resolves.toBe('plan');
+    expect(api.canEditPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'plan' }), 'cohost');
   });
   it('edits the same event, preserving its identity and existing stop IDs after reordering', async () => {
     api.fetchPlan.mockResolvedValue({ id: 'same-plan', owner_id: 'me', share_link: 'existing-share', end_time: null });

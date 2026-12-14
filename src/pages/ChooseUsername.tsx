@@ -1,4 +1,5 @@
 import { BrandLogo } from '../components/BrandLogo';
+import { PageTitle } from '../components/PageTitle';
 import { useState } from 'react';
 import { AtSign, Check, Loader2, User, X } from 'lucide-react';
 import { checkUsernameAvailable, upsertProfile } from '../lib/supabase';
@@ -14,11 +15,14 @@ import { Label } from '@/components/ui/label';
 export function ChooseUsernamePage() {
   const { session, refreshProfile } = useAuth();
   const meta = session?.user.user_metadata ?? {};
-  // Google's name if there is one; never the email-based placeholder.
+  // Prefill signup choices or the social provider's name. The form checks availability on save.
   const [displayName, setDisplayName] = useState<string>(
-    (meta.full_name as string) || (meta.name as string) || ''
+    (typeof meta.signup_display_name === 'string' && meta.signup_display_name)
+      || (meta.full_name as string) || (meta.name as string) || ''
   );
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(
+    typeof meta.signup_username === 'string' ? meta.signup_username : ''
+  );
   const [available, setAvailable] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +65,7 @@ export function ChooseUsernamePage() {
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center text-center">
           <BrandLogo size={72} withName={false} />
-          <h1 className="mt-3 text-title text-foreground">One last thing</h1>
+          <PageTitle className="mt-3">One last thing</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">Pick a username so friends can find you.</p>
         </div>
 
@@ -79,8 +83,8 @@ export function ChooseUsernamePage() {
                 id="choose-display-name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Alex Taylor"
-                autoComplete="name"
+                placeholder="Your display name"
+                autoComplete="off"
                 className="pl-11"
               />
             </div>
@@ -97,7 +101,7 @@ export function ChooseUsernamePage() {
                   setAvailable(null);
                 }}
                 onBlur={() => check(username.trim())}
-                placeholder="alex.taylor"
+                placeholder="your_username"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}

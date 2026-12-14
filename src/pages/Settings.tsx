@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
+import { stagingSupabase } from '../lib/publicRecommendation.js';
 import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, resetOnboarding, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
@@ -26,10 +28,11 @@ const DIETARY_OPTIONS = [
 export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFriends?: () => void }) {
   const [privacy, setPrivacy] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
-  const { session, displayName, username, refreshProfile, setOnboardingCompleted, dietaryPreferences, subscriptionTier, premiumUnlocked, isVenuePartner, role } = useAuth();
+  const { session, displayName, username, refreshProfile, setOnboardingCompleted, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
   const currentEmail = session?.user.email ?? '';
 
   // Null until loaded, or if credits aren't available yet: the card stays hidden.
+  const hideBilling = import.meta.env.VITE_SUPABASE_URL === stagingSupabase && (!profileLoaded || premiumUnlocked);
   const [credits, setCredits] = useState<number | null>(null);
   useEffect(() => {
     fetchMyCredits().then(setCredits, () => setCredits(null));
@@ -177,13 +180,13 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
       </button>
 
       <div className="mx-auto w-full">
-        <h1 className="text-title text-foreground">Settings</h1>
+        <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
         {onFriends && <button type="button" onClick={onFriends} className="btn-outline mb-6">Friends and group collections</button>}
 
         {/* Appearance */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <SunMoon size={13} /> Appearance
           </h2>
@@ -192,15 +195,15 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         </section>
 
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
-          <button className="ux-next w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>
-          <button className="ux-next w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>
-          <button className="ux-next w-full text-left" onClick={async () => { try { const permission = await navigator.permissions.query({ name: 'geolocation' }); setPermissionStatus(`Location permission: ${permission.state}. The planner asks only when you choose current location.`); } catch { setPermissionStatus('Location permissions are managed by your browser. The planner can always use a typed postcode.'); } }}><SunMoon size={19} /><span className="flex-1 text-label">Location permissions</span><ChevronRight size={17} /></button>
+          <button className="ux-next flow-box w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>
+          <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>
+          <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const permission = await navigator.permissions.query({ name: 'geolocation' }); setPermissionStatus(`Location permission: ${permission.state}. The planner asks only when you choose current location.`); } catch { setPermissionStatus('Location permissions are managed by your browser. The planner can always use a typed postcode.'); } }}><SunMoon size={19} /><span className="flex-1 text-label">Location permissions</span><ChevronRight size={17} /></button>
           {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
         </section>
         <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Your venue library is account-scoped. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
-        <details className="mb-6 rounded-lg border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label">Profile &amp; account <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
+        <details className="mb-6 flow-box border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label">Profile &amp; account <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
         {/* Display name */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <User size={13} /> Display Name
           </h2>
@@ -208,7 +211,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
             type="text"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
-            placeholder="Alex Taylor"
+            placeholder="Your display name"
             className="mb-3 w-full rounded-md border border-input bg-card dark:bg-background px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
           />
           {nameError && (
@@ -224,7 +227,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         </section>
 
         {/* Username */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <AtSign size={13} /> Username
           </h2>
@@ -237,7 +240,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
                 const clean = e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase();
                 setUsernameInput(clean);
               }}
-              placeholder="alex.taylor"
+              placeholder="your_username"
               className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-11 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
             />
           </div>
@@ -255,7 +258,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         </section>
 
         {/* Dietary Preferences */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-2 flex items-center gap-2 text-caption text-muted-foreground">
             <Utensils size={13} /> Dietary Preferences
           </h2>
@@ -311,7 +314,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         </section>
 
         {/* Email */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <Mail size={13} /> Email Address
           </h2>
@@ -340,7 +343,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         </section>
 
         {/* Password */}
-        <section className="mb-8 rounded-lg border border-border bg-card p-5">
+        <section className="mb-8 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <Lock size={13} /> Change Password
           </h2>
@@ -365,10 +368,10 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         </section>
 
         </div></details>
-        <section className="mb-6 rounded-lg border border-border bg-card p-4"><h2 className="text-caption text-muted-foreground">Support</h2><details className="mt-3"><summary className="min-h-11 cursor-pointer text-label">Help &amp; feedback</summary><p className="mt-2 text-small text-muted-foreground">Save places from links in Venues. Use Plan to combine saved places and Our Picks, then invite friends after confirming. If a service fails, keep your draft and retry. Feedback contact details have not been configured yet.</p></details><p className="mt-3 text-small text-muted-foreground">Terms &amp; privacy documents are not available yet.</p></section>
+        <section className="mb-6 flow-box border border-border bg-card p-4"><h2 className="text-caption text-muted-foreground">Support</h2><details className="mt-3"><summary className="min-h-11 cursor-pointer text-label">Help &amp; feedback</summary><p className="mt-2 text-small text-muted-foreground">Save places from links in Venues. Use Plan to combine saved places and Our Picks, then invite friends after confirming. If a service fails, keep your draft and retry. Feedback contact details have not been configured yet.</p></details><p className="mt-3 text-small text-muted-foreground">Terms &amp; privacy documents are not available yet.</p></section>
         {/* Credits: earned by reviewing sponsored venues */}
-        {credits != null && (
-          <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        {!hideBilling && credits != null && (
+          <section className="mb-6 flow-box border border-border bg-card p-5">
             <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
               <Coins size={13} /> Credits
             </h2>
@@ -377,13 +380,13 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
               <span className="text-title text-foreground" aria-label={`${credits} credits`}>{credits}</span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Review a sponsored venue to earn 1 credit. When you've used today's free AI extractions or Something New searches, spend a credit for one more. Credits never expire.
+              Review a sponsored venue to earn 1 credit. When a free AI action reaches its daily allowance, spend a credit for one more. Credits never expire.
             </p>
           </section>
         )}
 
         {/* Subscription */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        {!hideBilling && <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
             <Crown size={13} /> Subscription
           </h2>
@@ -402,10 +405,10 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
             <span className="flex items-center gap-2"><Crown size={16} /> Manage Subscription</span>
             <ChevronRight size={18} />
           </button>
-        </section>
+        </section>}
 
         {/* Venue Partner Portal */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
             <Building2 size={13} /> Venue Partner
           </h2>
@@ -423,7 +426,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
 
         {/* Admin: the team's sponsored venues (workers see their own) */}
         {isTeam(role) && (
-          <section className="mb-6 rounded-lg border border-border bg-card p-5">
+          <section className="mb-6 flow-box border border-border bg-card p-5">
             <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
               <ShieldCheck size={13} /> Admin
             </h2>
@@ -447,7 +450,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
         <ShareIntoApp />
 
         {/* Replay onboarding */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
+        <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <HelpCircle size={13} /> How to Use
           </h2>

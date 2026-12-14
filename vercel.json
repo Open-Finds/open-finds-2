@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/venue/:id", "destination": "/api/venue?id=:id" },
+    { "source": "/v/:id", "destination": "/api/venue?id=:id" },
+    { "source": "/place/:id", "destination": "/api/place?id=:id" },
+    { "source": "/e/:id", "destination": "/api/event?id=:id" }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

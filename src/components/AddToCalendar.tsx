@@ -26,10 +26,13 @@ export function AddToCalendar({
   plan,
   stops,
   className,
+  tone = 'outline',
 }: {
   plan: Plan;
   stops: Stop[];
   className?: string;
+  /** The event page's button is purple (founder, 8 Dec). */
+  tone?: 'outline' | 'purple';
 }) {
   const [open, setOpen] = useState(false);
   const ev = planToCalendarEvent(plan, stops);
@@ -45,7 +48,7 @@ export function AddToCalendar({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn('btn-outline flex w-full items-center justify-center gap-2', className)}
+        className={cn(tone === 'purple' ? 'btn-ai' : 'btn-outline', 'flex w-full items-center justify-center gap-2', className)}
       >
         <CalendarPlus size={18} /> Add to Calendar
       </button>

@@ -2,6 +2,13 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
+import { stageLog } from "../_shared/stagelog.ts";
+import { usageRow } from "../_shared/aiUsage.ts";
+import { AI_PROXY, configureStagingProviders, providerFetch, withStagingProviderControls } from "../_shared/stagingProviders.ts";
+
+// Staging only: extraction requests pass the access/budget/ledger controls.
+// Everywhere else this is a pass-through. See _shared/stagingProviders.ts.
+configureStagingProviders(AI_PROXY);
 
 const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 if (!OPENROUTER_API_KEY) {
@@ -28,14 +35,44 @@ const RATE_WINDOW_SECONDS = 60 * 60;
 const MAX_MESSAGES = 20;
 const MAX_TOTAL_CHARS = 60_000;
 
-type ChatMessage = { role: string; content: string };
+/**
+ * AI Save reads pictures in two ways, only for link extraction, and at most MAX_IMAGES per request:
+ *  - an Instagram carousel's slides: only Instagram's own picture links (never an arbitrary URL for OpenRouter to fetch);
+ *  - screenshots the user shared to the app: sent inline as JPEG/PNG/WebP data (nothing is fetched, nothing is stored).
+ */
+const MAX_IMAGES = 6;
+const IMAGE_HOSTS = [".cdninstagram.com", ".fbcdn.net"];
+/** One inline screenshot: the phone shrinks it to well under 1 MB first. */
+const MAX_INLINE_IMAGE_CHARS = 1_500_000;
+const INLINE_IMAGE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-function validateMessages(raw: unknown): { ok: true; messages: ChatMessage[] } | { ok: false; error: string } {
+type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail: "low" | "high" | "auto" } };
+type ChatMessage = { role: string; content: string | ContentPart[] };
+
+function imagePart(value: Record<string, unknown>): ContentPart | null {
+  const image = value.image_url as Record<string, unknown> | undefined;
+  if (!image || typeof image.url !== "string") return null;
+  const detail = image.detail === "low" || image.detail === "high" ? image.detail : "auto";
+  if (image.url.startsWith("data:")) {
+    return image.url.length <= MAX_INLINE_IMAGE_CHARS && INLINE_IMAGE.test(image.url)
+      ? { type: "image_url", image_url: { url: image.url, detail } } : null;
+  }
+  if (image.url.length > 2000) return null;
+  let url: URL;
+  try { url = new URL(image.url); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || !IMAGE_HOSTS.some((host) => url.hostname.endsWith(host))) return null;
+  return { type: "image_url", image_url: { url: url.href, detail } };
+}
+
+export function validateMessages(raw: unknown, allowImages = false):
+  { ok: true; messages: ChatMessage[]; images: number; screenshots: number } | { ok: false; error: string } {
   if (!Array.isArray(raw)) return { ok: false, error: "messages array is required" };
   if (raw.length === 0) return { ok: false, error: "messages array is empty" };
   if (raw.length > MAX_MESSAGES) return { ok: false, error: `messages exceeds ${MAX_MESSAGES} entries` };
 
   let total = 0;
+  let images = 0;
+  let screenshots = 0;
   const messages: ChatMessage[] = [];
   for (const m of raw) {
     if (!m || typeof m !== "object") return { ok: false, error: "each message must be an object" };
@@ -43,15 +80,39 @@ function validateMessages(raw: unknown): { ok: true; messages: ChatMessage[] } |
     if (role !== "system" && role !== "user" && role !== "assistant") {
       return { ok: false, error: "message role must be system, user or assistant" };
     }
-    if (typeof content !== "string") return { ok: false, error: "message content must be a string" };
-    total += content.length;
-    if (total > MAX_TOTAL_CHARS) return { ok: false, error: "messages exceed the size limit" };
-    messages.push({ role, content });
+    if (typeof content === "string") {
+      total += content.length;
+      if (total > MAX_TOTAL_CHARS) return { ok: false, error: "messages exceed the size limit" };
+      messages.push({ role, content });
+      continue;
+    }
+    // Text and pictures together: only a user message, only where pictures are allowed.
+    if (!Array.isArray(content) || role !== "user" || !allowImages) return { ok: false, error: "message content must be a string" };
+    const parts: ContentPart[] = [];
+    for (const part of content) {
+      if (!part || typeof part !== "object") return { ok: false, error: "each content part must be an object" };
+      const value = part as Record<string, unknown>;
+      if (value.type === "text" && typeof value.text === "string") {
+        total += value.text.length;
+        parts.push({ type: "text", text: value.text });
+      } else if (value.type === "image_url") {
+        const image = imagePart(value);
+        if (!image) return { ok: false, error: "pictures must be Instagram picture links or a shared screenshot" };
+        if (++images > MAX_IMAGES) return { ok: false, error: `at most ${MAX_IMAGES} pictures` };
+        if (image.type === "image_url" && image.image_url.url.startsWith("data:")) screenshots++;
+        parts.push(image);
+      } else {
+        return { ok: false, error: "content parts must be text or a picture" };
+      }
+      if (total > MAX_TOTAL_CHARS) return { ok: false, error: "messages exceed the size limit" };
+    }
+    if (!parts.length) return { ok: false, error: "message content is empty" };
+    messages.push({ role, content: parts });
   }
-  return { ok: true, messages };
+  return { ok: true, messages, images, screenshots };
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStagingProviderControls("ai-proxy", async (req: Request) => {
   const pre = preflight(req);
   if (pre) return pre;
 
@@ -61,6 +122,7 @@ Deno.serve(async (req: Request) => {
 
   // Gives back a credit spent on a request that then failed.
   let refundCredit = async () => {};
+  const started = Date.now();
 
   try {
     // 1. Prove a real signed-in user, not just possession of the public anon key.
@@ -80,7 +142,7 @@ Deno.serve(async (req: Request) => {
       return json(req, { error: "purpose must be extract or discover" }, 400);
     }
 
-    const validated = validateMessages(messages);
+    const validated = validateMessages(messages, purpose === "extract");
     if (!validated.ok) return json(req, { error: validated.error }, 400);
 
     // Free accounts: 3 link extractions and 3 "Something New" discoveries a day,
@@ -165,11 +227,12 @@ Deno.serve(async (req: Request) => {
       payload.response_format = response_format;
     }
 
+    // A plain model answers in a few seconds; one with web search needs longer. Neither should hang for minutes.
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 120_000);
+    const timeout = setTimeout(() => controller.abort(), requestedModel.endsWith(":online") ? 30_000 : 20_000);
 
     try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const res = await providerFetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -183,12 +246,23 @@ Deno.serve(async (req: Request) => {
       if (!res.ok) {
         const text = await res.text().catch(() => "");
         console.error("[ai-proxy] upstream error", res.status, text.slice(0, 300));
+        stageLog("ai-proxy", "ai", started, "upstream_error", { status: res.status, model: requestedModel, purpose: purpose as string });
         await refundCredit();
         // Upstream detail can echo account information, so it is logged but not returned.
         return json(req, { error: `AI request failed (${res.status})` }, res.status);
       }
 
       const data = await res.json();
+      // Records what OpenRouter says the call used. Service role: the caller is verified above,
+      // and the row only holds OpenRouter's usage figures. A failed write never fails the request.
+      const { error: usageError } = await serviceClient()
+        .from("ai_usage")
+        // Pictures cost more than text, so they are logged on their own lines: "extract-screenshots" for photos the user
+        // shared, "extract-slides" for a carousel's slides.
+        .insert({ user_id: auth.user.id, ...usageRow(data,
+          validated.screenshots ? `${purposeName}-screenshots` : validated.images ? `${purposeName}-slides` : purposeName, requestedModel) });
+      if (usageError) console.error("[ai-proxy] usage log failed", usageError.message);
+      stageLog("ai-proxy", "ai", started, "ok", { model: requestedModel, purpose: purpose as string, online: requestedModel.endsWith(":online") });
       return json(req, data, 200, {
         "X-RateLimit-Remaining": String(limit.remaining),
       });
@@ -196,8 +270,9 @@ Deno.serve(async (req: Request) => {
       clearTimeout(timeout);
     }
   } catch (err) {
+    stageLog("ai-proxy", "ai", started, err instanceof Error && err.name === "AbortError" ? "timeout" : "internal_error");
     console.error("[ai-proxy] internal error", String(err));
     await refundCredit();
     return json(req, { error: "Internal error" }, 500);
   }
-});
+}));

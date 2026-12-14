@@ -1,0 +1,217 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), db: vi.fn(), token: vi.fn(), env: {} as Record<string, string> }));
+vi.mock('../_shared/venueToken.ts', () => ({ verifyVenueToken: mocks.token }));
+vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: () => mocks.db() }));
+vi.mock('../_shared/ratelimit.ts', () => ({ consumeRateLimit: mocks.limit }));
+vi.mock('../_shared/maps.ts', () => ({ getGoogleMapsApiKey: mocks.key }));
+
+const STAGING_URL = 'https://crpkzysdtnoomzimibhe.supabase.co';
+let handler: (req: Request) => Promise<Response>;
+const request = (body: unknown) => handler(new Request('http://localhost/venue-photo', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+}));
+const mediaOk = () => vi.stubGlobal('fetch', vi.fn()
+  .mockResolvedValueOnce(Response.json({ places: [{ photos: [{ name: 'places/p1/photos/x' }] }] }))
+  .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' })));
+
+/** `placeId`: the save is linked to a shared venue with this Google id. */
+const database = (placeId: string | null) => ({
+  from: (table: string) => ({
+    select: (columns: string) => {
+      const row = table === 'venues' ? { google_place_id: placeId }
+        : columns === 'venue_id' ? { venue_id: placeId ? 'shared-1' : null }
+        : { id: 'v1', name: 'Test Cafe', address: '1 Test St', photo_url: null, photo_checked_at: null };
+      const query = { eq: () => query, maybeSingle: async () => ({ data: row }) };
+      return query;
+    },
+    update: () => ({ eq: async () => ({ error: null }) }),
+  }),
+});
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  mocks.env = {};
+  vi.stubGlobal('Deno', { env: { get: (key: string) => mocks.env[key] ?? '' }, serve: (fn: typeof handler) => { handler = fn; } });
+  mocks.auth.mockResolvedValue({ ok: true, user: { id: 'user-1' } });
+  mocks.limit.mockResolvedValue({ allowed: true, retryAfter: 0 });
+  mocks.key.mockResolvedValue('server-secret');
+  mocks.db.mockReturnValue(database(null));
+  await import('./index');
+});
+
+describe('venue-photo API key handling', () => {
+  it('sends the Google key in a header and never in the photo URL', async () => {
+    mediaOk();
+    const response = await request({ venue_id: 'v1' });
+    expect(response.status).toBe(200);
+    const [mediaUrl, mediaInit] = vi.mocked(fetch).mock.calls[1] as [string, RequestInit];
+    expect(mediaUrl).not.toContain('server-secret');
+    expect(mediaUrl).not.toContain('key=');
+    expect(new Headers(mediaInit.headers).get('X-Goog-Api-Key')).toBe('server-secret');
+    expect(await response.json()).toEqual({ url: 'https://lh3.example/photo.jpg' });
+  });
+
+  it('on staging, uses the function environment key and not the database table', async () => {
+    mocks.env = { SUPABASE_URL: STAGING_URL, GOOGLE_MAPS_API_KEY: 'staging-key' };
+    mediaOk();
+    expect((await request({ venue_id: 'v1' })).status).toBe(200);
+    expect(mocks.key).not.toHaveBeenCalled();
+    const [, searchInit] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    expect(new Headers(searchInit.headers).get('X-Goog-Api-Key')).toBe('staging-key');
+  });
+
+  it('on staging with no key, fails closed without calling Google or the database table, and leaks no key', async () => {
+    mocks.env = { SUPABASE_URL: STAGING_URL };
+    vi.stubGlobal('fetch', vi.fn());
+    const response = await request({ venue_id: 'v1' });
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain('key');
+    expect(mocks.key).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('venue-photo for a save linked to a Google place', () => {
+  const urls = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+
+  it('asks Place Details for the photos only, with no paid search', async () => {
+    mocks.db.mockReturnValue(database('ChIJ_linked_place'));
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ photos: [{ name: 'places/p1/photos/x' }] }))
+      .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' })));
+    expect(await (await request({ venue_id: 'v1' })).json()).toEqual({ url: 'https://lh3.example/photo.jpg' });
+    expect(urls()[0]).toBe('https://places.googleapis.com/v1/places/ChIJ_linked_place');
+    expect(urls().join()).not.toContain('searchText');
+    const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get('X-Goog-FieldMask')).toBe('photos');
+  });
+
+  it('stops there when the place has no photos', async () => {
+    mocks.db.mockReturnValue(database('ChIJ_linked_place'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({})));
+    expect(await (await request({ venue_id: 'v1' })).json()).toEqual({ url: null });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('searches by name when the stored place id no longer works', async () => {
+    mocks.db.mockReturnValue(database('ChIJ_outdated_place'));
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ places: [{ photos: [{ name: 'places/p2/photos/y' }] }] }))
+      .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/other.jpg' })));
+    expect(await (await request({ venue_id: 'v1' })).json()).toEqual({ url: 'https://lh3.example/other.jpg' });
+    expect(urls()[1]).toContain('searchText');
+  });
+});
+
+describe('venue-photo for a Quick Share link', () => {
+  const stored = 'https://lh3.googleusercontent.com/saved';
+  const share = (options: { snapshot?: Record<string, unknown> | null; savedPhoto?: string } = {}) => {
+    const updates: unknown[] = [];
+    const filters: string[] = [];
+    const snapshot = options.snapshot === undefined ? { name: 'Test Cafe', address: '1 Test St' } : options.snapshot;
+    mocks.db.mockReturnValue({
+      from: (table: string) => {
+        const row = table === 'venue_recommendations' ? (snapshot && { snapshot })
+          : (options.savedPhoto ? { photo_url: options.savedPhoto } : null);
+        const query = {
+          eq: (column: string, value: string) => { filters.push(`${table}.${column}=${value}`); return query; },
+          not: () => query, limit: () => query, maybeSingle: async () => ({ data: row }),
+        };
+        const write = { eq: () => write, then: (done: (v: unknown) => void) => done({ error: null }) };
+        return { select: () => query, update: (value: unknown) => { updates.push(value); return write; } };
+      },
+    });
+    return { updates, filters };
+  };
+  const google = () => vi.fn()
+    .mockResolvedValueOnce(Response.json({ photos: [{ name: 'places/p1/photos/x' }] }))
+    .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' }));
+
+  it('only works on a link the caller published', async () => {
+    const { updates, filters } = share({ snapshot: null });
+    vi.stubGlobal('fetch', vi.fn());
+    expect((await request({ recommendation_id: 'r1' })).status).toBe(404);
+    expect(filters).toContain('venue_recommendations.publisher_id=user-1');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
+  });
+
+  it('uses the signed Google place, with no paid search, and stores the photo', async () => {
+    const { updates } = share();
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_checked_place', name: 'Test Cafe', address: '1 Test St' });
+    vi.stubGlobal('fetch', google());
+    expect(await (await request({ recommendation_id: 'r1', venue_token: 't' })).json()).toEqual({ url: 'https://lh3.example/photo.jpg' });
+    expect(mocks.token).toHaveBeenCalledWith('t', 'user-1');
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('/places/ChIJ_checked_place');
+    expect(updates).toEqual([{ snapshot: { name: 'Test Cafe', address: '1 Test St', photo_url: 'https://lh3.example/photo.jpg' } }]);
+  });
+
+  it('searches for the published name and address when the signed place is a different one', async () => {
+    share();
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_another_place', name: 'Elsewhere', address: '9 Other Rd' });
+    mediaOk();
+    await request({ recommendation_id: 'r1', venue_token: 't', name: 'Injected' });
+    const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('searchText');
+    expect(JSON.parse(String(init.body)).textQuery).toBe('Test Cafe 1 Test St');
+  });
+
+  it('reuses the photo from the caller’s own save without paying Google', async () => {
+    share({ savedPhoto: stored });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+    expect(await (await request({ recommendation_id: 'r1' })).json()).toEqual({ url: stored });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.limit).not.toHaveBeenCalled();
+  });
+
+  it('does not look again for a place already found to have no photo', async () => {
+    share({ snapshot: { name: 'Test Cafe', address: '1 Test St', photo_url: null } });
+    vi.stubGlobal('fetch', vi.fn());
+    expect(await (await request({ recommendation_id: 'r1' })).json()).toEqual({ url: null });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('stops at the hourly limit', async () => {
+    share();
+    mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });
+    vi.stubGlobal('fetch', vi.fn());
+    expect((await request({ recommendation_id: 'r1' })).status).toBe(429);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('venue-photo for a Quick Find Google place', () => {
+  const google = () => vi.fn()
+    .mockResolvedValueOnce(Response.json({ photos: [{ name: 'places/p1/photos/x' }] }))
+    .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' }));
+
+  it('looks up the signed place by id, with no paid search, and stores nothing', async () => {
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
+    vi.stubGlobal('fetch', google());
+    expect(await (await request({ venue_token: 't' })).json()).toEqual({ url: 'https://lh3.example/photo.jpg' });
+    expect(mocks.token).toHaveBeenCalledWith('t', 'user-1');
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls[0]).toContain('/places/ChIJ_quick_place');
+    expect(urls.some((url) => url.includes('searchText'))).toBe(false);
+    expect(mocks.db).not.toHaveBeenCalled();
+  });
+
+  it('refuses a token that is forged, expired or issued to someone else', async () => {
+    mocks.token.mockResolvedValue(null);
+    vi.stubGlobal('fetch', vi.fn());
+    expect((await request({ venue_token: 'forged' })).status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.limit).not.toHaveBeenCalled();
+  });
+
+  it('stops at the hourly limit', async () => {
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
+    mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });
+    vi.stubGlobal('fetch', vi.fn());
+    expect((await request({ venue_token: 't' })).status).toBe(429);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
