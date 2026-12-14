@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SavedVenue } from '../lib/supabase';
 const update = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn() }));
+const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
@@ -130,4 +130,16 @@ it('goes back through the suggestions that were opened', async () => {
   expect(onClose).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(onClose).toHaveBeenCalledOnce();
+});
+it('the venue page removes your venue only after the same confirmation window', async () => {
+  const venue = { id: 'gone', name: 'Remove me', address: '1 Test St', type: 'food', tags: [], visited: false } as unknown as SavedVenue;
+  api.deleteSavedVenue.mockResolvedValue(undefined);
+  const onDeleted = vi.fn();
+  render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} onDeleted={onDeleted} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  const sure = within(await screen.findByRole('dialog', { name: 'Remove “Remove me”?' }));
+  expect(api.deleteSavedVenue).not.toHaveBeenCalled();
+  await userEvent.click(sure.getByRole('button', { name: 'Remove venue' }));
+  await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('gone'));
+  expect(api.deleteSavedVenue).toHaveBeenCalledWith('gone');
 });

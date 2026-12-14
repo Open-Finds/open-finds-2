@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
 } from '../components/SavedVenuesControls';
@@ -82,7 +83,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   // Dietary and type live in the filter window (founder, 14 Dec). A venue must have every need chosen.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // The pencil opens the same edit window as the venue page; the bin, the same remove window (founder, 14 Dec).
+  const [editVenue, setEditVenue] = useState<SavedVenue | null>(null);
+  const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
@@ -131,7 +134,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   };
 
   // Collection tabs, and the window for New / Rename / Delete
-  const [collectionDialog, setCollectionDialog] = useState<{ open: boolean; editing: Collection | null }>({ open: false, editing: null });
+  const [newCollectionOpen, setNewCollectionOpen] = useState(false);
   const [allCollectionsOpen, setAllCollectionsOpen] = useState(false);
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
   useBackHandler(!!openCollectionId, () => setOpenCollectionId(null));
@@ -431,17 +434,22 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     }
   };
 
+  const removedVenue = (id: string) => {
+    setVenues((prev) => prev.filter((p) => p.id !== id));
+    setMemberships((prev) => { const next = { ...prev }; delete next[id]; return next; });
+  };
+
   const cardProps = (v: SavedVenue) => ({
     onOpen: () => setDetail(v),
     venue: v,
     readOnly: v.user_id !== myId,
     onSaveToMine: v.user_id !== myId ? () => saveToMine(v) : undefined,
     savedToMine: v.user_id !== myId && alreadyMine(v),
-    isEditing: editingId === v.id,
-    onEditStart: () => setEditingId(v.id),
-    onEditEnd: () => setEditingId(null),
+    isEditing: false,
+    onEditStart: () => setEditVenue(v),
+    onEditEnd: () => {},
     onSaved: (updated: SavedVenue) => setVenues((prev) => prev.map((p) => (p.id === updated.id ? updated : p))),
-    onDeleted: (id: string) => { setVenues((prev) => prev.filter((p) => p.id !== id)); setEditingId(null); },
+    onDeleted: v.user_id === myId ? removedVenue : undefined,
     collections,
     venueCollectionIds: memberships[v.id] ?? [],
     onToggleCollection: (cid: string) => handleToggleVenueInCollection(v.id, cid),
@@ -450,7 +458,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
 
   /** The chosen view: list rows, a grid, the full cards, or photos only (founder, 14 Dec). */
   const renderVenues = (list: SavedVenue[]) => {
-    const tile = (v: SavedVenue) => ({ venue: v, distance: distanceOf(v), onOpen: () => setDetail(v), readOnly: v.user_id !== myId });
+    const tile = (v: SavedVenue) => {
+      const mine = v.user_id === myId;
+      return { venue: v, distance: distanceOf(v), onOpen: () => setDetail(v), readOnly: !mine,
+        onEdit: mine ? () => setEditVenue(v) : undefined, onRemove: mine ? () => setRemoveVenue(v) : undefined };
+    };
     switch (prefs.view) {
       case 'list':
         return <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{list.map((v) => <VenueRow key={v.id} {...tile(v)} />)}</ul>;
@@ -514,6 +526,17 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         availableDietary={availableDietary}
         resultCount={filtered.length}
       />
+      <Dialog open={!!editVenue} onOpenChange={(open) => { if (!open) setEditVenue(null); }}>
+        <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
+          <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>
+          {editVenue && <SavedVenueCard venue={editVenue} isEditing onEditStart={() => {}} onEditEnd={() => setEditVenue(null)}
+            onSaved={(updated) => setVenues((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))}
+            collections={collections} venueCollectionIds={memberships[editVenue.id] ?? []}
+            onToggleCollection={(cid) => handleToggleVenueInCollection(editVenue.id, cid)}
+            onDeleted={(id) => { setEditVenue(null); removedVenue(id); }} />}
+        </div></DialogContent>
+      </Dialog>
+      <RemoveVenueDialog venue={removeVenue} onOpenChange={(open) => { if (!open) setRemoveVenue(null); }} onRemoved={removedVenue} />
       <AllCollectionsDialog
         open={allCollectionsOpen}
         onOpenChange={setAllCollectionsOpen}
@@ -526,7 +549,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         sort={collectionSort}
         onSort={setCollectionSort}
         onSelect={setOpenCollectionId}
-        onNew={() => { setAllCollectionsOpen(false); setCollectionDialog({ open: true, editing: null }); }}
+        onNew={() => { setAllCollectionsOpen(false); setNewCollectionOpen(true); }}
         onShare={setShareTarget}
         onRename={handleRenameCollection}
         onDelete={handleDeleteCollection}
@@ -542,12 +565,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         onConfirm={async () => { if (leaveTarget) await handleLeaveCollection(leaveTarget.id); }}
       />
       <CollectionDialog
-        open={collectionDialog.open}
-        editing={collectionDialog.editing}
-        onOpenChange={(open) => setCollectionDialog((d) => ({ ...d, open }))}
+        open={newCollectionOpen}
+        onOpenChange={setNewCollectionOpen}
         onCreate={handleCreateCollection}
-        onRename={handleRenameCollection}
-        onDelete={handleDeleteCollection}
       />
       {shareTarget && (
         <ShareCollectionModal

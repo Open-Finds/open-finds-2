@@ -5,9 +5,10 @@ import { PlanIcon } from './PlanIcon';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
+  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
 } from 'lucide-react';
 import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
+import { RemoveVenueDialog } from './ConfirmDialog';
 import { SavedVenueCard } from './SavedVenueCard';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { linkHref } from '../lib/links';
@@ -79,6 +80,8 @@ export function VenueDetails({
   const [shared, setShared] = useState(false);
   const [showDock, setShowDock] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Remove asks in the same window as everywhere else (founder, 14 Dec).
+  const [removing, setRemoving] = useState(false);
   const [rating, setRating] = useState(false);
   const [rateError, setRateError] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -190,7 +193,10 @@ export function VenueDetails({
                 <span className="inline-flex items-center gap-1.5"><MapPin size={19} className="text-info" aria-hidden />{area}</span>
                 <span aria-hidden>·</span>
                 <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
-                {owned && <button type="button" onClick={() => setEditing(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
+                {owned && <span className="ml-auto inline-flex items-center">
+                  <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>
+                  {onDeleted && <button type="button" onClick={() => setRemoving(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-destructive-text hover:bg-destructive-soft"><Trash2 size={16} />Remove</button>}
+                </span>}
               </p>
               {!notice && checkAddress && addressUnchecked(venue) && <AddressCheck key={`${venue.id}-${venue.address}`} venueId={venue.id} owned={owned} signedIn={signedIn} onLoginRequired={() => onLoginRequired?.(null)} />}
               {notice && <p className="mt-3 flex items-start gap-2 rounded-md bg-warning-soft px-4 py-3 text-small"><AlertTriangle size={18} aria-hidden className="shrink-0" />{notice}</p>}
@@ -278,6 +284,7 @@ export function VenueDetails({
                 onDeleted={onDeleted && ((id) => { setEditing(false); onDeleted(id); })} />}
             </div></DialogContent>
           </Dialog>}
+          {owned && onDeleted && <RemoveVenueDialog venue={removing ? venue : null} onOpenChange={setRemoving} onRemoved={(id) => { setRemoving(false); onDeleted(id); }} />}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}
