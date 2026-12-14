@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { SegmentedControl } from './ui/segmented-control';
-import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, Loader2, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import type { Collection, SavedVenue } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -11,6 +11,8 @@ import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VI
 import { AppSelect } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { VenueThumb } from './VenueThumb';
+import { ConfirmDialog } from './ConfirmDialog';
+export { ConfirmDialog };
 import { cn } from '../lib/utils';
 
 /* ── Toolbar ── */
@@ -207,33 +209,6 @@ function Faces({ people }: { people: { user_id: string; display_name: string | n
       </span>
       <span className="truncate">with {people.map(name).join(', ')}</span>
     </span>
-  );
-}
-
-/** A window that asks before something can't be undone (founder, 14 Dec). */
-export function ConfirmDialog({ open, onOpenChange, title, body, confirm, onConfirm }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  body: string;
-  confirm: string;
-  onConfirm: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{body}</DialogDescription>
-        </DialogHeader>
-        <button type="button" className="btn-destructive w-full" disabled={busy}
-          onClick={async () => { setBusy(true); try { await onConfirm(); onOpenChange(false); } finally { setBusy(false); } }}>
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}{confirm}
-        </button>
-        <button type="button" className="btn-ghost w-full" onClick={() => onOpenChange(false)}>Cancel</button>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -436,26 +411,21 @@ function ReorderGrip({ label, onUp, onDown }: { label: string; onUp: () => void;
   );
 }
 
-/** New collection, or rename/delete one (owner only): a window, like every pop-up. */
-export function CollectionDialog({ open, onOpenChange, editing, onCreate, onRename, onDelete }: {
+/** A new collection's name: a window, like every pop-up. Rename and delete live in the All collections window. */
+export function CollectionDialog({ open, onOpenChange, onCreate }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Set to rename/delete it; null for a new one. */
-  editing: Collection | null;
   onCreate: (name: string) => Promise<void>;
-  onRename: (id: string, name: string) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
 }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => { if (open) { setName(editing?.name ?? ''); setConfirmDelete(false); } }, [open, editing]);
+  useEffect(() => { if (open) setName(''); }, [open]);
   const submit = async () => {
     const n = name.trim();
     if (!n) return;
     setBusy(true);
     try {
-      if (editing) await onRename(editing.id, n); else await onCreate(n);
+      await onCreate(n);
       onOpenChange(false);
     } finally { setBusy(false); }
   };
@@ -463,8 +433,8 @@ export function CollectionDialog({ open, onOpenChange, editing, onCreate, onRena
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{editing ? 'Edit collection' : 'New collection'}</DialogTitle>
-          <DialogDescription className="sr-only">{editing ? 'Rename or delete this collection.' : 'Name your new collection.'}</DialogDescription>
+          <DialogTitle>New collection</DialogTitle>
+          <DialogDescription className="sr-only">Name your new collection.</DialogDescription>
         </DialogHeader>
         <div>
           <label htmlFor="collection-name" className="mb-1.5 block text-label text-foreground">Name</label>
@@ -474,18 +444,8 @@ export function CollectionDialog({ open, onOpenChange, editing, onCreate, onRena
             className="w-full rounded-md border border-input bg-card px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background" />
         </div>
         <button type="button" className="btn-primary w-full" disabled={busy || !name.trim()} onClick={() => void submit()}>
-          <Check size={16} aria-hidden />{editing ? 'Save name' : 'Create collection'}
+          <Check size={16} aria-hidden />Create collection
         </button>
-        {editing && (
-          <button type="button" className={cn('w-full', confirmDelete ? 'btn-destructive' : 'btn-ghost text-destructive-text')} disabled={busy}
-            onClick={async () => {
-              if (!confirmDelete) { setConfirmDelete(true); return; }
-              setBusy(true);
-              try { await onDelete(editing.id); onOpenChange(false); } finally { setBusy(false); }
-            }}>
-            <Trash2 size={16} aria-hidden />{confirmDelete ? 'Tap again to delete. Venues stay saved.' : 'Delete collection'}
-          </button>
-        )}
       </DialogContent>
     </Dialog>
   );
@@ -505,12 +465,34 @@ function shortPlace(address: string): string {
   return parts[parts.length - 1] ?? address;
 }
 
-type TileProps = { venue: SavedVenue; distance: string | null; onOpen: () => void; readOnly?: boolean };
+type TileProps = {
+  venue: SavedVenue;
+  distance: string | null;
+  onOpen: () => void;
+  readOnly?: boolean;
+  /** Your own venues get a pencil and a bin (founder, 14 Dec); someone else's in a shared collection don't. */
+  onEdit?: () => void;
+  onRemove?: () => void;
+};
 
-export function VenueRow({ venue, distance, onOpen, readOnly }: TileProps) {
+/** Pencil (edit window) and bin (remove window), the same on every view that has room for them. */
+function VenueActions({ venue, onEdit, onRemove, floating = false }: { venue: SavedVenue; onEdit?: () => void; onRemove?: () => void; floating?: boolean }) {
+  if (!onEdit && !onRemove) return null;
+  const btn = cn('flex size-10 items-center justify-center rounded-full transition-colors',
+    floating ? 'border border-border bg-card/95 shadow-1' : 'hover:bg-muted');
   return (
-    <li>
-      <button type="button" onClick={onOpen} className="flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted">
+    <span className={cn('flex shrink-0 items-center', floating ? 'absolute right-1.5 top-1.5 gap-1' : 'gap-0.5')}>
+      {onEdit && <button type="button" aria-label={`Edit ${venue.name}`} onClick={onEdit} className={cn(btn, 'text-info')}><Pencil size={17} aria-hidden /></button>}
+      {onRemove && <button type="button" aria-label={`Remove ${venue.name}`} onClick={onRemove} className={cn(btn, 'text-destructive-text')}><Trash2 size={17} aria-hidden /></button>}
+    </span>
+  );
+}
+
+export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }: TileProps) {
+  const actions = !!(onEdit || onRemove);
+  return (
+    <li className="flex min-w-0 items-center pr-1.5">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted">
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
         <span className="min-w-0 flex-1">
@@ -518,24 +500,28 @@ export function VenueRow({ venue, distance, onOpen, readOnly }: TileProps) {
           <span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
         </span>
         {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
-        <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />
+        {!actions && <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />}
       </button>
+      <VenueActions venue={venue} onEdit={onEdit} onRemove={onRemove} />
     </li>
   );
 }
 
-export function VenueTile({ venue, distance, onOpen, readOnly }: TileProps) {
+export function VenueTile({ venue, distance, onOpen, readOnly, onEdit, onRemove }: TileProps) {
   return (
-    <button type="button" onClick={onOpen} className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-colors hover:border-input">
-      <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
-        className="aspect-[4/3] h-auto w-full rounded-none" fallback={<CategoryFallback venue={venue} size={32} />} />
-      <span className="min-w-0 p-2.5">
-        <span className="block truncate text-small font-medium text-foreground">{venue.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {distance ? <span className="tabular-nums">{distance}</span> : shortPlace(venue.address)}
+    <div className="relative min-w-0">
+      <button type="button" onClick={onOpen} className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-colors hover:border-input">
+        <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
+          className="aspect-[4/3] h-auto w-full rounded-none" fallback={<CategoryFallback venue={venue} size={32} />} />
+        <span className="min-w-0 p-2.5">
+          <span className="block truncate text-small font-medium text-foreground">{venue.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {distance ? <span className="tabular-nums">{distance}</span> : shortPlace(venue.address)}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <VenueActions venue={venue} onEdit={onEdit} onRemove={onRemove} floating />
+    </div>
   );
 }
 

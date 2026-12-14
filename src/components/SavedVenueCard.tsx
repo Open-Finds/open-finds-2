@@ -3,7 +3,6 @@ import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { useState } from 'react';
 import { MapPin, Pencil, Save, X, Plus, Tag, Folder, Check, Star, CheckCircle2, Trash2 } from 'lucide-react';
 import {
-  deleteSavedVenue,
   updateSavedVenue,
   updateSavedVenueCoords,
   type SavedVenue,
@@ -17,6 +16,7 @@ import { AddressInput } from './AddressInput';
 import { VenueThumb } from './VenueThumb';
 import { categoryOf } from '../lib/planner';
 import { CategoryTag } from './CategoryChips';
+import { RemoveVenueDialog } from './ConfirmDialog';
 
 type Props = {
   onOpen?: () => void;
@@ -71,25 +71,11 @@ export function SavedVenueCard({
   const [editType, setEditType] = useState<VenueType>(venue.type);
   const [editTags, setEditTags] = useState<string[]>((venue.tags ?? []).map((t) => t));
   const [tagInput, setTagInput] = useState('');
-  // Two-tap delete: the first tap arms it, the second confirms. Cheap
-  // protection against a mis-tap on a card full of adjacent controls.
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const handleDelete = async () => {
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
-    setDeleting(true);
-    try {
-      await deleteSavedVenue(venue.id);
-      onDeleted?.(venue.id);
-    } catch {
-      setDeleting(false);
-      setConfirmDelete(false);
-    }
-  };
+  // Removing asks in a window, the same one everywhere (founder, 14 Dec; it was "tap twice").
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const removeWindow = onDeleted && (
+    <RemoveVenueDialog venue={confirmRemove ? venue : null} onOpenChange={setConfirmRemove} onRemoved={(id) => onDeleted(id)} />
+  );
   const [editCollection, setEditCollection] = useState(venue.collection ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -287,19 +273,14 @@ export function SavedVenueCard({
         {onDeleted && (
           <button
             type="button"
-            onClick={handleDelete}
-            onBlur={() => setConfirmDelete(false)}
-            disabled={saving || deleting}
-            className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border py-2.5 text-sm font-medium transition-all active:scale-95 disabled:opacity-50 ${
-              confirmDelete
-                ? 'border-destructive-text bg-destructive-soft text-destructive-text'
-                : 'border-destructive-text/30 bg-transparent text-destructive-text hover:bg-destructive-soft'
-            }`}
+            onClick={() => setConfirmRemove(true)}
+            disabled={saving}
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-destructive-text/30 bg-transparent py-2.5 text-sm font-medium text-destructive-text transition-all hover:bg-destructive-soft active:scale-95 disabled:opacity-50"
           >
-            <Trash2 size={16} />
-            {deleting ? 'Removing…' : confirmDelete ? 'Tap again to remove this venue' : 'Remove venue'}
+            <Trash2 size={16} /> Remove venue
           </button>
         )}
+        {removeWindow}
       </div>
     );
   }
@@ -309,7 +290,7 @@ export function SavedVenueCard({
 
   return (
     <div
-      onClick={selectable ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
+      onClick={selectable ? onSelect : onOpen ? (e) => { if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
       className={`adventure-card flow-box group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
         selectable ? 'cursor-pointer active:scale-[0.98]' : ''
       } ${
@@ -320,7 +301,7 @@ export function SavedVenueCard({
     >
       <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly} className="h-44 w-full sm:h-32 sm:w-32" />
       <div className="min-w-0 w-full flex-1">
-        <h3 className="pr-8 font-semibold text-foreground">{onOpen ? <button className="text-left" onClick={onOpen}>{venue.name}</button> : venue.name}</h3>
+        <h3 className="pr-24 font-semibold text-foreground">{onOpen ? <button className="text-left" onClick={onOpen}>{venue.name}</button> : venue.name}</h3>
         <p className="mt-1 flex items-start gap-1 text-sm text-muted-foreground">
           <MapPin size={13} className="mt-1 shrink-0 text-muted-foreground" /> {venue.address}{(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}
         </p>
@@ -377,16 +358,27 @@ export function SavedVenueCard({
           )
         )}
       </div>
-      {!readOnly && <button
-        onClick={(e) => {
-          e.stopPropagation();
-          handleEdit();
-        }}
-        aria-label="Edit venue"
-        className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text transition-all hover:bg-primary-soft"
-      >
-        <Pencil size={14} />
-      </button>}
+      {!readOnly && (
+        <div className="absolute right-3 top-3 flex gap-1.5">
+          <button
+            onClick={(e) => { e.stopPropagation(); handleEdit(); }}
+            aria-label={`Edit ${venue.name}`}
+            className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-info transition-all hover:bg-info-soft"
+          >
+            <Pencil size={16} />
+          </button>
+          {onDeleted && (
+            <button
+              onClick={(e) => { e.stopPropagation(); setConfirmRemove(true); }}
+              aria-label={`Remove ${venue.name}`}
+              className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-destructive-text transition-all hover:bg-destructive-soft"
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
+      )}
+      {removeWindow}
       {isSelected && (
         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">

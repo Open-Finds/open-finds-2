@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), positions: vi.fn(), savePositions: vi.fn(), rename: vi.fn(), del: vi.fn(), leave: vi.fn(), members: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), positions: vi.fn(), savePositions: vi.fn(), rename: vi.fn(), del: vi.fn(), leave: vi.fn(), members: vi.fn(), deleteVenue: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../lib/geolocation', async (real) => ({ ...(await real<typeof import('../lib/geolocation')>()), locateUser: mocks.locate }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, subscriptionTier: 'free', premiumUnlocked: false }) }));
@@ -11,7 +11,7 @@ vi.mock('../lib/supabase', () => ({
   createCollection: mocks.create, renameCollection: mocks.rename, deleteCollection: mocks.del,
   addVenueToCollection: vi.fn(), removeVenueFromCollection: vi.fn(),
   fetchCollectionVenues: async () => [], fetchCollectionMembers: mocks.members, removeCollectionMember: mocks.leave,
-  insertSavedVenue: vi.fn(), updateSavedVenueCoords: vi.fn(), updateSavedVenue: vi.fn(), deleteSavedVenue: vi.fn(), hasPremium: () => false,
+  insertSavedVenue: vi.fn(), updateSavedVenueCoords: vi.fn(), updateSavedVenue: vi.fn(), deleteSavedVenue: mocks.deleteVenue, hasPremium: () => false,
 }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 vi.mock('../components/ScreenshotPicker', () => ({ ScreenshotPicker: () => null }));
@@ -43,6 +43,7 @@ beforeEach(() => {
   mocks.del.mockReset().mockResolvedValue(undefined);
   mocks.leave.mockReset().mockResolvedValue(undefined);
   mocks.members.mockReset().mockResolvedValue([]);
+  mocks.deleteVenue.mockReset().mockResolvedValue(undefined);
   mocks.memberships.mockReset().mockResolvedValue({ b: ['col1'] });
   mocks.create.mockReset().mockResolvedValue({ id: 'col2', name: 'Brunch', user_id: 'me', created_at: '' });
   mocks.geocode.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
@@ -50,7 +51,9 @@ beforeEach(() => {
 });
 
 const page = () => render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} />);
-const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button').map((b) => b.textContent ?? '');
+// The venue buttons only, not each row's Edit and Remove.
+const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
+  .filter((b) => !/^(Edit|Remove) /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
 const order = () => names().map((t) => saves.find((s) => t.startsWith(s.name))?.id);
 
 it('lists newest first, and remembers the view picked', async () => {
@@ -185,4 +188,32 @@ it('opens Save Venues as a window instead of a form above the list', async () =>
   await userEvent.click(screen.getByRole('button', { name: /Save Venues/ }));
   const dialog = within(await screen.findByRole('dialog', { name: 'Save a venue' }));
   expect(dialog.getByText('Or enter the venue manually')).toBeInTheDocument();
+});
+
+it('your venues have a pencil (the edit window) and a bin (the remove window) in list view', async () => {
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit City Pho' }));
+  const edit = within(await screen.findByRole('dialog', { name: 'Edit venue' }));
+  expect(edit.getByDisplayValue('City Pho')).toBeInTheDocument();
+  await userEvent.click(edit.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit venue' })).not.toBeInTheDocument());
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove City Pho' }));
+  const sure = within(await screen.findByRole('dialog', { name: 'Remove “City Pho”?' }));
+  await userEvent.click(sure.getByRole('button', { name: 'Remove venue' }));
+  await waitFor(() => expect(mocks.deleteVenue).toHaveBeenCalledWith('b'));
+  await waitFor(() => expect(order()).toEqual(['c', 'd', 'a']));
+});
+
+it('grid view has the buttons too; photos view does not', async () => {
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view: 'grid' }));
+  const first = page();
+  expect(await screen.findByRole('button', { name: 'Remove City Pho' })).toBeInTheDocument();
+  first.unmount();
+  resetCacheForTests();
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view: 'photo' }));
+  page();
+  expect(await screen.findByRole('button', { name: 'City Pho' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove City Pho' })).not.toBeInTheDocument();
 });
