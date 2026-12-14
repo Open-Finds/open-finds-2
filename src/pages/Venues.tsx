@@ -7,9 +7,9 @@ import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import {
-  CollectionDialog, CollectionTabs, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
+  AllCollectionsDialog, CollectionDialog, CollectionTabs, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
 } from '../components/SavedVenuesControls';
-import { formatKm, loadVenuePrefs, needsLocation, saveVenuePrefs, sortVenues, usedDietary, venueKm, type VenuePrefs } from '../lib/venueSort';
+import { formatKm, loadVenuePrefs, needsLocation, rankCollections, saveVenuePrefs, shownCollections, sortVenues, usedDietary, venueKm, type VenuePrefs } from '../lib/venueSort';
 import { locateUser, GeolocationFailure, type Coord } from '../lib/geolocation';
 import {
   fetchSavedVenues,
@@ -22,6 +22,7 @@ import {
   addVenueToCollection,
   removeVenueFromCollection,
   fetchAllCollectionMemberships,
+  fetchCollectionLastAdded,
   fetchCollectionVenues,
   fetchCollectionMembers,
   removeCollectionMember,
@@ -60,6 +61,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
   const [collections, setCollections] = useCachedState<Collection[]>('venues:collections', []);
   const [memberships, setMemberships] = useCachedState<Record<string, string[]>>('venues:memberships', {});
+  const [lastAdded, setLastAdded] = useCachedState<Record<string, string>>('venues:collection-added', {});
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState(initialSearch ?? '');
@@ -116,6 +118,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
 
   // Collection tabs, and the window for New / Rename / Delete
   const [collectionDialog, setCollectionDialog] = useState<{ open: boolean; editing: Collection | null }>({ open: false, editing: null });
+  const [allCollectionsOpen, setAllCollectionsOpen] = useState(false);
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
   useBackHandler(!!openCollectionId, () => setOpenCollectionId(null));
   const { session, subscriptionTier, premiumUnlocked } = useAuth();
@@ -180,20 +183,23 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     if (!hasCached('venues')) setLoading(true);
     setLoadFailed(false);
     try {
-      const [v, c, m] = await Promise.all([
+      const [v, c, m, added] = await Promise.all([
         fetchSavedVenues(),
         fetchCollections(),
         fetchAllCollectionMemberships(),
+        // Only orders the collections: the page still loads without it.
+        fetchCollectionLastAdded().catch(() => null),
       ]);
       setVenues(v);
       setCollections(c);
       setMemberships(m);
+      if (added) setLastAdded(added);
     } catch {
       setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [setVenues, setCollections, setMemberships]);
+  }, [setVenues, setCollections, setMemberships, setLastAdded]);
 
   useEffect(() => {
     loadAll();
@@ -305,6 +311,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         }));
       } else {
         await addVenueToCollection(collectionId, venueId);
+        setLastAdded((prev) => ({ ...prev, [collectionId]: new Date().toISOString() }));
         setMemberships((prev) => ({
           ...prev,
           [venueId]: [...(prev[venueId] ?? []), collectionId],
@@ -442,6 +449,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   };
 
   const total = venues.length;
+  const rankedCollections = useMemo(() => rankCollections(collections, lastAdded), [collections, lastAdded]);
+  const pageCollections = useMemo(() => shownCollections(rankedCollections, openCollectionId), [rankedCollections, openCollectionId]);
 
   return (
     <div className="ux-page">
@@ -465,6 +474,17 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
         resultCount={filtered.length}
+      />
+      <AllCollectionsDialog
+        open={allCollectionsOpen}
+        onOpenChange={setAllCollectionsOpen}
+        collections={rankedCollections}
+        counts={collectionCounts}
+        myId={myId}
+        active={openCollectionId}
+        onSelect={setOpenCollectionId}
+        onNew={() => { setAllCollectionsOpen(false); setCollectionDialog({ open: true, editing: null }); }}
+        onOptions={(c) => { setAllCollectionsOpen(false); setCollectionDialog({ open: true, editing: c }); }}
       />
       <CollectionDialog
         open={collectionDialog.open}
@@ -648,17 +668,16 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
           <FilterButton count={filterCount} onClick={() => setFilterOpen(true)} />
         </div>
 
-        {/* Collections as tabs: All, then each one, then New (founder, 14 Dec) */}
+        {/* All, the five collections most recently added to, then All collections (founder, 14 Dec) */}
         <CollectionTabs
           className="mt-3"
-          collections={collections}
+          shown={pageCollections}
+          allCount={collections.length}
           counts={collectionCounts}
           total={total}
-          myId={myId}
           active={openCollectionId}
           onSelect={setOpenCollectionId}
-          onNew={() => setCollectionDialog({ open: true, editing: null })}
-          onOptions={(c) => setCollectionDialog({ open: true, editing: c })}
+          onShowAll={() => setAllCollectionsOpen(true)}
         />
 
         {openCollection && (

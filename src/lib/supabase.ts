@@ -1478,6 +1478,21 @@ export async function fetchAllCollectionMemberships(): Promise<Record<string, st
   return map;
 }
 
+/** When a venue was last added to each collection, for ordering them (founder, 14 Dec: most recently added to first). */
+export async function fetchCollectionLastAdded(): Promise<Record<string, string>> {
+  const { data, error } = await supabase
+    .from('collection_venues')
+    .select('collection_id, created_at');
+  if (error) throw error;
+  const latest: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const id = row.collection_id as string;
+    const at = row.created_at as string;
+    if (!latest[id] || at > latest[id]) latest[id] = at;
+  }
+  return latest;
+}
+
 /* ── Guest name (for discovering confirmed plans without an account) ── */
 
 const GUEST_NAME_KEY = 'onlyfinds_guest_name';
