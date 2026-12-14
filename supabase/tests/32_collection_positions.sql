@@ -63,17 +63,12 @@ EXCEPTION WHEN insufficient_privilege OR check_violation THEN
   PERFORM rep('P8 a stranger cannot order a collection they cannot see', true);
 END $$;
 
-SET LOCAL ROLE anon;
-DO $$
-BEGIN
-  PERFORM 1 FROM collection_positions;
-  PERFORM rep('P9 signed-out visitors cannot read it', false);
-EXCEPTION WHEN insufficient_privilege THEN
-  PERFORM rep('P9 signed-out visitors cannot read it', true);
-END $$;
+RESET ROLE;
+SELECT rep('P9 signed-out visitors have no access to it',
+  NOT has_table_privilege('anon', 'collection_positions', 'SELECT')
+  AND NOT has_table_privilege('anon', 'collection_positions', 'INSERT'));
 
 -- Deleting a collection takes everyone's position for it.
-RESET ROLE;
 DELETE FROM collections WHERE id = '32320000-0000-4000-8000-0000000000c1';
 SELECT rep('P10 deleting a collection removes its positions', NOT EXISTS (
   SELECT 1 FROM collection_positions WHERE collection_id = '32320000-0000-4000-8000-0000000000c1'));
