@@ -42,6 +42,7 @@ import {
   type VenueType,
   type Collection,
 } from '../lib/supabase';
+import { pastedLink } from '../lib/links';
 import { sourceUrl } from '../lib/aiSave';
 import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
@@ -364,7 +365,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
 
   const handleExtract = useCallback((incoming?: string) => {
     try {
-      const link = sourceUrl((incoming ?? linkInput).trim());
+      const link = sourceUrl(pastedLink(incoming ?? linkInput));
       setError(null);
       onSaveLink(link);
       // The save runs in its own window; this one steps aside for it.

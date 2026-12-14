@@ -17,7 +17,7 @@ export const DID_YOU_KNOW = [
   'group places into collections, like date nights or a trip',
   'let friends add places to a collection you share',
   'pick several saved venues and turn them into one plan',
-  'let Randomise pick a night out from your saved places',
+  'let Surprise me pick a day out from your saved places',
   "add a friend's house to a plan by typing the address",
   'make a plan now and pick the date later',
   'share a plan with friends who don\'t have the app',
