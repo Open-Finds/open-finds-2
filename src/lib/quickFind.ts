@@ -1,7 +1,7 @@
 import type { GooglePlaceChoice } from './apiKeys';
 import type { SavedVenue } from './supabase';
 import { distanceKm, savedCandidate, venueKey, type PlannerVenue } from './planner';
-import { Coffee, Compass, IceCream, Mountain, Music2, Utensils, Wine, type LucideIcon } from 'lucide-react';
+import { Coffee, Compass, IceCream, Mountain, Music2, TreePine, Utensils, Wine, type LucideIcon } from 'lucide-react';
 import { CATEGORY_LABELS, categoryOf, categoryStorage, type Category } from './taxonomy';
 import type { SharedVenue } from './aiSave';
 import type { Coord } from './geolocation';
@@ -18,6 +18,35 @@ export const QUICK_CATEGORIES: { id: Category; label: string; Icon: LucideIcon; 
   { id: 'activity', label: CATEGORY_LABELS.activity, Icon: Compass, search: 'things to do' },
   { id: 'outdoors', label: CATEGORY_LABELS.outdoors, Icon: Mountain, search: 'park' },
 ];
+
+/**
+ * Nature is two different outings (founder, 16 Dec): hikes and views, or a family park. Each has its own Google search
+ * ("park" alone only ever found the nearest local park).
+ */
+export type NatureKind = 'walks' | 'parks';
+export const NATURE_KINDS: { id: NatureKind; label: string; hint: string; empty: string; Icon: LucideIcon; search: string }[] = [
+  { id: 'walks', label: 'Walks and lookouts', hint: 'Hikes, coastal walks, waterfalls and views', empty: 'walks or lookouts', Icon: Mountain, search: 'hiking trails, walking tracks and scenic lookouts' },
+  { id: 'parks', label: 'Parks and picnics', hint: 'Playgrounds, gardens and family spots', empty: 'parks or picnic spots', Icon: TreePine, search: 'family parks, playgrounds and picnic areas' },
+];
+const WALK_WORDS = /\b(?:hik(?:e|es|ing)|(?:bush)?walk(?:s|ing)?|walkway|trails?|tracks?|trek|look ?outs?|viewpoint|waterfalls?|falls|summit|gorge|canyon|national park|state park)\b/;
+const PARK_WORDS = /\b(?:parks?|parklands?|picnics?|playgrounds?|gardens?|botanic(?:al)?)\b/;
+/** 0: its name or tags say it is this kind. 1: they don't say. 2: they only say the other kind. */
+export function natureMatch(place: { name: string; tags?: string[] | null }, kind: NatureKind): 0 | 1 | 2 {
+  const text = nameKey([place.name, ...(place.tags ?? [])].join(' | '));
+  const walk = WALK_WORDS.test(text);
+  // A national park is somewhere to hike, not the local park.
+  const park = PARK_WORDS.test(text.replace(/\b(?:national|state) parks?\b/g, ' '));
+  if (!walk && !park) return 1;
+  return (kind === 'walks' ? walk : park) ? 0 : 2;
+}
+/** Saved nature spots for one kind: clear matches first, then the ones that don't say; the other kind is left out. */
+export function savedNature(list: SavedVenue[], kind: NatureKind): SavedVenue[][] {
+  return [0, 1].map((level) => list.filter((v) => natureMatch(v, kind) === level));
+}
+/** Google's answers for one kind: any that are plainly the other kind go last, never dropped. */
+export function googleNature(list: GooglePlaceChoice[], kind: NatureKind): GooglePlaceChoice[][] {
+  return [list.filter((p) => natureMatch(p, kind) < 2), list.filter((p) => natureMatch(p, kind) === 2)];
+}
 
 const nameKey = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const hasCoords = (v: { lat: number | null; lon: number | null }): v is { lat: number; lon: number } =>
@@ -40,16 +69,17 @@ export function savedPicks(saved: SavedVenue[], category: Category, origin: Coor
   return byDistance(saved.filter((v) => categoryOf(v) === category), origin);
 }
 
-/** Google's places, minus any the user has already saved, nearest first. */
-export function googlePicks(found: GooglePlaceChoice[], saved: SavedVenue[], origin: Coord | null): GooglePlaceChoice[] {
+/** Google's places, minus any the user has already saved, nearest first (or in Google's own order: a good walk is worth the drive). */
+export function googlePicks(found: GooglePlaceChoice[], saved: SavedVenue[], origin: Coord | null, order: 'nearest' | 'google' = 'nearest'): GooglePlaceChoice[] {
   const savedNames = new Set(saved.map((v) => nameKey(v.name)));
   const seen = new Set<string>();
-  return byDistance(found.filter((p) => {
+  const fresh = found.filter((p) => {
     const key = nameKey(p.name);
     if (!key || savedNames.has(key) || seen.has(key)) return false;
     seen.add(key);
     return true;
-  }), origin);
+  });
+  return order === 'google' ? fresh : byDistance(fresh, origin);
 }
 
 /** A place from either card, ready for the planner. A Google one keeps the category the user picked. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceLabel, freshFirst, nearbySaves, shortPlace, googlePicks, markSeen, pickSuburb, recentlySeen, roughOrigin, savedPicks, SEEN_LIMIT } from './quickFind';
+import { distanceLabel, freshFirst, nearbySaves, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, recentlySeen, roughOrigin, savedNature, savedPicks, SEEN_LIMIT } from './quickFind';
 import type { SavedVenue } from './supabase';
 
 const here = { lat: -33.87, lon: 151.21 };
@@ -28,6 +28,32 @@ describe('Quick Find', () => {
       { name: 'Near  Café', address: 'dupe', lat: -33.871, lon: 151.21 },
     ];
     expect(googlePicks(found, saved, here).map((p) => p.name)).toEqual(['Near Cafe', 'Far Cafe']);
+  });
+
+  it('tells walks from parks by name and tags (regression: Nature only showed parks)', () => {
+    const is = (name: string, tags: string[] = []) => [natureMatch({ name, tags }, 'walks'), natureMatch({ name, tags }, 'parks')];
+    expect(is('Wentworth Falls Track')).toEqual([0, 2]);
+    expect(is('Echo Point Lookout')).toEqual([0, 2]);
+    expect(is('Royal National Park')).toEqual([0, 2]);
+    expect(is('Hyde Park')).toEqual([2, 0]);
+    expect(is('Figure Eight Pools')).toEqual([1, 1]);
+    expect(is('Figure Eight Pools', ['category:outdoors', 'attribute:coastal_walk'])).toEqual([0, 2]);
+    expect(is('Lane Cove National Park picnic area')).toEqual([0, 0]);
+  });
+
+  it('puts clear nature matches first, keeps unclear saves, and leaves the other kind out', () => {
+    const named = (name: string) => ({ ...venue(name, 'activity', null, null, ['category:outdoors']), name });
+    const groups = savedNature([named('Bondi'), named('Hyde Park'), named('Spit Bridge Walk')], 'walks');
+    expect(groups.flat().map((v) => v.name)).toEqual(['Spit Bridge Walk', 'Bondi']);
+  });
+
+  it("keeps Google's order for walks, with plain parks last rather than dropped", () => {
+    const found = [
+      { name: 'Corner Park', address: 'a', lat: -33.87, lon: 151.21 },
+      { name: 'Great Far Walk', address: 'b', lat: -34.2, lon: 151.21 },
+      { name: 'Short Near Walk', address: 'c', lat: -33.871, lon: 151.21 },
+    ];
+    expect(googleNature(googlePicks(found, [], here, 'google'), 'walks').flat().map((p) => p.name)).toEqual(['Great Far Walk', 'Short Near Walk', 'Corner Park']);
   });
 
   it('labels distances simply', () => {

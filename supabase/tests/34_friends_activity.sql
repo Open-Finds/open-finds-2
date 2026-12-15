@@ -85,5 +85,8 @@ SELECT rep('F15 removing a friend ends it at once', (SELECT count(*) FROM friend
 RESET ROLE;
 SELECT rep('F16 signed-out visitors cannot ask',
   NOT has_function_privilege('anon', 'public.friends_activity(timestamptz, uuid, integer)', 'EXECUTE')
-  AND NOT has_table_privilege('anon', 'public.activity_sharing', 'SELECT'));
+  -- 01_write_policies.sql grants every table to anon in this test database, so check the row rules instead.
+  AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.activity_sharing'::regclass)
+  AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'activity_sharing'
+                   AND roles && ARRAY['anon', 'public']::name[]));
 ROLLBACK;

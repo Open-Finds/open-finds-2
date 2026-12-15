@@ -2,7 +2,7 @@ import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
 import type { SavedVenue } from '../lib/supabase';
 
@@ -187,6 +187,55 @@ describe('QuickFind overlay', () => {
     for (const name of ['Food', 'Dessert', 'Cafe', 'Bar', 'Nightlife', 'Activity', 'Nature']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${name}$`) })).toBeInTheDocument();
     }
+  });
+
+  describe('Nature: walks or parks (regression: it only searched for "park")', () => {
+    const nature = (id: string, name: string) => ({ ...venue(id, name, 'activity', -33.88, 151.21), tags: ['category:outdoors'] });
+    beforeEach(() => {
+      saved.push(nature('w', 'Saved Cliff Walk'), nature('p', 'Saved Corner Park'));
+      mocks.search.mockImplementation(async (query: string) => /hiking/.test(query)
+        ? [{ name: 'New Falls Track', address: '1 Bush Rd', lat: -33.9, lon: 151.21 }]
+        : [{ name: 'New Playground', address: '2 Park Rd', lat: -33.88, lon: 151.21 }]);
+    });
+    afterEach(() => { saved.splice(-2); });
+
+    it('asks which kind, then shows walks; the switch shows parks, and back again is free', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
+      expect(screen.getByRole('dialog', { name: 'What kind of nature?' })).toBeInTheDocument();
+      expect(mocks.search).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: /Walks and lookouts/ }));
+      expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Saved Cliff Walk' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Walks and lookouts' })).toBeChecked();
+      await user.click(screen.getByRole('radio', { name: 'Parks and picnics' }));
+      expect(await screen.findByRole('heading', { name: 'New Playground' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Saved Corner Park' })).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Walks and lookouts' }));
+      expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(2);
+    });
+
+    it('Back returns to the categories, and the other categories have no switch', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await user.click(screen.getByRole('button', { name: /^Food$/ }));
+      expect(screen.queryByRole('radiogroup')).toBeNull();
+    });
+
+    it("the phone's Back leaves the nature step without closing Quick Find", async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
+      const top = (window.history.state as { overlayDepth: number }).overlayDepth;
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
+      expect(screen.getByRole('button', { name: /^Food$/ })).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 
   it('is a window with an X, and no slide-down hint', async () => {

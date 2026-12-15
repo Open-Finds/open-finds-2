@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
+import { SegmentedControl } from './ui/segmented-control';
 import { VenueThumb } from './VenueThumb';
 import { fetchPlacePhoto, searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
 import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { NATURE_KINDS, QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googleNature, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedNature, savedPicks, toSave, type NatureKind } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
 import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
@@ -98,6 +99,7 @@ const tidyLocationError = (e: unknown) =>
  * shows the result: the left card is the nearest place you saved, the right card the nearest new place
  * from Google. One Google search per category and place (rate-limited by resolve-place); "Another"
  * steps through what that search already returned. Change search brings the pop-up back.
+ * Nature asks one more thing first (walks or parks), with a switch between the two on the page (founder, 16 Dec).
  */
 export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications, onSettings }: {
   open: boolean;
@@ -117,6 +119,9 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const [detail, setDetail] = useState<{ venue: SavedVenue; owned: boolean; shareUrl?: string; plan: () => PlannerVenue; google?: GooglePlaceChoice } | null>(null);
   const [saving, setSaving] = useState<{ key: string; state: 'saving' | 'saved' | 'error' } | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
+  // Nature only: which kind is shown, and whether the pop-up is on its "what kind" step.
+  const [nature, setNature] = useState<NatureKind>('walks');
+  const [choosingNature, setChoosingNature] = useState(false);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [finding, setFinding] = useState<Finding>({ status: 'idle' });
   const [suburb, setSuburb] = useState('');
@@ -136,7 +141,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const [asking, setAsking] = useState(true);
 
   useEffect(() => {
-    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); setAsking(true); return; }
+    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); setAsking(true); setChoosingNature(false); return; }
     const last = readPlace(userId);
     if (last?.source === 'suburb') {
       setOrigin({ coord: last.coord, label: last.label, source: 'suburb', query: last.query });
@@ -228,14 +233,15 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     return !!text && !(origin?.source === 'suburb' && origin.query?.toLowerCase() === text.toLowerCase());
   };
 
-  const search = async (id: Category, from: Origin) => {
+  const search = async (id: Category, from: Origin, kind: NatureKind) => {
     const mine = ++request.current;
-    const key = `${id}|${from.coord.lat.toFixed(3)},${from.coord.lon.toFixed(3)}`;
+    const query = id === 'outdoors' ? NATURE_KINDS.find((k) => k.id === kind)!.search : QUICK_CATEGORIES.find((c) => c.id === id)!.search;
+    const key = `${query}|${from.coord.lat.toFixed(3)},${from.coord.lon.toFixed(3)}`;
     const cached = cache.current.get(key);
     if (cached) { setGoogle({ status: 'ready', places: cached }); return; }
     setGoogle({ status: 'loading' });
     try {
-      const places = await googleSearch(QUICK_CATEGORIES.find((c) => c.id === id)!.search, roughOrigin(from.coord), PLACES_PER_SEARCH);
+      const places = await googleSearch(query, roughOrigin(from.coord), PLACES_PER_SEARCH);
       if (mine !== request.current) return;
       cache.current.set(key, places);
       setGoogle({ status: 'ready', places });
@@ -265,11 +271,13 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     setDetail({ venue, owned: false, shareUrl, plan: () => planFromGoogle(place, id), google: place });
   };
 
-  const pick = async (id: Category) => {
+  const pick = async (id: Category, kind: NatureKind = nature) => {
     let from = origin;
     const mine = ++request.current;
     setSeen(recentlySeen(userId));
     setCategory(id);
+    setNature(kind);
+    setChoosingNature(false);
     setAsking(false);
     setSavedIndex(0);
     setGoogleIndex(0);
@@ -286,12 +294,17 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
       if (mine !== request.current) return;
       if (!from) { setGoogle({ status: 'error', message: 'Choose a suburb or turn on location to find new places near you.' }); return; }
     }
-    await search(id, from);
+    await search(id, from, kind);
   };
 
   const coord = origin?.coord ?? null;
-  const savedList = category ? freshFirst(savedPicks(saved, category, coord), seen) : [];
-  const googleList = google.status === 'ready' ? freshFirst(googlePicks(google.places, savedAtOpen, coord), seen) : [];
+  const kind = category === 'outdoors' ? NATURE_KINDS.find((k) => k.id === nature)! : null;
+  // Nature keeps its clear matches ahead of the rest, so the rotation runs within each group.
+  const rotate = <T extends { name: string; address: string }>(groups: T[][]) => groups.flatMap((group) => freshFirst(group, seen));
+  const savedAll = category ? savedPicks(saved, category, coord) : [];
+  const savedList = rotate(kind ? savedNature(savedAll, kind.id) : [savedAll]);
+  const googleAll = google.status === 'ready' ? googlePicks(google.places, savedAtOpen, coord, kind?.id === 'walks' ? 'google' : 'nearest') : [];
+  const googleList = rotate(kind ? googleNature(googleAll, kind.id) : [googleAll]);
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
   const newSpot = googleList.length ? googleList[googleIndex % googleList.length] : null;
   const label = QUICK_CATEGORIES.find((c) => c.id === category);
@@ -312,10 +325,11 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   // location or a suburb) or searching Google. It starts with each wait and finishes its lap when that is done.
   const busy = google.status === 'loading' || finding.status === 'finding';
   useEffect(() => { if (busy) { setRingOn(true); setRingKey((k) => k + 1); } }, [busy]);
-  // Back closes the pop-up brought back by Change search, then the page.
-  useBackToClose(open && asking && !!category, () => setAsking(false));
+  // Back closes the pop-up brought back by Change search (returning to the results), then the page. On the first visit's
+  // nature step it goes back to the categories.
+  useBackToClose(open && asking && (!!category || choosingNature), () => { setChoosingNature(false); if (category) setAsking(false); });
   useBackToClose(!!detail, () => setDetail(null));
-  const CatIcon = label?.Icon ?? MapPin;
+  const CatIcon = kind?.Icon ?? label?.Icon ?? MapPin;
 
   // Both cards show their place together, once the Google search is done and the ring has finished (founder, 14 Dec).
   const loaded = settled && !ringOn;
@@ -349,6 +363,10 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 <Search size={16} aria-hidden />Change search
               </button>
             </div>
+            {kind && <SegmentedControl ariaLabel="Kind of nature" tone="brand" value={nature}
+              onChange={(next) => { if (next !== nature) void pick('outdoors', next); }}
+              options={NATURE_KINDS.map((k) => ({ value: k.id, label: k.label }))}
+              className="mt-4 grid w-full grid-cols-2 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-1" />}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <section aria-label="From your saved places" className={cardClass(loaded)}>
                 {!asking && ring}
@@ -365,7 +383,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                     more={savedList.length > 1 ? () => setSavedIndex((i) => i + 1) : undefined}
                     extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromSaved(mySpot))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                   />
-                ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
+                ) : <Empty text={kind ? `No saved ${kind.empty} yet. Tap + on a place you like to save it.` : `No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
 
               <section aria-label="New from Google" className={cardClass(loaded)}>
@@ -398,9 +416,30 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     </section>
 
     {/* The pop-up: where and what. Closing it before a category is picked leaves Quick Find (like Create plans). */}
-    <Dialog open={asking && !detail} onOpenChange={(value) => { if (!value) { if (category) setAsking(false); else onClose(); } }}>
+    <Dialog open={asking && !detail} onOpenChange={(value) => { if (!value) { setChoosingNature(false); if (category) setAsking(false); else onClose(); } }}>
       <DialogContent className="isolate sm:max-w-2xl" data-back="page">
         {asking && ring}
+        {choosingNature ? (
+        <div className="min-w-0">
+          <button type="button" className="btn-ghost btn-sm -ml-2 mb-2" onClick={() => setChoosingNature(false)}><ChevronLeft size={16} aria-hidden />Back</button>
+          <DialogHeader>
+            <DialogTitle className="page-title text-title"><span className="reference-stroke">What kind of nature?</span></DialogTitle>
+            <DialogDescription className="truncate text-small text-muted-foreground">
+              Near {typedSuburbPending() ? suburb.trim() : origin?.label ?? 'you'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-5 grid gap-3">
+            {NATURE_KINDS.map((k) => (
+              <button key={k.id} type="button" onClick={() => void pick('outdoors', k.id)}
+                className="grid min-h-[88px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-4 text-left shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <k.Icon size={24} className="text-info" aria-hidden />
+                <span className="min-w-0"><span className="block text-subheading">{k.label}</span><span className="block text-small text-muted-foreground">{k.hint}</span></span>
+                <ChevronRight size={18} className="text-muted-foreground" aria-hidden />
+              </button>
+            ))}
+          </div>
+        </div>
+        ) : (
         <div className="min-w-0">
         <DialogHeader>
           <DialogTitle className="page-title text-title"><span className="reference-stroke">Quick Find</span></DialogTitle>
@@ -430,7 +469,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
         </section>
         <div className="mt-5 grid grid-cols-4 gap-2">
           {QUICK_CATEGORIES.map((c) => (
-            <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
+            <button key={c.id} type="button" onClick={() => { if (c.id === 'outdoors') setChoosingNature(true); else void pick(c.id); }} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
               className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
               <c.Icon size={23} className="text-info" aria-hidden />
               <span className="text-small font-semibold">{c.label}</span>
@@ -438,6 +477,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
           ))}
         </div>
         </div>
+        )}
       </DialogContent>
     </Dialog>
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl} checkAddress={detail.owned}
