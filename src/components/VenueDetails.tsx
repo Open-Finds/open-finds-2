@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddressCheck } from './AddressCheck';
 import { AlsoLike } from './AlsoLike';
+import { FriendsRatings } from './FriendsRatings';
 import { PlanIcon } from './PlanIcon';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -126,12 +127,16 @@ export function VenueDetails({
       if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
-  // Tapping the current rating again clears it. Private to the owner for now.
-  const rate = async (value: number) => {
+  const saveRating = async (updates: { rating?: number | null; rating_shared: boolean }) => {
     setRating(true); setRateError(false);
-    try { onSaved(await updateSavedVenue(venue.id, { rating: venue.rating === value ? null : value })); }
+    try { onSaved(await updateSavedVenue(venue.id, updates)); }
     catch { setRateError(true); }
     finally { setRating(false); }
+  };
+  // Tapping the current rating again clears it. Friends see every rating given from here.
+  const rate = (value: number) => {
+    const cleared = venue.rating === value;
+    return saveRating({ rating: cleared ? null : value, rating_shared: !cleared });
   };
   const toggleVisited = async () => {
     setBusy(true); setError('');
@@ -219,22 +224,15 @@ export function VenueDetails({
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
 
-              {/* Yours only: for anyone else it would just repeat the category under the name. */}
-              {owned && (
-                <section aria-labelledby="glance" className={`${panel} mt-4 p-4`}>
-                  <h2 id="glance" className="text-heading font-bold">At a glance</h2>
-                  <dl className="mt-3 grid grid-cols-3 divide-x divide-border text-center">
-                    <div className="min-w-0 px-1"><dt className="sr-only">Category</dt><dd className="flex flex-col items-center gap-1 text-small"><CategoryIcon size={20} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</dd></div>
-                    <div className="min-w-0 px-1"><dt className="sr-only">Your rating</dt><dd className="flex flex-col items-center gap-1 text-small tabular-nums"><Star size={20} className="text-info" aria-hidden fill={venue.rating ? 'currentColor' : 'none'} />{venue.rating ? `${venue.rating}/5` : 'Not rated'}</dd></div>
-                    <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} className={venue.visited ? undefined : 'text-info'} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>
-                  </dl>
-                </section>
-              )}
-
               {owned && (
                 <section aria-labelledby="your-rating" className={`${panel} mt-4 p-4`}>
                   <h2 id="your-rating" className="text-heading font-bold">Your rating</h2>
-                  <p className="text-small text-muted-foreground">Only you can see this.</p>
+                  {venue.rating && !venue.rating_shared
+                    ? <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-small text-muted-foreground">Only you can see this.</p>
+                      <button type="button" disabled={rating} onClick={() => saveRating({ rating_shared: true })} className="btn-outline btn-sm">Share with friends</button>
+                    </div>
+                    : <p className="text-small text-muted-foreground">Your friends can see this. Nobody else can.</p>}
                   <div role="group" aria-labelledby="your-rating" className="mt-2 flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((value) => (
                       <button key={value} type="button" disabled={rating} onClick={() => rate(value)}
@@ -246,8 +244,10 @@ export function VenueDetails({
                     <span className="ml-2 text-small tabular-nums text-muted-foreground">{venue.rating ? `${venue.rating}/5` : 'Tap to rate'}</span>
                   </div>
                   {rateError && <p role="alert" className="mt-2 text-small text-destructive-text">Your rating could not be saved. Please try again.</p>}
+                  <FriendsRatings venueId={venue.id} owned />
                 </section>
               )}
+              {!owned && signedIn && <FriendsRatings venueId={venue.id} owned={false} />}
 
               <a href={mapsLink} target="_blank" rel="noopener noreferrer" aria-label={`View ${venue.name} on Google Maps`}
                 className={`${panel} relative mt-4 block h-36 overflow-hidden`}>
