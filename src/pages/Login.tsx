@@ -213,7 +213,7 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
           <h1 className="w-full max-w-[208px]">
             <BrandWordmark className="block" />
           </h1>
-          <p className="mt-3 font-[Knewave] text-base text-foreground">{BRAND.tagline}</p>
+          <p className="mt-3 brand-title text-base text-foreground">{BRAND.tagline}</p>
         </div>
 
         {resetting ? (
