@@ -157,3 +157,14 @@ it('keeps Edit and Remove as icons beside the suburb, not on a line of their own
   expect(edit.parentElement).toBe(remove.parentElement);
   expect(edit.parentElement?.previousElementSibling).toHaveTextContent('Ashfield, NSW');
 });
+it('At a glance leaves the suburb to the line under the name, and is only for your own venues', () => {
+  const props = { venue: someoneElses, onClose: vi.fn(), onPlan: vi.fn(), onSaved: vi.fn() };
+  const { unmount } = render(<VenueDetails {...props} owned />);
+  const box = screen.getByRole('region', { name: 'At a glance' });
+  expect(within(box).getAllByRole('term').map((t) => t.textContent)).toEqual(['Category', 'Your rating', 'Visited']);
+  expect(box).not.toHaveTextContent('Ashfield');
+  unmount();
+  render(<VenueDetails {...props} owned={false} />);
+  expect(screen.queryByRole('region', { name: 'At a glance' })).not.toBeInTheDocument();
+  expect(screen.getByText(/Ashfield, NSW/)).toBeInTheDocument();
+});
