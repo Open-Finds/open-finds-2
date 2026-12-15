@@ -70,7 +70,8 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} closeRequest={closeRequest}
     onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
     onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
-    onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }} />;
+    onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }}
+    onPlan={venue => { void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue }) }).catch(() => {}); }} />;
 
   if (link && owner && !loading) return <>
     {error && <p role="alert" className="fixed inset-x-4 top-8 z-[60] rounded-lg bg-card p-3">{error}</p>}
@@ -92,6 +93,11 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
           value: value.length <= 32_000 ? value : JSON.stringify({ owner, progress: venueProgress }),
         }).catch(() => {});
       }}
+      // MD's Settings, tracker 17: open a plan just made here in the app.
+      onOpenPlan={planId => {
+        void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, planId }) })
+          .catch(() => setError('Could not open the plan. Find it under Events.'));
+      }}
       onPlan={venue => {
         void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue }) })
           .catch(() => setError('Could not open the planner. Try again.'));
@@ -111,16 +117,20 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
   </Dialog>;
 }
 
-export function PendingAndroidSharePlan({ owner, onPlan }: { owner: string; onPlan: (venue: SharedVenue) => void }) {
-  const handler = useRef(onPlan);
-  handler.current = onPlan;
+export function PendingAndroidSharePlan({ owner, onPlan, onOpenPlan }: {
+  owner: string; onPlan: (venue: SharedVenue) => void; onOpenPlan?: (planId: string) => void;
+}) {
+  const handler = useRef({ onPlan, onOpenPlan });
+  handler.current = { onPlan, onOpenPlan };
   useEffect(() => {
     let active = true;
     const read = async () => {
       const { value } = await nativeShare.takePlan();
       if (!active || !value) return;
       const plan = JSON.parse(value);
-      if (plan.owner === owner && plan.venue?.name && plan.venue?.address) handler.current(plan.venue);
+      if (plan.owner !== owner) return;
+      if (typeof plan.planId === 'string') handler.current.onOpenPlan?.(plan.planId);
+      else if (plan.venue?.name && plan.venue?.address) handler.current.onPlan(plan.venue);
     };
     const listener = nativeShare.addListener('plan', () => { void read().catch(() => {}); });
     void listener.then(() => { if (active) return read(); }).catch(() => {});

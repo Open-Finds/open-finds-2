@@ -19,7 +19,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
-import { quickActions, takePendingShares, useMdSettings } from './lib/mdSettings';
+import { isOn, menuPages, quickActions, takePendingShares, useMdSettings } from './lib/mdSettings';
+import { MdAskCollection } from './components/MdAskCollection';
+import { MdSideMenu } from './components/MdSideMenu';
 import { MdQuickActions } from './components/MdQuickActions';
 import { quickButtonFace } from './lib/quickButton';
 import { Capacitor } from '@capacitor/core';
@@ -72,6 +74,8 @@ function Shell({
   onQuickFind,
   quickCentre,
   quickFindOpen,
+  menuItems,
+  roomForMenu = false,
 }: {
   children: React.ReactNode;
   view: View;
@@ -85,11 +89,14 @@ function Shell({
   onQuickFind: () => void;
   quickCentre?: React.ComponentProps<typeof MainNavigation>['centre'];
   quickFindOpen: boolean;
+  /** MD's Settings, tracker 15: the bottom menu's pages, and room at the top for the side menu's button. */
+  menuItems?: React.ComponentProps<typeof MainNavigation>['pages'];
+  roomForMenu?: boolean;
 }) {
   return (
     <>
       {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
-      <div className="app-main" data-floating-actions={!isEditingItinerary && !inlineNotifications}>
+      <div className="app-main" data-floating-actions={!isEditingItinerary && (!inlineNotifications || roomForMenu)}>
         <div className="app-canvas">{children}</div>
       </div>
 
@@ -110,7 +117,7 @@ function Shell({
       </button>}
 
       {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Settings size={19} className="lg:hidden" /><Menu size={19} className="hidden lg:block" /></button>}
-      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} />
+      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} pages={menuItems} />
       {guard}
     </>
   );
@@ -140,6 +147,7 @@ function AppInner() {
   // MD's Settings, tracker 8: what the middle button opens.
   const { settings: mdSettings } = useMdSettings(session?.user.id);
   const middle = quickActions(mdSettings);
+  const sidePages = menuPages(mdSettings, 'side');
   const customMiddle = middle.length > 1 || middle[0] !== 'quickFind';
   const [quickRequest, setQuickRequest] = useState(0);
   /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
@@ -420,7 +428,9 @@ function AppInner() {
     onQuickFind: () => customMiddle ? setQuickRequest(count => count + 1) : setQuickFind(true),
     quickCentre: customMiddle ? quickButtonFace(middle) : undefined,
     quickFindOpen: quickFind,
+    menuItems: menuPages(mdSettings, 'bottom'),
     guard: <>
+      <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} />
       <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
         onSaveLink={() => { setOpenSave(true); switchView('venues'); }} onCreatePlan={() => startPlanner()}
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
@@ -442,9 +452,11 @@ function AppInner() {
       </Dialog>
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
         closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
+        onOpenPlan={id => { setIncomingShare(null); openDashboard(id); }}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
       {openAiSave && <AiSaveDialog key={openAiSave.link} link={openAiSave.link} sharedText={openAiSave.sharedText} stored={openAiSave}
         closeRequest={leaveAiSave} onClose={() => setOpenAiSave(null)}
+        onOpenPlan={id => { setOpenAiSave(null); setShowNotifications(false); openDashboard(id); }}
         onPlan={venue => { setOpenAiSave(null); setShowNotifications(false); planFromShare(venue); }}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
     </>,
@@ -517,10 +529,12 @@ function AppInner() {
   }
 
   return (
-    <Shell {...shellProps} inlineNotifications={view === 'home'}>
+    <Shell {...shellProps} inlineNotifications={view === 'home'} roomForMenu={!!sidePages}>
+      {sidePages && <MdSideMenu pages={sidePages} current={view === 'discover' ? 'planner' : view}
+        onChoose={id => id === 'quickfind' ? shellProps.onQuickFind() : shellProps.onMenu(id)} />}
       {tourActive && !incomingShare && <GuidedTour initialDietary={dietaryPreferences} onFinish={finishTour} />}
       {!tourActive && <PendingVenuePlan onPlan={planFromShare} />}
-      {!tourActive && Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
+      {!tourActive && Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} onOpenPlan={openDashboard} />}
       <div key={view === 'home' ? `home-${homeResetKey}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
@@ -531,13 +545,13 @@ function AppInner() {
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
-          <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} />
+          <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} currentFirst={isOn(mdSettings, 'currentEvents')} />
         ) : view === 'friends' ? (
           <FriendsPage />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')} onFriends={() => switchView('friends')} />
         ) : (
-          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
         )}

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronRight, Code2, Download, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Code2, Download, Plus, Trash2, Upload } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Switch } from './ui/switch';
@@ -9,8 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dial
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
-  DEFAULT_LAYOUT, LAYOUT_TOKENS, MD_FEATURES, QUICK_ACTIONS, exportSettings, importSettings, isOn, renderLayout, useMdSettings,
-  type MdFeatureKey, type MdSettings, type QuickShareLayout,
+  DEFAULT_LAYOUT, LAYOUT_TOKENS, MD_FEATURES, NAV_NAME_MAX, NAV_PAGES, QUICK_ACTIONS, exportSettings, importSettings, renderLayout, useMdSettings,
+  type MdFeatureKey, type MdSettings, type NavItem, type QuickShareLayout,
 } from '../lib/mdSettings';
 
 const sample = { message: 'anyone want to go?', name: 'Sydney Camera Market', address: '200 Stanmore Rd, Stanmore NSW 2048', link: 'https://www.instagram.com/p/example/' };
@@ -79,6 +79,15 @@ export function MdSettingsPanel() {
 
   return <div className="grid gap-5">
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-lg border border-border p-3">
+      <div className="min-w-0">
+        <label htmlFor="md-master" className="text-label">All of MD's Settings</label>
+        <p id="md-master-help" className="text-small text-muted-foreground">{settings.paused
+          ? 'Off: the app works as normal. Your choices below are kept and come back when you turn this on.'
+          : 'Turn off to use the app as normal. Your choices below are kept.'}</p>
+      </div>
+      <Switch id="md-master" aria-describedby="md-master-help" className="shrink-0" checked={!settings.paused} onCheckedChange={on => void update({ ...settings, paused: !on })} />
+    </div>
     {categories.map(category => <fieldset key={category} className="grid gap-3">
       <legend className="mb-2 text-caption text-muted-foreground">{category}</legend>
       {MD_FEATURES.filter(feature => feature.category === category).map(feature => {
@@ -88,8 +97,8 @@ export function MdSettingsPanel() {
             <label htmlFor={id} className="text-label">{feature.label}</label>
             <p id={`${id}-help`} className="text-small text-muted-foreground">{feature.description}</p>
           </div>
-          <Switch id={id} aria-describedby={`${id}-help`} className="shrink-0" checked={isOn(settings, feature.key)} onCheckedChange={on => toggle(feature.key, on)} />
-          {feature.key === 'customQuickButton' && isOn(settings, 'customQuickButton') && <fieldset className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+          <Switch id={id} aria-describedby={`${id}-help`} className="shrink-0" disabled={settings.paused} checked={!!settings.features[feature.key]} onCheckedChange={on => toggle(feature.key, on)} />
+          {feature.key === 'customQuickButton' && settings.features.customQuickButton && <fieldset className="col-span-2 grid gap-2 rounded-md border border-border p-3">
             <legend className="px-1 text-label">The middle button opens</legend>
             {QUICK_ACTIONS.map(action => {
               const boxId = `md-quick-${action.id}`;
@@ -104,6 +113,8 @@ export function MdSettingsPanel() {
           </fieldset>}
         </div>;
       })}
+      {category === 'Menu' && (settings.features.customNav || settings.features.sideMenu) &&
+        <MenuEditor items={settings.nav} bottom={!!settings.features.customNav} side={!!settings.features.sideMenu} onChange={nav => void update({ ...settings, nav })} />}
     </fieldset>)}
 
     <LayoutEditor layouts={settings.layouts} onChange={setLayouts} />
@@ -131,6 +142,44 @@ export function MdSettingsPanel() {
       {notice && <p role="status" className="text-small text-muted-foreground">{notice}</p>}
     </fieldset>
   </div>;
+}
+
+/** Tracker 15: which pages each menu shows, their order and their names. One list for both menus. */
+function MenuEditor({ items, bottom, side, onChange }: { items: NavItem[]; bottom: boolean; side: boolean; onChange: (items: NavItem[]) => void }) {
+  const change = (id: string, patch: Partial<NavItem>) => onChange(items.map(item => item.id === id ? { ...item, ...patch } : item));
+  const move = (index: number, by: number) => {
+    const next = [...items];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    onChange(next);
+  };
+  return <div className="grid gap-2">
+    {items.map((item, index) => {
+      const usual = NAV_PAGES.find(page => page.id === item.id)!.label;
+      return <div key={item.id} className="grid gap-2 rounded-md border border-border p-3" role="group" aria-label={usual}>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+          <label className="grid min-w-0 gap-1 text-label" htmlFor={`md-nav-${item.id}`}>{usual}
+            <MenuName key={item.label} id={`md-nav-${item.id}`} usual={usual} value={item.label} onSave={label => change(item.id, { label })} />
+          </label>
+          <span className="flex shrink-0">
+            <Button size="icon" variant="ghost" aria-label={`Move ${usual} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+            <Button size="icon" variant="ghost" aria-label={`Move ${usual} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-x-6">
+          {bottom && <label className="flex min-h-11 items-center gap-3 text-body"><Checkbox aria-label={`${usual} in the bottom menu`} checked={item.bottom} onCheckedChange={on => change(item.id, { bottom: on === true })} />Bottom menu</label>}
+          {side && <label className="flex min-h-11 items-center gap-3 text-body"><Checkbox aria-label={`${usual} in the side menu`} checked={item.side} onCheckedChange={on => change(item.id, { side: on === true })} />Side menu</label>}
+        </div>
+      </div>;
+    })}
+    <p className="text-small text-muted-foreground">If nothing is ticked, the usual menu stays. The gear at the top of the page still opens Settings.</p>
+  </div>;
+}
+
+/** Saved when they finish typing, not on every letter. */
+function MenuName({ id, usual, value, onSave }: { id: string; usual: string; value: string; onSave: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  return <Input id={id} maxLength={NAV_NAME_MAX} placeholder={usual} value={text} enterKeyHint="done" onChange={event => setText(event.target.value)}
+    onBlur={() => { if (text.trim() !== value) onSave(text.trim()); }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />;
 }
 
 function LayoutEditor({ layouts, onChange }: { layouts: QuickShareLayout[]; onChange: (layouts: QuickShareLayout[]) => void }) {

@@ -7,6 +7,8 @@ import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
+import { CollectionChooser } from '../components/MdShareExtras';
+import { askCollection } from '../lib/askCollection';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
 } from '../components/SavedVenuesControls';
@@ -57,8 +59,10 @@ import { VenueDetails } from '../components/VenueDetails';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, pickCollections = false, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
   initialAdd?: boolean;
+  /** MD's Settings, tracker 13: pick collections while saving a venue by hand. */
+  pickCollections?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
@@ -87,6 +91,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [editVenue, setEditVenue] = useState<SavedVenue | null>(null);
   const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
+  const [pickedCollections, setPickedCollections] = useState<string[]>([]);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
   const sharedHandled = useRef(false);
@@ -389,6 +394,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       });
       const coords = await geocodeAddress(address.trim());
       if (coords) await updateSavedVenueCoords(savedVenue.id, coords.lat, coords.lon);
+      if (pickCollections && pickedCollections.length) {
+        const added = await Promise.allSettled(pickedCollections.map((id) => addVenueToCollection(id, savedVenue.id)));
+        if (added.some((result) => result.status === 'rejected')) setPageError('The venue is saved, but not in every collection you picked.');
+        setPickedCollections([]);
+      }
       setSaved(true);
       setShowAddForm(false);
       resetForm();
@@ -429,6 +439,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         name: v.name, address: v.address, type: v.type, link: v.link, lat: v.lat, lon: v.lon, tags: v.tags,
       });
       setVenues((prev) => [copy, ...prev]);
+      askCollection(copy);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save that venue');
     }
@@ -692,6 +703,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                         </div>
                       )}
                     </div>
+                    {pickCollections && <div className="mb-4"><CollectionChooser selected={pickedCollections} onChange={setPickedCollections} note="The venue goes in here when you save it." /></div>}
                     <button
                       onClick={handleSave}
                       disabled={saving}

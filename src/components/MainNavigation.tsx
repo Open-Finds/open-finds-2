@@ -6,9 +6,9 @@ import { PlanIcon } from './PlanIcon';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
 // (they opened the same planner). The 'discover' view still exists for old links.
-type TabId = AppView | 'quickfind';
+export type TabId = AppView | 'quickfind';
 /** `short` is the name on the phone wheel, where seven have to fit side by side. */
-type Tab = { id: TabId; label: string; short?: string; Icon: LucideIcon | typeof PlanIcon };
+type Tab = { id: TabId; label: string; short?: string; Icon: LucideIcon | typeof PlanIcon; /** Michael's own name: cut short at the sides if it doesn't fit. */ named?: boolean };
 const tabs: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'venues', label: 'Saved', Icon: Bookmark },
@@ -26,8 +26,9 @@ const extras: Tab[] = [
 // Pop Market and Discover join here later.
 // Left to right, in the founder's order: Home starts in the middle, with three pages either side.
 const ORDER: TabId[] = ['friends', 'planner', 'events', 'home', 'quickfind', 'venues', 'settings'];
-const wheel: Tab[] = ORDER.map((id) => [...tabs, ...extras].find((tab) => tab.id === id)!);
-const COUNT = wheel.length;
+/** Every page with its icon (MD's Settings, tracker 15, picks from these). */
+export const PAGE_TABS: Tab[] = [...tabs, ...extras];
+const usualWheel: Tab[] = ORDER.map((id) => PAGE_TABS.find((tab) => tab.id === id)!);
 const SPIN_MS = 220;
 /** How far a thumb moves for one page. */
 const STEP_PX = 62;
@@ -36,9 +37,7 @@ const SLOP_PX = 8;
 const TOP = 16;
 const SAG = 30;
 
-const mod = (n: number) => ((n % COUNT) + COUNT) % COUNT;
-/** The short way round the wheel, from -3.5 to 3.5. */
-const wrap = (n: number) => mod(n + COUNT / 2) - COUNT / 2;
+const modOf = (n: number, count: number) => ((n % count) + count) % count;
 const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
 function useHalfWidth() {
@@ -78,14 +77,20 @@ const shootOut = (way: 1 | -1): Moment => (ctx, seconds, width, _height, colour)
 type Centre = { label: string; Icon: Tab['Icon'] };
 const face = (tab: Tab, centre?: Centre): Tab => centre && tab.id === 'quickfind' ? { ...tab, short: undefined, ...centre } : tab;
 
-function ArcWheel({ active, onChoose, custom }: { active: number; onChoose: (id: TabId) => void; custom?: Centre }) {
+/** `active` is -1 when the page you're on isn't in the menu (only with MD's Settings, tracker 15): the wheel stays where it is. */
+function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: number; onChoose: (id: TabId) => void; custom?: Centre }) {
+  const count = wheel.length;
+  const mod = useCallback((n: number) => modOf(n, count), [count]);
+  /** The short way round the wheel: from -3.5 to 3.5 with all seven pages. */
+  const wrap = useCallback((n: number) => modOf(n + count / 2, count) - count / 2, [count]);
+  const first = Math.max(0, active);
   const half = useHalfWidth();
   const [folded, setFolded] = useState(false);
   const [shot, setShot] = useState<{ way: 1 | -1 } | null>(null);
   const shooting = useMemo(() => shot && shootOut(shot.way), [shot]);
-  const [pos, setPosState] = useState(active);
-  const position = useRef(active);
-  const goal = useRef(active);
+  const [pos, setPosState] = useState(first);
+  const position = useRef(first);
+  const goal = useRef(first);
   const frame = useRef(0);
   const settle = useRef(0);
   const drag = useRef<{ x: number; start: number; moved: boolean } | null>(null);
@@ -108,7 +113,7 @@ function ArcWheel({ active, onChoose, custom }: { active: number; onChoose: (id:
       // The page did not change (an unsaved plan asked first): go back to where they are.
       settle.current = window.setTimeout(() => {
         const now = latest.current.active;
-        if (!drag.current && goal.current !== now) spinTo(goal.current + wrap(now - goal.current), false);
+        if (now >= 0 && !drag.current && goal.current !== now) spinTo(goal.current + wrap(now - goal.current), false);
       }, 500);
     };
     if (lessMotion()) { done(); return; }
@@ -121,12 +126,12 @@ function ArcWheel({ active, onChoose, custom }: { active: number; onChoose: (id:
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
-  }, [setPos]);
+  }, [setPos, wheel, mod, wrap]);
   useEffect(() => () => { cancelAnimationFrame(frame.current); window.clearTimeout(settle.current); }, []);
   // The page changed some other way (Back, a button on the page): the wheel follows.
   useEffect(() => {
-    if (!drag.current && mod(goal.current) !== active) spinTo(goal.current + wrap(active - goal.current), false);
-  }, [active, spinTo]);
+    if (active >= 0 && !drag.current && mod(goal.current) !== active) spinTo(goal.current + wrap(active - goal.current), false);
+  }, [active, spinTo, mod, wrap]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     skipClick.current = false;
@@ -169,13 +174,16 @@ function ArcWheel({ active, onChoose, custom }: { active: number; onChoose: (id:
   // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
   const reach = Math.min(half, 240);
   const near = reach * 0.36;
-  const step = (reach - 26 - near) / 2;
+  // Three either side with all seven; fewer spread out to the same edges.
+  const step = (reach - 26 - near) / Math.max(1, Math.floor(count / 2) - 1);
   const place = (d: number) => {
     const far = Math.abs(d);
     const x = Math.sign(d) * (far <= 1 ? far * near : near + (far - 1) * step);
     return { x, y: TOP + 20 + SAG * (x / half) ** 2, tilt: Math.atan((2 * SAG * x) / half ** 2) };
   };
 
+  // Pages fade out where the wheel joins up. An even number has one page right on the join, so it stays in view there.
+  const join = count % 2 ? count / 2 : count / 2 + 0.5;
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
   return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
@@ -189,27 +197,37 @@ function ArcWheel({ active, onChoose, custom }: { active: number; onChoose: (id:
       {shooting && <EdgeCanvas moment={shooting} className="" />}
     </>}
     <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
-    {!folded && wheel.map((tab) => face(tab, custom)).map(({ id, label, short, Icon }, index) => {
+    {!folded && wheel.map((tab) => face(tab, custom)).map(({ id, label, short, Icon, named }, index) => {
       const d = wrap(index - pos);
       const { x, y, tilt } = place(d);
       const centre = Math.max(0, 1 - Math.abs(d));
       return <button key={id} type="button" data-tour={`tab-${id}`} aria-label={label} aria-current={index === active ? 'page' : undefined}
         data-centre={Math.abs(d) < 0.5 || undefined} className="arc-item" onClick={() => pick(index)}
-        style={{ left: half + x, top: y, opacity: Math.min(1, (3.5 - Math.abs(d)) * 2), transform: `rotate(${tilt}rad)`, '--arc-centre': centre } as CSSProperties}>
-        <Icon size={21} /><span>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
+        style={{ left: half + x, top: y, opacity: Math.min(1, (join - Math.abs(d)) * 2), transform: `rotate(${tilt}rad)`, '--arc-centre': centre } as CSSProperties}>
+        <Icon size={21} /><span className={named && Math.abs(d) >= 0.5 ? 'truncate' : undefined} style={named && Math.abs(d) >= 0.5 ? { maxWidth: Math.min(step, near) - 4 } : undefined}>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
       </button>;
     })}
     <button type="button" className="arc-toggle" aria-expanded={!folded} aria-label={folded ? 'Show menu' : 'Hide menu'} onClick={() => { setFolded(!folded); setShot(null); }} />
   </nav>;
 }
 
-export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = false, centre }: {
+export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = false, centre, pages }: {
   view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void; quickFindOpen?: boolean; centre?: Centre;
+  /** MD's Settings, tracker 15: the phone menu's pages, in order, with their names. Undefined: the usual seven. */
+  pages?: { id: TabId; label?: string }[];
 }) {
   const press = (id: TabId) => id === 'quickfind' ? onQuickFind() : onChange(id);
   const isCurrent = (id: TabId) => id === view || (id === 'planner' && view === 'discover');
+  const key = pages ? JSON.stringify(pages) : '';
+  const wheel = useMemo(() => !key ? usualWheel : (JSON.parse(key) as { id: TabId; label?: string }[]).map(({ id, label }) => {
+    const tab = PAGE_TABS.find((item) => item.id === id)!;
+    return label ? { ...tab, label, short: undefined, named: true } : tab;
+  }), [key]);
+  // Michael's own name for the middle button's page wins over the one it gets from what it opens.
+  const named = pages?.find(({ id }) => id === 'quickfind')?.label;
+  const wheelCentre = centre && named ? { ...centre, label: named } : centre;
   return <>
-    <ArcWheel active={wheel.findIndex(({ id }) => quickFindOpen ? id === 'quickfind' : isCurrent(id))} onChoose={press} custom={centre} />
+    <ArcWheel key={key} wheel={wheel} active={wheel.findIndex(({ id }) => quickFindOpen ? id === 'quickfind' : isCurrent(id))} onChoose={press} custom={wheelCentre} />
     <aside className="ux-sidebar">
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />

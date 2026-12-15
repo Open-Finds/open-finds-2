@@ -6,9 +6,9 @@ import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { AddToCalendar } from './AddToCalendar';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
-import { LayoutPicker } from './MdShareExtras';
+import { CollectionChooser, LayoutPicker } from './MdShareExtras';
 import { useAuth } from '../context/AuthContext';
-import { createPlan, createStops, type Plan, type Stop } from '../lib/supabase';
+import { addVenueToCollection, createPlan, createStops, type Plan, type Stop } from '../lib/supabase';
 import { endFields } from '../lib/eventTiming';
 import { getShareUrl } from '../lib/invite';
 import { formatTime, parseLocalDate } from '../lib/time';
@@ -20,7 +20,7 @@ import { attemptIdFor } from '../lib/attemptId';
 import { shrinkImages } from '../lib/screenshotImages';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { extractFromText, mapsLink, type TextExtraction } from '../lib/textExtract';
-import { DEFAULT_LAYOUT, QUICK_ACTIONS, allLayouts, quickActions, renderLayout, useMdSettings, type QuickAction } from '../lib/mdSettings';
+import { DEFAULT_LAYOUT, QUICK_ACTIONS, allLayouts, isOn, quickActions, renderLayout, useMdSettings, type QuickAction } from '../lib/mdSettings';
 import { cn } from '../lib/utils';
 import { QUICK_ICONS as ICONS } from '../lib/quickButton';
 
@@ -111,8 +111,12 @@ export function MdQuickActions({ request, onQuickFind, onSaveLink, onCreatePlan,
 }
 
 /** Tracker 12: an event with no saved venue, shared with your layouts and addable to anyone's calendar. */
-export function QuickEventDialog({ initial, onClose, onOpenPlan }: {
+export function QuickEventDialog({ initial, venue, initialMessage = '', initialLayoutId = DEFAULT_LAYOUT.id, onClose, onOpenPlan }: {
   initial: QuickEventDetails;
+  /** Tracker 17: the plan is for this venue, and is checked here before anything is shared. */
+  venue?: { type: string; link?: string | null };
+  initialMessage?: string;
+  initialLayoutId?: string;
   onClose: () => void;
   onOpenPlan: (planId: string) => void;
 }) {
@@ -122,8 +126,8 @@ export function QuickEventDialog({ initial, onClose, onOpenPlan }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<{ plan: Plan; stops: Stop[] }>();
-  const [message, setMessage] = useState('');
-  const [layoutId, setLayoutId] = useState(DEFAULT_LAYOUT.id);
+  const [message, setMessage] = useState(initialMessage);
+  const [layoutId, setLayoutId] = useState(initialLayoutId);
   const [status, setStatus] = useState('');
   const set = (key: keyof QuickEventDetails) => (event: { target: { value: string } }) => setDetails(current => ({ ...current, [key]: event.target.value }));
 
@@ -138,9 +142,9 @@ export function QuickEventDialog({ initial, onClose, onOpenPlan }: {
       const where = details.where.trim();
       const address = details.address.trim();
       const timing = endFields({ date, startTime, endTime: details.endTime, endNextDay: !!details.endTime && details.endTime <= startTime });
-      const plan = await createPlan({ title, date, location: [where, address].filter(Boolean).join(', ') || null, host_name: displayName || 'You', type: 'other', status: 'active', ...timing });
+      const plan = await createPlan({ title, date, location: [where, address].filter(Boolean).join(', ') || null, host_name: displayName || 'You', type: venue?.type ?? 'other', status: 'active', ...timing });
       // The event page and calendar read the time and place from a stop, so the event gets one stop for its place.
-      const stops = await createStops(plan.id, [{ name: where || title, address: address || where || 'Location to be confirmed', time: startTime, vibe_link: null, sort_order: 0 }]);
+      const stops = await createStops(plan.id, [{ name: where || title, address: address || where || 'Location to be confirmed', time: startTime, vibe_link: venue?.link ?? null, sort_order: 0 }]);
       setCreated({ plan, stops });
       setDetails(current => ({ ...current, date, startTime }));
     } catch (cause) {
@@ -169,8 +173,8 @@ export function QuickEventDialog({ initial, onClose, onOpenPlan }: {
 
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto">
-      <DialogTitle>{created ? 'Event created' : 'Quick event'}</DialogTitle>
-      <DialogDescription>{created ? 'Share it with your layout, or add it to your calendar. Friends can open the link and add it to theirs.' : 'No venue needed. Just the name, when and where.'}</DialogDescription>
+      <DialogTitle>{created ? 'Event created' : venue ? 'Check the plan' : 'Quick event'}</DialogTitle>
+      <DialogDescription>{created ? 'Share it with your layout, or add it to your calendar. Friends can open the link and add it to theirs.' : venue ? 'Fix anything that needs it. You share it on the next screen.' : 'No venue needed. Just the name, when and where.'}</DialogDescription>
       {!created ? <div className="grid gap-3">
         <label className="grid gap-1 text-label" htmlFor="qe-title">Event name<Input id="qe-title" maxLength={120} placeholder="Lunch with family" value={details.title} onChange={set('title')} /></label>
         <label className="grid gap-1 text-label" htmlFor="qe-date">Date <span className="text-small font-normal text-muted-foreground">· today if blank</span><Input id="qe-date" type="date" value={details.date} onChange={set('date')} /></label>
@@ -182,7 +186,7 @@ export function QuickEventDialog({ initial, onClose, onOpenPlan }: {
         <label className="grid gap-1 text-label" htmlFor="qe-address">Address <span className="text-small font-normal text-muted-foreground">· optional</span><Input id="qe-address" maxLength={300} value={details.address} onChange={set('address')} /></label>
         {details.notes && <p className="text-small text-muted-foreground">From the message: {details.notes}</p>}
         {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-        <Button disabled={busy || !details.title.trim()} onClick={() => void create()}>{busy ? 'Creating…' : 'Create event'}</Button>
+        <Button disabled={busy || !details.title.trim()} onClick={() => void create()}>{busy ? 'Creating…' : venue ? 'Create plan' : 'Create event'}</Button>
       </div> : <div className="grid gap-3">
         <label className="grid gap-1 text-label" htmlFor="qe-message">Your message<Textarea id="qe-message" rows={2} maxLength={280} placeholder="Write a message" value={message} onChange={event => setMessage(event.target.value)} /></label>
         {layouts.length > 1 && <LayoutPicker settings={settings} value={layout.id} onChange={setLayoutId} />}
@@ -215,6 +219,11 @@ export function PasteTextDialog({ onClose, onSaved, onPlan }: {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  // Tracker 13: collections, picked before or after the text is read.
+  const { session } = useAuth();
+  const { settings } = useMdSettings(session?.user.id);
+  const pickCollections = isOn(settings, 'collectionEverywhere');
+  const [collectionIds, setCollectionIds] = useState<string[]>([]);
 
   const read = async () => {
     if (reading || !body.trim()) return;
@@ -245,9 +254,14 @@ export function PasteTextDialog({ onClose, onSaved, onPlan }: {
         ? { name: chosen.name, address: chosen.address, type: chosen.type ?? found.type, lat: chosen.lat, lon: chosen.lon, venueToken: chosen.venueToken }
         : { name: name.trim(), address: address.trim(), type: found.type, lat: null, lon: null };
       const link = mapsLink(venue.name, venue.address);
-      await saveSharedVenue({ ...venue, link, tags: [] }, link);
+      const row = await saveSharedVenue({ ...venue, link, tags: [] }, link);
       setSaved(true);
       onSaved();
+      if (pickCollections) {
+        // The venue stays saved even when a collection could not take it.
+        const added = await Promise.allSettled(collectionIds.map(id => addVenueToCollection(id, row.id)));
+        if (added.some(result => result.status === 'rejected')) setError('The venue is saved, but not in every collection you picked.');
+      }
     } catch {
       setError("Couldn't save the venue. Try again.");
     } finally {
@@ -267,6 +281,7 @@ export function PasteTextDialog({ onClose, onSaved, onPlan }: {
       </label>
       <Button variant="ai" disabled={reading || !body.trim()} onClick={() => void read()}><Sparkles aria-hidden="true" />{reading ? 'Reading…' : 'Read details'}</Button>
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
+      {pickCollections && !saved && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} note="Save venue puts it in here too." />}
       {found && <div className="grid gap-3">
         <div className="grid gap-2 rounded-lg border border-border p-3">
           <p className="text-label">{found.venueName ? "AI's best guess" : 'No place found in the text'}</p>

@@ -10,7 +10,11 @@ import { cleanVenueName } from '../lib/publicRecommendation.js';
 import { allLayouts, renderLayout, type MdSettings, type QuickShareLayout } from '../lib/mdSettings';
 
 /** MD's Settings, tracker 6: collections picked while the venue is being found. The venue is saved into them once found. */
-export function CollectionChooser({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+export function CollectionChooser({ selected, onChange, note }: {
+  selected: string[]; onChange: (ids: string[]) => void;
+  /** Said under the ticked collections, when the venue isn't saved by itself once found. */
+  note?: string;
+}) {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,7 +56,7 @@ export function CollectionChooser({ selected, onChange }: { selected: string[]; 
         onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void create(); } }} />
       <Button type="button" variant="outline" disabled={!name.trim() || busy} onClick={() => void create()}><Plus aria-hidden="true" />Add</Button>
     </div>
-    {selected.length > 0 && <p className="text-small text-muted-foreground">The venue will be saved into {selected.length === 1 ? 'this collection' : `these ${selected.length} collections`} once it's found. You can close this.</p>}
+    {selected.length > 0 && <p className="text-small text-muted-foreground">{note ?? `The venue will be saved into ${selected.length === 1 ? 'this collection' : `these ${selected.length} collections`} once it's found. You can close this.`}</p>}
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
   </div>;
 }
@@ -93,7 +97,7 @@ export function AdvancedQuickShareButton({ open, onToggle }: { open: boolean; on
  * "Quick Shared using The Unsaved"), shown in a second box, sent in one step. With Advanced Quick Share on, the layouts can be
  * switched and "Create plan and Share" sends the message and then opens the planner.
  */
-export function MdQuickSharePanel({ venue, link, message, onMessage, settings, layoutId, onLayout, advanced, onPlan, onBack }: {
+export function MdQuickSharePanel({ venue, link, message, onMessage, settings, layoutId, onLayout, advanced, onPlan, onEditPlan, onBack }: {
   venue: SharedVenue;
   link: string;
   message: string;
@@ -103,6 +107,8 @@ export function MdQuickSharePanel({ venue, link, message, onMessage, settings, l
   onLayout: (id: string) => void;
   advanced: boolean;
   onPlan: (venue: SharedVenue) => void;
+  /** Tracker 17: check the plan's details first. Nothing is shared until that is done. */
+  onEditPlan?: () => void;
   onBack: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -140,9 +146,9 @@ export function MdQuickSharePanel({ venue, link, message, onMessage, settings, l
         <Button variant="ghost" onClick={() => setPlanAfter(undefined)}>Close</Button>
         <Button onClick={() => onPlan(planAfter)}>Open plan</Button>
       </div>
-    </div> : <div className={cn('grid gap-2', advanced && 'grid-cols-2')}>
+    </div> : <div className={cn('grid gap-2', (advanced || onEditPlan) && 'grid-cols-2')}>
       <Button disabled={busy || !text} onClick={() => void share(false)}>Quick Share</Button>
-      {advanced && <Button variant="outline" disabled={busy || !text} onClick={() => void share(true)}>Create plan and Share</Button>}
+      {(advanced || onEditPlan) && <Button variant="outline" disabled={busy || !text} onClick={() => onEditPlan ? onEditPlan() : void share(true)}>Create plan and Share</Button>}
     </div>}
     <Button variant="ghost" disabled={busy} onClick={onBack}>Back</Button>
   </div>;

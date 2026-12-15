@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  DEFAULT_LAYOUT, allLayouts, quickActions, cleanSettings, dropPendingShare, exportSettings, importSettings, isOn, keepPendingShare,
+  DEFAULT_LAYOUT, DEFAULT_NAV, menuPages, allLayouts, quickActions, cleanSettings, dropPendingShare, exportSettings, importSettings, isOn, keepPendingShare,
   readCached, readPendingShares, renderLayout, takePendingShares,
 } from './mdSettings';
 
@@ -23,7 +23,8 @@ describe('MD settings', () => {
   });
 
   it('exports and restores the same settings', () => {
-    const settings = { features: { advancedQuickShare: true }, layouts: [{ id: 'a', name: 'Short', template: '{name} {link}' }], quickButton: ['pasteText' as const] };
+    const settings = { features: { advancedQuickShare: true }, layouts: [{ id: 'a', name: 'Short', template: '{name} {link}' }], quickButton: ['pasteText' as const],
+      nav: [...DEFAULT_NAV].reverse(), paused: true };
     expect(importSettings(exportSettings(settings))).toEqual(settings);
     expect(() => importSettings('{"kind":"other"}')).toThrow();
     expect(() => importSettings('not json')).toThrow();
@@ -57,6 +58,25 @@ describe('MD settings', () => {
     expect(quickActions(cleanSettings({ features: { customQuickButton: true } }))).toEqual(['quickFind']);
     expect(quickActions(cleanSettings({ features: { customQuickButton: true }, quickButton: ['quickEvent', 'pasteText', 'bogus'] })))
       .toEqual(['pasteText', 'quickEvent']);
+  });
+
+  it('the master switch turns everything off and remembers it all (tracker 1)', () => {
+    const on = cleanSettings({ features: { customQuickButton: true, sideMenu: true }, quickButton: ['pasteText'] });
+    const off = cleanSettings({ ...on, paused: true });
+    expect(isOn(off, 'sideMenu')).toBe(false);
+    expect(quickActions(off)).toEqual(['quickFind']);
+    expect(menuPages(off, 'side')).toBeUndefined();
+    expect(cleanSettings({ ...off, paused: false })).toEqual(on);
+  });
+
+  it('gives each menu its ticked pages, in order, with their names (tracker 15)', () => {
+    const settings = cleanSettings({ features: { customNav: true }, nav: [{ id: 'venues', label: ' Places ' }, { id: 'venues' }, { id: 'nope' }, { id: 'home', bottom: false }] });
+    expect(settings.nav).toHaveLength(7);
+    expect(menuPages(settings, 'bottom')!.slice(0, 2)).toEqual([{ id: 'venues', label: 'Places' }, { id: 'friends', label: undefined }]);
+    expect(menuPages(settings, 'bottom')!.some(page => page.id === 'home')).toBe(false);
+    expect(menuPages(settings, 'side')).toBeUndefined();
+    const none = cleanSettings({ ...settings, nav: settings.nav.map(item => ({ ...item, bottom: false })) });
+    expect(menuPages(none, 'bottom')).toBeUndefined();
   });
 
   it('fills date and time tokens for events', () => {

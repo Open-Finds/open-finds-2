@@ -20,6 +20,9 @@ import { QuickSharePanel } from './QuickSharePanel';
 
 const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
 import { AddToCollection } from './AddToCollection';
+import { MdAddToPlan } from './MdAddToPlan';
+import { QuickEventDialog } from './MdQuickActions';
+import { resolveMessage } from '../lib/shareMessage';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { shrinkImages } from '../lib/screenshotImages';
@@ -68,12 +71,14 @@ function NotMentionedNote() {
   </p>;
 }
 
-export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = false, initialProgress, onProgress, onSaved, onBackground, onReady, onWorking, closeRequest = 0, stored }: {
+export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, compact = false, initialProgress, onProgress, onSaved, onBackground, onReady, onWorking, closeRequest = 0, stored }: {
   link: string;
   /** The text that came with the link when it was shared (TikTok puts the caption beside the link). */
   sharedText?: string;
   onClose: () => void;
   onPlan: (venue: SharedVenue) => void;
+  /** MD's Settings, tracker 17: open a plan that was made here. */
+  onOpenPlan?: (planId: string) => void;
   compact?: boolean;
   initialProgress?: SharedVenueProgress;
   onSaved?: () => void;
@@ -183,7 +188,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   mdRef.current = md;
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
   const collectionsRef = useRef<string[]>([]);
-  collectionsRef.current = isOn(md, 'collectionWhileReading') ? collectionIds : [];
+  // Tracker 13 offers them on every save; tracker 6 only while reading.
+  const collectionsAlways = isOn(md, 'collectionEverywhere');
+  const pickCollections = collectionsAlways || isOn(md, 'collectionWhileReading');
+  collectionsRef.current = pickCollections ? collectionIds : [];
+  /** Tracker 17: the venue whose plan is being checked before it is shared. */
+  const [planFirst, setPlanFirst] = useState<SharedVenue>();
   const [planQueued, setPlanQueued] = useState(false);
   const planRef = useRef(false);
   planRef.current = isOn(md, 'planWhileReading') && planQueued;
@@ -768,6 +778,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     for (const [index, row] of list.entries()) {
       try {
         done[index] = await saveSharedVenue(row.venue, link);
+        void afterSaved(done[index].id);
         last = index;
       } catch {
         failed++;
@@ -862,7 +873,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   </p>;
 
   if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
-    onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest}
+    onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest} onPlan={onPlan} initialCollections={collectionIds}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
@@ -895,12 +906,13 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           {showLayouts && <LayoutPicker settings={md} value={layoutId} onChange={setLayoutId} />}
         </>}
         {isOn(md, 'planWhileReading') && <PlanWhileReading queued={planQueued} onChange={setPlanQueued} />}
-        {isOn(md, 'collectionWhileReading') && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} />}
+        {pickCollections && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} />}
       </div>}
       {sharing && venue ? <>
-        {isOn(md, 'quickShareFormat') || isOn(md, 'advancedQuickShare')
+        {isOn(md, 'quickShareFormat') || isOn(md, 'advancedQuickShare') || isOn(md, 'editPlanBeforeShare')
           ? <MdQuickSharePanel venue={venue} link={link} message={message} onMessage={setMessage} settings={md} layoutId={layoutId} onLayout={setLayoutId}
-            advanced={isOn(md, 'advancedQuickShare')} onPlan={onPlan} onBack={() => { setSharing(false); setError(''); }} />
+            advanced={isOn(md, 'advancedQuickShare')} onPlan={onPlan}
+            onEditPlan={isOn(md, 'editPlanBeforeShare') ? () => setPlanFirst(venue) : undefined} onBack={() => { setSharing(false); setError(''); }} />
           : <QuickSharePanel venue={venue} message={message} onMessage={setMessage} onBack={() => { setSharing(false); setError(''); }} />}
       </> : rows ? <>
         <div role="group" aria-label="Venues found" className="grid gap-2">
@@ -940,6 +952,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
                 <Button variant="outline" onClick={() => startSharing(row.venue)}>Quick Share</Button>
                 <AddToCollection venueId={done.id} />
               </div>}
+              {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link }} onNewPlan={() => onPlan(row.venue)} />}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-xs text-muted-foreground">Is this it? Google's closest match:</p>
                 <p className="break-words text-sm font-semibold">{suggestion.name}</p>
@@ -1077,7 +1090,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           <Button variant="outline" className={saved ? undefined : 'col-span-2'} onClick={() => onPlan(venue)}>Create Plan</Button>
           {saved && <AddToCollection venueId={saved.id} />}
         </div>
+        {isOn(md, 'addToPlan') && <MdAddToPlan venue={{ ...venue, link: venue.link ?? link }} onNewPlan={() => onPlan(venue)} />}
       </>}
+      {collectionsAlways && unfinished && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} note="The venue goes in here when you save it." />}
+      {planFirst && <QuickEventDialog venue={{ type: planFirst.type, link: planFirst.link ?? link }} initialMessage={resolveMessage(message, planFirst)} initialLayoutId={layoutId}
+        initial={{ title: `Out with ${planFirst.name}`, date: '', startTime: '', endTime: '', where: planFirst.name, address: planFirst.address }}
+        onClose={() => setPlanFirst(undefined)} onOpenPlan={id => { setPlanFirst(undefined); onOpenPlan?.(id); }} />}
       {known && !busy && !sharing && !saved && Object.keys(savedRows).length === 0 && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border pt-3">
         {/* Kept basic (founder, 3 Dec 2026): a venue we already have reads like any Google-confirmed venue. */}
         <p className="min-w-0 text-small text-muted-foreground">{knownHow.unsure ? 'Please verify with Google.' : 'Confirmed on Google Maps'}</p>

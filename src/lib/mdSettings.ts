@@ -20,7 +20,13 @@ export type MdFeatureKey =
   | 'customQuickButton'
   | 'fastHome'
   | 'pasteText'
-  | 'quickEvent';
+  | 'quickEvent'
+  | 'collectionEverywhere'
+  | 'currentEvents'
+  | 'customNav'
+  | 'sideMenu'
+  | 'addToPlan'
+  | 'editPlanBeforeShare';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -46,7 +52,53 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: "Paste a message with the details. AI reads the venue, date and time, shows its best guess even when Google can't confirm it, then save the venue or create a plan." },
   { key: 'quickEvent', category: 'Save and plan', tracker: '12', label: 'Quick event (no venue)',
     description: 'Create an event with just a name, date, time and place, no saved venue. Quick Share it with your layouts, add it to your calendar, and friends can open the link and add it to theirs.' },
+  { key: 'collectionEverywhere', category: 'Save and plan', tracker: '13', label: 'Collections on every save',
+    description: 'Pick or create collections whenever you save a venue: from a link, screenshots, pasted text or typed in, even while it is still being found. Quick Find asks right after saving.' },
+  { key: 'addToPlan', category: 'Save and plan', tracker: '16', label: 'Add to an existing plan',
+    description: 'A new place shared to the app can go into a plan you already have, or a new one.' },
+  { key: 'editPlanBeforeShare', category: 'Quick Share', tracker: '17', label: 'Edit the plan before sharing',
+    description: "Create plan and Share opens the plan's name, date, time and place first. Nothing is sent until you've checked them." },
+  { key: 'currentEvents', category: 'Events', tracker: '14', label: 'Happening now first',
+    description: 'Events on right now show at the top, and only move to past events once they have ended. With no finish time, an event counts as ended at the end of its day.' },
+  { key: 'customNav', category: 'Menu', tracker: '15', label: 'Choose the bottom menu',
+    description: 'Tick the pages to show in the phone menu, put them in your own order and give them your own names.' },
+  { key: 'sideMenu', category: 'Menu', tracker: '15', label: 'Side menu',
+    description: 'A menu button at the top left opens a side menu with the pages you tick.' },
 ];
+
+/** The pages either menu can show (tracker 15), in the phone menu's usual order. */
+export const NAV_PAGES = [
+  { id: 'friends', label: 'Friends' },
+  { id: 'planner', label: 'Create plans' },
+  { id: 'events', label: 'Calendar' },
+  { id: 'home', label: 'Home' },
+  { id: 'quickfind', label: 'Quick Find' },
+  { id: 'venues', label: 'Saved' },
+  { id: 'settings', label: 'Settings' },
+] as const;
+export type NavPage = (typeof NAV_PAGES)[number]['id'];
+/** One page: your name for it (blank keeps the usual one), and which menus show it. The list's order is the menus' order. */
+export type NavItem = { id: NavPage; label: string; bottom: boolean; side: boolean };
+export const NAV_NAME_MAX = 14;
+export const DEFAULT_NAV: NavItem[] = NAV_PAGES.map(({ id }) => ({ id, label: '', bottom: true, side: true }));
+
+/** Every page exactly once, whatever was stored: unknown ones are dropped and missing ones join at the end. */
+function cleanNav(value: unknown): NavItem[] {
+  const items: NavItem[] = [];
+  for (const raw of Array.isArray(value) ? value as Partial<NavItem>[] : []) {
+    const page = NAV_PAGES.find(({ id }) => id === raw?.id);
+    if (!page || items.some(item => item.id === page.id)) continue;
+    items.push({ id: page.id, label: typeof raw.label === 'string' ? raw.label.slice(0, NAV_NAME_MAX) : '', bottom: raw.bottom !== false, side: raw.side !== false });
+  }
+  return [...items, ...DEFAULT_NAV.filter(({ id }) => !items.some(item => item.id === id))];
+}
+
+/** The pages for one menu, named. Undefined when its toggle is off, or nothing is ticked: the usual menu stays. */
+export function menuPages(settings: MdSettings, menu: 'bottom' | 'side'): { id: NavPage; label?: string }[] | undefined {
+  if (!isOn(settings, menu === 'bottom' ? 'customNav' : 'sideMenu')) return undefined;
+  const pages = settings.nav.filter(item => item[menu]).map(({ id, label }) => ({ id, label: label.trim() || undefined }));
+  return pages.length ? pages : undefined;
+}
 
 /** What the middle button can open (tracker 8). */
 export type QuickAction = 'quickFind' | 'saveLink' | 'uploadImage' | 'takePhoto' | 'pasteText' | 'createPlan' | 'quickEvent';
@@ -84,9 +136,13 @@ export type MdSettings = {
   layouts: QuickShareLayout[];
   /** Tracker 8: what the middle button opens, when 'customQuickButton' is on. */
   quickButton: QuickAction[];
+  /** Tracker 15: the menus' pages, order and names. */
+  nav: NavItem[];
+  /** Tracker 1: the master switch is off. Every other setting is kept for when it is turned back on. */
+  paused: boolean;
 };
 
-export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [] };
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -107,7 +163,7 @@ export function cleanSettings(value: unknown): MdSettings {
     .map(item => ({ id: item.id.slice(0, 64), name: item.name.trim().slice(0, 40) || 'Layout', template: item.template.slice(0, 1000) }));
   const ids = QUICK_ACTIONS.map(action => action.id) as string[];
   const quickButton = (Array.isArray(input.quickButton) ? input.quickButton : []).filter((id): id is QuickAction => ids.includes(id as string));
-  return { features, layouts, quickButton: [...new Set(quickButton)] };
+  return { features, layouts, quickButton: [...new Set(quickButton)], nav: cleanNav(input.nav), paused: input.paused === true };
 }
 
 /** Every layout in order: the default first, then your own. */
@@ -180,7 +236,8 @@ export function useMdSettings(owner: string | undefined) {
   return { settings, update, error };
 }
 
-export const isOn = (settings: MdSettings, key: MdFeatureKey): boolean => settings.features[key] === true;
+/** Whether a feature works right now: switched on, and the master switch is not off. */
+export const isOn = (settings: MdSettings, key: MdFeatureKey): boolean => !settings.paused && settings.features[key] === true;
 
 /** Export: plain JSON, the same on staging and production, so it can be restored on either. */
 export function exportSettings(settings: MdSettings): string {
