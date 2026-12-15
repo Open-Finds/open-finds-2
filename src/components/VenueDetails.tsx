@@ -3,6 +3,7 @@ import { AddressCheck } from './AddressCheck';
 import { AlsoLike } from './AlsoLike';
 import { FriendsRatings } from './FriendsRatings';
 import { PlanIcon } from './PlanIcon';
+import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
@@ -87,6 +88,7 @@ export function VenueDetails({
   const [rateError, setRateError] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
+  const { sharing } = useActivitySharing();
   const category = categoryOf(venue);
   const CategoryIcon = CATEGORY_ICONS[category];
   const source = linkHref(venue.link);
@@ -232,7 +234,9 @@ export function VenueDetails({
                       <p className="text-small text-muted-foreground">Only you can see this.</p>
                       <button type="button" disabled={rating} onClick={() => saveRating({ rating_shared: true })} className="btn-outline btn-sm">Share with friends</button>
                     </div>
-                    : <p className="text-small text-muted-foreground">Your friends can see this. Nobody else can.</p>}
+                    : <p className="text-small text-muted-foreground">{sharing === false ? 'Your activity is private, so only you can see this.'
+                      : venue.activity_hidden ? 'You hid this place from friends, so only you can see this.'
+                      : 'Your friends can see this. Nobody else can.'}</p>}
                   <div role="group" aria-labelledby="your-rating" className="mt-2 flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((value) => (
                       <button key={value} type="button" disabled={rating} onClick={() => rate(value)}

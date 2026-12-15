@@ -214,6 +214,8 @@ Creates a Supabase client with a custom `safeStorage` wrapper around `localStora
 | `declineFriendRequest(friendshipId)` | Sets friendship status to declined |
 | `removeFriend(friendshipId)` | Deletes the friendship record |
 | `fetchFriends()` | Returns all accepted friends for the current user |
+| `fetchFriendsActivity(after?)` | A page of accepted friends' saves and visits (`friends_activity`); never notes, links or free-typed tags |
+| `fetchActivitySharing()` / `saveActivitySharing(userId, sharing)` | Whether friends see mine; null means not told yet, so nothing is shared |
 | `fetchPendingFriendRequests()` | Returns incoming pending friend requests |
 | `fetchOutgoingFriendRequests()` | Returns outgoing pending friend requests |
 
@@ -466,7 +468,7 @@ Lists all upcoming and canceled plans. Clicking a plan opens the dashboard.
 Manage saved venues. Add venues via link extraction or manual entry. Organize into collections. Edit/delete venues. View on Google Maps.
 
 ### `Friends.tsx` — Social
-Search users by username, send/accept/decline friend requests, view friends list.
+Activity (friends' saves and visits, my sharing switch, hide one place), Friends (search, requests, list) and Groups (shared collections). Sharing is on by default, but nothing shows until the person has seen `ActivityNotice`.
 
 ### `Notifications.tsx` — Notification Center
 View and manage notifications (friend requests, friend acceptances, RSVPs). Mark individual or all as read.
