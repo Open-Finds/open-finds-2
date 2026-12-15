@@ -481,6 +481,10 @@ export type SavedVenue = {
   rating: number | null;
   /** Friends can see the rating. False for ratings given before 15 Dec 2026, when they were private. */
   rating_shared?: boolean;
+  /** "Hide" on the Friends page: friends never see this one. */
+  activity_hidden?: boolean;
+  /** When Mark visited was pressed, set by the database. Empty for visits before 16 Dec 2026. */
+  visited_at?: string | null;
   /** From Google Places, looked up once (venue-photo). */
   photo_url?: string | null;
   photo_checked_at?: string | null;
@@ -1304,7 +1308,7 @@ export async function deleteSavedVenue(id: string) {
 
 export async function updateSavedVenue(
   id: string,
-  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'rating_shared' | 'lat' | 'lon'>>
+  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'rating_shared' | 'activity_hidden' | 'lat' | 'lon'>>
 ) {
   const { data, error } = await supabase
     .from('saved_venues')
@@ -1326,6 +1330,44 @@ export async function fetchFriendsRatings(venueId: string): Promise<FriendRating
   const { data, error } = await supabase.rpc('friends_ratings', { p_id: venueId });
   if (error) throw error;
   return (data ?? []) as FriendRating[];
+}
+
+/** A friend's save or visit. `item_id` is only a key for the list: it does not open the friend's venue. */
+export type FriendActivity = {
+  item_id: string; user_id: string; display_name: string;
+  kind: 'saved' | 'visited';
+  happened_at: string;
+  /** False for a visit from before visit dates were kept: happened_at is then when it was saved. */
+  dated: boolean;
+  /** The shared venue, when there is one. */
+  place_id: string | null;
+  name: string; address: string; type: VenueType; lat: number | null; lon: number | null;
+  tags: string[]; photo_url: string | null; rating: number | null;
+  /** I already have this place. */
+  is_mine: boolean;
+};
+export const ACTIVITY_PAGE = 30;
+
+/** My accepted friends' saves and visits, newest first; pass the last one shown for the next page. */
+export async function fetchFriendsActivity(after?: FriendActivity): Promise<FriendActivity[]> {
+  const { data, error } = await supabase.rpc('friends_activity', {
+    p_before: after?.happened_at ?? null, p_before_item: after?.item_id ?? null, p_limit: ACTIVITY_PAGE,
+  });
+  if (error) throw error;
+  return (data ?? []) as FriendActivity[];
+}
+
+/** Whether friends see my saves and visits. Null: I haven't been told about it yet, so they see nothing. */
+export async function fetchActivitySharing(): Promise<boolean | null> {
+  const { data, error } = await supabase.from('activity_sharing').select('sharing').maybeSingle();
+  if (error) throw error;
+  return (data as { sharing: boolean } | null)?.sharing ?? null;
+}
+
+export async function saveActivitySharing(userId: string, sharing: boolean): Promise<void> {
+  const { error } = await supabase.from('activity_sharing')
+    .upsert({ user_id: userId, sharing, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 export async function updateSavedVenueCoords(id: string, lat: number, lon: number): Promise<void> {

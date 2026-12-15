@@ -178,7 +178,7 @@ export function HomeDashboard({
 
           <section className="reference-recommendations" aria-labelledby="ready-title">
             <div className="reference-section-heading">
-              <h2 id="ready-title" className="reference-stroke">Ready when you are</h2>
+              <h2 id="ready-title"><span className="reference-stroke">Ready</span> when you are</h2>
               <button type="button" onClick={onVenues}>All venues ({venues.length}) <ChevronRight size={15} aria-hidden /></button>
             </div>
             {favouriteError && <p role="alert" className="mb-2 text-small text-destructive-text">Could not update the favourite. Try again.</p>}
