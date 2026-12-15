@@ -41,6 +41,8 @@ type MetaResult = {
   keywords?: string | null;
   /** An Instagram carousel's slide pictures (Instagram's own image links), for AI Save's slide reading. */
   slides?: string[];
+  /** The accounts that shared an Instagram collab post together, poster first. Absent when one account posted it. */
+  accounts?: string[];
 };
 
 /** Hosts Instagram serves post pictures from. Nothing else is ever passed on. */
@@ -68,6 +70,20 @@ export function carouselSlides(html: string | null | undefined): string[] {
     if (slides.length >= MAX_SLIDES) break;
   }
   return slides;
+}
+
+/**
+ * The accounts named on an Instagram collab post ("eunicexplores and aperitivosyd"), from its public embed page, in
+ * the order shown. A venue often shares a creator's post this way while the caption never names it. Empty when one
+ * account posted it. Read from the post's header only, never from the caption or the rest of the page.
+ */
+export function collabAccounts(html: string | null | undefined): string[] {
+  const row = html?.match(/<div\b[^>]*class=["']CollabUsernameRow["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+  if (!row) return [];
+  const names = [...row.matchAll(/<span\b[^>]*class=["']UsernameText\b[^"']*["'][^>]*>\s*([A-Za-z0-9._]{2,30})\s*<\/span>/gi)]
+    .map(([, name]) => name.toLowerCase());
+  const accounts = [...new Set(names)].slice(0, 5);
+  return accounts.length > 1 ? accounts : [];
 }
 
 /**
@@ -458,6 +474,8 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
 
     // A carousel's slide pictures, from the same embed page (no extra request).
     let slides: string[] = [];
+    // The accounts of a collab post, from that page too.
+    let accounts: string[] = [];
 
     // The public caption embed often has the caption when the Reel page serves a login shell.
     if (platform === "instagram" && (contentType === "post" || contentType === "reel")) {
@@ -465,13 +483,14 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       if (shortcode) {
         const embed = await fetchWithHeaders("https://www.instagram.com/p/" + shortcode + "/embed/captioned/", false);
         slides = carouselSlides(embed);
+        accounts = collabAccounts(embed);
         const captionHtml = embed?.match(/<div\b[^>]*class=["']Caption["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
         const caption = captionHtml ? extractMeta(captionHtml).rawText?.slice(0, 1200) : null;
         if (caption) {
           stageLog("extract-venue-meta", "extract", started, "caption_embed", {
-            platform, content: contentType, caption_chars: caption.length, has_handle: !!handle, slides: slides.length,
+            platform, content: contentType, caption_chars: caption.length, has_handle: !!handle, slides: slides.length, accounts: accounts.length,
           });
-          return json(req, { platform, contentType, url: target, handle, ogDescription: caption, fetched: true, ...(slides.length ? { slides } : {}) });
+          return json(req, { platform, contentType, url: target, handle, ogDescription: caption, fetched: true, ...(slides.length ? { slides } : {}), ...(accounts.length ? { accounts } : {}) });
         }
       }
     }
@@ -608,6 +627,7 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       location: platform === "tiktok" ? tiktokLocation(html) : null,
       keywords: meta.keywords,
       ...(slides.length ? { slides } : {}),
+      ...(accounts.length ? { accounts } : {}),
     };
 
     stageLog("extract-venue-meta", "extract", started, finalOgDescription ? "ok" : "no_caption", {
