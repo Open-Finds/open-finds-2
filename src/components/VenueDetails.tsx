@@ -187,7 +187,7 @@ export function VenueDetails({
               </div>
 
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
-                <span className="reference-stroke">{venue.name}</span>
+                {venue.name}
               </DialogPrimitive.Title>
               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
                 <span className="inline-flex items-center gap-1.5"><MapPin size={19} className="text-info" aria-hidden />{area}</span>
