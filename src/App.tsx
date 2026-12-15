@@ -12,6 +12,7 @@ import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
 import { FriendsPage } from './pages/Friends';
+import { ActivityNotice } from './components/ActivityNotice';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
 import { QuickFind } from './components/QuickFind';
@@ -533,6 +534,7 @@ function AppInner() {
       {sidePages && <MdSideMenu pages={sidePages} current={view === 'discover' ? 'planner' : view}
         onChoose={id => id === 'quickfind' ? shellProps.onQuickFind() : shellProps.onMenu(id)} />}
       {tourActive && !incomingShare && <GuidedTour initialDietary={dietaryPreferences} onFinish={finishTour} />}
+      {!tourActive && !incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
       {!tourActive && <PendingVenuePlan onPlan={planFromShare} />}
       {!tourActive && Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} onOpenPlan={openDashboard} />}
       <div key={view === 'home' ? `home-${homeResetKey}` : view} className={`animate-slide-${slideDir}`}>
@@ -547,7 +549,7 @@ function AppInner() {
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} currentFirst={isOn(mdSettings, 'currentEvents')} />
         ) : view === 'friends' ? (
-          <FriendsPage />
+          <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')} onFriends={() => switchView('friends')} />
         ) : (

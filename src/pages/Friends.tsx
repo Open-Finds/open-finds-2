@@ -14,21 +14,28 @@ import { navigate } from '../lib/router';
 import { APP_URL, copyToClipboard } from '../lib/invite';
 import { useAuth } from '../context/AuthContext';
 import { ShareCollectionModal } from '../components/ShareCollectionModal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FriendsActivity } from '../components/FriendsActivity';
+import { PersonInitial } from '../components/PersonInitial';
+import { checkActivitySharing } from '../lib/activitySharing';
+import type { SharedVenue } from '../lib/aiSave';
 import { LoadError } from '../components/LoadError';
 import { hasCached, useCachedState } from '../lib/cache';
 
 // Friend groups were replaced by group collections (client, 2026-10-05): a
 // group is now a shared collection that everyone in it can add venues to.
-type Tab = 'friends' | 'collections';
-const TAB_LABELS: Record<Tab, string> = { friends: 'Friends', collections: 'Group Collections' };
+type Tab = 'activity' | 'friends' | 'collections';
+const TAB_LABELS: Record<Tab, string> = { activity: 'Activity', friends: 'Friends', collections: 'Groups' };
 
 /** One of my collections, with how many friends it's shared with. */
 type MyCollection = Collection & { memberCount: number };
 
-export function FriendsPage() {
+export function FriendsPage({ onPlan, unreadCount, onNotifications, onSettings }: {
+  onPlan: (venue: SharedVenue) => void; unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
+}) {
   const [inviteStatus, setInviteStatus] = useState('');
   const inviteApp = async () => { try { if (navigator.share) await navigator.share({ title: 'The Unsaved', text: 'Good plans need good company. Join me on The Unsaved.', url: APP_URL }); else setInviteStatus(await copyToClipboard(APP_URL) ? 'App invitation link copied. Friends are added only after an accepted request.' : 'Copy this app link: ' + APP_URL); } catch { setInviteStatus('Sharing was cancelled. No friend request was sent.'); } };
-  const [tab, setTab] = useState<Tab>('friends');
+  const [tab, setTab] = useState<Tab>('activity');
   const { session } = useAuth();
   const currentUserId = session?.user.id;
 
@@ -44,6 +51,7 @@ export function FriendsPage() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<FriendWithProfile | null>(null);
 
   // Group collections state
   const [mine, setMine] = useCachedState<MyCollection[]>('friends:my-collections', []);
@@ -131,6 +139,8 @@ export function FriendsPage() {
     try {
       await acceptFriendRequest(friendshipId);
       await loadFriends();
+      // A first friend: time to tell them their saves will show.
+      if (currentUserId) void checkActivitySharing(currentUserId);
     } catch { /* ignore */ } finally {
       setActionLoading(null);
     }
@@ -140,17 +150,6 @@ export function FriendsPage() {
     setActionLoading(friendshipId);
     try {
       await declineFriendRequest(friendshipId);
-      await loadFriends();
-    } catch { /* ignore */ } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const handleRemoveFriend = async (friendshipId: string) => {
-    if (!window.confirm('Remove this friend?')) return;
-    setActionLoading(friendshipId);
-    try {
-      await removeFriend(friendshipId);
       await loadFriends();
     } catch { /* ignore */ } finally {
       setActionLoading(null);
@@ -193,24 +192,34 @@ export function FriendsPage() {
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <PageTitle className="mb-2">Your friends</PageTitle><p className="mb-5 text-small text-muted-foreground">{friends.filter((f) => f.status === 'accepted').length} friends connected</p><button className="btn-primary mb-4" onClick={inviteApp}><UserPlus size={17} />Invite friends</button>{inviteStatus && <p role="status" className="mb-4 text-small text-primary-text">{inviteStatus}</p>}
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <PageTitle>Your friends</PageTitle>
+            <p className="mt-1 text-sm tabular-nums text-muted-foreground">{acceptedFriends.length} {acceptedFriends.length === 1 ? 'friend' : 'friends'} connected</p>
+          </div>
+          {tab !== 'collections' && <button type="button" className="btn-primary btn-sm shrink-0" onClick={inviteApp}><UserPlus size={17} aria-hidden />Invite friends</button>}
+        </div>
+        {inviteStatus && <p role="status" className="mt-3 text-small text-primary-text">{inviteStatus}</p>}
 
         {/* Tab switcher */}
-        <div className="mb-6 flex min-h-11 gap-1 rounded-md bg-muted p-1" role="tablist">
-          {(['friends', 'collections'] as Tab[]).map((t) => (
+        <div className="mb-4 mt-5 flex min-h-11 gap-1 rounded-md bg-muted p-1" role="tablist">
+          {(['activity', 'friends', 'collections'] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               role="tab"
               aria-selected={tab === t}
-              className={`text-small flex-1 rounded-sm border px-4 transition-colors ${
+              className={`text-small flex-1 rounded-sm border px-2 transition-colors ${
                 tab === t ? 'border-border bg-card text-foreground shadow-1' : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
             >
-              {TAB_LABELS[t]}
+              {TAB_LABELS[t]}{t === 'friends' && pendingIncoming.length > 0 && <span className="ml-1.5 inline-grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground" aria-label={`${pendingIncoming.length} friend requests`}>{pendingIncoming.length}</span>}
             </button>
           ))}
         </div>
+
+        {tab === 'activity' && currentUserId && <FriendsActivity friendIds={acceptedFriends.map((f) => f.user_id).sort().join()} userId={currentUserId} hasFriends={acceptedFriends.length > 0}
+          onInvite={inviteApp} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
 
         {/* ── FRIENDS TAB ── */}
         {tab === 'friends' && (
@@ -223,7 +232,8 @@ export function FriendsPage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by name or username..."
+                  aria-label="Find a friend"
+                  placeholder="Search by name or username"
                   className="w-full rounded-md border border-input bg-card dark:bg-background py-3.5 pl-11 pr-4 text-foreground placeholder:text-muted-foreground outline-none transition-all focus:border-ring"
                 />
                 {searching && (
@@ -276,30 +286,29 @@ export function FriendsPage() {
             {/* Pending incoming */}
             {pendingIncoming.length > 0 && (
               <div>
-                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Friend Requests ({pendingIncoming.length})
-                </h2>
+                <div className="reference-section-heading"><h2><span className="reference-stroke">Wants</span> to be friends ({pendingIncoming.length})</h2></div>
                 <div className="listing-grid">
                   {pendingIncoming.map((f) => (
-                    <div key={f.friendship_id} className="flex items-center justify-between rounded-lg border border-border bg-card p-4">
-                      <div>
+                    <div key={f.friendship_id} className="flow-box flex items-center gap-3 border border-border bg-card p-4">
+                      <PersonInitial name={f.display_name} />
+                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <p className="font-semibold text-foreground">{f.display_name}</p>
-                        <p className="text-sm text-muted-foreground">@{f.username}</p>
+                        {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
                       </div>
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleAccept(f.friendship_id)}
                           disabled={actionLoading === f.friendship_id}
-                          className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all active:scale-90 disabled:opacity-50"
-                          aria-label="Accept"
+                          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all active:scale-90 disabled:opacity-50"
+                          aria-label={`Accept ${f.display_name}`}
                         >
                           <Check size={17} />
                         </button>
                         <button
                           onClick={() => handleDecline(f.friendship_id)}
                           disabled={actionLoading === f.friendship_id}
-                          className="flex h-9 w-9 items-center justify-center rounded-full border border-destructive-text/30 text-destructive-text transition-all active:scale-90 hover:bg-destructive-soft disabled:opacity-50"
-                          aria-label="Decline"
+                          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-destructive-text transition-all active:scale-90 hover:bg-destructive-soft disabled:opacity-50"
+                          aria-label={`Decline ${f.display_name}`}
                         >
                           <X size={17} />
                         </button>
@@ -312,9 +321,7 @@ export function FriendsPage() {
 
             {/* Accepted friends */}
             <div>
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                Your Friends ({acceptedFriends.length})
-              </h2>
+              <div className="reference-section-heading"><h2><span className="reference-stroke">Connected</span> with you ({acceptedFriends.length})</h2></div>
               {friendsLoading ? (
                 <p className="text-sm text-muted-foreground">Loading...</p>
               ) : friendsFailed && friends.length === 0 ? (
@@ -327,16 +334,16 @@ export function FriendsPage() {
               ) : (
                 <div className="listing-grid">
                   {acceptedFriends.map((f) => (
-                    <div key={f.friendship_id} className="flex items-center justify-between rounded-lg border border-border bg-card p-4">
-                      <div>
+                    <div key={f.friendship_id} className="adventure-card flow-box flex items-center gap-3 border border-border bg-card p-4">
+                      <PersonInitial name={f.display_name} />
+                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <p className="font-semibold text-foreground">{f.display_name}</p>
-                        <p className="text-sm text-muted-foreground">@{f.username}</p>
+                        {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
                       </div>
                       <button
-                        onClick={() => handleRemoveFriend(f.friendship_id)}
-                        disabled={actionLoading === f.friendship_id}
-                        className="flex h-9 w-9 items-center justify-center rounded-full text-destructive-text transition-all active:scale-90 hover:bg-destructive-soft hover:text-destructive-text disabled:opacity-50"
-                        aria-label="Remove friend"
+                        onClick={() => setRemoving(f)}
+                        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-destructive-text transition-all active:scale-90 hover:bg-destructive-soft"
+                        aria-label={`Remove ${f.display_name}`}
                       >
                         <UserMinus size={17} />
                       </button>
@@ -349,15 +356,14 @@ export function FriendsPage() {
             {/* Pending outgoing */}
             {pendingOutgoing.length > 0 && (
               <div>
-                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Pending Requests ({pendingOutgoing.length})
-                </h2>
+                <div className="reference-section-heading"><h2><span className="reference-stroke">Waiting</span> for an answer ({pendingOutgoing.length})</h2></div>
                 <div className="listing-grid">
                   {pendingOutgoing.map((f) => (
-                    <div key={f.friendship_id} className="flex items-center justify-between rounded-lg border border-border bg-card p-4 opacity-70">
-                      <div>
+                    <div key={f.friendship_id} className="flex items-center gap-3 rounded-lg border border-border bg-card p-4">
+                      <PersonInitial name={f.display_name} />
+                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <p className="font-semibold text-foreground">{f.display_name}</p>
-                        <p className="text-sm text-muted-foreground">@{f.username}</p>
+                        {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
                       </div>
                       <span className="text-sm text-warning">Waiting...</span>
                     </div>
@@ -458,9 +464,7 @@ export function FriendsPage() {
                 {/* My collections nobody else is in yet: one tap makes them a group collection. */}
                 {mine.some((c) => c.memberCount === 0) && (
                   <div>
-                    <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Your other collections
-                    </h2>
+                    <div className="reference-section-heading"><h2><span className="reference-stroke">Your</span> other collections</h2></div>
                     <div className="listing-grid">
                       {mine.filter((c) => c.memberCount === 0).map((c) => (
                         <div key={c.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
@@ -488,6 +492,9 @@ export function FriendsPage() {
             )}
           </div>
         )}
+        <ConfirmDialog open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}
+          title={removing ? `Remove ${removing.display_name}?` : ''} body="You will stop seeing each other's saves, visits and ratings." confirm="Remove friend"
+          onConfirm={async () => { if (removing) { await removeFriend(removing.friendship_id); await loadFriends(); } }} />
       </div>
     </div>
   );
