@@ -189,15 +189,17 @@ export function VenueDetails({
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
                 {venue.name}
               </DialogPrimitive.Title>
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
-                <span className="inline-flex items-center gap-1.5"><MapPin size={19} className="text-info" aria-hidden />{area}</span>
-                <span aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
-                {owned && <span className="ml-auto inline-flex items-center">
-                  <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>
-                  {onDeleted && <button type="button" onClick={() => setRemoving(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-destructive-text hover:bg-destructive-soft"><Trash2 size={16} />Remove</button>}
-                </span>}
-              </p>
+              {/* The icons keep their place at the end of the line: a long suburb wraps beside them, never under. */}
+              <div className="mt-2 flex items-start gap-2">
+                <p className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
+                  <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin size={19} className="shrink-0 text-info" aria-hidden /><span>{area}<span aria-hidden>{' ·'}</span></span></span>
+                  <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="shrink-0 text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
+                </p>
+                {owned && <div className="-mr-2 flex shrink-0 items-center">
+                  <button type="button" aria-label="Edit" title="Edit" onClick={() => setEditing(true)} className="grid size-11 place-items-center rounded-full text-info hover:bg-info-soft"><Pencil size={19} aria-hidden /></button>
+                  {onDeleted && <button type="button" aria-label="Remove" title="Remove" onClick={() => setRemoving(true)} className="grid size-11 place-items-center rounded-full text-destructive-text hover:bg-destructive-soft"><Trash2 size={19} aria-hidden /></button>}
+                </div>}
+              </div>
               {!notice && checkAddress && addressUnchecked(venue) && <AddressCheck key={`${venue.id}-${venue.address}`} venueId={venue.id} owned={owned} signedIn={signedIn} onLoginRequired={() => onLoginRequired?.(null)} />}
               {notice && <p className="mt-3 flex items-start gap-2 rounded-md bg-warning-soft px-4 py-3 text-small"><AlertTriangle size={18} aria-hidden className="shrink-0" />{notice}</p>}
               {owned && venue.personal_note && <p className="mt-3 text-body text-muted-foreground">{venue.personal_note}</p>}

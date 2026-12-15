@@ -148,3 +148,12 @@ it('shows the venue name without the orange underline', () => {
   const title = screen.getByRole('heading', { name: 'Hercules Cafe' });
   expect(title.querySelector('.reference-stroke')).toBeNull();
 });
+it('keeps Edit and Remove as icons beside the suburb, not on a line of their own', () => {
+  render(<VenueDetails venue={someoneElses} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} onDeleted={vi.fn()} />);
+  const edit = screen.getByRole('button', { name: 'Edit' });
+  const remove = screen.getByRole('button', { name: 'Remove' });
+  expect(edit).toHaveTextContent('');
+  expect(remove).toHaveTextContent('');
+  expect(edit.parentElement).toBe(remove.parentElement);
+  expect(edit.parentElement?.previousElementSibling).toHaveTextContent('Ashfield, NSW');
+});
