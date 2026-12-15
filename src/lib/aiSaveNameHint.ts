@@ -7,6 +7,7 @@
  *   - none: null, and AI Save carries on as before (the AI with web search).
  * The account's handle is used only when the AI read no name at all, and its places are only ever offered, never
  * confirmed, because a handle is often the creator ("kei_eats"), not the venue.
+ * The same goes for a name read only from a collab post's accounts: with no suburb to check it against, it is offered.
  * One free-to-the-user Google search per attempt (rate-limited by resolve-place). No AI call.
  */
 import { searchGooglePlaces, type GooglePlaceChoice } from './apiKeys';
@@ -23,6 +24,12 @@ export type NameHintResult = { venue: SharedVenue } | { choices: ExtractedVenueI
 /** "boulangeriedesaigon" or "@b_side.cafe" read as words Google understands. */
 function handleWords(handle: string): string {
   return handle.replace(/^@+/, '').replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Whether the name comes only from an account that shared a collab post: the caption never says it. */
+function onlyFromAccounts(name: string, meta: VenueExtractionProgress['metadata']): boolean {
+  const wanted = key(name);
+  return !!meta?.accounts?.some(account => key(account).includes(wanted)) && !key(meta.ogDescription ?? '').includes(wanted);
 }
 
 /** What to search: the one venue name the AI read, else the account's handle. Null when there is nothing usable. */
@@ -61,7 +68,7 @@ export async function findByName(candidates: ExtractedVenueItem[], identificatio
   const matches = (await searchGooglePlaces(hint.name, attemptId, near)).filter(place => sameName(hint.name, place));
   if (!matches.length) return null;
   const read = candidates[0];
-  if (matches.length === 1 && !hint.fromHandle) {
+  if (matches.length === 1 && !hint.fromHandle && !onlyFromAccounts(hint.name, identification?.metadata)) {
     const [place] = matches;
     return { venue: {
       name: place.name, address: place.address, type: place.type ?? read?.type ?? 'food', link,
