@@ -479,6 +479,8 @@ export type SavedVenue = {
   visited: boolean;
   personal_note: string | null;
   rating: number | null;
+  /** Friends can see the rating. False for ratings given before 15 Dec 2026, when they were private. */
+  rating_shared?: boolean;
   /** From Google Places, looked up once (venue-photo). */
   photo_url?: string | null;
   photo_checked_at?: string | null;
@@ -1302,7 +1304,7 @@ export async function deleteSavedVenue(id: string) {
 
 export async function updateSavedVenue(
   id: string,
-  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'lat' | 'lon'>>
+  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'rating_shared' | 'lat' | 'lon'>>
 ) {
   const { data, error } = await supabase
     .from('saved_venues')
@@ -1313,6 +1315,17 @@ export async function updateSavedVenue(
   if (error?.code === DUPLICATE_VENUE_CODE) throw new Error(DUPLICATE_VENUE_MESSAGE);
   if (error) throw error;
   return data as SavedVenue;
+}
+
+export type FriendRating = { user_id: string; display_name: string; rating: number };
+
+/** My accepted friends' ratings for this place. Takes a saved venue's id or a shared venue's. */
+export async function fetchFriendsRatings(venueId: string): Promise<FriendRating[]> {
+  // Quick Find results carry a made-up id until they are saved.
+  if (!/^[0-9a-f-]{36}$/i.test(venueId)) return [];
+  const { data, error } = await supabase.rpc('friends_ratings', { p_id: venueId });
+  if (error) throw error;
+  return (data ?? []) as FriendRating[];
 }
 
 export async function updateSavedVenueCoords(id: string, lat: number, lon: number): Promise<void> {
