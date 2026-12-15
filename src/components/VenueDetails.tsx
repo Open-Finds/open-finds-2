@@ -219,15 +219,17 @@ export function VenueDetails({
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
 
-              <section aria-labelledby="glance" className={`${panel} mt-4 p-4`}>
-                <h2 id="glance" className="text-heading font-bold">At a glance</h2>
-                <dl className={`mt-3 grid ${owned ? 'grid-cols-4' : 'grid-cols-2'} divide-x divide-border text-center`}>
-                  <div className="min-w-0 px-1"><dt className="sr-only">Category</dt><dd className="flex flex-col items-center gap-1 text-small"><CategoryIcon size={20} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</dd></div>
-                  <div className="min-w-0 px-1"><dt className="sr-only">Area</dt><dd className="flex flex-col items-center gap-1 text-small [overflow-wrap:anywhere]"><MapPin size={20} className="text-info" aria-hidden />{area}</dd></div>
-                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Your rating</dt><dd className="flex flex-col items-center gap-1 text-small tabular-nums"><Star size={20} className="text-info" aria-hidden fill={venue.rating ? 'currentColor' : 'none'} />{venue.rating ? `${venue.rating}/5` : 'Not rated'}</dd></div>}
-                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} className={venue.visited ? undefined : 'text-info'} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>}
-                </dl>
-              </section>
+              {/* Yours only: for anyone else it would just repeat the category under the name. */}
+              {owned && (
+                <section aria-labelledby="glance" className={`${panel} mt-4 p-4`}>
+                  <h2 id="glance" className="text-heading font-bold">At a glance</h2>
+                  <dl className="mt-3 grid grid-cols-3 divide-x divide-border text-center">
+                    <div className="min-w-0 px-1"><dt className="sr-only">Category</dt><dd className="flex flex-col items-center gap-1 text-small"><CategoryIcon size={20} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</dd></div>
+                    <div className="min-w-0 px-1"><dt className="sr-only">Your rating</dt><dd className="flex flex-col items-center gap-1 text-small tabular-nums"><Star size={20} className="text-info" aria-hidden fill={venue.rating ? 'currentColor' : 'none'} />{venue.rating ? `${venue.rating}/5` : 'Not rated'}</dd></div>
+                    <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} className={venue.visited ? undefined : 'text-info'} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>
+                  </dl>
+                </section>
+              )}
 
               {owned && (
                 <section aria-labelledby="your-rating" className={`${panel} mt-4 p-4`}>
