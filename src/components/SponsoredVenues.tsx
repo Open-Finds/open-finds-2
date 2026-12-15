@@ -228,7 +228,7 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
 
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-foreground">{venue.business_name}</DialogTitle>
           <DialogDescription className="flex items-start gap-1"><MapPin size={14} className="mt-0.5 shrink-0 text-muted-foreground" /> {venue.address}</DialogDescription>

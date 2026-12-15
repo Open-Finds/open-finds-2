@@ -1,0 +1,219 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), positions: vi.fn(), savePositions: vi.fn(), rename: vi.fn(), del: vi.fn(), leave: vi.fn(), members: vi.fn(), deleteVenue: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
+vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
+vi.mock('../lib/geolocation', async (real) => ({ ...(await real<typeof import('../lib/geolocation')>()), locateUser: mocks.locate }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, subscriptionTier: 'free', premiumUnlocked: false }) }));
+vi.mock('../lib/supabase', () => ({
+  fetchSavedVenues: mocks.saved, fetchCollections: mocks.collections, fetchAllCollectionMemberships: mocks.memberships, fetchCollectionLastAdded: mocks.added, fetchCollectionPositions: mocks.positions, saveCollectionPositions: mocks.savePositions,
+  createCollection: mocks.create, renameCollection: mocks.rename, deleteCollection: mocks.del,
+  addVenueToCollection: vi.fn(), removeVenueFromCollection: vi.fn(),
+  fetchCollectionVenues: async () => [], fetchCollectionMembers: mocks.members, removeCollectionMember: mocks.leave,
+  insertSavedVenue: vi.fn(), updateSavedVenueCoords: vi.fn(), updateSavedVenue: vi.fn(), deleteSavedVenue: mocks.deleteVenue, hasPremium: () => false,
+}));
+vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
+vi.mock('../components/ScreenshotPicker', () => ({ ScreenshotPicker: () => null }));
+vi.mock('../components/ShareCollectionModal', () => ({ ShareCollectionModal: () => null }));
+vi.mock('../components/VenueDetails', () => ({ VenueDetails: () => null }));
+import { VenuesPage } from './Venues';
+import { resetCacheForTests } from '../lib/cache';
+import { GeolocationFailure } from '../lib/geolocation';
+
+const venue = (id: string, name: string, created: string, lat: number | null, lon: number | null, tags: string[] = [], type = 'food') => ({
+  id, name, address: `1 Main St, ${name} NSW 2000, Australia`, type, tags, link: null, lat, lon, user_id: 'me', visited: false,
+  personal_note: null, rating: null, collection: null, created_at: created, photo_url: null, photo_checked_at: null });
+const saves = [
+  venue('a', 'Parramatta Grill', '2026-12-01T00:00:00Z', -33.815, 151.0),
+  venue('b', 'City Pho', '2026-12-03T00:00:00Z', -33.868, 151.209, ['vegan']),
+  venue('c', 'Mystery Bar', '2026-12-04T00:00:00Z', null, null, [], 'bar'),
+  venue('d', 'Newcastle Cafe', '2026-12-02T00:00:00Z', -32.93, 151.78, ['halal']),
+];
+
+beforeEach(() => {
+  localStorage.clear();
+  resetCacheForTests();
+  mocks.saved.mockReset().mockResolvedValue(saves);
+  mocks.collections.mockReset().mockResolvedValue([{ id: 'col1', name: 'Date nights', user_id: 'me', created_at: '' }]);
+  mocks.added.mockReset().mockResolvedValue({});
+  mocks.positions.mockReset().mockResolvedValue({});
+  mocks.savePositions.mockReset().mockResolvedValue(undefined);
+  mocks.rename.mockReset().mockResolvedValue(undefined);
+  mocks.del.mockReset().mockResolvedValue(undefined);
+  mocks.leave.mockReset().mockResolvedValue(undefined);
+  mocks.members.mockReset().mockResolvedValue([]);
+  mocks.deleteVenue.mockReset().mockResolvedValue(undefined);
+  mocks.memberships.mockReset().mockResolvedValue({ b: ['col1'] });
+  mocks.create.mockReset().mockResolvedValue({ id: 'col2', name: 'Brunch', user_id: 'me', created_at: '' });
+  mocks.geocode.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
+  mocks.locate.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
+});
+
+const page = () => render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} />);
+// The venue buttons only, not each row's Edit and Remove.
+const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
+  .filter((b) => !/^(Edit|Remove) /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
+const order = () => names().map((t) => saves.find((s) => t.startsWith(s.name))?.id);
+
+it('lists newest first, and remembers the view picked', async () => {
+  page();
+  await waitFor(() => expect(order()).toEqual(['c', 'b', 'd', 'a']));
+  await userEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+  expect(screen.getByRole('button', { name: 'Grid view' })).toHaveAttribute('aria-pressed', 'true');
+  expect(JSON.parse(localStorage.getItem('unsaved:saved-venues-view')!)).toEqual({ sort: 'newest', view: 'grid' });
+});
+
+it('sorts closest from the phone, shows the distance, and puts venues with no location at the bottom', async () => {
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'closest', view: 'list' }));
+  page();
+  await waitFor(() => expect(order()).toEqual(['b', 'a', 'd']));
+  expect(screen.getByText(/Distances from your location/)).toBeInTheDocument();
+  expect(screen.getAllByRole('list')[0]).toHaveTextContent('City Pho');
+  expect(screen.getAllByRole('list')[0]).toHaveTextContent(/\d+ m|\d km/);
+  const noLocation = screen.getByRole('region', { name: 'No location' });
+  expect(noLocation).toHaveTextContent('Mystery Bar');
+});
+
+it('asks for a suburb when location is refused', async () => {
+  mocks.locate.mockRejectedValue(new GeolocationFailure('denied', 'Location permission denied. Enter a suburb or postcode instead.'));
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'furthest', view: 'list' }));
+  page();
+  const box = await screen.findByLabelText('Suburb or postcode');
+  await userEvent.type(box, 'Newtown');
+  await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+  await waitFor(() => expect(mocks.geocode).toHaveBeenCalledWith('Newtown'));
+  await waitFor(() => expect(order()).toEqual(['d', 'a', 'b']));
+  expect(screen.getByText(/Distances from Newtown/)).toBeInTheDocument();
+});
+
+it('filters by dietary need in the filter window, offering only tags in use', async () => {
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Filter venues' }));
+  const dietary = within(dialog.getByRole('group', { name: 'Dietary' }));
+  expect(dietary.getAllByRole('button').map((b) => b.textContent)).toEqual(['Vegan', 'Halal']);
+  await userEvent.click(dietary.getByRole('button', { name: 'Vegan' }));
+  await userEvent.click(dialog.getByRole('button', { name: 'Show 1 venue' }));
+  expect(order()).toEqual(['b']);
+  expect(screen.getByRole('button', { name: 'Filters, 1 on' })).toBeInTheDocument();
+});
+
+it('shows collections as tabs and makes a new one from the All collections window', async () => {
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  const tabs = within(screen.getByRole('group', { name: 'Collections' }));
+  await userEvent.click(tabs.getByRole('button', { name: /Date nights/ }));
+  expect(order()).toEqual(['b']);
+  await userEvent.click(tabs.getByRole('button', { name: /^All \d/ }));
+  expect(order()).toHaveLength(4);
+  await userEvent.click(screen.getByRole('button', { name: /All collections/ }));
+  const all = within(await screen.findByRole('dialog', { name: 'Collections' }));
+  await userEvent.click(all.getByRole('button', { name: 'New collection' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'New collection' }));
+  await userEvent.type(dialog.getByLabelText('Name'), 'Brunch');
+  await userEvent.click(dialog.getByRole('button', { name: 'Create collection' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('Brunch'));
+  expect(await tabs.findByRole('button', { name: /^Brunch\s*\d/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+const openWindow = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: /All collections/ }));
+  return within(await screen.findByRole('dialog', { name: 'Collections' }));
+};
+const rowNames = (all: ReturnType<typeof within>) =>
+  within(all.getByRole('list', { name: 'All collections' })).getAllByRole('button', { pressed: false }).map((b) => b.textContent?.replace(/\d+$/, '').trim());
+const cols = [
+  { id: 'cz', name: 'Zoo', user_id: 'me', created_at: '2026-12-01T00:00:00Z' },
+  { id: 'ca', name: 'Apple', user_id: 'me', created_at: '2026-11-01T00:00:00Z' },
+  { id: 'cf', name: 'Friend list', user_id: 'sam', created_at: '2026-10-01T00:00:00Z' },
+];
+
+it('sorts the window A to Z, by most saved, and in a custom order saved to the account', async () => {
+  mocks.collections.mockResolvedValue(cols);
+  mocks.memberships.mockResolvedValue({ a: ['ca'], b: ['ca', 'cf'], c: ['ca'] });
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  const all = await openWindow();
+  expect(rowNames(all)).toEqual(['Zoo', 'Apple', expect.stringContaining('Friend list')]);
+  await userEvent.click(all.getByRole('radio', { name: 'A–Z' }));
+  expect(rowNames(all)).toEqual(['Apple', expect.stringContaining('Friend list'), 'Zoo']);
+  await userEvent.click(all.getByRole('radio', { name: 'Most saved' }));
+  expect(rowNames(all)[0]).toBe('Apple');
+  await userEvent.click(all.getByRole('radio', { name: 'Custom' }));
+  // Keyboard stands in for dragging: Zoo moves below Apple, and the order is saved.
+  all.getByRole('button', { name: /Move Zoo/ }).focus();
+  await userEvent.keyboard('{ArrowDown}');
+  await waitFor(() => expect(mocks.savePositions).toHaveBeenCalledWith(['ca', 'cz', 'cf']));
+  expect(localStorage.getItem('unsaved:collections-sort')).toBe('custom');
+});
+
+it('renames in place, and deletes or leaves only after a confirmation window', async () => {
+  mocks.collections.mockResolvedValue(cols);
+  mocks.members.mockImplementation(async (id: string) => (id === 'cz' ? [{ user_id: 'mia', display_name: 'Mia', username: null, added_at: '' }] : []));
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  const all = await openWindow();
+  expect(await all.findByText('with Mia')).toBeInTheDocument();
+  expect(all.queryByRole('button', { name: 'Delete Friend list' })).not.toBeInTheDocument();
+
+  // Escape cancels a rename and keeps the window open.
+  await userEvent.click(all.getByRole('button', { name: 'Rename Zoo' }));
+  await userEvent.keyboard('{Escape}');
+  expect(screen.getByRole('dialog', { name: 'Collections' })).toBeInTheDocument();
+  expect(all.queryByLabelText('Collection name')).not.toBeInTheDocument();
+  await userEvent.click(all.getByRole('button', { name: 'Rename Zoo' }));
+  const box = all.getByLabelText('Collection name');
+  await userEvent.clear(box);
+  await userEvent.type(box, 'Zoo trips{Enter}');
+  await waitFor(() => expect(mocks.rename).toHaveBeenCalledWith('cz', 'Zoo trips'));
+
+  await userEvent.click(all.getByRole('button', { name: 'Delete Apple' }));
+  const sure = within(await screen.findByRole('dialog', { name: 'Delete “Apple”?' }));
+  expect(mocks.del).not.toHaveBeenCalled();
+  await userEvent.click(sure.getByRole('button', { name: 'Delete collection' }));
+  await waitFor(() => expect(mocks.del).toHaveBeenCalledWith('ca'));
+
+  await userEvent.click(all.getByRole('button', { name: 'Leave' }));
+  const leave = within(await screen.findByRole('dialog', { name: 'Leave “Friend list”?' }));
+  await userEvent.click(leave.getByRole('button', { name: 'Leave collection' }));
+  await waitFor(() => expect(mocks.leave).toHaveBeenCalledWith('cf', 'me'));
+});
+
+it('opens Save Venues as a window instead of a form above the list', async () => {
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  expect(screen.queryByText('Or enter the venue manually')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /Save Venues/ }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Save a venue' }));
+  expect(dialog.getByText('Or enter the venue manually')).toBeInTheDocument();
+});
+
+it('your venues have a pencil (the edit window) and a bin (the remove window) in list view', async () => {
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit City Pho' }));
+  const edit = within(await screen.findByRole('dialog', { name: 'Edit venue' }));
+  expect(edit.getByDisplayValue('City Pho')).toBeInTheDocument();
+  await userEvent.click(edit.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit venue' })).not.toBeInTheDocument());
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove City Pho' }));
+  const sure = within(await screen.findByRole('dialog', { name: 'Remove “City Pho”?' }));
+  await userEvent.click(sure.getByRole('button', { name: 'Remove venue' }));
+  await waitFor(() => expect(mocks.deleteVenue).toHaveBeenCalledWith('b'));
+  await waitFor(() => expect(order()).toEqual(['c', 'd', 'a']));
+});
+
+it('grid view has the buttons too; photos view does not', async () => {
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view: 'grid' }));
+  const first = page();
+  expect(await screen.findByRole('button', { name: 'Remove City Pho' })).toBeInTheDocument();
+  first.unmount();
+  resetCacheForTests();
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view: 'photo' }));
+  page();
+  expect(await screen.findByRole('button', { name: 'City Pho' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove City Pho' })).not.toBeInTheDocument();
+});

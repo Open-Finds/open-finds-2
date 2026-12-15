@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddressCheck } from './AddressCheck';
 import { AlsoLike } from './AlsoLike';
+import { FriendsRatings } from './FriendsRatings';
 import { PlanIcon } from './PlanIcon';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag,
+  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
 } from 'lucide-react';
 import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
+import { RemoveVenueDialog } from './ConfirmDialog';
 import { SavedVenueCard } from './SavedVenueCard';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { linkHref } from '../lib/links';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -22,6 +24,7 @@ import { SaveVenueSheet } from './SaveVenueSheet';
 import type { VenueAction } from '../lib/pendingVenue';
 import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
+import { ignoreMenu } from '../lib/menuTouch';
 
 const pill = 'inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-body font-bold transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:border-border dark:shadow-none';
@@ -78,6 +81,8 @@ export function VenueDetails({
   const [shared, setShared] = useState(false);
   const [showDock, setShowDock] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Remove asks in the same window as everywhere else (founder, 14 Dec).
+  const [removing, setRemoving] = useState(false);
   const [rating, setRating] = useState(false);
   const [rateError, setRateError] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -122,12 +127,16 @@ export function VenueDetails({
       if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
-  // Tapping the current rating again clears it. Private to the owner for now.
-  const rate = async (value: number) => {
+  const saveRating = async (updates: { rating?: number | null; rating_shared: boolean }) => {
     setRating(true); setRateError(false);
-    try { onSaved(await updateSavedVenue(venue.id, { rating: venue.rating === value ? null : value })); }
+    try { onSaved(await updateSavedVenue(venue.id, updates)); }
     catch { setRateError(true); }
     finally { setRating(false); }
+  };
+  // Tapping the current rating again clears it. Friends see every rating given from here.
+  const rate = (value: number) => {
+    const cleared = venue.rating === value;
+    return saveRating({ rating: cleared ? null : value, rating_shared: !cleared });
   };
   const toggleVisited = async () => {
     setBusy(true); setError('');
@@ -161,9 +170,10 @@ export function VenueDetails({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content aria-describedby={undefined} data-back={asPage ? 'page' : undefined}
           onOpenAutoFocus={(e) => { e.preventDefault(); scroller.current?.focus(); }}
+          onInteractOutside={ignoreMenu}
           className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
-            <div className="mx-auto w-full max-w-2xl px-4 pb-32 pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
+            <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
               <header className="flex min-h-16 items-center gap-2">
                 <DialogPrimitive.Close className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Back">
                   <ChevronLeft size={24} />
@@ -182,14 +192,19 @@ export function VenueDetails({
               </div>
 
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
-                <span className="reference-stroke">{venue.name}</span>
+                {venue.name}
               </DialogPrimitive.Title>
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
-                <span className="inline-flex items-center gap-1.5"><MapPin size={19} className="text-info" aria-hidden />{area}</span>
-                <span aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
-                {owned && <button type="button" onClick={() => setEditing(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small font-semibold text-info hover:bg-info-soft"><Pencil size={16} />Edit</button>}
-              </p>
+              {/* The icons keep their place at the end of the line: a long suburb wraps beside them, never under. */}
+              <div className="mt-2 flex items-start gap-2">
+                <p className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
+                  <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin size={19} className="shrink-0 text-info" aria-hidden /><span>{area}<span aria-hidden>{' ·'}</span></span></span>
+                  <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="shrink-0 text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
+                </p>
+                {owned && <div className="-mr-2 flex shrink-0 items-center">
+                  <button type="button" aria-label="Edit" title="Edit" onClick={() => setEditing(true)} className="grid size-11 place-items-center rounded-full text-info hover:bg-info-soft"><Pencil size={19} aria-hidden /></button>
+                  {onDeleted && <button type="button" aria-label="Remove" title="Remove" onClick={() => setRemoving(true)} className="grid size-11 place-items-center rounded-full text-destructive-text hover:bg-destructive-soft"><Trash2 size={19} aria-hidden /></button>}
+                </div>}
+              </div>
               {!notice && checkAddress && addressUnchecked(venue) && <AddressCheck key={`${venue.id}-${venue.address}`} venueId={venue.id} owned={owned} signedIn={signedIn} onLoginRequired={() => onLoginRequired?.(null)} />}
               {notice && <p className="mt-3 flex items-start gap-2 rounded-md bg-warning-soft px-4 py-3 text-small"><AlertTriangle size={18} aria-hidden className="shrink-0" />{notice}</p>}
               {owned && venue.personal_note && <p className="mt-3 text-body text-muted-foreground">{venue.personal_note}</p>}
@@ -209,20 +224,15 @@ export function VenueDetails({
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
 
-              <section aria-labelledby="glance" className={`${panel} mt-4 p-4`}>
-                <h2 id="glance" className="text-heading font-bold">At a glance</h2>
-                <dl className={`mt-3 grid ${owned ? 'grid-cols-4' : 'grid-cols-2'} divide-x divide-border text-center`}>
-                  <div className="min-w-0 px-1"><dt className="sr-only">Category</dt><dd className="flex flex-col items-center gap-1 text-small"><CategoryIcon size={20} className="text-info" aria-hidden />{CATEGORY_SHORT[category]}</dd></div>
-                  <div className="min-w-0 px-1"><dt className="sr-only">Area</dt><dd className="flex flex-col items-center gap-1 text-small [overflow-wrap:anywhere]"><MapPin size={20} className="text-info" aria-hidden />{area}</dd></div>
-                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Your rating</dt><dd className="flex flex-col items-center gap-1 text-small tabular-nums"><Star size={20} className="text-info" aria-hidden fill={venue.rating ? 'currentColor' : 'none'} />{venue.rating ? `${venue.rating}/5` : 'Not rated'}</dd></div>}
-                  {owned && <div className="min-w-0 px-1"><dt className="sr-only">Visited</dt><dd className={`flex flex-col items-center gap-1 text-small ${venue.visited ? 'text-success' : ''}`}><Check size={20} className={venue.visited ? undefined : 'text-info'} aria-hidden />{venue.visited ? 'Been here' : 'Not yet'}</dd></div>}
-                </dl>
-              </section>
-
               {owned && (
                 <section aria-labelledby="your-rating" className={`${panel} mt-4 p-4`}>
                   <h2 id="your-rating" className="text-heading font-bold">Your rating</h2>
-                  <p className="text-small text-muted-foreground">Only you can see this.</p>
+                  {venue.rating && !venue.rating_shared
+                    ? <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-small text-muted-foreground">Only you can see this.</p>
+                      <button type="button" disabled={rating} onClick={() => saveRating({ rating_shared: true })} className="btn-outline btn-sm">Share with friends</button>
+                    </div>
+                    : <p className="text-small text-muted-foreground">Your friends can see this. Nobody else can.</p>}
                   <div role="group" aria-labelledby="your-rating" className="mt-2 flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((value) => (
                       <button key={value} type="button" disabled={rating} onClick={() => rate(value)}
@@ -234,8 +244,10 @@ export function VenueDetails({
                     <span className="ml-2 text-small tabular-nums text-muted-foreground">{venue.rating ? `${venue.rating}/5` : 'Tap to rate'}</span>
                   </div>
                   {rateError && <p role="alert" className="mt-2 text-small text-destructive-text">Your rating could not be saved. Please try again.</p>}
+                  <FriendsRatings venueId={venue.id} owned />
                 </section>
               )}
+              {!owned && signedIn && <FriendsRatings venueId={venue.id} owned={false} />}
 
               <a href={mapsLink} target="_blank" rel="noopener noreferrer" aria-label={`View ${venue.name} on Google Maps`}
                 className={`${panel} relative mt-4 block h-36 overflow-hidden`}>
@@ -268,18 +280,19 @@ export function VenueDetails({
 
           {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
           <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-10 h-[env(safe-area-inset-top,0px)] bg-background" />
-          {owned && <Sheet open={editing} onOpenChange={(open) => !open && setEditing(false)}>
-            <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
-              <SheetHeader><SheetTitle>Edit venue</SheetTitle><SheetDescription>Changes update your saved venues.</SheetDescription></SheetHeader>
+          {owned && <Dialog open={editing} onOpenChange={(open) => !open && setEditing(false)}>
+            <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
+              <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>
               {editing && <SavedVenueCard venue={venue} isEditing onEditStart={() => {}} onEditEnd={() => setEditing(false)} onSaved={onSaved}
                 collections={collections} venueCollectionIds={venueCollectionIds} onToggleCollection={onToggleCollection}
                 onDeleted={onDeleted && ((id) => { setEditing(false); onDeleted(id); })} />}
-            </SheetContent>
-          </Sheet>}
+            </div></DialogContent>
+          </Dialog>}
+          {owned && onDeleted && <RemoveVenueDialog venue={removing ? venue : null} onOpenChange={setRemoving} onRemoved={(id) => { setRemoving(false); onDeleted(id); }} />}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}
-            className={`fixed inset-x-0 bottom-0 border-t border-border bg-background/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 transition-transform duration-200 motion-reduce:transition-none ${showDock ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
+            className={`venue-dock fixed inset-x-0 bottom-0 border-t border-border bg-background/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 transition-transform duration-200 motion-reduce:transition-none ${showDock ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
             <div className="mx-auto max-w-2xl">{mainActions(true)}</div>
           </div>
         </DialogPrimitive.Content>

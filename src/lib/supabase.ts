@@ -479,6 +479,8 @@ export type SavedVenue = {
   visited: boolean;
   personal_note: string | null;
   rating: number | null;
+  /** Friends can see the rating. False for ratings given before 15 Dec 2026, when they were private. */
+  rating_shared?: boolean;
   /** From Google Places, looked up once (venue-photo). */
   photo_url?: string | null;
   photo_checked_at?: string | null;
@@ -1302,7 +1304,7 @@ export async function deleteSavedVenue(id: string) {
 
 export async function updateSavedVenue(
   id: string,
-  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'lat' | 'lon'>>
+  updates: Partial<Pick<SavedVenue, 'name' | 'address' | 'type' | 'tags' | 'collection' | 'visited' | 'personal_note' | 'rating' | 'rating_shared' | 'lat' | 'lon'>>
 ) {
   const { data, error } = await supabase
     .from('saved_venues')
@@ -1313,6 +1315,17 @@ export async function updateSavedVenue(
   if (error?.code === DUPLICATE_VENUE_CODE) throw new Error(DUPLICATE_VENUE_MESSAGE);
   if (error) throw error;
   return data as SavedVenue;
+}
+
+export type FriendRating = { user_id: string; display_name: string; rating: number };
+
+/** My accepted friends' ratings for this place. Takes a saved venue's id or a shared venue's. */
+export async function fetchFriendsRatings(venueId: string): Promise<FriendRating[]> {
+  // Quick Find results carry a made-up id until they are saved.
+  if (!/^[0-9a-f-]{36}$/i.test(venueId)) return [];
+  const { data, error } = await supabase.rpc('friends_ratings', { p_id: venueId });
+  if (error) throw error;
+  return (data ?? []) as FriendRating[];
 }
 
 export async function updateSavedVenueCoords(id: string, lat: number, lon: number): Promise<void> {
@@ -1470,6 +1483,39 @@ export async function fetchAllCollectionMemberships(): Promise<Record<string, st
     map[vid].push(row.collection_id as string);
   }
   return map;
+}
+
+/** When a venue was last added to each collection, for ordering them (founder, 14 Dec: most recently added to first). */
+export async function fetchCollectionLastAdded(): Promise<Record<string, string>> {
+  const { data, error } = await supabase
+    .from('collection_venues')
+    .select('collection_id, created_at');
+  if (error) throw error;
+  const latest: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const id = row.collection_id as string;
+    const at = row.created_at as string;
+    if (!latest[id] || at > latest[id]) latest[id] = at;
+  }
+  return latest;
+}
+
+/** The person's own drag-to-reorder order for collections (collection_positions, 14 Dec): id → place, 0 first. */
+export async function fetchCollectionPositions(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from('collection_positions').select('collection_id, position');
+  if (error) throw error;
+  const out: Record<string, number> = {};
+  for (const row of data ?? []) out[row.collection_id as string] = row.position as number;
+  return out;
+}
+
+/** Saves the whole custom order: the first id is place 0. Each row is the signed-in person's own (RLS). */
+export async function saveCollectionPositions(ids: string[]): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error('Sign in required');
+  const rows = ids.map((collection_id, position) => ({ user_id: session.user.id, collection_id, position, updated_at: new Date().toISOString() }));
+  const { error } = await supabase.from('collection_positions').upsert(rows, { onConflict: 'user_id,collection_id' });
+  if (error) throw error;
 }
 
 /* ── Guest name (for discovering confirmed plans without an account) ── */

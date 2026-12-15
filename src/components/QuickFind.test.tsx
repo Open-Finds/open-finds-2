@@ -1,6 +1,6 @@
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
@@ -79,7 +79,7 @@ describe('QuickFind overlay', () => {
     await within(mine).findByRole('heading', { name: 'Closer Diner' });
     await user.click(within(mine).getByRole('button', { name: 'Another' }));
     expect(within(mine).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Categories' }));
+    await user.click(screen.getByRole('button', { name: 'Change search' }));
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
     expect(mocks.search).toHaveBeenCalledTimes(1);
   });
@@ -189,25 +189,18 @@ describe('QuickFind overlay', () => {
     }
   });
 
-  it('closes by sliding down, with a hint and no X button', () => {
+  it('is a window with an X, and no slide-down hint', async () => {
     const onClose = vi.fn();
     render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    expect(screen.getByText('Slide down to close')).toBeInTheDocument();
-    expect(document.querySelector('.lucide-x')).toBeNull();
-    const grab = screen.getByTestId('quick-find-grab');
-    fireEvent.pointerDown(grab, { button: 0, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(grab, { clientY: 120, pointerId: 1 });
-    fireEvent.pointerUp(grab, { clientY: 120, pointerId: 1 });
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.pointerDown(grab, { button: 0, clientY: 100, pointerId: 2 });
-    fireEvent.pointerMove(grab, { clientY: 260, pointerId: 2 });
-    fireEvent.pointerUp(grab, { clientY: 260, pointerId: 2 });
+    expect(screen.queryByText(/slide down/i)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a Close button for screen readers', () => {
-    render(<QuickFind open onClose={vi.fn()} userId="me" onPlan={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('sr-only');
+  it('opens without the keyboard: the suburb box waits for a tap (regression)', async () => {
+    show();
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
+    expect(screen.getByLabelText('Suburb or postcode')).not.toHaveFocus();
   });
 
   it('Plan it on the Google card hands the new place to the planner (regression: only the saved card had it)', async () => {
@@ -386,42 +379,44 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
   });
 
-  it('fills the space under the categories with your saves near the chosen area; tapping one opens it', async () => {
+  it('opens with the pop-up first, without your latest saved venues; picking closes it and shows the result on the page (founder, 12 Dec)', async () => {
     const user = userEvent.setup();
-    mocks.search.mockResolvedValueOnce([{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.87, lon: 151.21 }]);
     show();
-    expect(await screen.findByRole('heading', { name: 'Your latest saved venues' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown{Enter}');
-    const row = await screen.findByRole('region', { name: 'Your saved venues near Newtown' });
-    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Open Sweet Spot', 'Open Closer Diner', 'Open Old Faithful']);
-    await user.click(within(row).getByRole('button', { name: 'Open Sweet Spot' }));
-    expect(screen.getByRole('dialog', { name: 'Venue page Sweet Spot' })).toBeInTheDocument();
+    const popup = screen.getByRole('dialog', { name: 'Quick Find' });
+    expect(screen.queryByText(/Your latest saved venues|Your saved venues near/)).toBeNull();
+    expect(within(popup).getByRole('button', { name: /^Food$/ })).toBeInTheDocument();
+    await user.click(within(popup).getByRole('button', { name: /^Food$/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const page = screen.getByRole('region', { name: 'Quick Find' });
+    expect(await within(page).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(within(page).getByRole('heading', { level: 1, name: /Food near you/ })).toBeInTheDocument();
+    // Change search brings the pop-up back; closing it keeps the result.
+    await user.click(within(page).getByRole('button', { name: 'Change search' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Quick Find' })).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(page).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
   });
 
-  it('See more opens your saved venues searching for the place chosen here', async () => {
+  it('closing the pop-up before picking leaves Quick Find, like Create plans', async () => {
     const user = userEvent.setup();
-    const onSeeSaved = vi.fn();
-    mocks.search.mockResolvedValueOnce([{ name: 'Sydney', address: 'Sydney NSW, Australia', lat: -33.87, lon: 151.21 }]);
-    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} onSeeSaved={onSeeSaved} />);
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Sydney{Enter}');
-    const row = await screen.findByRole('region', { name: 'Your saved venues near Sydney' });
-    await user.click(within(row).getByRole('button', { name: /See more/ }));
-    expect(onSeeSaved).toHaveBeenCalledWith('Sydney');
+    const onClose = vi.fn();
+    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
+    await user.click(within(screen.getByRole('dialog', { name: 'Quick Find' })).getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('the page is not a pop-up, so the menu wheel works over it', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    const page = screen.getByRole('region', { name: 'Quick Find' });
+    expect(page.closest('[role=dialog]')).toBeNull();
+    expect(document.body.style.pointerEvents).not.toBe('none');
   });
 
   it('fits its content instead of always filling the screen', () => {
     show();
     expect(screen.getByRole('dialog').className.split(/\s+/)).not.toContain('h-[92dvh]');
-  });
-
-  it('makes every card in the saves row the same size', async () => {
-    show();
-    const row = await screen.findByRole('region', { name: 'Your latest saved venues' });
-    for (const card of within(row).getAllByRole('button', { name: /^Open / })) {
-      expect(card.className).toContain('h-full');
-      expect(card.closest('li')!.className).toContain('flex');
-      expect(card.querySelector('.line-clamp-2')!.className).toContain('min-h-[2.5rem]');
-    }
   });
 
   it('starts finding the suburb while you type, so tapping a category needs just the one search', async () => {
@@ -452,17 +447,27 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('runs the Quick Save loading ring round the overlay (not the card) while searching', async () => {
+  it('runs a loading ring on each card on its own (founder, 12 Dec), not one round both', async () => {
     const user = userEvent.setup();
     let finish: (v: unknown) => void = () => {};
     mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
     show();
     await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const ring = await screen.findByRole('progressbar', { name: 'Quick Find progress' });
-    expect(within(screen.getByRole('region', { name: 'New from Google' })).queryByRole('progressbar')).toBeNull();
-    expect(ring.parentElement).toBe(screen.getByRole('dialog'));
+    expect(await within(screen.getByRole('region', { name: 'New from Google' })).findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
+    expect(screen.queryByText(/One of yours, one new/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change search' })).toHaveClass('btn-add');
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.lastElementChild?.tagName.toLowerCase()).toBe('svg'); // the category icon sits after "… near you"
+    // While loading: no saved venue yet and no coloured card edges (founder, 14 Dec).
+    const mine = screen.getByRole('region', { name: 'From your saved places' });
+    expect(within(mine).queryByRole('heading')).toBeNull();
+    expect(mine).not.toHaveClass('flow-box');
     finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
-    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(within(mine).getByRole('heading')).toBeInTheDocument();
+    expect(mine).toHaveClass('flow-box');
+    expect(screen.getByRole('region', { name: 'New from Google' })).toHaveClass('flow-box');
   });
 
   it('runs the ring while finding your location', async () => {

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { setPlanPassword } from '../lib/supabase';
 import { passwordProblem } from '../lib/eventEdit';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { popupWindow } from './ui/popup';
 
 /**
  * Pops up when the host switches an event to private (founder, 8 Dec), so
@@ -24,7 +23,7 @@ export function EventPasswordDialog({ planId, open, onClose }: { planId: string;
     finally { setBusy(false); }
   };
   return <Dialog open={open} onOpenChange={(v) => { if (!v && !busy) close(); }}>
-    <DialogContent className={`sm:max-w-sm ${popupWindow}`}>
+    <DialogContent className="sm:max-w-sm">
       <DialogHeader>
         <DialogTitle>Event password</DialogTitle>
         <DialogDescription>People without the app open the link with it. Friends you invite in the app don't need it. Change it any time with the pencil on the date card.</DialogDescription>

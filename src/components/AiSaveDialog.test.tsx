@@ -49,15 +49,8 @@ describe('Shared venue actions', () => {
   beforeEach(() => vi.resetAllMocks());
 
   it.each([
-    ['the swipe line, tapped', () => { fireEvent.click(screen.getByRole('button', { name: 'Swipe down to close' })); }],
-    ['the X on wide screens', () => { fireEvent.click(screen.getByRole('button', { name: 'Close' })); }],
+    ['the X', () => { fireEvent.click(screen.getByRole('button', { name: 'Close' })); }],
     ['Escape', () => { fireEvent.keyDown(document.body, { key: 'Escape' }); }],
-    ['a swipe down on the handle', () => {
-      const handle = screen.getByText('Swipe down to close');
-      (handle.closest('.touch-none') as HTMLElement).setPointerCapture = () => {};
-      fireEvent(handle, new MouseEvent('pointerdown', { bubbles: true, clientY: 10 }));
-      fireEvent(handle, new MouseEvent('pointerup', { bubbles: true, clientY: 120 }));
-    }],
   ])('closes with %s once the search is done, without writing', async (_way, closeIt) => {
     const flow = await start();
     await act(async () => closeIt());
@@ -111,7 +104,8 @@ describe('Shared venue actions', () => {
     await searching(onBackground);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(onBackground).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /Swipe down to close/ })).not.toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Close' })).not.toHaveFocus();
+    expect(screen.queryByText(/swipe down/i)).toBeNull();
   });
 
   it('does not notify when the search finished with the screen open', async () => {
@@ -130,9 +124,9 @@ describe('Shared venue actions', () => {
     expect(flow.onClose).not.toHaveBeenCalled();
   });
 
-  it('shows no X on phones', async () => {
+  it('shows the X on phones too', async () => {
     await start();
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('hidden', 'sm:flex');
+    expect(screen.getByRole('button', { name: 'Close' })).not.toHaveClass('hidden');
   });
 
   it('saves explicitly and retries a failed write with the same verified venue', async () => {

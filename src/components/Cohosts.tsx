@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, Plus, X } from 'lucide-react';
-import { useSwipeDown } from '../lib/useSwipeDown';
+import { Check, Plus, X } from 'lucide-react';
 import { addPlanCohost, fetchFriends, fetchPlanCohosts, removePlanCohost, type FriendWithProfile, type PlanCohost } from '../lib/supabase';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from './ui/sheet';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /**
  * Co-hosts on the Event summary (founder, 7 Dec). The host adds in-app friends
@@ -18,8 +17,6 @@ export function Cohosts({ planId, cohosts, isHost, myId, onChange, trailing }: {
   const [friends, setFriends] = useState<FriendWithProfile[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  // Slide down to close, like Quick Find (founder, 7 Dec: no X on pop-ups).
-  const swipe = useSwipeDown(() => setPicking(false));
   const refresh = async () => onChange(await fetchPlanCohosts(planId));
   const openPicker = async () => {
     setError(''); setPicking(true);
@@ -58,14 +55,9 @@ export function Cohosts({ planId, cohosts, isHost, myId, onChange, trailing }: {
       {(isHost || c.user_id === myId) && <button className="btn-ghost btn-sm shrink-0 text-destructive-text" disabled={busy === c.user_id} onClick={() => void remove(c)}
         aria-label={c.user_id === myId ? 'Stop co-hosting this event' : `Remove ${c.display_name} as co-host`}>{c.user_id === myId ? 'Step down' : <X size={16} />}</button>}
     </li>)}</ul></>}
-    <Sheet open={picking} onOpenChange={setPicking}><SheetContent side="bottom" closeButton={false} style={swipe.style} className="pt-2 lg:mx-auto lg:max-w-xl">
-      <div {...swipe.handlers} data-testid="cohost-grab" className="-mx-5 -mt-2 cursor-grab select-none px-5 pt-2 active:cursor-grabbing">
-        <div className="flex flex-col items-center gap-1 pb-3" aria-hidden>
-          <span className="h-1.5 w-12 rounded-full bg-border" />
-          <span className="flex items-center gap-1 text-caption text-muted-foreground"><ChevronDown size={14} />Slide down to close</span>
-        </div>
-        <SheetHeader className="pr-0"><SheetTitle>Add a co-host</SheetTitle><SheetDescription>Co-hosts can change the details and stops. Only you can cancel the event.</SheetDescription></SheetHeader>
-      </div>
+    <Dialog open={picking} onOpenChange={setPicking}><DialogContent>
+      <div className="min-w-0">
+        <DialogHeader><DialogTitle>Add a co-host</DialogTitle><DialogDescription>Co-hosts can change the details and stops. Only you can cancel the event.</DialogDescription></DialogHeader>
       {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
       {friends === null ? <p role="status" className="mt-4 text-small text-muted-foreground">Loading your friends…</p>
         : !available.length ? <p className="mt-4 text-small text-muted-foreground">{friends.length ? 'All your friends are already co-hosts.' : 'Add friends in the app first, then make them co-hosts.'}</p>
@@ -74,6 +66,6 @@ export function Cohosts({ planId, cohosts, isHost, myId, onChange, trailing }: {
             <span className="min-w-0"><span className="block truncate font-medium">{f.display_name}</span>{f.username && <span className="block truncate text-small text-muted-foreground">@{f.username}</span>}</span>
             <span className="shrink-0 text-small text-primary-text">{busy === f.user_id ? 'Adding…' : <span className="inline-flex items-center gap-1"><Check size={14} />Add</span>}</span>
           </button></li>)}</ul>}
-    </SheetContent></Sheet>
+    </div></DialogContent></Dialog>
   </section>;
 }

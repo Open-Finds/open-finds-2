@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, FolderPlus, Loader2 } from 'lucide-react';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from './ui/sheet';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { copyVenueToLibrary, createCollection, fetchCollections, type Collection, type SavedVenue } from '../lib/supabase';
 
 type Source = Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>;
@@ -39,12 +39,13 @@ export function SaveVenueSheet({ venue, onClose, onSaved }: {
 
   const option = 'flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-border px-4 has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
   return (
-    <Sheet open onOpenChange={(open) => !open && !busy && onClose()}>
-      <SheetContent side="bottom" className="lg:mx-auto lg:max-w-2xl">
-        <SheetHeader>
-          <SheetTitle>Save {venue.name}</SheetTitle>
-          <SheetDescription>Add it to your venues, and to a collection if you like.</SheetDescription>
-        </SheetHeader>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <div className="min-w-0">
+        <DialogHeader>
+          <DialogTitle>Save {venue.name}</DialogTitle>
+          <DialogDescription>Add it to your venues, and to a collection if you like.</DialogDescription>
+        </DialogHeader>
         <fieldset className="mt-5 space-y-2">
           <legend className="mb-2 text-label">Collection</legend>
           <label className={option}><input type="radio" name="collection" value="" checked={choice === ''} onChange={() => setChoice('')} className="accent-primary" />No collection</label>
@@ -65,7 +66,8 @@ export function SaveVenueSheet({ venue, onClose, onSaved }: {
         <button type="button" className="btn-primary btn-lg mt-5 w-full" disabled={busy} onClick={save}>
           {busy ? <Loader2 size={18} className="animate-spin" /> : <Bookmark size={18} />}{busy ? 'Saving…' : 'Save venue'}
         </button>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

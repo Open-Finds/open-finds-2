@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SavedVenue } from '../lib/supabase';
 const update = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn() }));
+const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchFriendsRatings: vi.fn().mockResolvedValue([]) }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
-vi.mock('../lib/invite', () => ({ shareOrCopy: share }));
+vi.mock('../lib/invite', () => ({ shareOrCopy: share, APP_URL: 'https://theunsaved.app' }));
 import { VenueDetails } from './VenueDetails';
 it('persists visited status and reports the returned record to the library', async () => {
   const venue = { id: 'v', name: 'Fixture café', address: '1 Test St', type: 'food', tags: [], visited: false } as unknown as SavedVenue;
@@ -86,9 +86,9 @@ it('rates the venue from its page, and tapping the same star clears it', async (
   expect(screen.getByRole('button', { name: '4 out of 5' })).toHaveAttribute('aria-pressed', 'true');
   await userEvent.click(screen.getByRole('button', { name: '2 out of 5' }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ rating: 2 })));
-  expect(update).toHaveBeenCalledWith('r', { rating: 2 });
+  expect(update).toHaveBeenCalledWith('r', { rating: 2, rating_shared: true });
   await userEvent.click(screen.getByRole('button', { name: '4 out of 5' }));
-  expect(update).toHaveBeenLastCalledWith('r', { rating: null });
+  expect(update).toHaveBeenLastCalledWith('r', { rating: null, rating_shared: false });
 });
 
 it('hides the rating from someone else viewing the venue', () => {
@@ -130,4 +130,63 @@ it('goes back through the suggestions that were opened', async () => {
   expect(onClose).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(onClose).toHaveBeenCalledOnce();
+});
+it('the venue page removes your venue only after the same confirmation window', async () => {
+  const venue = { id: 'gone', name: 'Remove me', address: '1 Test St', type: 'food', tags: [], visited: false } as unknown as SavedVenue;
+  api.deleteSavedVenue.mockResolvedValue(undefined);
+  const onDeleted = vi.fn();
+  render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} onDeleted={onDeleted} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  const sure = within(await screen.findByRole('dialog', { name: 'Remove “Remove me”?' }));
+  expect(api.deleteSavedVenue).not.toHaveBeenCalled();
+  await userEvent.click(sure.getByRole('button', { name: 'Remove venue' }));
+  await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('gone'));
+  expect(api.deleteSavedVenue).toHaveBeenCalledWith('gone');
+});
+it('shows the venue name without the orange underline', () => {
+  render(<VenueDetails venue={someoneElses} owned={false} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  const title = screen.getByRole('heading', { name: 'Hercules Cafe' });
+  expect(title.querySelector('.reference-stroke')).toBeNull();
+});
+it('keeps Edit and Remove as icons beside the suburb, not on a line of their own', () => {
+  render(<VenueDetails venue={someoneElses} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} onDeleted={vi.fn()} />);
+  const edit = screen.getByRole('button', { name: 'Edit' });
+  const remove = screen.getByRole('button', { name: 'Remove' });
+  expect(edit).toHaveTextContent('');
+  expect(remove).toHaveTextContent('');
+  expect(edit.parentElement).toBe(remove.parentElement);
+  expect(edit.parentElement?.previousElementSibling).toHaveTextContent('Ashfield, NSW');
+});
+const rated = { id: 'f', name: 'Rated place', address: '1 Test St, Ashfield NSW 2131', type: 'food', tags: [], link: null, visited: false, rating: 4 } as unknown as SavedVenue;
+const callbacks = () => ({ onClose: vi.fn(), onPlan: vi.fn(), onSaved: vi.fn() });
+
+it('shows friends’ ratings under mine', async () => {
+  api.fetchFriendsRatings.mockResolvedValueOnce([{ user_id: 'n', display_name: 'Nelly', rating: 5 }]);
+  render(<VenueDetails venue={{ ...rated, rating_shared: true }} owned {...callbacks()} />);
+  const list = await screen.findByRole('list', { name: 'Friends’ ratings' });
+  expect(list).toHaveTextContent('Nelly5');
+  expect(screen.getByText('Your friends can see this. Nobody else can.')).toBeInTheDocument();
+});
+it('offers to invite friends when none have rated it', async () => {
+  share.mockReset(); share.mockResolvedValue('copied');
+  render(<VenueDetails venue={rated} owned {...callbacks()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+  expect(share).toHaveBeenCalledWith('The Unsaved', expect.any(String), 'https://theunsaved.app');
+  expect(await screen.findByText('App link copied.')).toBeInTheDocument();
+});
+it('a rating from before sharing stays private until its owner shares it', async () => {
+  update.mockReset(); update.mockResolvedValue({ ...rated, rating_shared: true });
+  render(<VenueDetails venue={rated} owned {...callbacks()} />);
+  expect(screen.getByText('Only you can see this.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Share with friends' }));
+  expect(update).toHaveBeenCalledWith('f', { rating_shared: true });
+});
+it('on someone else’s venue, friends’ ratings show only when there are some, and never signed out', async () => {
+  api.fetchFriendsRatings.mockClear();
+  const { unmount } = render(<VenueDetails venue={rated} owned={false} {...callbacks()} />);
+  await waitFor(() => expect(api.fetchFriendsRatings).toHaveBeenCalledWith('f'));
+  expect(screen.queryByRole('button', { name: 'Invite friends' })).not.toBeInTheDocument();
+  unmount(); api.fetchFriendsRatings.mockClear();
+  render(<VenueDetails venue={rated} owned={false} signedIn={false} {...callbacks()} />);
+  expect(api.fetchFriendsRatings).not.toHaveBeenCalled();
 });

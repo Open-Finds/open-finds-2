@@ -28,7 +28,7 @@ import type { SharedVenue } from './lib/aiSave';
 import { GuidedTour } from './components/GuidedTour';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
-import { Bell, Menu } from 'lucide-react';
+import { Bell, Menu, Settings } from 'lucide-react';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
 
@@ -60,22 +60,26 @@ function Shell({
   children,
   view,
   onChangeView,
+  onMenu,
   unreadCount,
   onOpenNotifications,
   isEditingItinerary = false,
   guard,
   inlineNotifications = false,
   onQuickFind,
+  quickFindOpen,
 }: {
   children: React.ReactNode;
   view: View;
   onChangeView: (v: View) => void;
+  onMenu: (v: View) => void;
   unreadCount: number;
   onOpenNotifications: () => void;
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
   inlineNotifications?: boolean;
   onQuickFind: () => void;
+  quickFindOpen: boolean;
 }) {
   return (
     <>
@@ -100,8 +104,8 @@ function Shell({
         )}
       </button>}
 
-      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Menu size={19} /></button>}
-      <MainNavigation view={view} onChange={onChangeView} onQuickFind={onQuickFind} />
+      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Settings size={19} className="lg:hidden" /><Menu size={19} className="hidden lg:block" /></button>}
+      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} />
       {guard}
     </>
   );
@@ -128,6 +132,8 @@ function AppInner() {
   const [pendingPlannerVenue, setPendingPlannerVenue] = useState<PlannerVenue>();
   const [openSave, setOpenSave] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
+  /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
+  const [leaveAiSave, setLeaveAiSave] = useState(0);
   // Quick Find's See more: Saved opens with this search filled in, once.
   const [savedSearch, setSavedSearch] = useState<string | null>(null);
   useEffect(() => { if (view !== 'venues') setSavedSearch(null); }, [view]);
@@ -390,15 +396,17 @@ function AppInner() {
   const shellProps = {
     view,
     onChangeView: switchView,
+    // The menu works over pop-ups, so changing page with it closes the ones that aren't part of a page.
+    onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
     onQuickFind: () => setQuickFind(true),
+    quickFindOpen: quickFind,
     guard: <>
       <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }}
-        onSettings={() => { setQuickFind(false); switchView('settings'); }}
-        onSeeSaved={(search) => { setQuickFind(false); setSavedSearch(search); switchView('venues'); }} />
+        onSettings={() => { setQuickFind(false); switchView('settings'); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
@@ -412,10 +420,10 @@ function AppInner() {
         </DialogContent>
       </Dialog>
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
-        onClose={() => setIncomingShare(null)} onPlan={planFromShare}
+        closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
       {openAiSave && <AiSaveDialog key={openAiSave.link} link={openAiSave.link} sharedText={openAiSave.sharedText} stored={openAiSave}
-        onClose={() => setOpenAiSave(null)}
+        closeRequest={leaveAiSave} onClose={() => setOpenAiSave(null)}
         onPlan={venue => { setOpenAiSave(null); setShowNotifications(false); planFromShare(venue); }}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
     </>,
