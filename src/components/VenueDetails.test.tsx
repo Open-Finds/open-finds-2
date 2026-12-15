@@ -143,3 +143,8 @@ it('the venue page removes your venue only after the same confirmation window', 
   await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('gone'));
   expect(api.deleteSavedVenue).toHaveBeenCalledWith('gone');
 });
+it('shows the venue name without the orange underline', () => {
+  render(<VenueDetails venue={someoneElses} owned={false} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  const title = screen.getByRole('heading', { name: 'Hercules Cafe' });
+  expect(title.querySelector('.reference-stroke')).toBeNull();
+});
