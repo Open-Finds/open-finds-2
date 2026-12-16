@@ -18,7 +18,7 @@ function ProfilePicture({ className }: { className?: string }) {
 }
 
 /**
- * The person's picture at the top right (founder, 16 Dec: it replaced the Settings button, which is in the menu).
+ * The person's picture on Home, to the left of the bell (founder, 16 Dec: it replaced the Settings button, which is in the menu).
  * Opens a small window with their name, where they change the photo. Nothing when signed out.
  */
 export function ProfileButton({ onSettings, className }: { onSettings?: () => void; className?: string }) {

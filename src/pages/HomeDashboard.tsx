@@ -11,7 +11,6 @@ import { LoadError } from '../components/LoadError';
 import { formatTime } from '../lib/time';
 import { isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
-import { HeaderActions } from '../components/HeaderActions';
 import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
@@ -27,13 +26,12 @@ const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
 
 export function HomeDashboard({
-  onPlan, onVenues, onEvent, onEvents, onSettings, onSave, onNotifications, unreadCount,
+  onPlan, onVenues, onEvent, onEvents, onSave, onNotifications, unreadCount,
 }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
   onVenues: () => void;
   onEvent: (id: string) => void;
   onEvents: () => void;
-  onSettings: () => void;
   onSave: () => void;
   onNotifications: () => void;
   unreadCount: number;
@@ -129,11 +127,11 @@ export function HomeDashboard({
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
-        unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
+        unreadCount={unreadCount} onNotifications={onNotifications} />}
 
+      {/* The profile picture and the bell beside it are drawn by the app around the page (App.tsx). */}
       <header className="reference-header">
         <BrandWordmark className="reference-wordmark" />
-        <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
       </header>
 
       <div className="reference-greeting">

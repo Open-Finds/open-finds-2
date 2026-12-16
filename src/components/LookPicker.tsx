@@ -50,7 +50,7 @@ export function AppearanceCard() {
   const [open, setOpen] = useState(false);
   return (
     <details className="mb-6 flow-box border border-border bg-card p-4" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-11 cursor-pointer text-label">Appearance <span className="block text-small font-normal text-muted-foreground">Theme: {look.name}</span></summary>
+      <summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Appearance</span> <span className="block text-small font-normal text-muted-foreground">Theme: {look.name}</span></summary>
       {open && <div className="mt-4 space-y-4"><LookPicker /><ThemeSwitch /></div>}
     </details>
   );

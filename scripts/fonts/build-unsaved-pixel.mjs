@@ -13,15 +13,37 @@ n 00mphhh o 00ehhhe p 00uhhhugg q 00fhhhf11 r 00mpggg s 00ege1u t 88s8896 u 00hh
 const rows = (code) => [...code].map(c => parseInt(c, 32));
 // A glyph is a list of [row, bits]; row 0 is the top of a capital, 6 sits on the line.
 const glyphs = new Map(DRAWN.trim().split(/\s+/).reduce((all, part, i, list) => i % 2 ? [...all, [list[i - 1], rows(part).map((bits, row) => [row, bits])]] : all, []));
-const MARKS = { '\u0301': [2, 4], '\u0300': [8, 4], '\u0302': [4, 10], '\u0308': [10, 0], '\u0303': [13, 22], '\u030a': [4, 4] };
-for (const base of 'aeiounyAEIOUNY') for (const [mark, [top, low]] of Object.entries(MARKS)) {
-  const letter = (base + mark).normalize('NFC');
-  if (letter.length !== 1) continue;
-  const at = base === base.toLowerCase() ? -1 : -3;
-  const body = glyphs.get(base).filter(([row]) => base !== 'i' || row > 1);
-  glyphs.set(letter, [[at, top], [at + 1, low], ...body]);
+// Accents, for Vietnamese, Central and Eastern European, Turkish, Baltic and romanised names. Two rows each, above the letter.
+const ABOVE = { '\u0301': [2, 4], '\u0300': [8, 4], '\u0302': [4, 10], '\u0308': [10, 0], '\u0303': [13, 22], '\u030a': [4, 4],
+  '\u0309': [12, 4], '\u0304': [14, 0], '\u0306': [17, 14], '\u0307': [4, 0], '\u030b': [5, 10], '\u030c': [10, 4] };
+// Below the line: dot, comma, cedilla, ogonek.
+const BELOW = { '\u0323': [0, 4], '\u0326': [0, 4, 8], '\u0327': [4, 8], '\u0328': [4, 6] };
+const HORN = '\u031b';
+// A sixth column, right of the five a letter is drawn in, for a horn or a bar: half of the fifth column's bit.
+const COL5 = 1 / 2;
+const tall = (base) => base === base.toUpperCase();
+function accented(base, marks) {
+  const top = tall(base) ? 0 : 2;
+  const dotted = base === 'i' || base === 'j';
+  const body = glyphs.get(base).filter(([row]) => !(dotted && row < 2 && marks.some(m => ABOVE[m])));
+  let next = ('bdfhklt'.includes(base) ? 0 : top) - 2; // leaves one clear row above the letter
+  for (const mark of marks) {
+    if (mark === HORN) body.push([top - 1, COL5], [top, 1 + COL5]);
+    else if (BELOW[mark]) { const tail = Math.max(7, ...glyphs.get(base).filter(([, bits]) => bits).map(([row]) => row + 1)); BELOW[mark].forEach((bits, i) => body.push([tail + i, bits])); }
+    else { const [high, low] = ABOVE[mark]; body.push([next - 1, high], [next, low]); next -= 2; }
+  }
+  return body;
 }
-for (const base of 'cC') glyphs.set((base + '\u0327').normalize('NFC'), [...glyphs.get(base), [7, 4], [8, 8]]);
+const codes = [[0xc0, 0x17f], [0x1a0, 0x1b0], [0x1cd, 0x1dc], [0x218, 0x21b], [0x1ea0, 0x1ef9]].flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+for (const code of codes) {
+  const letter = String.fromCodePoint(code), [base, ...marks] = letter.normalize('NFD');
+  if (marks.length && glyphs.has(base) && marks.every(m => ABOVE[m] || BELOW[m] || m === HORN)) glyphs.set(letter, accented(base, marks));
+}
+// Letters with a bar or slash, which Unicode does not split.
+const extra = (letter, base, ...pixels) => glyphs.set(letter, [...glyphs.get(base), ...pixels]);
+extra('Đ', 'D', [3, 12]); extra('đ', 'd', [1, 3 + COL5]); extra('Ł', 'L', [2, 4], [3, 8]); extra('ł', 'l', [2, 2], [4, 8]);
+extra('Ø', 'O', [1, 2], [2, 2], [3, 4], [4, 8], [5, 8]); extra('ø', 'o', [3, 2], [4, 4], [5, 8]);
+glyphs.set('ı', glyphs.get('i').filter(([row]) => row > 1));
 
 const PX = 100;
 const u16 = (...n) => { const b = Buffer.alloc(n.length * 2); n.forEach((v, i) => b.writeUInt16BE(v & 0xffff, i * 2)); return b; };
@@ -30,11 +52,14 @@ const pad = (b) => Buffer.concat([b, Buffer.alloc((4 - b.length % 4) % 4)]);
 
 function outline(pixels) {
   const runs = [];
-  let left = 5, right = 0;
-  for (const [row, bits] of pixels) for (let x = 0; x < 5; x++) {
-    if (!(bits >> (4 - x) & 1)) continue;
+  let left = 6, right = 0;
+  // Pixels drawn twice (an accent over a stroke) count once.
+  const grid = new Map();
+  for (const [row, bits] of pixels) grid.set(row, (grid.get(row) ?? 0) | bits * 2);
+  for (const [row, bits] of [...grid].sort((p, q) => p[0] - q[0])) for (let x = 0; x < 6; x++) {
+    if (!(bits >> (5 - x) & 1)) continue;
     const start = x;
-    while (x < 4 && bits >> (3 - x) & 1) x++;
+    while (x < 5 && bits >> (4 - x) & 1) x++;
     runs.push([row, start, x + 1]); left = Math.min(left, start); right = Math.max(right, x + 1);
   }
   if (!runs.length) return { data: Buffer.alloc(0), advance: 4 * PX, points: 0, contours: 0 };

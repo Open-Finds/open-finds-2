@@ -23,7 +23,7 @@ vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 const venue = { id: 'venue-1', name: 'Supper Club', address: '11 Test Street', type: 'food', user_id: 'qa', visited: true, tags: ['casual'] };
 const props = () => ({
   onPlan: vi.fn(), onVenues: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
-  onSettings: vi.fn(), onSave: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
+  onSave: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
 });
 
 beforeEach(() => {
@@ -63,18 +63,13 @@ it('connects dashboard actions to the selected event, venue and navigation', asy
   await userEvent.click(screen.getByRole('button', { name: /Dinner/ }));
   await userEvent.click(screen.getByRole('button', { name: /Upcoming events/ }));
   await userEvent.click(screen.getByRole('button', { name: /All venues/ }));
-  // Settings is in the menu; the top right is the person's picture (founder, 16 Dec).
-  expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Your profile' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Edit name and details' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Notifications, 2 unread' }));
+  // The picture and the bell stand in the app's corner, not in the page (founder, 16 Dec).
+  expect(screen.queryByRole('button', { name: /Your profile|Notifications|Settings/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Plan it at Supper Club' }));
   await userEvent.click(screen.getByRole('button', { name: 'Favourite Supper Club' }));
   expect(actions.onEvent).toHaveBeenCalledWith('event-1');
   expect(actions.onEvents).toHaveBeenCalledOnce();
   expect(actions.onVenues).toHaveBeenCalledOnce();
-  expect(actions.onSettings).toHaveBeenCalledOnce();
-  expect(actions.onNotifications).toHaveBeenCalledOnce();
   expect(actions.onPlan).toHaveBeenCalledWith('saved', venue);
   expect(api.updateSavedVenue).toHaveBeenCalledWith('venue-1', { tags: ['casual', 'Favourite'] });
   expect(screen.getByRole('button', { name: 'Favourite Supper Club' })).toHaveAttribute('aria-pressed', 'true');
