@@ -14,16 +14,20 @@
   --look-scene:url('/brand/looks/paper-scene.webp'); --look-sky:url('/brand/looks/paper-sky.webp'); --look-grain:url('/brand/looks/paper-grain.webp');
   --look-sky-colour:hsl(36 58% 94%);
 }
-[data-look='editorial'] {
-  --background:0 0% 100%; --foreground:0 0% 10%; --card:0 0% 100%; --muted:30 10% 95%; --muted-foreground:0 0% 36%; --accent:30 8% 91%;
-  --border:30 6% 87%; --input:0 0% 52%;
-  --primary:0 0% 11%; --primary-foreground:0 0% 100%; --primary-hover:0 0% 20%; --primary-active:0 0% 4%;
-  --primary-text:18 80% 34%; --primary-soft:28 34% 94%; --primary-soft-foreground:18 62% 26%;
-  --ai:260 50% 46%; --ai-soft:260 40% 95%; --ai-soft-foreground:260 50% 38%;
+[data-look='comic'] {
+  --background:48 100% 96%; --foreground:230 40% 9%; --card:0 0% 100%; --muted:48 62% 89%; --muted-foreground:230 18% 30%; --accent:48 70% 82%;
+  --border:230 14% 62%; --input:230 18% 40%;
+  --primary:48 100% 54%; --primary-foreground:230 40% 9%; --primary-hover:46 100% 50%; --primary-active:44 100% 47%;
+  --primary-text:354 84% 39%; --primary-soft:48 100% 84%; --primary-soft-foreground:354 84% 32%;
+  --ai:262 72% 48%; --ai-soft:262 90% 94%; --ai-soft-foreground:262 72% 38%;
+  --info:212 92% 36%; --info-soft:200 92% 90%;
   --primary-gradient:linear-gradient(hsl(var(--primary)),hsl(var(--primary))); --primary-gradient-hover:linear-gradient(hsl(var(--primary-hover)),hsl(var(--primary-hover))); --primary-gradient-active:linear-gradient(hsl(var(--primary-active)),hsl(var(--primary-active)));
-  --adventure-gradient:linear-gradient(hsl(var(--primary)),hsl(var(--primary)));
-  --look-title:Georgia,'Noto Serif',serif; --look-title-weight:600;
-  --look-line:hsl(30 6% 87%); --look-radius:4px; --look-button-radius:4px; --look-shadow:none; --look-strip:none;
+  --look-title:'Bricolage Grotesque',sans-serif; --look-title-style:italic;
+  --look-line:hsl(230 40% 9%); --look-radius:5px; --look-button-radius:7px;
+  --look-shadow:0 0 0 1.5px hsl(230 40% 9%), 5px 5px 0 1px hsl(230 40% 9%); --look-button-shadow:0 0 0 2px hsl(230 40% 9%), 3px 3px 0 2px hsl(230 40% 9%);
+  --look-strip:none;
+  --look-scene:url('/brand/looks/comic-scene.webp'); --look-sky:url('/brand/looks/comic-sky.webp'); --look-grain:url('/brand/looks/comic-dots.webp');
+  --look-sky-colour:hsl(197 88% 72%);
 }
 [data-look='collage'] {
   --background:38 35% 93%; --foreground:285 9% 11%; --card:40 50% 99%; --muted:36 24% 88%; --muted-foreground:285 6% 32%; --accent:36 24% 83%;
@@ -84,7 +88,7 @@
 
 /* ── Shared by every theme but Graffiti ── */
 /* Headings. */
-[data-look]:not([data-look='graffiti']) :is(.brand-title,.adventure-display,.page-title,.ux-page > header h1) { font-family:var(--look-title,'Unsaved Brush','Bricolage Grotesque',sans-serif); font-weight:var(--look-title-weight,800); letter-spacing:var(--look-title-space,0); }
+[data-look]:not([data-look='graffiti']) :is(.brand-title,.adventure-display,.page-title,.ux-page > header h1) { font-family:var(--look-title,'Unsaved Brush','Bricolage Grotesque',sans-serif); font-weight:var(--look-title-weight,800); letter-spacing:var(--look-title-space,0); font-style:var(--look-title-style,normal); }
 [data-look='pixel'] .adventure-display { text-shadow:none; }
 /* The page: its sky at the top, its paper all the way down. Pages that cover the screen carry their own. */
 [data-look]:not([data-look='graffiti']) body,
@@ -93,7 +97,7 @@ html.android-share-window[data-look] body { background:transparent; }
 /* Home's harbour, behind the greeting; the first card sits on its water. */
 [data-look]:not([data-look='graffiti']) .reference-home { position:relative; isolation:isolate; }
 [data-look]:not([data-look='graffiti']) .reference-home::before { content:''; position:absolute; z-index:-1; pointer-events:none; top:0; left:50%; width:100vw; height:calc(83.4vw + max(20px, env(safe-area-inset-top)) - 20px); margin-left:-50vw; background:var(--look-scene,none) bottom center / 100% auto no-repeat; }
-[data-look]:not([data-look='graffiti'],[data-look='editorial']) .reference-home::before { background-color:var(--look-sky-colour); -webkit-mask-image:linear-gradient(#000 86%,transparent); mask-image:linear-gradient(#000 86%,transparent); }
+[data-look]:not([data-look='graffiti']) .reference-home::before { background-color:var(--look-sky-colour); -webkit-mask-image:linear-gradient(#000 86%,transparent); mask-image:linear-gradient(#000 86%,transparent); }
 @media(min-width:600px) { [data-look]:not([data-look='graffiti']) .reference-home::before { left:0; width:100%; margin-left:0; height:320px; background-size:cover; background-position:center 78%; } }
 /* Cards and pop-ups. A chosen card keeps its own coloured edge. */
 [data-look]:not([data-look='graffiti']) :is(.card,.reference-panel,.flow-box,.adventure-card,.adventure-intro,.ux-next,.ux-stat,.plan-section article,.ux-action-bar,.rounded-lg.border.bg-card,.rounded-xl.border.bg-card,.rounded-3xl.border.bg-card,.rounded-\[19px\].border.bg-card,[role='dialog'].bg-popover):not(.border-primary,.border-ai,[aria-pressed='true']) { border-color:var(--look-line); border-radius:var(--look-radius); box-shadow:var(--look-shadow); }
@@ -101,23 +105,21 @@ html.android-share-window[data-look] body { background:transparent; }
 /* Filled buttons. */
 [data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-ai-soft,.btn-destructive,.btn-secondary,.btn-outline,.btn-add,button.rounded-md,a.rounded-md,.reference-event-icon,.reference-bell,.ux-icon) { border-radius:var(--look-button-radius); }
 [data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-destructive,button.bg-primary-gradient,a.bg-primary-gradient,.reference-plan):not(:focus-visible) { box-shadow:var(--look-button-shadow,none); }
-[data-look='editorial'] .reference-plan { border-radius:4px; }
+[data-look='comic'] .reference-plan { border-radius:6px; }
 [data-look='collage'] .reference-plan { border-radius:3px; }
 /* The painted strips: cut-outs keep them, the others draw plain lines. */
 [data-look]:not([data-look='graffiti']) :is(.adventure-card,.ux-next,.ux-stat,.plan-section article,.flow-box)::after { display:var(--look-strip,block); }
-:is([data-look='editorial'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .reference-progress progress { clip-path:none; }
-:is([data-look='editorial'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .plan-section > h2::after { clip-path:none; }
-:is([data-look='editorial'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .adventure-intro::before { clip-path:none; height:4px; }
-:is([data-look='editorial'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .reference-stroke::after { clip-path:none; height:3px; transform:none; }
-[data-look='editorial'] .reference-stroke::after { height:1px; }
+:is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .reference-progress progress { clip-path:none; }
+:is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .plan-section > h2::after { clip-path:none; }
+:is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .adventure-intro::before { clip-path:none; height:4px; }
+:is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .reference-stroke::after { clip-path:none; height:3px; transform:none; }
 [data-look='cartoon'] .reference-stroke::after { height:4px; border-radius:99px; }
 [data-look='cartoon'] .reference-progress progress { border-radius:99px; }
-:is([data-look='editorial'],[data-look='pixel']) .reference-progress strong::before { display:none; }
+[data-look='pixel'] .reference-progress strong::before { display:none; }
 /* Pixel art has no curves: chips, badges and the menu button turn square, with stepped corners where they are big enough. */
 [data-look='pixel'] :is(.rounded-full,.rounded-sm,.rounded-md,.rounded-lg,.rounded-xl,.rounded-3xl,.reference-badge,.reference-plan,.reference-heart,.reference-avatar,.reference-unread,.workflow-nav,.workflow-next,.ux-progress,.ux-field) { border-radius:var(--look-round); }
 [data-look='pixel'] .arc-circle { border-radius:0; clip-path:polygon(30% 0,70% 0,70% 8%,85% 8%,85% 15%,92% 15%,92% 30%,100% 30%,100% 70%,92% 70%,92% 85%,85% 85%,85% 92%,70% 92%,70% 100%,30% 100%,30% 92%,15% 92%,15% 85%,8% 85%,8% 70%,0 70%,0 30%,8% 30%,8% 15%,15% 15%,15% 8%,30% 8%); }
 /* Phones that ask for strong contrast get plain backgrounds. */
 @media(forced-colors:active) { [data-look] .reference-home::before { display:none; } }
-/* Settings: the "Aa" on the two themes whose picture is lettering. Always that theme's, whichever is on. */
+/* Settings: the "Aa" on Graffiti's card, whichever theme is on. */
 .look-sample-graffiti { font-family:'Unsaved Brush',sans-serif; font-weight:800; }
-.look-sample-editorial { font-family:Georgia,'Noto Serif',serif; font-weight:600; }

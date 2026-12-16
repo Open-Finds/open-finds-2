@@ -63,7 +63,10 @@ it('connects dashboard actions to the selected event, venue and navigation', asy
   await userEvent.click(screen.getByRole('button', { name: /Dinner/ }));
   await userEvent.click(screen.getByRole('button', { name: /Upcoming events/ }));
   await userEvent.click(screen.getByRole('button', { name: /All venues/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  // Settings is in the menu; the top right is the person's picture (founder, 16 Dec).
+  expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Your profile' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit name and details' }));
   await userEvent.click(screen.getByRole('button', { name: 'Notifications, 2 unread' }));
   await userEvent.click(screen.getByRole('button', { name: 'Plan it at Supper Club' }));
   await userEvent.click(screen.getByRole('button', { name: 'Favourite Supper Club' }));

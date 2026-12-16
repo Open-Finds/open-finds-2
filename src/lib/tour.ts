@@ -31,9 +31,9 @@ export const TOUR_STEPS: TourStep[] = [
     body: 'Tap Plan for one shared itinerary. Switch between Random Night, Saved Venues, Our Picks and AI Finds without losing your selected stops.',
   },
   {
-    target: 'tab-settings',
+    target: 'tab-friends',
     title: 'Bring your friends',
-    body: 'Open Settings at the top right and choose Friends and group collections to add friends and share places. When a plan is ready, invite them in the app or share the link. Anyone can RSVP, even without the app.',
+    body: 'Open Friends in the menu to add friends and share places. When a plan is ready, invite them in the app or share the link. Anyone can RSVP, even without the app.',
   },
   {
     target: 'tab-settings',

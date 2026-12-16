@@ -5,7 +5,7 @@
  * The chosen look is `data-look` on <html>; its styles are in looks.css and its pictures in public/brand (looks, quokka).
  * Only Graffiti has light and dark; every other look has one fixed mode, which index.html also lists.
  */
-export type LookId = 'graffiti' | 'paper' | 'editorial' | 'collage' | 'poster' | 'cartoon' | 'pixel';
+export type LookId = 'graffiti' | 'paper' | 'comic' | 'collage' | 'poster' | 'cartoon' | 'pixel';
 export type Look = {
   id: LookId; name: string; hint: string;
   /** 'both' follows the light, dark or system switch. */
@@ -17,7 +17,7 @@ export type Look = {
 export const LOOKS: Look[] = [
   { id: 'graffiti', name: 'Graffiti', hint: 'The original', mode: 'both' },
   { id: 'paper', name: 'Paper cutout', hint: 'Torn paper layers', mode: 'light', preview: '/brand/looks/paper.webp' },
-  { id: 'editorial', name: 'Photo editorial', hint: 'Calm and simple', mode: 'light' },
+  { id: 'comic', name: 'Comic', hint: 'Bold ink and dots', mode: 'light', preview: '/brand/looks/comic.webp' },
   { id: 'collage', name: 'Photo collage', hint: 'Like a city magazine', mode: 'light', preview: '/brand/looks/collage.webp' },
   { id: 'poster', name: 'Travel poster', hint: 'Vintage Sydney print', mode: 'light', preview: '/brand/looks/poster.webp' },
   { id: 'cartoon', name: 'Cartoon', hint: 'Sunset on the harbour', mode: 'dark', preview: '/brand/looks/cartoon.webp' },
