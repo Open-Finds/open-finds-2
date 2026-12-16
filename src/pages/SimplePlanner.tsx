@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { PageTitle } from '../components/PageTitle';
-import { Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +13,7 @@ import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { matchesVenueSearch } from '../lib/venueSearch';
 import { geocodeAddress } from '../lib/apiKeys';
 import { estimateSeconds } from '../lib/travel';
+import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { locateFromSaves, suburbsOf } from '../lib/suburbs';
 import { CategoryCounters } from '../components/CategoryCounters';
 import { SegmentedControl } from '../components/ui/segmented-control';
@@ -23,17 +24,19 @@ import { OwnPlaceForm } from '../components/OwnPlaceForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
-import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails } from '../lib/planDetails';
+import { WhenDialog, type When } from '../components/WhenDialog';
+import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails, whenSummary } from '../lib/planDetails';
 import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
 import { QuokkaLoading } from '../components/Quokka';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
  * A new plan opens straight on picking venues, with no page before it (founder,
- * 17 Dec). Blank details mean today, all day and a suggested name; they are
- * changed on the event page, or here under Own place.
+ * 17 Dec). Create plan asks "When is it?" once, unless a date is already known
+ * (a calendar day, or set under Own place). All of it can be changed on the event page.
  * Own place: type a place, such as someone's house, and what guests should know.
- * Randomise: choose up to six categories, randomise, reshuffle until happy.
+ * Randomise: choose up to six categories, then from where and how far (30 minutes
+ * from you when location is already allowed), randomise, reshuffle until happy.
  * Saved venues: tap venues to add them. The switch at the top stays, in case
  * they change their mind. Create plan saves it straight away and opens the
  * itinerary page, with no separate Finalise page (founder, 8 Dec).
@@ -46,7 +49,7 @@ const PAGE = 10;
 const GAP_MINUTES = 90;
 // Random night's starting place and travel limit, remembered on this phone.
 const startKey = (owner: string) => `unsaved:random-night-start:${owner}`;
-function readStart(owner: string): { place: string; minutes: number } {
+function readStart(owner: string): { place: string; minutes: number; located?: boolean } {
   try { const v = JSON.parse(localStorage.getItem(startKey(owner)) ?? 'null'); if (v && typeof v.place === 'string' && Number.isInteger(v.minutes)) return v; } catch { /* none */ }
   return { place: '', minutes: 30 };
 }
@@ -64,7 +67,9 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, onDone, onCancel, onDirty }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, onDone, onCancel, onDirty }: {
+  /** The calendar day the plan was started from. */
+  date?: string;
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
   onDone: (id: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
 }) {
@@ -90,8 +95,25 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [minutes, setMinutes] = useState(() => readStart(owner).minutes);
   const [finding, setFinding] = useState(false);
   const [placeNote, setPlaceNote] = useState('');
+  // Where the phone is, kept in memory only. Read without asking; "Use my location" is what asks.
+  const [here, setHere] = useState<Coord | null>(null);
+  const quiet = useRef<Promise<Coord | null> | null>(null);
+  useEffect(() => {
+    if (editPlanId) return;
+    let live = true;
+    // Some phones can't say that location is allowed, so a successful "Use my location" is remembered (as in Quick Find).
+    const located = readStart(owner).located;
+    quiet.current = quietLocation().then((coord) => coord ?? (located ? locateUser().catch(() => null) : null));
+    void quiet.current.then((coord) => { if (live && coord) setHere((now) => now ?? coord); });
+    return () => { live = false; };
+  }, [editPlanId, owner]);
+  const [located, setLocated] = useState(() => !!readStart(owner).located);
+  // No travel limit, for this visit only: next time starts at the limit again.
+  const [anywhere, setAnywhere] = useState(false);
+  // The "not enough nearby" notice, which offers a search with no limit.
+  const [shortNotice, setShortNotice] = useState('');
   const suburbs = useMemo(() => suburbsOf(saved), [saved]);
-  useEffect(() => { try { localStorage.setItem(startKey(owner), JSON.stringify({ place, minutes })); } catch { /* optional */ } }, [owner, place, minutes]);
+  useEffect(() => { try { localStorage.setItem(startKey(owner), JSON.stringify({ place, minutes, located })); } catch { /* optional */ } }, [owner, place, minutes, located]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,8 +122,18 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [details, setDetails] = useState<PlanDetails>(() => {
     const start = draft.details ?? { ...emptyDetails(), name: draft.name };
     // Today is filled in to begin with, and instead of a kept draft's date once that has passed.
-    return { ...start, date: start.date > localDate() ? start.date : localDate() };
+    return { ...start, ...(date ? { date, endDate: start.endDate > date ? start.endDate : '' } : { date: start.date > localDate() ? start.date : localDate() }) };
   });
+  // Whether someone chose the date; if not, Create plan asks for it.
+  const [dateKnown, setDateKnown] = useState(() => {
+    const kept = draft.details;
+    return !!editPlanId || !!date || (!!kept && (kept.date > localDate() || (kept.date === localDate() && !!(kept.startTime || kept.endTime || kept.endDate))));
+  });
+  const [askingWhen, setAskingWhen] = useState(false);
+  const changeDetails = (next: PlanDetails) => {
+    if ((['date', 'endDate', 'startTime', 'endTime'] as const).some((k) => next[k] !== details[k])) setDateKnown(!!next.date);
+    setDetails(next);
+  };
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
   const pendingPlanId = useRef<string | undefined>(draft.pendingPlanId);
   const finished = useRef(false);
@@ -188,18 +220,29 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   };
   // Nothing is looked up until Randomise: then the place is found once (and remembered), and only
   // saves within the travel limit are used. Travel time is estimated from distance (founder, 6 Dec).
-  const randomise = async () => {
+  const randomise = async (noLimit = anywhere) => {
     if (finding) return;
     setError(''); setNotice(''); setPlaceNote('');
     let pool = candidates.filter(inCollection);
-    const where = place.trim();
+    const typed = noLimit ? '' : place.trim();
+    let mine: Coord | null = null;
+    if (!noLimit && !typed) {
+      mine = here;
+      // Tapped before the phone answered: wait for it (three seconds at most).
+      if (!mine && quiet.current) { setFinding(true); mine = await Promise.race([quiet.current, new Promise<null>((done) => window.setTimeout(() => done(null), 3000))]); setFinding(false); }
+    }
+    const where = typed || (mine ? 'you' : '');
     if (where) {
-      setFinding(true);
-      // From the saves in that suburb first (free, instant); only then a lookup.
-      const origin = locateFromSaves(where, saved) ?? await geocodeAddress(where);
-      setFinding(false);
+      let origin = mine;
+      if (typed) {
+        setFinding(true);
+        // From the saves in that suburb first (free, instant); only then a lookup.
+        origin = locateFromSaves(typed, saved) ?? await geocodeAddress(typed);
+        setFinding(false);
+      }
       if (!origin) { setPlaceNote(`Couldn't find “${where}”. Try a suburb where you've saved a venue, or clear it to use all your saved venues.`); return; }
-      pool = pool.filter((v) => v.lat != null && v.lon != null && estimateSeconds(origin, { lat: v.lat, lon: v.lon }, 'driving') <= minutes * 60);
+      const from = origin;
+      pool = pool.filter((v) => v.lat != null && v.lon != null && estimateSeconds(from, { lat: v.lat, lon: v.lon }, 'driving') <= minutes * 60);
     }
     const picked = randomSaved(draft, pool);
     dispatch({ type: 'random', venues: picked });
@@ -207,16 +250,33 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     window.setTimeout(() => itineraryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
     const kept = stops.filter((s) => s.addedFrom !== 'random');
     const short = CATEGORIES.filter((c) => counts[c] > 0 && picked.filter((v) => v.category === c).length + kept.filter((s) => s.category === c).length < counts[c]);
-    if (short.length) setNotice(`Found ${picked.length + kept.length} of ${wanted}: not enough ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} saved${where ? ` within ${minutes} min of ${where}` : ''}. ${where ? 'Try a longer time, or' : 'Save more, or'} change the mix.`);
+    if (short.length) {
+      const text = `Found ${picked.length + kept.length} of ${wanted}: not enough ${short.map((c) => CATEGORY_LABELS[c].toLowerCase()).join(', ')} saved${where ? ` within ${minutes} min of ${where}` : ''}. ${where ? 'Try a longer time, or' : 'Save more, or'} change the mix.`;
+      setNotice(text); setShortNotice(where ? text : '');
+    }
   };
 
-  const finalise = async () => {
+  const searchAnywhere = () => { setAnywhere(true); setPlace(''); void randomise(true); };
+  const startFromMe = async () => {
+    setPlaceNote(''); setFinding(true);
+    try { setHere(here ?? await locateUser()); setLocated(true); setAnywhere(false); setPlace(''); }
+    catch { setLocated(false); setPlaceNote("Couldn't get your location. Type a suburb instead."); }
+    finally { setFinding(false); }
+  };
+
+  const create = () => { if (dateKnown) void finalise(); else setAskingWhen(true); };
+  const chooseWhen = (when: When) => {
+    const next = { ...details, ...when };
+    setAskingWhen(false); setDetails(next); setDateKnown(true);
+    void finalise(next);
+  };
+  const finalise = async (d: PlanDetails = details) => {
     if (busy || finished.current) return;
     setBusy(true); setError('');
     try {
-      const problem = detailsProblem(details);
+      const problem = detailsProblem(d);
       if (problem) throw new Error(problem);
-      const settled = settleDetails(details);
+      const settled = settleDetails(d);
       // No times: all day. Without end times on the server, it can't be stored, so it starts at 7 pm.
       const timing = !!settled.endTime && await fetchPlannerTimingSupport();
       const wantsAllDay = settled.startTime === ALL_DAY_START && settled.endTime === ALL_DAY_END;
@@ -227,7 +287,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const times = timesFrom(list, start, allDay);
       const isPublic = editPlanId || !(way === 'own' || list.some((s) => s.addedFrom === 'own')) ? undefined : ownPublic;
       const final: PlannerDraft = {
-        ...draft, name: details.name.trim() || suggestedName, date: details.date || localDate(), startTime: start,
+        ...draft, name: d.name.trim() || suggestedName, date: d.date || localDate(), startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         stops: list.map((s, i) => ({ ...s, time: times[i] })),
         isPublic, eventInfo: infoSupported ? draft.eventInfo : undefined,
@@ -244,10 +304,15 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     finally { setBusy(false); }
   };
 
+  // Randomise keeps to the travel limit only with somewhere to measure from.
+  const limited = !anywhere && (!!place.trim() || !!here);
   const showBar = stops.length > 0 || (way === 'own' && !editPlanId);
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
     <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
-    {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
+    {notice && <div className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">
+      <p role="status">{notice}</p>
+      {way === 'random' && notice === shortNotice && <button type="button" className="btn-outline btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
+    </div>}
     {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
@@ -262,11 +327,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
 
+    {/* A date already chosen (from the calendar, say) stays in sight; Own place shows it in its own boxes. */}
+    {!editPlanId && dateKnown && way !== 'own' && <p className="-mt-3 mb-4 flex items-center gap-2 text-small text-muted-foreground"><CalendarDays size={16} className="shrink-0" aria-hidden />{whenSummary(details)}</p>}
     <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
       options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
 
     {way === 'own' ? <section className="mt-6 space-y-6" aria-label="Own place">
-      {!editPlanId && <PlanDetailsFields value={details} onChange={setDetails} />}
+      {!editPlanId && <PlanDetailsFields value={details} onChange={changeDetails} />}
       <OwnPlaceForm value={own} onChange={setOwn} onAdd={addOwn} full={stops.length >= MAX_STOPS} hasStops={stops.length > 0} />
       {!editPlanId && infoSupported && <EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} />}
       {!editPlanId && <div className="flex items-center justify-between gap-3">
@@ -275,22 +342,29 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       </div>}
     </section> : way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
       <h2 id="mix-heading" className="sr-only">Randomise</h2>
-      <label className="block text-label" htmlFor="random-start">Starting from <span className="text-small font-normal text-muted-foreground">· optional</span></label>
+      <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
+      {/* What, then from where and how far, then the button (founder, 17 Dec). */}
+      <label className="block text-label" htmlFor="random-start">From where, and how far? <span className="text-small font-normal text-muted-foreground">· optional</span></label>
       <div className="relative mt-2">
         <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-        <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder="Search location…" list="random-suburbs" autoComplete="off"
-          onChange={(e) => { setPlace(e.target.value); setPlaceNote(''); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder={here && !anywhere ? 'Your location' : 'Any suburb'} list="random-suburbs" autoComplete="off"
+          onChange={(e) => { setPlace(e.target.value); setPlaceNote(''); if (e.target.value.trim()) setAnywhere(false); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </div>
       <datalist id="random-suburbs">{suburbs.map((s) => <option key={s} value={s} />)}</datalist>
       {placeNote && <p role="status" className="mt-2 text-small text-destructive-text">{placeNote}</p>}
-      <label className="mb-5 mt-3 block text-small" htmlFor="random-minutes">
-        <span className="text-label tabular-nums">Within {minutes} min drive</span>
-        <input id="random-minutes" type="range" min={5} max={60} step={5} value={minutes} disabled={!place.trim()}
-          onChange={(e) => setMinutes(Number(e.target.value))} className="mt-2 min-h-11 w-full accent-primary disabled:opacity-40" />
-        <span className="block text-muted-foreground">{place.trim() ? 'Estimated from distance. Checked when you tap Randomise.' : 'Add a starting place to limit travel time.'}</span>
-      </label>
-      <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
-      <button type="button" className="btn-brand w-full" disabled={!wanted || loading || finding} onClick={() => void randomise()}>
+      {/* One line, so the button below stays above the menu on a phone. */}
+      <div className="mt-1 flex min-h-11 items-center justify-between gap-3">
+        {limited ? <>
+          <label className="shrink-0 text-label tabular-nums" htmlFor="random-minutes">About {minutes} min{' '}<span className="sr-only">drive</span></label>
+          <input id="random-minutes" type="range" min={5} max={60} step={5} value={minutes} aria-valuetext={`${minutes} minutes`}
+            onChange={(e) => setMinutes(Number(e.target.value))} className="min-h-11 w-full min-w-0 flex-1 accent-primary" />
+          <button type="button" className="btn-ghost btn-sm shrink-0 px-2 text-info" disabled={finding} onClick={() => { setAnywhere(true); setPlace(''); setPlaceNote(''); }}>Anywhere</button>
+        </> : <>
+          <span className="text-label">Anywhere</span>
+          <button type="button" className="btn-ghost btn-sm shrink-0 text-info" disabled={finding} onClick={() => void startFromMe()}><LocateFixed size={16} aria-hidden />Use my location</button>
+        </>}
+      </div>
+      <button type="button" className="btn-brand mt-3 w-full" disabled={!wanted || loading || finding} onClick={() => void randomise()}>
         <Shuffle size={17} />{finding ? 'Finding…' : stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
       </button>
       {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
@@ -323,10 +397,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       <p className="min-w-0 truncate text-label tabular-nums">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'No stops yet'}</p>
       {editPlanId
         // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
-        ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
-        : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
+        ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={() => void finalise()}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
+        : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={create}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
     </div>}
 
+    <WhenDialog open={askingWhen} onClose={() => setAskingWhen(false)} onChoose={chooseWhen} />
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
       <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
