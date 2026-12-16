@@ -48,7 +48,7 @@ export function MyActivityDialog({ onClose }: { onClose: () => void }) {
           : <ul className="divide-y divide-border">{venues.slice(0, shown).map((v) => (
             <li key={v.id} className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="font-semibold [overflow-wrap:anywhere]">{v.name}</p>
+                <p className="look-heading font-semibold [overflow-wrap:anywhere]">{v.name}</p>
                 <p className="text-sm text-muted-foreground">
                   {v.activity_hidden ? 'Only you' : `${v.visited ? 'Visited' : 'Saved'} · ${v.visited && !v.visited_at ? 'saved ' : ''}${activityDay(v.visited_at ?? v.created_at)}`}
                 </p>

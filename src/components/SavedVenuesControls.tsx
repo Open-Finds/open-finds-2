@@ -496,7 +496,7 @@ export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body font-medium text-foreground">{venue.name}</span>
+          <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>
           <span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
         </span>
         {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
@@ -514,7 +514,7 @@ export function VenueTile({ venue, distance, onOpen, readOnly, onEdit, onRemove 
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="aspect-[4/3] h-auto w-full rounded-none" fallback={<CategoryFallback venue={venue} size={32} />} />
         <span className="min-w-0 p-2.5">
-          <span className="block truncate text-small font-medium text-foreground">{venue.name}</span>
+          <span className="look-heading block truncate text-small font-medium text-foreground">{venue.name}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {distance ? <span className="tabular-nums">{distance}</span> : shortPlace(venue.address)}
           </span>

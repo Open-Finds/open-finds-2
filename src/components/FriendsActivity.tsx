@@ -26,12 +26,12 @@ const when = (item: FriendActivity) => {
 };
 
 /** The Activity tab: my sharing switch, then friends' saves and visits, newest first. */
-export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPlan, unreadCount, onNotifications, onSettings }: {
+export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPlan, unreadCount, onNotifications }: {
   userId: string;
   /** Who my friends are: the list loads again when that changes. */
   friendIds: string;
   hasFriends: boolean; onInvite: () => void; onPlan: (venue: SharedVenue) => void;
-  unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
+  unreadCount?: number; onNotifications?: () => void;
 }) {
   const { sharing } = useActivitySharing();
   const [switching, setSwitching] = useState(false);
@@ -94,7 +94,7 @@ export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPla
       <section aria-label="My sharing" className="flow-box border border-border bg-card p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <label htmlFor="share-activity" className="text-label">Share my activity</label>
+            <label htmlFor="share-activity" className="look-heading text-label">Share my activity</label>
             <p id="share-activity-hint" className="text-small text-muted-foreground">
               {sharing === false ? 'Private. Only you can see your saves and visits.'
                 : sharing === null && hasFriends ? 'Not shared yet.'
@@ -171,7 +171,7 @@ export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPla
       {detail && <VenueDetails venue={detail} owned={false} shareUrl={detail.id.startsWith('friend:') ? mapsLink(detail) : undefined}
         onClose={() => setDetail(null)} onSaved={() => {}} onCopied={() => markSaved(detail)}
         onPlan={() => { plan(detail); setDetail(null); }}
-        unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
+        unreadCount={unreadCount} onNotifications={onNotifications} />}
     </div>
   );
 }
