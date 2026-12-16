@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
- * One step of a page at a time (Quick Find, Create plans; founder, 16 Dec: no pop-up when a page opens). The next step
+ * One step of a page at a time (Quick Find; founder, 16 Dec: no pop-up when a page opens). The next step
  * slides in from the right and an earlier one from the left, like changing page with the menu. Phones that ask for less
  * motion get no slide (index.css). The slide's class comes off when it ends, so showing a hidden page again doesn't replay it.
  * Focus goes to the new step's heading, because the button just tapped is gone; that never opens the keyboard.

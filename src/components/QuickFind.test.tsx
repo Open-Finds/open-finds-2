@@ -199,13 +199,11 @@ describe('QuickFind overlay', () => {
     });
     afterEach(() => { saved.splice(-2); });
 
-    it('asks which kind, then shows walks; the switch shows parks, and back again is free', async () => {
+    it('opens straight on walks, with no page asking which kind (founder, 16 Dec); the switch shows parks, and back again is free', async () => {
       const user = userEvent.setup();
       show();
       await user.click(screen.getByRole('button', { name: /^Nature$/ }));
-      expect(screen.getByRole('heading', { level: 1, name: 'What kind of nature?' })).toBeInTheDocument();
-      expect(mocks.search).not.toHaveBeenCalled();
-      await user.click(screen.getByRole('button', { name: /Walks and lookouts/ }));
+      expect(screen.getByRole('heading', { level: 1, name: 'Nature near you' })).toBeInTheDocument();
       expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Saved Cliff Walk' })).toBeInTheDocument();
       expect(screen.getByRole('radio', { name: 'Walks and lookouts' })).toBeChecked();
@@ -217,24 +215,12 @@ describe('QuickFind overlay', () => {
       expect(mocks.search).toHaveBeenCalledTimes(2);
     });
 
-    it('Back returns to the categories, and the other categories have no switch', async () => {
+    it('the other categories have no switch', async () => {
       const user = userEvent.setup();
       show();
-      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
-      await user.click(screen.getByRole('button', { name: 'Back' }));
       await user.click(screen.getByRole('button', { name: /^Food$/ }));
+      expect(await screen.findByRole('heading', { name: 'Food near you' })).toBeInTheDocument();
       expect(screen.queryByRole('radiogroup')).toBeNull();
-    });
-
-    it("the phone's Back leaves the nature step without closing Quick Find", async () => {
-      const user = userEvent.setup();
-      const onClose = vi.fn();
-      render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
-      const top = (window.history.state as { overlayDepth: number }).overlayDepth;
-      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
-      expect(screen.getByRole('button', { name: /^Food$/ })).toBeInTheDocument();
-      expect(onClose).not.toHaveBeenCalled();
     });
   });
 
