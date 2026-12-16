@@ -8,30 +8,22 @@ function Harness({ onRate }: { onRate: (value: FeedbackValue) => void }) {
   const [value, setValue] = useState<FeedbackValue>();
   return <AiSaveFeedback venueName="Alpha" value={value} onRate={next => { setValue(next); onRate(next); }} />;
 }
-const like = () => screen.getByRole('button', { name: 'Like: Alpha is right' });
-const dislike = () => screen.getByRole('button', { name: 'Dislike: Alpha is wrong' });
+const wrong = () => screen.getByRole('button', { name: 'Wrong venue? Alpha' });
 
-describe('the like and dislike on a venue', () => {
-  it('shows the two thumbs, neither chosen', () => {
-    render(<Harness onRate={vi.fn()} />);
-    expect(like()).toHaveAttribute('aria-pressed', 'false');
-    expect(dislike()).toHaveAttribute('aria-pressed', 'false');
+describe('"Wrong venue?" on a venue', () => {
+  it('shows one small link beside the venue note, and no thumbs', () => {
+    render(<AiSaveFeedback venueName="Alpha" onRate={vi.fn()}><span>Confirmed on Google Maps</span></AiSaveFeedback>);
+    expect(screen.getAllByRole('button')).toEqual([wrong()]);
+    expect(wrong()).toHaveTextContent('Wrong venue?');
+    // On the same line as the note, so it adds no line to the card.
+    expect(wrong().parentElement).toContainElement(screen.getByText('Confirmed on Google Maps'));
     expect(screen.queryByText('What went wrong?')).not.toBeInTheDocument();
   });
 
-  it('records a like once', () => {
+  it('records it straight away, then takes a reason with one tap', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(like());
-    fireEvent.click(like());
-    expect(onRate.mock.calls).toEqual([[{ rating: 'like' }]]);
-    expect(like()).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('records a dislike straight away, then takes a reason with one tap', () => {
-    const onRate = vi.fn();
-    render(<Harness onRate={onRate} />);
-    fireEvent.click(dislike());
+    fireEvent.click(wrong());
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'dislike' });
     fireEvent.click(screen.getByRole('button', { name: 'Wrong venue' }));
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'dislike', reason: 'wrong_venue', note: undefined });
@@ -42,7 +34,7 @@ describe('the like and dislike on a venue', () => {
   it('adds an optional note to the same answer, keeps the reason, and says it was sent', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(dislike());
+    fireEvent.click(wrong());
     fireEvent.click(screen.getByRole('button', { name: 'Missed a venue' }));
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Add a note (optional)'), { target: { value: '  Only found one of three  ' } });
@@ -51,12 +43,13 @@ describe('the like and dislike on a venue', () => {
     expect(screen.getByRole('button', { name: 'Sent' })).toBeDisabled();
   });
 
-  it('changes the answer by tapping the other thumb', () => {
+  it('takes the answer back with Undo', () => {
     const onRate = vi.fn();
     render(<Harness onRate={onRate} />);
-    fireEvent.click(dislike());
-    fireEvent.click(like());
+    fireEvent.click(wrong());
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: Alpha is not wrong' }));
     expect(onRate).toHaveBeenLastCalledWith({ rating: 'like' });
     expect(screen.queryByText('What went wrong?')).not.toBeInTheDocument();
+    expect(wrong()).toBeInTheDocument();
   });
 });
