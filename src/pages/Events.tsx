@@ -30,6 +30,7 @@ import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
 import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
+import { isUndecided } from '../lib/noDate';
 import { groupEvents } from '../lib/eventGroups';
 import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
@@ -124,7 +125,8 @@ export function EventsPage({
         fetchPlansByIds(invitedOnlyIds),
       ]);
 
-      const isOld = (p: Plan) => today.getTime() - parseLocalDate(p.date).getTime() > THIRTY_DAYS_MS;
+      // With no date, it ages from the day it was made.
+      const isOld = (p: Plan) => today.getTime() - (isUndecided(p) ? new Date(p.created_at) : parseLocalDate(p.date)).getTime() > THIRTY_DAYS_MS;
       // Viewing events must never cancel plans or delete historical user data.
 
       // Upcoming: active plans from today on. Cancelled: cancelled in the last
@@ -197,7 +199,8 @@ export function EventsPage({
     }
   };
 
-  const past = [...canceled].sort((a, b) => b.date.localeCompare(a.date));
+  // Canceled before a date was decided: after the dated ones.
+  const past = [...canceled].sort((a, b) => Number(isUndecided(a)) - Number(isUndecided(b)) || b.date.localeCompare(a.date));
   const chooseDay = (date: string | null) => {
     setSelectedDate(date);
     // A day whose events are all past or canceled opens that list.
@@ -216,7 +219,7 @@ export function EventsPage({
 
   // Only the soonest event says "Next up".
   const today = localDate();
-  const nextId = upcoming.find((p) => p.date >= today)?.id;
+  const nextId = upcoming.find((p) => p.date >= today && !isUndecided(p))?.id;
   const tag = (label: string) => (
     <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
   );
@@ -231,12 +234,12 @@ export function EventsPage({
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        // Under Today the date goes without saying.
-        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : p.date === today && !p.canceled ? undefined : eventDay(p.date)}
+        // Under Today, and under Date to be decided, the date goes without saying.
+        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
         tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
         isPublic={p.guests_can_invite !== false}
-        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? !isUndecided(p) && 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
         going={p.going}
         coverUrl={p.cover_url}
       />
@@ -275,7 +278,7 @@ export function EventsPage({
     <div className="ux-page">
       <div className="mx-auto w-full">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
-        <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
+        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
         {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}

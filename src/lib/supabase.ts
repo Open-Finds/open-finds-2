@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeTags } from './taxonomy';
+import { NO_DATE } from './noDate';
 import { existingPlanKey, planKey } from './myRsvp';
 import { addLocalSavedPlan, readLocalSavedPlans, removeLocalSavedPlan } from './savedPlans';
 
@@ -842,6 +843,7 @@ export async function fetchRecentPlanHistory(limit = 12): Promise<PlanHistoryEnt
     .select('id, title, date, location, type')
     .eq('canceled', false)
     .is('trip_id', null)
+    .neq('date', NO_DATE)
     .order('date', { ascending: false })
     .limit(limit);
   if (error) throw error;

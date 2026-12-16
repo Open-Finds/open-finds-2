@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { nativeShare } from './nativeShare';
 import { recommendationOrigin, stagingSupabase } from './publicRecommendation.js';
 import { formatTime } from './time';
+import { NO_DATE_LABEL, isUndecided } from './noDate';
 
 /**
  * The warm invite (founder, 8 Dec), without the link:
@@ -15,7 +16,7 @@ import { formatTime } from './time';
  * copied message with no link is useless.
  */
 export function buildInviteMessage(plan: Plan, opts: { includeUrl?: boolean; time?: string | null } = {}): string {
-  const date = new Date(`${plan.date}T00:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
+  const date = isUndecided(plan) ? NO_DATE_LABEL : new Date(`${plan.date}T00:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
   const when = opts.time ? `${date} · ${formatTime(opts.time)}` : date;
   const host = plan.host_name?.trim();
   const body = [`${plan.title} — you in? 🙌`, when, host ? `${host} is hosting. RSVP here 👇` : 'RSVP here 👇'].join('\n');

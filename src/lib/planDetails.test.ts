@@ -24,6 +24,7 @@ it('sums up the folded Date and time row', async () => {
   const { whenSummary } = await import('./planDetails');
   const { localDate } = await import('./planner');
   expect(whenSummary(d({ date: '' }))).toBe('Today, all day');
+  expect(whenSummary(d({ date: '2099-12-31' }))).toBe('Date to be decided');
   expect(whenSummary(d({ endDate: '2026-12-13' }))).toBe('Fri 11 Dec – Sun 13 Dec, all day');
   expect(whenSummary(d({ date: localDate(), startTime: '18:30', endTime: '23:00' }))).toBe('Today, 6:30 pm – 11:00 pm');
   expect(whenSummary(d({ startTime: '18:00', endDate: '2026-12-13', endTime: '11:00' }))).toBe('Fri 11 Dec, 6:00 pm – Sun 13 Dec, 11:00 am');

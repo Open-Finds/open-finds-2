@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ plan: vi.fn(), stop: vi.fn() }));
 vi.mock('./supabase', async (original) => ({ ...(await original<typeof import('./supabase')>()), updatePlan: mocks.plan, updateStop: mocks.stop }));
 import { detailsOf, saveEventDetails } from './eventEdit';
+import { NO_DATE } from './noDate';
 import type { Plan, Stop } from './supabase';
 
 const plan = { id: 'p1', title: 'Out with Pho Vien', date: '2026-12-07', location: 'Melbourne', end_time: null, end_date: null } as unknown as Plan;
@@ -64,4 +65,22 @@ it('saves event info only where the database has it (founder, 10 Dec)', async ()
   expect(mocks.plan).toHaveBeenLastCalledWith(plan.id, expect.objectContaining({ event_info: 'Bring a plate' }));
   await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), info: 'Bring a plate' });
   expect(mocks.plan.mock.lastCall![1]).not.toHaveProperty('event_info');
+});
+
+it('an event with no date yet shows a blank date, stays undecided when saved, and takes a date later (founder, 17 Dec)', async () => {
+  const undecided = { ...plan, date: NO_DATE, end_time: '23:59:00', end_date: NO_DATE };
+  const allDay = stops.map((s) => ({ ...s, time: '00:00:00' }));
+  const details = detailsOf(undecided, allDay);
+  expect(details).toMatchObject({ date: '', startTime: '', endTime: '', endDate: '' });
+  await saveEventDetails(undecided, allDay, { ...details, location: 'Station' });
+  expect(mocks.plan.mock.calls[0][1]).toMatchObject({ date: NO_DATE, end_date: NO_DATE, location: 'Station' });
+  await saveEventDetails(undecided, allDay, { ...details, date: '2027-01-09' });
+  expect(mocks.plan.mock.calls[1][1]).toMatchObject({ date: '2027-01-09', end_time: '23:59', end_date: '2027-01-09' });
+  await expect(saveEventDetails(undecided, allDay, { ...details, endDate: '2027-01-10' })).rejects.toThrow('Choose the date first');
+});
+
+it('an overnight event with no date yet does not show a made-up finish date, and a dated one can go back to undecided', async () => {
+  expect(detailsOf({ ...plan, date: NO_DATE, end_time: '01:00:00', end_date: '2100-01-01' }, stops)).toMatchObject({ date: '', startTime: '19:00', endTime: '01:00', endDate: '' });
+  await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), date: '' });
+  expect(mocks.plan.mock.calls[0][1]).toMatchObject({ date: NO_DATE });
 });

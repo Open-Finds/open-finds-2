@@ -20,7 +20,7 @@ import {
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
@@ -38,6 +38,7 @@ import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
 import { isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
+import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
@@ -174,6 +175,8 @@ export function DashboardPage({
     void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : stops[0]?.time }), url: getShareUrl(plan.id) });
   };
   const allDay = isAllDay(plan, stops);
+  // No date yet: no countdown, nothing to put in a calendar.
+  const undecided = isUndecided(plan);
   const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
@@ -211,8 +214,9 @@ export function DashboardPage({
         <div className="relative rounded-lg border border-border bg-card p-5">
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
-          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>
+          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
+          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}
@@ -228,7 +232,7 @@ export function DashboardPage({
         </section>}
 
         {/* Countdown: the date and time are already on the card above. */}
-        <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
+        {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <Clock size={14} /> Countdown
           </p>
@@ -242,7 +246,7 @@ export function DashboardPage({
           {isOver && reviewable.length > 0 && (
             <p className="mt-1 text-sm text-muted-foreground">Give a review and gain some credits</p>
           )}
-        </div>
+        </div>}
 
         {/* RSVP list */}
         <div className="mt-6">
@@ -344,7 +348,7 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          <AddToCalendar plan={plan} stops={stops} tone="purple" />
+          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"

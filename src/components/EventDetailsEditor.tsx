@@ -58,7 +58,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
         {changed ? <Check size={18} /> : <X size={18} />}
       </button>
     </div>
-    <label className="block text-label">Date
+    <label className="block text-label">Date <span className="text-small font-normal text-muted-foreground">· leave blank to decide later</span>
       <input type="date" className="ux-field mt-2 w-full" value={v.date} onChange={(e) => set({ date: e.target.value })} /></label>
     <div className="grid grid-cols-2 gap-3">
       <label className="block text-label">Start time
