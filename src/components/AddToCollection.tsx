@@ -8,7 +8,7 @@ import { addVenueToCollection, createCollection, fetchCollections, fetchVenueCol
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Ticks the collections a saved venue is in. One box searches them, or creates a new one. */
-export function AddToCollection({ venueId }: { venueId: string }) {
+export function AddToCollection({ venueId, size }: { venueId: string; size?: 'sm' }) {
   const [open, setOpen] = useState(false);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -67,7 +67,7 @@ export function AddToCollection({ venueId }: { venueId: string }) {
 
   if (!open) {
     const names = collections.filter(collection => ticked.has(collection.id)).map(collection => collection.name);
-    return <Button variant="outline" className="min-w-0" onClick={() => void openList()}>
+    return <Button variant="outline" size={size} className="min-w-0" onClick={() => void openList()}>
       <span className="truncate">{names.length > 1 ? `In ${names.length} collections` : names.length ? `In ${names[0]}` : 'Add to collection'}</span>
     </Button>;
   }

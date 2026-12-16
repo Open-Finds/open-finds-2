@@ -21,9 +21,8 @@ describe('the AI Save results tab', () => {
       row({ platform: 'instagram', post_kind: 'video', found_by: 'shared_text' })]);
     await act(async () => render(<AiSaveResultsPanel />));
     expect(screen.getByText('Saves tracked').nextSibling).toHaveTextContent('4');
-    expect(screen.getAllByText('Venues rated')[0].nextSibling).toHaveTextContent('3');
-    // 2 of 3 rated are thumbs up.
-    expect(screen.getAllByText('👍 of rated')[0].nextSibling).toHaveTextContent('67%');
+    expect(screen.getByText('Venues marked wrong').nextSibling).toHaveTextContent('1');
+    expect(screen.queryByText(/👍/)).not.toBeInTheDocument();
     const bySite = screen.getByRole('heading', { name: 'By site and kind of post' }).parentElement as HTMLElement;
     expect(within(bySite).getByText('tiktok video')).toBeInTheDocument();
     expect(within(bySite).getByText('instagram video')).toBeInTheDocument();

@@ -49,7 +49,7 @@ it('rates and edits each venue on its own', async () => {
   mocks.search.mockResolvedValue([{ name: 'Beta Bar', address: '2 Test St', lat: 3, lon: 4, type: 'drinks' }]);
   await open();
   expect(screen.queryByRole('button', { name: 'Edit Alpha' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Dislike: Alpha is wrong' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Wrong venue? Alpha' }));
   expect(mocks.record).toHaveBeenLastCalledWith(expect.objectContaining({
     outcome: 'not_saved', venueRatings: [{ name: 'Alpha', address: 'Sydney NSW', rating: 'dislike' }],
   }));
