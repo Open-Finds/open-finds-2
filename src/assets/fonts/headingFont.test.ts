@@ -39,3 +39,13 @@ it('Pixel art has every Vietnamese letter, so a name is never in two fonts (foun
   const vietnamese = Array.from({ length: 0x1ef9 - 0x1ea0 + 1 }, (_, i) => String.fromCodePoint(0x1ea0 + i));
   expect([...name.normalize('NFC'), ...vietnamese].filter((c) => !have.has(c.codePointAt(0)!))).toEqual([]);
 });
+
+it('the app’s own font has every Vietnamese letter too, for Paper, Comic, Cartoon and all body text (founder, 16 Dec)', () => {
+  const index = readFileSync('src/index.css', 'utf8');
+  const faces = [...index.matchAll(/@font-face \{[^}]*?fonts\/(bricolage-[\w-]+\.woff2)[^}]*?unicode-range: ([^;]+);/g)];
+  expect(faces.map((face) => face[1])).toEqual(['bricolage-grotesque-latin-ext.woff2', 'bricolage-grotesque-vietnamese.woff2']);
+  for (const [, file] of faces) expect(readFileSync(`src/assets/fonts/${file}`).toString('latin1', 0, 4)).toBe('wOF2');
+  const ranges = faces[1][2].split(',').map((part) => part.trim().slice(2).split('-').map((hex) => parseInt(hex, 16)));
+  const covered = (c: string) => ranges.some(([from, to = from]) => c.codePointAt(0)! >= from && c.codePointAt(0)! <= to);
+  expect([...'ươẩệữđăĐƯƠ'].filter((c) => !covered(c))).toEqual([]);
+});
