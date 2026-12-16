@@ -70,7 +70,7 @@ describe('tracker 19: dates and optional times', () => {
     const done = vi.fn(); const user = userEvent.setup();
     mocks.stops.mockResolvedValue([stop('s1', '09:00', 0), stop('s2', '10:00', 1)]);
     render(<SimplePlanner stopDates onDone={done} onCancel={vi.fn()} onDirty={vi.fn()} />);
-    await user.click(await screen.findByRole('button', { name: 'Saved venues' }));
+    await user.click(await screen.findByRole('radio', { name: 'Saved venues' }));
     await user.click(await screen.findByRole('button', { name: 'Add Near Cafe' }));
     await user.click(screen.getByRole('button', { name: 'Add Far Bar' }));
     const { fireEvent } = await import('@testing-library/react');
@@ -87,7 +87,7 @@ describe('tracker 19: dates and optional times', () => {
     mocks.extras.mockRejectedValue(new Error('missing'));
     const user = userEvent.setup();
     render(<SimplePlanner stopDates onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
-    await user.click(await screen.findByRole('button', { name: 'Saved venues' }));
+    await user.click(await screen.findByRole('radio', { name: 'Saved venues' }));
     await user.click(await screen.findByRole('button', { name: 'Add Near Cafe' }));
     expect(screen.queryByLabelText('Date for Near Cafe')).not.toBeInTheDocument();
     expect(screen.getByText(/Dates for stops aren't available/)).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe('tracker 21: checklist', () => {
 it('tracker 22: distances from the place entered, then from the previous stop', async () => {
   const user = userEvent.setup();
   render(<SimplePlanner distances onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
-  await user.click(await screen.findByRole('button', { name: 'Saved venues' }));
+  await user.click(await screen.findByRole('radio', { name: 'Saved venues' }));
   await screen.findByRole('button', { name: 'Add Near Cafe' });
   await user.type(screen.getByLabelText('Show distance from'), 'Bankstown{Enter}');
   expect(await screen.findByText('10 m away')).toBeInTheDocument();

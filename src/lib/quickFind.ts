@@ -24,9 +24,9 @@ export const QUICK_CATEGORIES: { id: Category; label: string; Icon: LucideIcon; 
  * ("park" alone only ever found the nearest local park).
  */
 export type NatureKind = 'walks' | 'parks';
-export const NATURE_KINDS: { id: NatureKind; label: string; hint: string; empty: string; Icon: LucideIcon; search: string }[] = [
-  { id: 'walks', label: 'Walks and lookouts', hint: 'Hikes, coastal walks, waterfalls and views', empty: 'walks or lookouts', Icon: Mountain, search: 'hiking trails, walking tracks and scenic lookouts' },
-  { id: 'parks', label: 'Parks and picnics', hint: 'Playgrounds, gardens and family spots', empty: 'parks or picnic spots', Icon: TreePine, search: 'family parks, playgrounds and picnic areas' },
+export const NATURE_KINDS: { id: NatureKind; label: string; empty: string; Icon: LucideIcon; search: string }[] = [
+  { id: 'walks', label: 'Walks and lookouts', empty: 'walks or lookouts', Icon: Mountain, search: 'hiking trails, walking tracks and scenic lookouts' },
+  { id: 'parks', label: 'Parks and picnics', empty: 'parks or picnic spots', Icon: TreePine, search: 'family parks, playgrounds and picnic areas' },
 ];
 const WALK_WORDS = /\b(?:hik(?:e|es|ing)|(?:bush)?walk(?:s|ing)?|walkway|trails?|tracks?|trek|look ?outs?|viewpoint|waterfalls?|falls|summit|gorge|canyon|national park|state park)\b/;
 const PARK_WORDS = /\b(?:parks?|parklands?|picnics?|playgrounds?|gardens?|botanic(?:al)?)\b/;
