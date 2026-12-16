@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
+import { useBackToClose } from '../lib/useBackToClose';
+import { StepSlide } from '../components/StepSlide';
 import { PageTitle } from '../components/PageTitle';
-import { Bookmark, CalendarPlus, Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { Bookmark, CalendarPlus, Check, ChevronLeft, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -29,14 +31,15 @@ import { QuokkaLoading } from '../components/Quokka';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
- * A new plan opens with the "Start your plan" pop-up (founder, 8 Dec): name,
+ * A new plan opens on its first step, "Start your plan" (founder, 8 Dec): name,
  * start and finish date and time, all optional, then Randomise, Saved venues or
- * No venues needed (founder, 11 Dec).
+ * No venues needed (founder, 11 Dec). On the page itself, not in a pop-up, and
+ * the next step slides in (founder, 16 Dec).
  * Own place: type a place, such as someone's house, and what guests should know.
  * Randomise: choose up to six categories, randomise, reshuffle until happy.
  * Saved venues: tap venues to add them. The switch at the top stays, in case
  * they change their mind. Create plan saves it straight away and opens the
- * itinerary page: the pop-up already asked for the details, so there is no
+ * itinerary page: the first step already asked for the details, so there is no
  * separate Finalise page (founder, 8 Dec). They can be changed on the event page.
  * Editing a plan (the pencil on the itinerary page) opens here too, with its
  * stops already in (founder, 7 Dec).
@@ -101,8 +104,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     return { ...start, date: start.date > localDate() ? start.date : localDate() };
   });
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
-  // A new, empty plan starts with the pop-up; a plan from a venue, or one already started, doesn't.
+  // A new, empty plan starts with the name and date; a plan from a venue, or one already started, doesn't.
   const [asking, setAsking] = useState(() => !editPlanId && !draft.stops.length);
+  // Only a plan that began there can go back there.
+  const [askedFirst] = useState(asking);
   const [askError, setAskError] = useState('');
   const pendingPlanId = useRef<string | undefined>(draft.pendingPlanId);
   const finished = useRef(false);
@@ -113,6 +118,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const dirty = stops.length > 0 || !!editPlanId || typedOwn;
   // Editing has no address of its own, so the phone's Back would move the page underneath: ask first instead.
   useBackHandler(!!editPlanId, () => setLeaving(true));
+  // The phone's Back returns to the name and date first, like the Back button on the page.
+  useBackToClose(askedFirst && !asking, () => setAsking(true));
+  const firstStep = useRef(asking);
+  useEffect(() => { if (firstStep.current !== asking) { firstStep.current = asking; window.scrollTo?.({ top: 0 }); } }, [asking]);
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   // A new plan's draft is kept on the phone; edits to a saved plan are not.
   useEffect(() => { if (!finished.current && !editPlanId) persistPlannerDraft(owner, draft); }, [draft, owner, editPlanId]);
@@ -250,7 +259,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     finally { setBusy(false); }
   };
 
-  const showBar = stops.length > 0 || (way === 'own' && !editPlanId);
+  const showBar = !asking && (stops.length > 0 || (way === 'own' && !editPlanId));
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
     <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
@@ -262,12 +271,25 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   </section>;
 
   return <main className="ux-page planner-page" data-bar={showBar}>
+    <StepSlide step={asking ? 0 : 1}>
+    {askedFirst && !asking && <button type="button" className="btn-ghost btn-sm -ml-2 mb-2" onClick={() => setAsking(true)}><ChevronLeft size={16} aria-hidden />Back</button>}
     <header className="mb-6 flex items-center justify-between gap-3">
-      <PageTitle>{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle>
+      <PageTitle>{editPlanId ? 'Edit stops' : asking ? 'Start your plan' : 'Create plan'}</PageTitle>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
 
+    {asking ? <section className="max-w-lg space-y-4" aria-label="Start your plan">
+      <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
+      {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}
+      <p className="text-label">Do you want to pick venues?</p>
+      {/* Randomise purple, Saved venues orange (founder, 11 Dec). */}
+      <div className="grid gap-3">
+        <button type="button" className="btn-ai w-full" onClick={() => begin('random')}><Shuffle size={17} className="shrink-0" />Randomise</button>
+        <button type="button" className="btn-brand w-full" onClick={() => begin('saved')}><Bookmark size={17} className="shrink-0" />Saved venues</button>
+        <button type="button" className="btn-outline w-full" onClick={() => begin('own')}><CalendarPlus size={17} className="shrink-0" />No venues needed</button>
+      </div>
+    </section> : <>
       <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
         options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
 
@@ -325,6 +347,9 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           </>}
       </section>}
       {itinerary}
+    </>}
+    </StepSlide>
+      {/* Outside the slide: a moving parent would unpin this bar from the bottom of the screen. */}
       {showBar && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
         <p className="min-w-0 truncate text-label tabular-nums">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'No stops yet'}</p>
         {editPlanId
@@ -332,22 +357,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
           : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
       </div>}
-
-    {/* Start your plan (founder, 8 Dec): closing it leaves Create plan. */}
-    {/* In the middle of the screen; the keyboard only opens when a box is tapped,
-        and the tapped box scrolls into view above it (founder, 8 Dec). */}
-    <Dialog open={asking} onOpenChange={(open) => { if (!open) onCancel(); }}><DialogContent aria-describedby={undefined} data-back="page">
-      <DialogHeader><DialogTitle className="page-title text-title"><span className="reference-stroke">Start your plan</span></DialogTitle></DialogHeader>
-      <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
-      {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}
-      <p className="text-label">Do you want to pick venues?</p>
-      {/* Randomise purple, Saved venues orange (founder, 11 Dec). */}
-      <div className="grid gap-3">
-        <button type="button" className="btn-ai w-full" onClick={() => begin('random')}><Shuffle size={17} className="shrink-0" />Randomise</button>
-        <button type="button" className="btn-brand w-full" onClick={() => begin('saved')}><Bookmark size={17} className="shrink-0" />Saved venues</button>
-        <button type="button" className="btn-outline w-full" onClick={() => begin('own')}><CalendarPlus size={17} className="shrink-0" />No venues needed</button>
-      </div>
-    </DialogContent></Dialog>
 
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>

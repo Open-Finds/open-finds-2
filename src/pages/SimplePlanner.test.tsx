@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn(), info: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
@@ -35,9 +35,9 @@ const renderPlanner = (props: Partial<Parameters<typeof SimplePlanner>[0]> = {})
 const itinerary = () => within(screen.getByRole('list', { name: 'Itinerary stops' }));
 const sent = () => mocks.confirm.mock.calls[0][0] as PlannerDraft;
 type User = ReturnType<typeof userEvent.setup>;
-/** The "Start your plan" pop-up a new plan opens with (founder, 8 Dec). */
+/** "Start your plan", the first step of a new plan, on the page itself (founder, 16 Dec). */
 const begin = async (user: User, way: 'Randomise' | 'Saved venues' | 'No venues needed' = 'Randomise') => {
-  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  const dialog = within(await screen.findByRole('region', { name: 'Start your plan' }));
   await user.click(dialog.getByRole('button', { name: way }));
 };
 
@@ -90,7 +90,7 @@ it('adding a category and randomising again adds a venue for it (founder phone t
 
 it('saved venues: set the details in the pop-up, tap venues, and create', async () => {
   renderPlanner(); const user = userEvent.setup();
-  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  const dialog = within(await screen.findByRole('region', { name: 'Start your plan' }));
   await user.type(dialog.getByLabelText(/Event name/), 'Saturday');
   await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   await user.type(dialog.getByLabelText('Start time'), '18:00');
@@ -227,13 +227,12 @@ it('editing keeps the times set on the itinerary page when the start time is unc
   expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => s.time)).toEqual(['18:00', '20:15']);
 });
 
-it('the pop-up sits in the middle and does not open the keyboard until a box is tapped (founder, 8 Dec)', async () => {
+it('starts on the page, not in a pop-up, and does not open the keyboard until a box is tapped (founder, 16 Dec)', async () => {
   renderPlanner();
-  const dialog = await screen.findByRole('dialog', { name: 'Start your plan' });
-  await waitFor(() => expect(dialog).toHaveFocus());
+  await screen.findByRole('region', { name: 'Start your plan' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('heading', { level: 1, name: 'Start your plan' })).toBeInTheDocument();
   expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
-  expect(dialog.parentElement).toHaveClass('place-items-center');
-  expect(dialog.className).not.toContain('bottom-0');
   // Date and time start folded, showing the defaults; tapping opens them (founder, 8 Dec).
   const when = screen.getByRole('button', { name: /Date and time/ });
   expect(when).toHaveAttribute('aria-expanded', 'false');
@@ -253,7 +252,7 @@ it('the pop-up sits in the middle and does not open the keyboard until a box is 
 
 it('a new plan starts with the pop-up: details first, then Randomise or Saved venues (founder, 8 Dec)', async () => {
   renderPlanner(); const user = userEvent.setup();
-  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  const dialog = within(await screen.findByRole('region', { name: 'Start your plan' }));
   await user.type(dialog.getByLabelText(/Event name/), 'Birthday weekend');
   await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   fireEvent.change(dialog.getByLabelText('Start date'), { target: { value: '2099-12-11' } });
@@ -261,7 +260,7 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
   await user.type(dialog.getByLabelText('Finish date'), '2099-12-13');
   await user.type(dialog.getByLabelText('Finish time'), '11:00');
   await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Start your plan' })).not.toBeInTheDocument());
   expect(screen.getByRole('radio', { name: /Saved venues/ })).toBeChecked();
   // The switch stays, in case they change their mind.
   await user.click(screen.getByRole('radio', { name: /Randomise/ }));
@@ -275,13 +274,13 @@ it('a new plan starts with the pop-up: details first, then Randomise or Saved ve
 
 it('everything in the pop-up is optional: odd combinations still go on (founder phone test, 8 Dec)', async () => {
   renderPlanner(); const user = userEvent.setup();
-  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  const dialog = within(await screen.findByRole('region', { name: 'Start your plan' }));
   // A finish date on the start day with no time (the phone showed one by itself) is dropped.
   await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   fireEvent.change(dialog.getByLabelText('Start date'), { target: { value: '2099-12-11' } });
   await user.type(dialog.getByLabelText('Finish date'), '2099-12-11');
   await user.click(dialog.getByRole('button', { name: 'Saved venues' }));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Start your plan' })).not.toBeInTheDocument());
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
@@ -301,26 +300,58 @@ it('with no end times on the server, a plan with no times starts at 7 pm instead
 it('nothing filled in at all goes straight on', async () => {
   renderPlanner(); const user = userEvent.setup();
   await begin(user);
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Start your plan' })).not.toBeInTheDocument());
 });
 
-it('closing the pop-up leaves Create plan', async () => {
+it('the X on the first step leaves Create plan', async () => {
   const cancel = vi.fn();
   renderPlanner({ onCancel: cancel }); const user = userEvent.setup();
-  await screen.findByRole('dialog', { name: 'Start your plan' });
-  await user.keyboard('{Escape}');
+  await screen.findByRole('region', { name: 'Start your plan' });
+  await user.click(screen.getByRole('button', { name: 'Close planner' }));
   expect(cancel).toHaveBeenCalled();
 });
 
-it('a plan started from a venue skips the pop-up', async () => {
-  renderPlanner({ seed: [{ id: 's', name: 'Shared Spot', address: '1 Share St', category: 'food', link: null, source: 'external', entityKind: 'venue', lat: null, lon: null, tags: [] }] });
-  await screen.findByRole('button', { name: 'Add Food One' });
-  expect(screen.queryByRole('dialog', { name: 'Start your plan' })).not.toBeInTheDocument();
+it('the next step slides in, and Back slides back with the name and the stops kept (founder, 16 Dec)', async () => {
+  const cancel = vi.fn();
+  const { container } = renderPlanner({ onCancel: cancel }); const user = userEvent.setup();
+  expect(container.querySelector('[class*=animate-slide]')).toBeNull(); // the menu's own slide brings the page in
+  await user.type(await screen.findByLabelText(/Event name/), 'Saturday');
+  await user.click(screen.getByRole('button', { name: 'Saved venues' }));
+  expect(container.querySelector('.animate-slide-right')).not.toBeNull();
+  const title = screen.getByRole('heading', { level: 1, name: 'Create plan' });
+  expect(title).toHaveFocus();
+  await user.click(await screen.findByRole('button', { name: 'Add Food One' }));
+  // The bar at the bottom of the screen must not sit inside the moving part.
+  expect(screen.getByRole('region', { name: 'Create this plan' }).closest('[class*=animate-slide]')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(container.querySelector('.animate-slide-left')).not.toBeNull();
+  expect(screen.getByLabelText(/Event name/)).toHaveValue('Saturday');
+  expect(screen.queryByRole('region', { name: 'Create this plan' })).toBeNull();
+  expect(cancel).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Saved venues' }));
+  expect(itinerary().getByText('Food One')).toBeInTheDocument();
 });
 
-it('the pop-up offers Randomise, Saved venues or No venues needed (founder, 11 Dec)', async () => {
+it("the phone's Back returns to the first step instead of leaving", async () => {
+  const cancel = vi.fn();
+  renderPlanner({ onCancel: cancel }); const user = userEvent.setup();
+  await begin(user);
+  const top = (window.history.state as { overlayDepth: number }).overlayDepth;
+  act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
+  expect(screen.getByRole('region', { name: 'Start your plan' })).toBeInTheDocument();
+  expect(cancel).not.toHaveBeenCalled();
+});
+
+it('a plan started from a venue skips the first step, so it has no Back to it', async () => {
+  renderPlanner({ seed: [{ id: 's', name: 'Shared Spot', address: '1 Share St', category: 'food', link: null, source: 'external', entityKind: 'venue', lat: null, lon: null, tags: [] }] });
+  await screen.findByRole('button', { name: 'Add Food One' });
+  expect(screen.queryByRole('region', { name: 'Start your plan' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+});
+
+it('the first step offers Randomise, Saved venues or No venues needed (founder, 11 Dec)', async () => {
   renderPlanner();
-  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  const dialog = within(await screen.findByRole('region', { name: 'Start your plan' }));
   expect(dialog.getByRole('button', { name: 'Saved venues' })).toBeInTheDocument();
   expect(dialog.getByRole('button', { name: 'No venues needed' })).toBeInTheDocument();
   expect(dialog.getByRole('button', { name: 'Randomise' })).toBeInTheDocument();
@@ -328,7 +359,7 @@ it('the pop-up offers Randomise, Saved venues or No venues needed (founder, 11 D
 
 it('no venues needed: own place, event info and extra stops, starting private', async () => {
   renderPlanner(); const user = userEvent.setup();
-  const dialog = within(await screen.findByRole('dialog', { name: 'Start your plan' }));
+  const dialog = within(await screen.findByRole('region', { name: 'Start your plan' }));
   await user.type(dialog.getByLabelText(/Event name/), 'Birthday');
   await user.click(dialog.getByRole('button', { name: /Date and time/ }));
   await user.type(dialog.getByLabelText('Start time'), '12:00');
