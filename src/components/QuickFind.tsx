@@ -1,4 +1,3 @@
-import { askCollection } from '../lib/askCollection';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { StepSlide } from './StepSlide';
@@ -258,7 +257,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
       const row = await saveSharedVenue(venue, link);
       setSaved((rows) => rows.some((r) => r.id === row.id) ? rows : [...rows, row]);
       setSaving({ key, state: 'saved' });
-      askCollection(row);
     } catch {
       setSaving({ key, state: 'error' });
     }

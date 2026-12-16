@@ -109,11 +109,11 @@ it('remembers an accepted suggestion and a rating when closed', async () => {
   mocks.identify.mockResolvedValue({ rows: [unsure, rows[1]], candidates: [] });
   const view = await open();
   await press('Yes, use this: Gamma Cafe');
-  await press('Dislike: Beta is wrong');
+  await press('Wrong venue? Beta');
   view.unmount();
   await open(readInbox('me')[0]);
   expect(box('Gamma Cafe')).toHaveAttribute('aria-checked', 'true');
-  expect(screen.getByRole('button', { name: 'Dislike: Beta is wrong' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Undo: Beta is not wrong' })).toBeInTheDocument();
 });
 
 it('puts a new search in Notifications as soon as it starts, then its result', async () => {

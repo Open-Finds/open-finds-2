@@ -11,11 +11,7 @@ import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 import { findFromScreenshots, MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
-import { addVenueToCollection, insertSavedVenue, type SavedVenue } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
-import { isOn, useMdSettings } from '../lib/mdSettings';
-import { CollectionChooser } from './MdShareExtras';
-import { MdAddToPlan } from './MdAddToPlan';
+import { insertSavedVenue, type SavedVenue } from '../lib/supabase';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
@@ -29,11 +25,7 @@ import { cn } from '../lib/utils';
  * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
  */
 export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
-  closeRequest = 0, onPlan, initialCollections = [] }: {
-  /** MD's Settings, tracker 16: start a new plan with one of the venues. */
-  onPlan?: (venue: SharedVenue) => void;
-  /** Collections already picked on the link sheet (tracker 13). */
-  initialCollections?: string[];
+  closeRequest = 0 }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
@@ -53,10 +45,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   /** Bumped by the phone's back button. */
   closeRequest?: number;
 }) {
-  const { session } = useAuth();
-  const { settings: md } = useMdSettings(session?.user.id);
-  const pickCollections = isOn(md, 'collectionEverywhere');
-  const [collectionIds, setCollectionIds] = useState<string[]>(initialCollections);
   const attemptId = useRef(crypto.randomUUID());
   const started = useRef(Date.now());
   const [phase, setPhase] = useState<'reading' | 'ready'>('reading');
@@ -226,18 +214,12 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
     setError('');
     const done = { ...saved };
     let failed = false;
-    let missed = false;
     for (const index of waiting) {
       const { venue } = rows[index];
       try {
         done[index] = await insertSavedVenue({
           name: venue.name, address: venue.address, type: venue.type, link: link ?? null, lat: venue.lat ?? null, lon: venue.lon ?? null, tags: [],
         });
-        if (pickCollections) {
-          const id = done[index].id;
-          const added = await Promise.allSettled(collectionIds.map(collection => addVenueToCollection(collection, id)));
-          if (added.some(result => result.status === 'rejected')) missed = true;
-        }
       } catch {
         failed = true;
       }
@@ -245,7 +227,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
     setSaved(done);
     setSaving(false);
     if (failed) setError('Some venues were not saved. Try again.');
-    else if (missed) setError('Saved, but not in every collection you picked. Use Add to collection on the venue.');
     const list = Object.values(done);
     if (list.length) record(usedSearch.current ? 'searched' : list.length > 1 ? 'multiple' : 'confirmed', list, ratings);
     if (list.length > Object.keys(saved).length) onSaved?.();
@@ -286,7 +267,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
         <p role="note" className="flex items-center gap-2 rounded-md bg-muted p-3 text-small"><Info size={16} aria-hidden="true" className="shrink-0 text-info" />You can close this window. AI Save keeps working in the background.</p>
         <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue.</p>
         <ShareMessageComposer value={message} onChange={setMessage} />
-        {pickCollections && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} note="The venues you save go in here." />}
       </div> : <>
         {rows.length > 0 && <div role="group" aria-label="Venues found" className="grid gap-2">
           {rows.map((row, index) => {
@@ -297,40 +277,33 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={attemptId.current} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
-            return <div key={index} className={cn('rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
+            return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggle(index)}
-                className="-m-3 flex w-[calc(100%+1.5rem)] min-w-0 items-start gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
-                <span className="min-w-0 flex-1">
-                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
-                  <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
-                  <span className="block text-small text-muted-foreground">{done ? 'Saved to My Venues'
-                    : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
-                </span>
+                className="block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
+                <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
+                <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
               </button>
-              {done && <div className="relative mt-3 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
-                <AddToCollection venueId={done.id} />
+              <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
+                <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
+                  : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
+              </AiSaveFeedback>
+              {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
+                <Button variant="outline" size="sm" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
+                <AddToCollection venueId={done.id} size="sm" />
               </div>}
-              {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link: link ?? null }}
-                onNewPlan={onPlan && (() => onPlan({ ...row.venue, link: link ?? null }))} />}
-              {suggestion && <div className="mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
+              {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
                 <p className="look-heading break-words text-small font-semibold">{suggestion.name}</p>
                 <p className="break-words text-small">{suggestion.address}</p>
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => accept(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
-              <div className="relative mt-3">
-                <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
-                  {!done && !row.verified && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
-                    onClick={() => setEditingRow(index)}>Edit</Button>}
-                </AiSaveFeedback>
-              </div>
+              {!done && !row.verified && <Button variant="outline" size="sm" className="relative mt-2" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                onClick={() => setEditingRow(index)}>Edit</Button>}
             </div>;
           })}
         </div>}
-        {pickCollections && waiting.length > 0 && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} note="The venues you save go in here." />}
         {rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}

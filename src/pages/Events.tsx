@@ -32,7 +32,6 @@ import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
 import { groupEvents } from '../lib/eventGroups';
-import { eventPhase } from '../lib/eventNow';
 import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
@@ -54,12 +53,10 @@ type TripWithMeta = Trip & {
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function EventsPage({
-  onOpenPlan, onPlan, currentFirst = false,
+  onOpenPlan, onPlan,
 }: {
   onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
   onPlan?: (date?: string) => void;
-  /** MD's Settings, tracker 14: what's on now at the top, and nothing moves to past until it has ended. */
-  currentFirst?: boolean;
 }) {
   // A day tapped in the calendar: its events are scrolled to and outlined.
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -192,7 +189,7 @@ export function EventsPage({
       const canceledPlan = upcoming.find((p) => p.id === confirmId);
       setUpcoming((prev) => prev.filter((p) => p.id !== confirmId));
       if (canceledPlan) {
-        setCanceled((prev) => [{ ...canceledPlan, canceled: true }, ...prev]);
+        setCanceled((prev) => [canceledPlan, ...prev]);
       }
       setConfirmId(null);
     } catch {
@@ -202,24 +199,12 @@ export function EventsPage({
     }
   };
 
-  // Checked every minute, so an event moves on by itself while the page is open.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!currentFirst) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [currentFirst]);
-  const every = currentFirst ? [...new Map([...canceled, ...upcoming].map((p) => [p.id, p])).values()].sort((a, b) => a.date.localeCompare(b.date)) : [];
-  const inPhase = (phase: ReturnType<typeof eventPhase>) => every.filter((p) => !p.canceled && eventPhase(p, now) === phase);
-  const happening = currentFirst ? inPhase('now') : [];
-  const ahead = currentFirst ? inPhase('upcoming') : upcoming;
   // Canceled before a date was decided: after the dated ones.
-  const past = (currentFirst ? every.filter((p) => p.canceled || eventPhase(p, now) === 'past') : [...canceled]).sort((a, b) => Number(isUndecided(a)) - Number(isUndecided(b)) || b.date.localeCompare(a.date));
+  const past = [...canceled].sort((a, b) => Number(isUndecided(a)) - Number(isUndecided(b)) || b.date.localeCompare(a.date));
   const chooseDay = (date: string | null) => {
     setSelectedDate(date);
     // A day whose events are all past or canceled opens that list.
-    if (date && past.some((p) => p.date === date) && ![...happening, ...ahead].some((p) => p.date === date)) setPastOpen(true);
+    if (date && past.some((p) => p.date === date) && !upcoming.some((p) => p.date === date)) setPastOpen(true);
   };
   useEffect(() => {
     if (!selectedDate) return;
@@ -234,13 +219,13 @@ export function EventsPage({
 
   // Only the soonest event says "Next up".
   const today = localDate();
-  const nextId = ahead.find((p) => p.date >= today && !isUndecided(p))?.id;
+  const nextId = upcoming.find((p) => p.date >= today && !isUndecided(p))?.id;
   const tag = (label: string) => (
     <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
   );
 
   // Past and canceled events have nothing left to cancel.
-  const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id) && (!currentFirst || eventPhase(p, now) !== 'past');
+  const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id);
   const renderPlanCard = (p: PlanWithMeta) => (
     <div key={p.id} data-date={p.date} className={`relative scroll-mt-24 ${p.date === selectedDate ? 'rounded-lg ring-2 ring-ring' : ''}`}>
       <EventCard
@@ -249,8 +234,8 @@ export function EventsPage({
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        // Under Today the date goes without saying.
-        badge={happening.includes(p) ? 'Happening now' : p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
+        // Under Today, and under Date to be decided, the date goes without saying.
+        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
         tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
         isPublic={p.guests_can_invite !== false}
@@ -311,20 +296,14 @@ export function EventsPage({
               </div>
             ) : (
               <div ref={listRef} className="space-y-6">
-                {happening.length > 0 && (
-                  <section aria-label="Happening now">
-                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Happening now</h2>
-                    <div className="listing-grid">{happening.map(renderPlanCard)}</div>
-                  </section>
-                )}
-                {groupEvents(ahead).map((group) => (
+                {groupEvents(upcoming).map((group) => (
                   <section key={group.label} aria-label={group.label}>
                     <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h2>
                     <div className="listing-grid">{group.events.map(renderPlanCard)}</div>
                   </section>
                 ))}
 
-                {ahead.length === 0 && happening.length === 0 && trips.length === 0 && (
+                {upcoming.length === 0 && trips.length === 0 && (
                   <p className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">No upcoming events.</p>
                 )}
 

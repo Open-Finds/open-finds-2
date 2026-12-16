@@ -131,24 +131,6 @@ it('an event with no time says All day, not 12:00 AM (founder, 10 Dec)', async (
   expect(screen.queryByText(/12:00 AM/)).toBeNull();
 });
 
-it("MD's Settings, tracker 14: what's on now is at the top and only ended events are past", async () => {
-  const day = (by: number) => { const d = new Date(); d.setDate(d.getDate() + by); return localDate(d); };
-  const on = { ...plan('h1', 'Long weekend'), date: day(-1), end_date: day(1), end_time: '12:00' };
-  const over = { ...plan('h3', 'Old dinner'), date: day(-2) };
-  api.fetchAllPlans.mockResolvedValue([over, on, plan('h2', 'Next year')]);
-  api.fetchInvitedPlanIds.mockResolvedValue([]);
-  const { unmount } = render(<EventsPage onOpenPlan={vi.fn()} currentFirst />);
-  const now = within(await screen.findByRole('region', { name: 'Happening now' }));
-  expect(now.getByText('Long weekend')).toBeInTheDocument();
-  expect(now.queryByText('Next year')).toBeNull();
-  expect(screen.getByRole('button', { name: /Past & canceled \(1\)/ })).toBeInTheDocument();
-  unmount();
-  // Switched off, the page is as it was for everyone else.
-  render(<EventsPage onOpenPlan={vi.fn()} />);
-  expect(await screen.findByRole('button', { name: /Past & canceled \(2\)/ })).toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: 'Happening now' })).toBeNull();
-});
-
 it('an event with no date yet has its own group at the top, no calendar dot, and is never next up (founder, 17 Dec)', async () => {
   api.fetchAllPlans.mockResolvedValue([plan('h1', 'Hosted dinner'), { ...plan('h2', 'Some day trip'), date: '2099-12-31', end_time: '23:59:00' }]);
   api.fetchInvitedPlanIds.mockResolvedValue([]);

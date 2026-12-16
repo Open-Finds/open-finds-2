@@ -6,7 +6,7 @@ import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
-  readPlannerDraft, persistPlannerDraft, localDate, scheduleStops, distanceKm, type StopWhen, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop, type PlanDetails } from '../lib/planner';
+  readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop, type PlanDetails } from '../lib/planner';
 import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { CategoryChips, CategoryIcon, CategoryTag } from '../components/CategoryChips';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -24,17 +24,10 @@ import { OwnPlaceForm } from '../components/OwnPlaceForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
-import { NO_DATE } from '../lib/noDate';
 import { WhenDialog, type When } from '../components/WhenDialog';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails, whenSummary } from '../lib/planDetails';
 import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
 import { QuokkaLoading } from '../components/Quokka';
-import { Checkbox } from '../components/ui/checkbox';
-import { MdDistanceBar, type DistanceFrom } from '../components/MdDistanceBar';
-import { endFor, fetchPlanExtras, saveStopDays, type StopDays } from '../lib/mdPlanExtras';
-import { isUntimed } from '../lib/allDay';
-import { nextDate } from '../lib/eventTiming';
-import { formatKm } from '../lib/venueSort';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
@@ -53,8 +46,6 @@ import { formatKm } from '../lib/venueSort';
 type Way = 'random' | 'saved' | 'own';
 const MAX_STOPS = 6;
 const PAGE = 10;
-/** No plan has this ID: asks only whether the stop dates table is there. */
-const NO_PLAN = '00000000-0000-0000-0000-000000000000';
 const GAP_MINUTES = 90;
 // Random night's starting place and travel limit, remembered on this phone.
 const startKey = (owner: string) => `unsaved:random-night-start:${owner}`;
@@ -76,9 +67,7 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, onDone, onCancel, onDirty, stopDates = false, distances = false }: {
-  /** MD's Settings, trackers 19 and 22. */
-  stopDates?: boolean; distances?: boolean;
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, onDone, onCancel, onDirty }: {
   /** The calendar day the plan was started from. */
   date?: string;
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
@@ -94,11 +83,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [infoSupported, setInfoSupported] = useState(false);
   useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
   const [saved, setSaved] = useState<SavedVenue[]>([]);
-  // Tracker 19: off until the days already set (or, for a new plan, the table itself) could be read, so nothing is overwritten.
-  const [datesReady, setDatesReady] = useState(false);
-  const [datesFailed, setDatesFailed] = useState(false);
-  const [distanceFrom, setDistanceFrom] = useState<DistanceFrom | null>(null);
-  const [measure, setMeasure] = useState<'start' | 'previous'>('start');
   const [loading, setLoading] = useState(true);
   const [loadingPlan, setLoadingPlan] = useState(!!editPlanId);
   // The plan's start time when opened: unchanged, its stops keep the times set on the itinerary page.
@@ -169,28 +153,22 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     savedRequest.then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
       .finally(() => { if (live) setLoading(false); });
     if (collectionId) fetchCollectionVenueIds(collectionId).then((ids) => { if (live) setCollectionIds(ids); }, () => { if (live) setCollectionIds(null); });
-    const daysRequest = stopDates ? fetchPlanExtras(editPlanId ?? NO_PLAN).then((extras) => extras.days, () => null) : Promise.resolve(null);
-    void daysRequest.then((days) => { if (live && stopDates) { setDatesFailed(!days); if (!editPlanId) setDatesReady(!!days); } });
-    if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[]), daysRequest]).then(async ([p, rows, venues, days]) => {
+    if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[])]).then(async ([p, rows, venues]) => {
       if (!live) return;
       if (!p || !await canEditPlan(p, owner)) { if (live) setError('Only the host or a co-host can edit this plan.'); return; }
       if (!live) return;
-      const ordered = sortStopsForNight(days ? rows.map((s) => ({ ...s, day: days[s.id]?.date ?? p.date, no_time: !!days[s.id]?.noTime })) : rows);
+      const ordered = sortStopsForNight(rows);
       const start = ordered[0]?.time.slice(0, 5) || DEFAULT_START;
       originalStart.current = start;
-      const opened = draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
+      dispatch({ type: 'reset', draft: draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
         endTime: p.end_time?.slice(0, 5) ?? '', endNextDay: !!p.end_date && p.end_date > p.date, location: p.location ?? '', editPlanId, originalType: p.type },
-      ordered, venues.map(savedCandidate));
-      if (days) opened.stops = opened.stops.map((s, i) => { const noTime = !!days[ordered[i].id]?.noTime || isUntimed(p, ordered[i]);
-        return { ...s, mdDate: days[ordered[i].id]?.date ?? p.date, mdNoTime: noTime, mdTime: noTime ? '' : s.time }; });
-      dispatch({ type: 'reset', draft: opened });
-      setDatesReady(!!days);
+      ordered, venues.map(savedCandidate)) });
       // A finish date more than a morning later is kept as it is.
       const endDate = p.end_date && p.end_time && p.end_date > p.date ? p.end_date : '';
       setDetails({ name: p.title, date: p.date, endDate, startTime: start, endTime: p.end_time?.slice(0, 5) ?? '' });
     }, () => { if (live) setError('This plan could not be loaded. Close and try again.'); }).finally(() => { if (live) setLoadingPlan(false); });
     return () => { live = false; };
-  }, [collectionId, editPlanId, owner, stopDates]);
+  }, [collectionId, editPlanId, owner]);
 
   const candidates = useMemo(() => saved.map(savedCandidate), [saved]);
   const inCollection = (v: PlannerVenue) => !collectionIds || collectionIds.includes(v.id);
@@ -305,20 +283,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const allDay = wantsAllDay && timing;
       const start = wantsAllDay && !allDay ? DEFAULT_START : settled.startTime || DEFAULT_START;
       const end = wantsAllDay && !allDay ? '' : settled.endTime;
-      const planDate = d.date || localDate();
-      const dated = datesReady && (!!editPlanId || stops.some((s) => s.mdDate || s.mdTime || s.mdNoTime));
-      // A stop's own day only counts while the event has a date; a day left over from "Decide later" is dropped too.
-      const chosen = finalStops().map((s) => s.mdDate && (s.mdDate >= NO_DATE) !== (planDate === NO_DATE) ? { ...s, mdDate: undefined } : s);
-      const early = dated ? chosen.find((s) => s.mdDate && s.mdDate < planDate) : undefined;
-      if (early) throw new Error(`${early.name} is before the event starts. Choose a later date for it.`);
-      const list = dated ? scheduleStops(chosen, planDate, start, allDay) : chosen;
-      const times = dated ? list.map((s) => s.time) : timesFrom(list, start, allDay);
-      // A stop after the event's finish moves the finish to that day.
-      const longer = dated && timing !== false ? endFor(planDate, settled.endDate || (end && endsNextDay(settled) ? nextDate(planDate) : planDate), end, list.map((s) => s.mdDate ?? planDate)) : null;
+      const list = finalStops();
+      const times = timesFrom(list, start, allDay);
       const isPublic = editPlanId || !(way === 'own' || list.some((s) => s.addedFrom === 'own')) ? undefined : ownPublic;
       const final: PlannerDraft = {
-        ...draft, name: d.name.trim() || suggestedName, date: planDate, startTime: dated ? times[0] : start,
-        endTime: longer?.end_time ?? end, endDate: longer?.end_date ?? (end ? settled.endDate : ''), endNextDay: !longer && endsNextDay(settled), pendingPlanId: pendingPlanId.current,
+        ...draft, name: d.name.trim() || suggestedName, date: d.date || localDate(), startTime: start,
+        endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         stops: list.map((s, i) => ({ ...s, time: times[i] })),
         isPublic, eventInfo: infoSupported ? draft.eventInfo : undefined,
       };
@@ -328,41 +298,25 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const id = editPlanId ? await savePlannerEdits(final, owner) : await confirmPlannerEvent(final, displayName || 'You', (created) => {
         pendingPlanId.current = created; persistPlannerDraft(owner, { ...final, pendingPlanId: created });
       });
-      if (dated) {
-        // Matched by position: the stops were just saved in this order.
-        try {
-          const rows = [...await fetchStops(id)].sort((a, b) => a.sort_order - b.sort_order);
-          const days: StopDays = {};
-          rows.forEach((row, i) => { const s = final.stops[i]; if (s) days[row.id] = { date: s.mdDate === planDate ? undefined : s.mdDate, noTime: s.mdNoTime }; });
-          await saveStopDays(id, days);
-        } catch { throw new Error('Your plan is saved, but the dates of its stops are not. Check your internet and tap the button again.'); }
-      }
       if (isPublic === false) requestPasswordPrompt(id);
       finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false); onDone(id);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create this plan. Your venues are kept.'); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }
     finally { setBusy(false); }
   };
 
-  // Tracker 22: from the place entered, or from the last stop chosen.
-  const lastPlaced = distances ? [...stops].reverse().find((s) => s.lat != null && s.lon != null) : undefined;
-  const measureFrom = measure === 'previous' && lastPlaced ? { lat: lastPlaced.lat!, lon: lastPlaced.lon! } : distanceFrom?.coord;
-  const kmTo = (v: PlannerVenue) => distances && measureFrom && v.lat != null && v.lon != null && !isPicked(v) ? distanceKm(measureFrom, { lat: v.lat, lon: v.lon }) : null;
-
   // Randomise keeps to the travel limit only with somewhere to measure from.
   const limited = !anywhere && (!!place.trim() || !!here);
   const showBar = stops.length > 0 || (way === 'own' && !editPlanId);
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
-    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">{datesReady ? 'Saved in date, then time order' : 'Drag to reorder'}</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
+    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <div className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">
       <p role="status">{notice}</p>
       {way === 'random' && notice === shortNotice && <button type="button" className="btn-outline btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
     </div>}
-    {stopDates && datesFailed && <p role="status" className="mb-3 text-small text-muted-foreground">Dates for stops aren't available right now. The plan still works without them.</p>}
     {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
-          onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })}
-          planDate={datesReady && details.date !== NO_DATE ? details.date || localDate() : undefined} onWhen={(when) => dispatch({ type: 'when', key: venueKey(s), when })} />)}
+          onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} />)}
       </Reorder.Group>}
   </section>;
 
@@ -422,18 +376,16 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           aria-label="Search your saved venues" placeholder="Suburb, tag or category: Bankstown, pho, cafe" />
       </div>
       <CategoryChips value={category} onChange={setCategory} className="mt-3" />
-        {distances && <MdDistanceBar saved={saved} from={distanceFrom} onFrom={setDistanceFrom} previous={lastPlaced?.name} measure={measure} onMeasure={setMeasure} />}
       {loading ? <QuokkaLoading label="Loading your saved venues…" />
         : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{search.trim() ? `No saved venues match “${search.trim()}”.` : 'No saved venues here yet.'}</p>
         : <>
           <ul className="mt-3 grid grid-cols-2 gap-3" aria-label="Saved venues">{listed.slice(0, shown).map((v) => {
             const raw = saved.find((s) => s.id === v.id);
             const picked = isPicked(v);
-              const km = kmTo(v);
             return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
               className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
               {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
-                <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" />{km != null && <span className="block text-small tabular-nums text-muted-foreground">{formatKm(km)} away</span>}</span>
+              <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
               <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
             </button></li>;
           })}</ul>
@@ -478,9 +430,7 @@ function StopPhoto({ stop, raw, number }: { stop: PlannerVenue; raw?: SavedVenue
 }
 
 /** One itinerary stop: drag the grip to reorder (arrow keys on the grip with a keyboard), bin to remove. */
-function StopRow({ stop, raw, index, total, onMove, onRemove, planDate, onWhen }: {
-  /** MD's Settings, tracker 19: the event's first day; left out, no date or time boxes. */
-  planDate?: string; onWhen: (when: StopWhen) => void; stop: DraftStop; raw?: SavedVenue; index: number; total: number; onMove: (delta: number) => void; onRemove: () => void }) {
+function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftStop; raw?: SavedVenue; index: number; total: number; onMove: (delta: number) => void; onRemove: () => void }) {
   const controls = useDragControls();
   const reduced = useReducedMotion();
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
@@ -498,12 +448,5 @@ function StopRow({ stop, raw, index, total, onMove, onRemove, planDate, onWhen }
         aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
       <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>
     </div>
-    {planDate && <div className="col-span-3 grid grid-cols-2 gap-2 border-t border-border pt-2">
-      <label className="grid min-w-0 gap-1 text-small">Date
-        <input type="date" aria-label={`Date for ${stop.name}`} className="ux-field w-full min-w-0 px-3" min={planDate} value={stop.mdDate || planDate} onChange={(e) => onWhen({ mdDate: e.target.value || undefined })} /></label>
-      <label className="grid min-w-0 gap-1 text-small">Time · optional
-        <input type="time" aria-label={`Time for ${stop.name}`} className="ux-field w-full min-w-0 px-3" disabled={!!stop.mdNoTime} value={stop.mdNoTime ? '' : stop.mdTime ?? ''} onChange={(e) => onWhen({ mdTime: e.target.value })} /></label>
-      <label className="col-span-2 flex min-h-11 items-center gap-3 text-small"><Checkbox aria-label={`No set time for ${stop.name}`} checked={!!stop.mdNoTime} onCheckedChange={(on) => onWhen({ mdNoTime: on === true })} />No set time</label>
-    </div>}
   </Reorder.Item>;
 }

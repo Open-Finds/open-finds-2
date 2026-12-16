@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js';
-import { Capacitor } from '@capacitor/core';
 import { normalizeTags } from './taxonomy';
 import { NO_DATE } from './noDate';
 import { existingPlanKey, planKey } from './myRsvp';
@@ -13,7 +12,7 @@ const stagingEmailRedirect = supabaseUrl === 'https://crpkzysdtnoomzimibhe.supab
 
 // Catches Safari private-mode SecurityError so the app never crashes on startup,
 // while still persisting sessions normally in regular browsers.
-export const safeStorage = {
+const safeStorage = {
   getItem: (key: string): string | null => {
     try { return localStorage.getItem(key); } catch { return null; }
   },
@@ -142,8 +141,7 @@ export async function signIn(email: string, password: string) {
 export async function sendPasswordReset(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     // No hash route here: the reset link appends its own #access_token=….
-    // The Android app's own address (https://localhost) can't be opened from an email.
-    redirectTo: stagingEmailRedirect ?? (Capacitor.getPlatform() === 'android' ? 'https://theunsaved.app/' : `${window.location.origin}/`),
+    redirectTo: stagingEmailRedirect ?? `${window.location.origin}/`,
   });
   if (error) throw error;
 }
@@ -171,10 +169,6 @@ export async function fetchEnabledSignInProviders(): Promise<Set<OAuthProvider>>
 
 /** Leaves for Google/Facebook; the session is picked up from the URL on return. */
 export async function signInWithProvider(provider: OAuthProvider) {
-  if (Capacitor.getPlatform() === 'android') {
-    const { startNativeSignIn } = await import('./nativeAuth');
-    return startNativeSignIn(provider);
-  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {
@@ -528,11 +522,9 @@ export function sortStops(stops: Stop[]): Stop[] {
  * A night out in time order (founder, 7 Dec): times before 5 am count as after
  * midnight, so a 12:30 am stop stays after an 11 pm one.
  */
-export function sortStopsForNight<T extends Stop>(stops: T[]): T[] {
+export function sortStopsForNight(stops: Stop[]): Stop[] {
   const key = (t: string) => (t < '05:00' ? '1' : '0') + t;
-  // MD's Settings, tracker 19: stops with a day of their own go in day order, and ones with no set time close their day.
-  const day = (s: Stop & { day?: string; no_time?: boolean }) => `${s.day ?? ''}${s.no_time ? '1' : '0'}`;
-  return [...stops].sort((a, b) => day(a).localeCompare(day(b)) || key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
+  return [...stops].sort((a, b) => key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
 }
 
 /** Chronological order, without touching what is stored. */

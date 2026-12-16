@@ -7,10 +7,6 @@ import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
-import { CollectionChooser } from '../components/MdShareExtras';
-import { MdVenueFilterDialog } from '../components/MdVenueFilterDialog';
-import { NO_FILTER, filterSize, matchesMulti, type MultiFilter } from '../lib/mdVenueFilter';
-import { askCollection } from '../lib/askCollection';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
 } from '../components/SavedVenuesControls';
@@ -62,12 +58,8 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, pickCollections = false, multiFilter = false, onPlan, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications }: {
   initialAdd?: boolean;
-  /** MD's Settings, tracker 13: pick collections while saving a venue by hand. */
-  pickCollections?: boolean;
-  /** Tracker 20: several types and collections at once, any or all. */
-  multiFilter?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
@@ -92,12 +84,10 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   // Dietary and type live in the filter window (founder, 14 Dec). A venue must have every need chosen.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [multi, setMulti] = useState<MultiFilter>(NO_FILTER);
   // The pencil opens the same edit window as the venue page; the bin, the same remove window (founder, 14 Dec).
   const [editVenue, setEditVenue] = useState<SavedVenue | null>(null);
   const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
-  const [pickedCollections, setPickedCollections] = useState<string[]>([]);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
   const sharedHandled = useRef(false);
@@ -264,9 +254,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
       result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
-    if (multiFilter) return result.filter((v) => matchesMulti(v, multi, memberships));
     return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
-  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections, multiFilter, multi]);
+  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);
 
   const resetForm = () => {
     setName('');
@@ -401,11 +390,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       });
       const coords = await geocodeAddress(address.trim());
       if (coords) await updateSavedVenueCoords(savedVenue.id, coords.lat, coords.lon);
-      if (pickCollections && pickedCollections.length) {
-        const added = await Promise.allSettled(pickedCollections.map((id) => addVenueToCollection(id, savedVenue.id)));
-        if (added.some((result) => result.status === 'rejected')) setPageError('The venue is saved, but not in every collection you picked.');
-        setPickedCollections([]);
-      }
       setSaved(true);
       setShowAddForm(false);
       resetForm();
@@ -418,13 +402,12 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     }
   };
 
-  const filterCount = multiFilter ? filterSize(multi) : (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
+  const filterCount = (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
   const hasFilters = search.trim() !== '' || filterCount > 0;
   const clearFilters = () => {
     setSearch('');
     setDietaryFilter([]);
     setCategoryFilter('all');
-    setMulti(NO_FILTER);
   };
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
@@ -447,7 +430,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         name: v.name, address: v.address, type: v.type, link: v.link, lat: v.lat, lon: v.lon, tags: v.tags,
       });
       setVenues((prev) => [copy, ...prev]);
-      askCollection(copy);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save that venue');
     }
@@ -538,14 +520,13 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         onSkipDuplicates={dupProceed?.newOnly}
         onCancel={closeDup}
       />
-      {multiFilter ? <MdVenueFilterDialog open={filterOpen} onOpenChange={setFilterOpen} filter={multi} onFilter={setMulti}
-        collections={pageCollections} availableDietary={availableDietary} resultCount={filtered.length} /> : <VenueFilterDialog
+      <VenueFilterDialog
         open={filterOpen} onOpenChange={setFilterOpen}
         category={categoryFilter} onCategory={setCategoryFilter}
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
         resultCount={filtered.length}
-      />}
+      />
       <Dialog open={!!editVenue} onOpenChange={(open) => { if (!open) setEditVenue(null); }}>
         <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
           <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>
@@ -712,7 +693,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                         </div>
                       )}
                     </div>
-                    {pickCollections && <div className="mb-4"><CollectionChooser selected={pickedCollections} onChange={setPickedCollections} note="The venue goes in here when you save it." /></div>}
                     <button
                       onClick={handleSave}
                       disabled={saving}
