@@ -19,7 +19,7 @@
       (function () {
         try {
           // A theme with only one mode (src/lib/looks.ts) decides light or dark itself.
-          var modes = { paper: 'light', editorial: 'light', collage: 'light', poster: 'light', cartoon: 'dark', pixel: 'dark' };
+          var modes = { paper: 'light', comic: 'light', collage: 'light', poster: 'light', cartoon: 'dark', pixel: 'dark' };
           var look = localStorage.getItem('the-unsaved-look');
           if (modes[look]) document.documentElement.dataset.look = look;
           var t = modes[look] || localStorage.getItem('the-unsaved-theme') || 'system';

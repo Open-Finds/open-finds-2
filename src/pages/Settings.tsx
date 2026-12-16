@@ -7,8 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
-import { LookPicker } from '../components/LookPicker';
-import { ThemeSwitch } from '../components/ThemeProvider';
+import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 
@@ -186,13 +185,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
 
         {onFriends && <button type="button" onClick={onFriends} className="btn-outline mb-6">Friends and group collections</button>}
 
-        {/* Appearance */}
-        <section className="mb-6 flow-box border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <SunMoon size={13} /> Appearance
-          </h2>
-          <div className="space-y-5"><LookPicker /><ThemeSwitch /></div>
-        </section>
+        <AppearanceCard />
 
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
           <button className="ux-next flow-box w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>

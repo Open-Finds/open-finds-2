@@ -121,7 +121,6 @@ export function HomeDashboard({
   const visited = venues.filter(venue => venue.visited).length;
   const percentage = venues.length ? Math.round(visited / venues.length * 100) : 0;
   const firstName = displayName?.trim().split(/\s+/)[0] || 'there';
-  const avatar = session?.user.user_metadata?.avatar_url ?? session?.user.user_metadata?.picture;
 
   return (
     <main className="ux-page reference-home">
@@ -134,7 +133,7 @@ export function HomeDashboard({
 
       <header className="reference-header">
         <BrandWordmark className="reference-wordmark" />
-        <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} tour />
+        <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
       </header>
 
       <div className="reference-greeting">
@@ -144,11 +143,6 @@ export function HomeDashboard({
         </div>
         {/* Stands on the top edge of the card below, without making the row taller. */}
         <img src={quokkaArt(look.id, 'wave')} alt="" width="262" height="360" className="reference-quokka" />
-        {/* Just the person's picture: Settings is the menu button above. */}
-        <span className="reference-avatar" aria-hidden>
-          <span>{firstName.slice(0, 1).toUpperCase()}</span>
-          {typeof avatar === 'string' && /^https:\/\//i.test(avatar) && <img src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
-        </span>
       </div>
 
       {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}
