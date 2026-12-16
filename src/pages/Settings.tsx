@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
@@ -8,6 +8,8 @@ import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
 import { AdvancedSettings } from '../components/MdSettingsPanel';
+import { MdSettingsSearch } from '../components/MdSettingsSearch';
+import { isOn, useMdSettings } from '../lib/mdSettings';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -31,6 +33,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   const [permissionStatus, setPermissionStatus] = useState('');
   const { session, displayName, username, refreshProfile, setOnboardingCompleted, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
   const currentEmail = session?.user.email ?? '';
+  // MD's Settings, tracker 23.
+  const { settings: mdSettings } = useMdSettings(session?.user.id);
+  const page = useRef<HTMLDivElement>(null);
+  const [mdGoTo, setMdGoTo] = useState<string | null>(null);
+  const mdWent = useCallback(() => setMdGoTo(null), []);
 
   // Null until loaded, or if credits aren't available yet: the card stays hidden.
   const hideBilling = import.meta.env.VITE_SUPABASE_URL === stagingSupabase && (!profileLoaded || premiumUnlocked);
@@ -180,9 +187,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <ChevronLeft size={28} strokeWidth={2.5} />
       </button>
 
-      <div className="mx-auto w-full">
+      <div ref={page} className="mx-auto w-full">
         <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
+
+        {isOn(mdSettings, 'settingsSearch') && <MdSettingsSearch page={page} onMd={setMdGoTo} />}
 
         <AppearanceCard />
 
@@ -441,7 +450,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
         <ShareIntoApp />
 
-        <AdvancedSettings />
+        <AdvancedSettings goTo={mdGoTo} onWent={mdWent} />
 
         {/* Replay onboarding */}
         <section className="mb-6 flow-box border border-border bg-card p-5">

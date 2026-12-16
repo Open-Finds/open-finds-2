@@ -527,9 +527,11 @@ export function sortStops(stops: Stop[]): Stop[] {
  * A night out in time order (founder, 7 Dec): times before 5 am count as after
  * midnight, so a 12:30 am stop stays after an 11 pm one.
  */
-export function sortStopsForNight(stops: Stop[]): Stop[] {
+export function sortStopsForNight<T extends Stop>(stops: T[]): T[] {
   const key = (t: string) => (t < '05:00' ? '1' : '0') + t;
-  return [...stops].sort((a, b) => key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
+  // MD's Settings, tracker 19: stops with a day of their own go in day order, and ones with no set time close their day.
+  const day = (s: Stop & { day?: string; no_time?: boolean }) => `${s.day ?? ''}${s.no_time ? '1' : '0'}`;
+  return [...stops].sort((a, b) => day(a).localeCompare(day(b)) || key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
 }
 
 /** Chronological order, without touching what is stored. */

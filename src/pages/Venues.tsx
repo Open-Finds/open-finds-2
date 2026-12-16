@@ -8,6 +8,8 @@ import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { CollectionChooser } from '../components/MdShareExtras';
+import { MdVenueFilterDialog } from '../components/MdVenueFilterDialog';
+import { NO_FILTER, filterSize, matchesMulti, type MultiFilter } from '../lib/mdVenueFilter';
 import { askCollection } from '../lib/askCollection';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
@@ -60,10 +62,12 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, pickCollections = false, onPlan, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, pickCollections = false, multiFilter = false, onPlan, onPlanCollection, unreadCount, onNotifications }: {
   initialAdd?: boolean;
   /** MD's Settings, tracker 13: pick collections while saving a venue by hand. */
   pickCollections?: boolean;
+  /** Tracker 20: several types and collections at once, any or all. */
+  multiFilter?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
@@ -88,6 +92,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   // Dietary and type live in the filter window (founder, 14 Dec). A venue must have every need chosen.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [multi, setMulti] = useState<MultiFilter>(NO_FILTER);
   // The pencil opens the same edit window as the venue page; the bin, the same remove window (founder, 14 Dec).
   const [editVenue, setEditVenue] = useState<SavedVenue | null>(null);
   const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
@@ -259,8 +264,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
       result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
+    if (multiFilter) return result.filter((v) => matchesMulti(v, multi, memberships));
     return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
-  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);
+  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections, multiFilter, multi]);
 
   const resetForm = () => {
     setName('');
@@ -412,12 +418,13 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
     }
   };
 
-  const filterCount = (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
+  const filterCount = multiFilter ? filterSize(multi) : (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
   const hasFilters = search.trim() !== '' || filterCount > 0;
   const clearFilters = () => {
     setSearch('');
     setDietaryFilter([]);
     setCategoryFilter('all');
+    setMulti(NO_FILTER);
   };
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
@@ -531,13 +538,14 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         onSkipDuplicates={dupProceed?.newOnly}
         onCancel={closeDup}
       />
-      <VenueFilterDialog
+      {multiFilter ? <MdVenueFilterDialog open={filterOpen} onOpenChange={setFilterOpen} filter={multi} onFilter={setMulti}
+        collections={pageCollections} availableDietary={availableDietary} resultCount={filtered.length} /> : <VenueFilterDialog
         open={filterOpen} onOpenChange={setFilterOpen}
         category={categoryFilter} onCategory={setCategoryFilter}
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
         resultCount={filtered.length}
-      />
+      />}
       <Dialog open={!!editVenue} onOpenChange={(open) => { if (!open) setEditVenue(null); }}>
         <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
           <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>

@@ -9,11 +9,15 @@ import { navigate } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
 import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
+import { MdUpdateNotices } from '../components/MdUpdates';
+import type { MdUpdate } from '../lib/mdUpdates';
 import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '../lib/aiSaveInbox';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
+export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUpdate }: {
   onBack: () => void; onOpenFriends: () => void; onOpenAiSave: (item: AiSaveItem) => void;
+  /** MD's Settings, tracker 18. */
+  onTryUpdate?: (update: MdUpdate) => void;
 }) {
   const { refreshProfile, session } = useAuth();
   const aiSaves = useAiSaveInbox(session?.user.id);
@@ -116,6 +120,8 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
             </button>
           )}
         </div>
+
+        {onTryUpdate && <MdUpdateNotices owner={session?.user.id} onTry={onTryUpdate} />}
 
         {aiSaves.length > 0 && (
           <section aria-label="AI Save" className="mb-4 space-y-2">

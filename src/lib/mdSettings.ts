@@ -26,7 +26,13 @@ export type MdFeatureKey =
   | 'customNav'
   | 'sideMenu'
   | 'addToPlan'
-  | 'editPlanBeforeShare';
+  | 'editPlanBeforeShare'
+  | 'updateNotices'
+  | 'stopDates'
+  | 'multiFilter'
+  | 'eventChecklist'
+  | 'placeDistances'
+  | 'settingsSearch';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -60,6 +66,18 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: "Create plan and Share opens the plan's name, date, time and place first. Nothing is sent until you've checked them." },
   { key: 'currentEvents', category: 'Events', tracker: '14', label: 'Happening now first',
     description: 'Events on right now show at the top, and only move to past events once they have ended. With no finish time, an event counts as ended at the end of its day.' },
+  { key: 'stopDates', category: 'Events', tracker: '19', label: 'Dates and optional times for stops',
+    description: 'Give each stop its own day and time, or no set time, when you create a plan, change its stops or edit a stop on the event page.' },
+  { key: 'eventChecklist', category: 'Events', tracker: '21', label: 'Event checklist',
+    description: 'An Add a checklist button on your events. Nothing else shows until you add one. Tick, edit and reorder the items.' },
+  { key: 'placeDistances', category: 'Save and plan', tracker: '22', label: 'Distances when adding places',
+    description: 'Enter an address, suburb or postcode, or use your location, to see how far each saved place is while you plan. Can measure from the stop before instead.' },
+  { key: 'multiFilter', category: 'Saved venues', tracker: '20', label: 'Filter by several things at once',
+    description: 'Pick several types, collections and dietary needs, then show places that match any of them or all of them.' },
+  { key: 'settingsSearch', category: 'Settings', tracker: '23', label: 'Search settings',
+    description: "A search button on the Settings page. It finds MD's Settings too." },
+  { key: 'updateNotices', category: 'Settings', tracker: '18', label: 'Show new updates in Notifications',
+    description: "Each new MD feature shows under Notifications. Tap one to turn it on and follow the steps to test it." },
   { key: 'customNav', category: 'Menu', tracker: '15', label: 'Choose the bottom menu',
     description: 'Tick the pages to show in the phone menu, put them in your own order and give them your own names.' },
   { key: 'sideMenu', category: 'Menu', tracker: '15', label: 'Side menu',
@@ -140,9 +158,13 @@ export type MdSettings = {
   nav: NavItem[];
   /** Tracker 1: the master switch is off. Every other setting is kept for when it is turned back on. */
   paused: boolean;
+  /** Tracker 21: where an event's checklist opens. */
+  checklistView: 'popup' | 'page';
+  /** Tracker 18: updates already opened or cleared. */
+  seenUpdates: string[];
 };
 
-export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false };
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [] };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -163,7 +185,9 @@ export function cleanSettings(value: unknown): MdSettings {
     .map(item => ({ id: item.id.slice(0, 64), name: item.name.trim().slice(0, 40) || 'Layout', template: item.template.slice(0, 1000) }));
   const ids = QUICK_ACTIONS.map(action => action.id) as string[];
   const quickButton = (Array.isArray(input.quickButton) ? input.quickButton : []).filter((id): id is QuickAction => ids.includes(id as string));
-  return { features, layouts, quickButton: [...new Set(quickButton)], nav: cleanNav(input.nav), paused: input.paused === true };
+  return { features, layouts, quickButton: [...new Set(quickButton)], nav: cleanNav(input.nav), paused: input.paused === true,
+    checklistView: input.checklistView === 'page' ? 'page' : 'popup',
+    seenUpdates: [...new Set((Array.isArray(input.seenUpdates) ? input.seenUpdates : []).filter((id): id is string => typeof id === 'string'))].slice(-200).map(id => id.slice(0, 64)) };
 }
 
 /** Every layout in order: the default first, then your own. */

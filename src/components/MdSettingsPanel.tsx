@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Code2, Download, Plus, Trash2, Upload } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -6,6 +6,8 @@ import { Switch } from './ui/switch';
 import { Checkbox } from './ui/checkbox';
 import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
+import { SegmentedControl } from './ui/segmented-control';
+import { ChecklistPreview } from './MdChecklist';
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
@@ -17,8 +19,22 @@ const sample = { message: 'anyone want to go?', name: 'Sydney Camera Market', ad
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()));
 
 /** Settings → Advanced settings → Developer options → MD's Settings (michael-apk only). */
-export function AdvancedSettings() {
+export function AdvancedSettings({ goTo, onWent }: {
+  /** From Search settings (tracker 23): opens MD's Settings at this control. */
+  goTo?: string | null; onWent?: () => void;
+} = {}) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!goTo) return;
+    setOpen(true);
+    const timer = window.setTimeout(() => {
+      const control = document.getElementById(goTo);
+      control?.scrollIntoView?.({ block: 'center' });
+      control?.focus({ preventScroll: true });
+      onWent?.();
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [goTo, onWent]);
   return <section className="mb-6 rounded-lg border border-border bg-card p-5">
     <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground"><Code2 size={13} /> Advanced settings</h2>
     <details>
@@ -111,6 +127,14 @@ export function MdSettingsPanel() {
             })}
             {!settings.quickButton.length && <p className="text-small text-muted-foreground">Nothing ticked: it stays Quick Find.</p>}
           </fieldset>}
+          {feature.key === 'eventChecklist' && settings.features.eventChecklist && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+            <p className="text-label">Show the checklist</p>
+            <SegmentedControl ariaLabel="Show the checklist" className="w-full [&>button]:px-2" value={settings.checklistView} onChange={checklistView => void update({ ...settings, checklistView })}
+              options={[{ value: 'popup', label: 'In a pop-up' }, { value: 'page', label: 'On the event' }]} />
+            <ChecklistPreview view={settings.checklistView} />
+          </div>}
+          {feature.key === 'updateNotices' && settings.features.updateNotices && settings.seenUpdates.length > 0 &&
+            <Button variant="outline" size="sm" className="col-span-2" onClick={() => void update({ ...settings, seenUpdates: [] })}>Show them all again</Button>}
         </div>;
       })}
       {category === 'Menu' && (settings.features.customNav || settings.features.sideMenu) &&

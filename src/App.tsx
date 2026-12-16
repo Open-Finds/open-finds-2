@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
+import { MdUpdateGuide } from './components/MdUpdates';
+import { unseenUpdates, type MdUpdate } from './lib/mdUpdates';
 import { isOn, menuPages, quickActions, takePendingShares, useMdSettings } from './lib/mdSettings';
 import { MdAskCollection } from './components/MdAskCollection';
 import { MdSideMenu } from './components/MdSideMenu';
@@ -140,6 +142,11 @@ function AppInner() {
   const { settings: mdSettings } = useMdSettings(session?.user.id);
   const middle = quickActions(mdSettings);
   const sidePages = menuPages(mdSettings, 'side');
+  // Trackers 19, 21 and 22.
+  const mdEvent = { stopDates: isOn(mdSettings, 'stopDates'), checklistView: isOn(mdSettings, 'eventChecklist') ? mdSettings.checklistView : undefined };
+  const mdPlanner = { stopDates: mdEvent.stopDates, distances: isOn(mdSettings, 'placeDistances') };
+  // Tracker 18: the update being tested.
+  const [testing, setTesting] = useState<MdUpdate | null>(null);
   const customMiddle = middle.length > 1 || middle[0] !== 'quickFind';
   const [quickRequest, setQuickRequest] = useState(0);
   /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
@@ -160,7 +167,7 @@ function AppInner() {
       for (const share of takePendingShares()) await putInInbox({ link: share.link, sharedText: share.sharedText, at: share.at, finished: false, pending: true });
     })().catch(() => undefined);
   }, [session]);
-  const bellCount = unreadCount + aiSaveWaiting;
+  const bellCount = unreadCount + aiSaveWaiting + (session ? unseenUpdates(mdSettings).length : 0);
   const { onboardingCompleted, setOnboardingCompleted, profileLoaded, passwordRecovery, username, dietaryPreferences, refreshProfile, premiumUnlocked } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
@@ -278,7 +285,7 @@ function AppInner() {
   // "declined" links land there too.
   const isEventLink = route.name === 'rsvp' || route.name === 'confirmed' || route.name === 'declined';
   const planPage =
-    isEventLink ? <DashboardPage key={route.id} id={route.id} />
+    isEventLink ? <DashboardPage {...mdEvent} key={route.id} id={route.id} />
     : route.name === 'share' ? <SharePage id={route.id} />
     : null;
   if (planPage && !authLoading && !session) return planPage;
@@ -422,6 +429,7 @@ function AppInner() {
     quickFindOpen: quickFind,
     menuItems: menuPages(mdSettings, 'bottom'),
     guard: <>
+      {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
       <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} />
       <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
         onSaveLink={() => { setOpenSave(true); switchView('venues'); }} onCreatePlan={() => startPlanner()}
@@ -457,7 +465,7 @@ function AppInner() {
     return (
       <Shell {...shellProps} isEditingItinerary>
         {/* Founder (7 Dec): the pencil on a plan opens the new Create plan with its stops in. */}
-        <SimplePlanner key={editPlanId}
+        <SimplePlanner {...mdPlanner} key={editPlanId}
           editPlanId={editPlanId}
           onDone={finishEditing}
           onDirty={setPlannerDirty}
@@ -478,6 +486,7 @@ function AppInner() {
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
           onOpenFriends={() => { switchView('friends'); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}
+          onTryUpdate={update => { setTesting(update); switchView(update.page); refreshUnread(); }}
         />
       </Shell>
     );
@@ -497,7 +506,7 @@ function AppInner() {
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
     return <Shell {...shellProps}>{isEventLink
-      ? <DashboardPage key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
+      ? <DashboardPage {...mdEvent} key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
       : planPage}</Shell>;
   }
 
@@ -514,7 +523,7 @@ function AppInner() {
   if (dashboardId) {
     return (
       <Shell {...shellProps}>
-        <DashboardPage id={dashboardId} onBack={closeDashboard} onEditPlan={handleEditPlan} />
+        <DashboardPage {...mdEvent} id={dashboardId} onBack={closeDashboard} onEditPlan={handleEditPlan} />
       </Shell>
     );
   }
@@ -534,7 +543,7 @@ function AppInner() {
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
-          <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
+          <SimplePlanner {...mdPlanner} key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} currentFirst={isOn(mdSettings, 'currentEvents')} />
@@ -543,7 +552,7 @@ function AppInner() {
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')} />
         ) : (
-          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}
