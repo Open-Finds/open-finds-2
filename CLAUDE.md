@@ -39,7 +39,7 @@ Verified repository dependencies take precedence over installation instructions 
 
 ## Environments and approvals
 - Staging first. Production Supabase project: `wfrlkifdlgmlbffumglt`. Local development must never point at production.
-- The current `.env.local` points at production. This is a safety concern. Do not change it without approval.
+- The main folder's `.env.local` points at staging (switched 16 Dec 2026). Do not point it at production without approval.
 - Ask before: deployments, migrations, production access, Supabase configuration changes, and any paid API call (OpenRouter, Google, Stripe).
 - Do not use `supabase/deploy.sh` as a release shortcut. See `docs/SUPABASE-REFERENCE-AUDIT.md`.
 

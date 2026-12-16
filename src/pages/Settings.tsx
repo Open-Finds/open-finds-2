@@ -13,6 +13,7 @@ import { isOn, useMdSettings } from '../lib/mdSettings';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 
 const DIETARY_OPTIONS = [
   { key: 'vegetarian', label: 'Vegetarian' },
@@ -146,8 +147,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   };
 
   const handleSavePassword = async () => {
-    if (passwordInput.length < 6) {
-      setPasswordError('Password must be at least 6 characters.');
+    if (passwordInput.length < MIN_PASSWORD_LENGTH) {
+      setPasswordError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     setPasswordSaving(true);
@@ -352,7 +353,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             type="password"
             value={passwordInput}
             onChange={(e) => setPasswordInput(e.target.value)}
-            placeholder="New password (min. 6 characters)"
+            placeholder={`New password (min. ${MIN_PASSWORD_LENGTH} characters)`}
             autoComplete="new-password"
             className="mb-3 w-full rounded-md border border-input bg-card dark:bg-background px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
           />
