@@ -919,7 +919,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             const done = savedRows[index];
             const on = ticked.has(index) || !!done;
             const hasAddress = !!row.venue.address.trim();
-            // The whole card is the tap target (not just the tick box). A saved venue's actions sit under it, outside the button.
+            // The whole card is the tap target: the button's `after` layer covers it, and the card's other actions sit above that layer.
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
             // The overlay stays fast: an unchecked address is saved as it is and fixed later on the venue's page.
             // Edit is offered only where nothing could be saved without it.
@@ -930,25 +930,23 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
-            return <div key={index} className={cn('rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
-              <div className="flex items-start gap-3">
+            return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggleRow(index)}
-                className="-m-3 flex min-w-0 flex-1 items-start gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
-                <span className="min-w-0 flex-1">
-                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
-                  <span className="flex items-start gap-1 break-words text-sm">{hasAddress && !row.verified && <UnconfirmedAddressMark />}<span>{hasAddress ? row.venue.address : 'No address found'}</span></span>
-                  {!done && row.mentioned === false ? <span className="flex items-start gap-1 text-xs text-warning">
-                    <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
-                  </span> : <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
-                    : row.verified ? 'Confirmed on Google Maps'
-                    : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}</span>}
-                </span>
+                className="block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
+                <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
+                <span className="flex items-start gap-1 break-words text-sm">{hasAddress && !row.verified && <UnconfirmedAddressMark />}<span>{hasAddress ? row.venue.address : 'No address found'}</span></span>
               </button>
-              </div>
-              {done && <div className="relative mt-3 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" onClick={() => startSharing(row.venue)}>Quick Share</Button>
-                <AddToCollection venueId={done.id} />
+              <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
+                {!done && row.mentioned === false ? <span className="flex items-start gap-1 text-xs text-warning">
+                  <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
+                </span> : <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
+                  : row.verified ? 'Confirmed on Google Maps'
+                  : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}</span>}
+              </AiSaveFeedback>
+              {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
+                <Button variant="outline" size="sm" onClick={() => startSharing(row.venue)}>Quick Share</Button>
+                <AddToCollection venueId={done.id} size="sm" />
               </div>}
               {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link }} onNewPlan={() => onPlan(row.venue)} />}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
@@ -958,12 +956,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => acceptSuggestion(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
-              <div className="relative mt-3">
-                <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
-                  {needsAddress && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
-                    onClick={() => setEditingRow(index)}>Edit</Button>}
-                </AiSaveFeedback>
-              </div>
+              {needsAddress && <Button variant="outline" size="sm" className="relative mt-2" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                onClick={() => setEditingRow(index)}>Edit</Button>}
             </div>;
           })}
         </div>
@@ -1066,18 +1060,17 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           </Button>}
         </div>
       </form> : venue && <>
-        <div className="grid gap-2 rounded-lg border p-3">
-          <div className="flex items-start gap-3">
+        <div className="rounded-lg border p-3">
+          <div className="flex items-center gap-3">
             {detailsMatchSaved && saved?.photo_url && <img src={saved.photo_url} alt="" className="size-12 rounded object-cover" />}
-            <div className="min-w-0 flex-1">
-              <p className="look-heading break-words font-semibold">{venue.name}</p>
-              <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
-              {!isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedNote(venue)}</p>}
-              {venue.mentioned === false && <NotMentionedNote />}
-            </div>
+            <p className="look-heading min-w-0 flex-1 break-words font-semibold">{venue.name}</p>
             <Button variant="ghost" size="sm" disabled={saving} onClick={() => { signals.current.edited = true; setEditing(true); setError(''); }}>Edit</Button>
           </div>
-          <AiSaveFeedback venueName={venue.name} value={ratings[0]} onRate={value => rate(0, venue, value)} />
+          <AiSaveFeedback venueName={venue.name} value={ratings[0]} onRate={value => rate(0, venue, value)}>
+            <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
+            {!isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedNote(venue)}</p>}
+            {venue.mentioned === false && <NotMentionedNote />}
+          </AiSaveFeedback>
         </div>
         {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2">

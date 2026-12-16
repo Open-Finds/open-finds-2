@@ -297,36 +297,32 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={attemptId.current} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
-            return <div key={index} className={cn('rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
+            return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggle(index)}
-                className="-m-3 flex w-[calc(100%+1.5rem)] min-w-0 items-start gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
-                <span className="min-w-0 flex-1">
-                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
-                  <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
-                  <span className="block text-small text-muted-foreground">{done ? 'Saved to My Venues'
-                    : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
-                </span>
+                className="block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
+                <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
+                <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
               </button>
-              {done && <div className="relative mt-3 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
-                <AddToCollection venueId={done.id} />
+              <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
+                <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
+                  : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
+              </AiSaveFeedback>
+              {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
+                <Button variant="outline" size="sm" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
+                <AddToCollection venueId={done.id} size="sm" />
               </div>}
               {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link: link ?? null }}
                 onNewPlan={onPlan && (() => onPlan({ ...row.venue, link: link ?? null }))} />}
-              {suggestion && <div className="mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
+              {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
                 <p className="look-heading break-words text-small font-semibold">{suggestion.name}</p>
                 <p className="break-words text-small">{suggestion.address}</p>
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => accept(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
-              <div className="relative mt-3">
-                <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
-                  {!done && !row.verified && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
-                    onClick={() => setEditingRow(index)}>Edit</Button>}
-                </AiSaveFeedback>
-              </div>
+              {!done && !row.verified && <Button variant="outline" size="sm" className="relative mt-2" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                onClick={() => setEditingRow(index)}>Edit</Button>}
             </div>;
           })}
         </div>}
