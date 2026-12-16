@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
-import { useBackToClose } from '../lib/useBackToClose';
-import { StepSlide } from '../components/StepSlide';
 import { PageTitle } from '../components/PageTitle';
-import { Bookmark, CalendarPlus, Check, ChevronLeft, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { Check, GripVertical, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -31,16 +29,14 @@ import { QuokkaLoading } from '../components/Quokka';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
- * A new plan opens on its first step, "Start your plan" (founder, 8 Dec): name,
- * start and finish date and time, all optional, then Randomise, Saved venues or
- * No venues needed (founder, 11 Dec). On the page itself, not in a pop-up, and
- * the next step slides in (founder, 16 Dec).
+ * A new plan opens straight on picking venues, with no page before it (founder,
+ * 17 Dec). Blank details mean today, all day and a suggested name; they are
+ * changed on the event page, or here under Own place.
  * Own place: type a place, such as someone's house, and what guests should know.
  * Randomise: choose up to six categories, randomise, reshuffle until happy.
  * Saved venues: tap venues to add them. The switch at the top stays, in case
  * they change their mind. Create plan saves it straight away and opens the
- * itinerary page: the first step already asked for the details, so there is no
- * separate Finalise page (founder, 8 Dec). They can be changed on the event page.
+ * itinerary page, with no separate Finalise page (founder, 8 Dec).
  * Editing a plan (the pencil on the itinerary page) opens here too, with its
  * stops already in (founder, 7 Dec).
  */
@@ -58,7 +54,10 @@ function readStart(owner: string): { place: string; minutes: number } {
 function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, mode?: PlannerMode): PlannerDraft {
   let d = readPlannerDraft(owner);
   // A fresh plan starts on Random night; an unfinished one keeps its way of picking.
-  if ((d.mode !== 'random' && d.mode !== 'saved' && d.mode !== 'own') || !d.stops.length) d = { ...d, mode: 'random' };
+  const unfinished = d.stops.length > 0 || (d.mode === 'own' && !!d.eventInfo?.trim());
+  // Only Own place shows the name and date, so a fresh plan must not carry over ones typed for an earlier plan.
+  if (!unfinished) d = { ...d, details: undefined, name: '' };
+  if ((d.mode !== 'random' && d.mode !== 'saved' && d.mode !== 'own') || !unfinished) d = { ...d, mode: 'random' };
   if (mode === 'random' || mode === 'saved') d = { ...d, mode };
   if (seed.length || collectionId) d = { ...d, mode: 'saved' };
   for (const venue of seed) d = plannerReducer(d, { type: 'add', venue });
@@ -104,11 +103,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     return { ...start, date: start.date > localDate() ? start.date : localDate() };
   });
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
-  // A new, empty plan starts with the name and date; a plan from a venue, or one already started, doesn't.
-  const [asking, setAsking] = useState(() => !editPlanId && !draft.stops.length);
-  // Only a plan that began there can go back there.
-  const [askedFirst] = useState(asking);
-  const [askError, setAskError] = useState('');
   const pendingPlanId = useRef<string | undefined>(draft.pendingPlanId);
   const finished = useRef(false);
   const itineraryRef = useRef<HTMLElement>(null);
@@ -118,10 +112,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const dirty = stops.length > 0 || !!editPlanId || typedOwn;
   // Editing has no address of its own, so the phone's Back would move the page underneath: ask first instead.
   useBackHandler(!!editPlanId, () => setLeaving(true));
-  // The phone's Back returns to the name and date first, like the Back button on the page.
-  useBackToClose(askedFirst && !asking, () => setAsking(true));
-  const firstStep = useRef(asking);
-  useEffect(() => { if (firstStep.current !== asking) { firstStep.current = asking; window.scrollTo?.({ top: 0 }); } }, [asking]);
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   // A new plan's draft is kept on the phone; edits to a saved plan are not.
   useEffect(() => { if (!finished.current && !editPlanId) persistPlannerDraft(owner, draft); }, [draft, owner, editPlanId]);
@@ -175,11 +165,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   }, []);
 
   const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
-  const begin = (next: Way) => {
-    const problem = detailsProblem(details);
-    if (problem) { setAskError(problem); return; }
-    setAskError(''); setAsking(false); chooseWay(next);
-  };
   const addOwn = () => {
     const place = ownPlace(own);
     if (!place) return;
@@ -259,7 +244,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     finally { setBusy(false); }
   };
 
-  const showBar = !asking && (stops.length > 0 || (way === 'own' && !editPlanId));
+  const showBar = stops.length > 0 || (way === 'own' && !editPlanId);
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
     <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
@@ -271,92 +256,76 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   </section>;
 
   return <main className="ux-page planner-page" data-bar={showBar}>
-    <StepSlide step={asking ? 0 : 1}>
-    {askedFirst && !asking && <button type="button" className="btn-ghost btn-sm -ml-2 mb-2" onClick={() => setAsking(true)}><ChevronLeft size={16} aria-hidden />Back</button>}
     <header className="mb-6 flex items-center justify-between gap-3">
-      <PageTitle>{editPlanId ? 'Edit stops' : asking ? 'Start your plan' : 'Create plan'}</PageTitle>
+      <PageTitle>{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle>
       <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
     {error && <p role="alert" className="mb-4 rounded-md bg-destructive-soft p-3 text-small text-destructive-text">{error}</p>}
 
-    {asking ? <section className="max-w-lg space-y-4" aria-label="Start your plan">
-      <PlanDetailsFields value={details} onChange={(next) => { setDetails(next); setAskError(''); }} />
-      {askError && <p role="alert" className="text-small text-destructive-text">{askError}</p>}
-      <p className="text-label">Do you want to pick venues?</p>
-      {/* Randomise purple, Saved venues orange (founder, 11 Dec). */}
-      <div className="grid gap-3">
-        <button type="button" className="btn-ai w-full" onClick={() => begin('random')}><Shuffle size={17} className="shrink-0" />Randomise</button>
-        <button type="button" className="btn-brand w-full" onClick={() => begin('saved')}><Bookmark size={17} className="shrink-0" />Saved venues</button>
-        <button type="button" className="btn-outline w-full" onClick={() => begin('own')}><CalendarPlus size={17} className="shrink-0" />No venues needed</button>
-      </div>
-    </section> : <>
-      <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
-        options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
+    <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
+      options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
 
-      {way === 'own' ? <section className="mt-6 space-y-6" aria-label="Own place">
-        {!editPlanId && <PlanDetailsFields value={details} onChange={setDetails} />}
-        <OwnPlaceForm value={own} onChange={setOwn} onAdd={addOwn} full={stops.length >= MAX_STOPS} hasStops={stops.length > 0} />
-        {!editPlanId && infoSupported && <EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} />}
-        {!editPlanId && <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-small text-muted-foreground">{ownPublic ? 'Anyone with the link can see this plan.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
-          <div className="shrink-0"><PrivacySwitch isPublic={ownPublic} onChange={setOwnPublic} /></div>
-        </div>}
-      </section> : way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
-        <h2 id="mix-heading" className="sr-only">Randomise</h2>
-        <label className="block text-label" htmlFor="random-start">Starting from <span className="text-small font-normal text-muted-foreground">· optional</span></label>
-        <div className="relative mt-2">
-          <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-          <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder="Search location…" list="random-suburbs" autoComplete="off"
-            onChange={(e) => { setPlace(e.target.value); setPlaceNote(''); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-        </div>
-        <datalist id="random-suburbs">{suburbs.map((s) => <option key={s} value={s} />)}</datalist>
-        {placeNote && <p role="status" className="mt-2 text-small text-destructive-text">{placeNote}</p>}
-        <label className="mb-5 mt-3 block text-small" htmlFor="random-minutes">
-          <span className="text-label tabular-nums">Within {minutes} min drive</span>
-          <input id="random-minutes" type="range" min={5} max={60} step={5} value={minutes} disabled={!place.trim()}
-            onChange={(e) => setMinutes(Number(e.target.value))} className="mt-2 min-h-11 w-full accent-primary disabled:opacity-40" />
-          <span className="block text-muted-foreground">{place.trim() ? 'Estimated from distance. Checked when you tap Randomise.' : 'Add a starting place to limit travel time.'}</span>
-        </label>
-        <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
-        <button type="button" className="btn-brand w-full" disabled={!wanted || loading || finding} onClick={() => void randomise()}>
-          <Shuffle size={17} />{finding ? 'Finding…' : stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
-        </button>
-        {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
-      </section> : <section className="mt-6" aria-labelledby="saves-heading">
-        <h2 id="saves-heading" className="text-heading">Your saved venues</h2>
-        <div className="relative mt-3">
-          <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-          <input type="text" className="ux-field w-full !pl-12" value={search} onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search your saved venues" placeholder="Suburb, tag or category: Bankstown, pho, cafe" />
-        </div>
-        <CategoryChips value={category} onChange={setCategory} className="mt-3" />
-        {loading ? <QuokkaLoading label="Loading your saved venues…" />
-          : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{search.trim() ? `No saved venues match “${search.trim()}”.` : 'No saved venues here yet.'}</p>
-          : <>
-            <ul className="mt-3 grid grid-cols-2 gap-3" aria-label="Saved venues">{listed.slice(0, shown).map((v) => {
-              const raw = saved.find((s) => s.id === v.id);
-              const picked = isPicked(v);
-              return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
-                className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
-                {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
-                <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
-                <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
-              </button></li>;
-            })}</ul>
-            {listed.length > shown && <button type="button" className="btn-outline mt-3 w-full" onClick={() => setShown((n) => n + PAGE)}>Show more ({listed.length - shown} left)</button>}
-          </>}
-      </section>}
-      {itinerary}
-    </>}
-    </StepSlide>
-      {/* Outside the slide: a moving parent would unpin this bar from the bottom of the screen. */}
-      {showBar && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
-        <p className="min-w-0 truncate text-label tabular-nums">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'No stops yet'}</p>
-        {editPlanId
-          // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
-          ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
-          : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
+    {way === 'own' ? <section className="mt-6 space-y-6" aria-label="Own place">
+      {!editPlanId && <PlanDetailsFields value={details} onChange={setDetails} />}
+      <OwnPlaceForm value={own} onChange={setOwn} onAdd={addOwn} full={stops.length >= MAX_STOPS} hasStops={stops.length > 0} />
+      {!editPlanId && infoSupported && <EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} />}
+      {!editPlanId && <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-small text-muted-foreground">{ownPublic ? 'Anyone with the link can see this plan.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
+        <div className="shrink-0"><PrivacySwitch isPublic={ownPublic} onChange={setOwnPublic} /></div>
       </div>}
+    </section> : way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
+      <h2 id="mix-heading" className="sr-only">Randomise</h2>
+      <label className="block text-label" htmlFor="random-start">Starting from <span className="text-small font-normal text-muted-foreground">· optional</span></label>
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+        <input id="random-start" type="text" className="ux-field w-full !pl-12" value={place} placeholder="Search location…" list="random-suburbs" autoComplete="off"
+          onChange={(e) => { setPlace(e.target.value); setPlaceNote(''); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      </div>
+      <datalist id="random-suburbs">{suburbs.map((s) => <option key={s} value={s} />)}</datalist>
+      {placeNote && <p role="status" className="mt-2 text-small text-destructive-text">{placeNote}</p>}
+      <label className="mb-5 mt-3 block text-small" htmlFor="random-minutes">
+        <span className="text-label tabular-nums">Within {minutes} min drive</span>
+        <input id="random-minutes" type="range" min={5} max={60} step={5} value={minutes} disabled={!place.trim()}
+          onChange={(e) => setMinutes(Number(e.target.value))} className="mt-2 min-h-11 w-full accent-primary disabled:opacity-40" />
+        <span className="block text-muted-foreground">{place.trim() ? 'Estimated from distance. Checked when you tap Randomise.' : 'Add a starting place to limit travel time.'}</span>
+      </label>
+      <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
+      <button type="button" className="btn-brand w-full" disabled={!wanted || loading || finding} onClick={() => void randomise()}>
+        <Shuffle size={17} />{finding ? 'Finding…' : stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
+      </button>
+      {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
+    </section> : <section className="mt-6" aria-labelledby="saves-heading">
+      <h2 id="saves-heading" className="text-heading">Your saved venues</h2>
+      <div className="relative mt-3">
+        <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+        <input type="text" className="ux-field w-full !pl-12" value={search} onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search your saved venues" placeholder="Suburb, tag or category: Bankstown, pho, cafe" />
+      </div>
+      <CategoryChips value={category} onChange={setCategory} className="mt-3" />
+      {loading ? <QuokkaLoading label="Loading your saved venues…" />
+        : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{search.trim() ? `No saved venues match “${search.trim()}”.` : 'No saved venues here yet.'}</p>
+        : <>
+          <ul className="mt-3 grid grid-cols-2 gap-3" aria-label="Saved venues">{listed.slice(0, shown).map((v) => {
+            const raw = saved.find((s) => s.id === v.id);
+            const picked = isPicked(v);
+            return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
+              className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
+              {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
+              <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
+              <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
+            </button></li>;
+          })}</ul>
+          {listed.length > shown && <button type="button" className="btn-outline mt-3 w-full" onClick={() => setShown((n) => n + PAGE)}>Show more ({listed.length - shown} left)</button>}
+        </>}
+    </section>}
+    {itinerary}
+    {showBar && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
+      <p className="min-w-0 truncate text-label tabular-nums">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'No stops yet'}</p>
+      {editPlanId
+        // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
+        ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={finalise}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
+        : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={finalise}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
+    </div>}
 
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>

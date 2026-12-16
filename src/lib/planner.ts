@@ -26,7 +26,7 @@ export type PlannerDraft = {
   endTime: string; endNextDay: boolean; vibes: string[];
   /** Optional finish date; blank ends the same day (or next morning). */
   endDate?: string;
-  /** What was typed in the "Start your plan" pop-up (founder, 8 Dec); blank means the default. */
+  /** The name, date and times typed for a new plan; blank means the default. */
   details?: PlanDetails;
   /** What guests should know (founder, 10 Dec). */
   eventInfo?: string;
