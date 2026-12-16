@@ -18,9 +18,7 @@ import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 import { addressUnchecked } from '../lib/venuePage';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
-import { QuokkaLoading } from '../components/Quokka';
-import { useLook } from '../components/ThemeProvider';
-import { quokkaArt } from '../lib/looks';
+import { PerchedQuokka } from '../components/Quokka';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -43,7 +41,6 @@ export function HomeDashboard({
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
   const [plans, setPlans] = useCachedState<Plan[]>('home:plans', []);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>(() => hasCached('home:plans') ? 'ready' : 'loading');
-  const { look } = useLook();
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const online = useOnline();
@@ -140,11 +137,11 @@ export function HomeDashboard({
           <p>{new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
         {/* Stands on the top edge of the card below, without making the row taller. */}
-        <img src={quokkaArt(look.id, 'wave')} alt="" width="262" height="360" className="reference-quokka" />
+        <PerchedQuokka searching={state === 'loading'} />
       </div>
 
       {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}
-      {state === 'loading' ? <QuokkaLoading label="Getting your next good plan ready…" />
+      {state === 'loading' ? <div role="status" className="reference-panel reference-loading flow-box">Getting your next good plan ready…</div>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
             <EventCard badge={`Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
