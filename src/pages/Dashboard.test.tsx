@@ -1,14 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
-vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => null }));
+vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => <p>Add to Calendar</p> }));
 vi.mock('../components/CheckItOut', () => ({ CheckItOut: () => null }));
 vi.mock('../lib/supabase', async (original) => { const real = await original<typeof import('../lib/supabase')>(); return { ...real,
-  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: '2026-12-07', location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }; },
+  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: mocks.date, location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }; },
   fetchStops: async () => [
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
@@ -20,7 +20,7 @@ import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removed = []; mocks.letIn.mockReset().mockResolvedValue('password'); mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
+  mocks.date = '2026-12-07'; mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removed = []; mocks.letIn.mockReset().mockResolvedValue('password'); mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined); mocks.setPassword.mockReset().mockResolvedValue(undefined);
@@ -262,4 +262,26 @@ it('public events show no Removed list', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   await screen.findByText('Kim');
   expect(screen.queryByRole('button', { name: /Let Alex back in/ })).not.toBeInTheDocument();
+});
+
+it('an event with no date yet says so, with no countdown or calendar, until the host picks one (founder, 17 Dec)', async () => {
+  mocks.date = '2099-12-31';
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
+  expect(await screen.findByText('Date to be decided')).toBeInTheDocument();
+  expect(screen.queryByText(/Countdown|Add to Calendar|2099/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Pick a date' }));
+  const { fireEvent } = await import('@testing-library/react');
+  expect(screen.getByLabelText(/^Date/)).toHaveValue('');
+  fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: '2027-01-09' } });
+  await user.click(screen.getByRole('button', { name: /^Save$/ }));
+  expect(await screen.findByText('Saturday 9 January 2027')).toBeInTheDocument();
+  expect(screen.getByText('Countdown')).toBeInTheDocument();
+  expect(screen.getByText('Add to Calendar')).toBeInTheDocument();
+});
+
+it('a guest of an event with no date yet cannot pick one', async () => {
+  mocks.date = '2099-12-31'; mocks.user = 'guest';
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  expect(await screen.findByText('Date to be decided')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Pick a date' })).toBeNull();
 });

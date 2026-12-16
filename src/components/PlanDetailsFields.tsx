@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { PlanDetails } from '../lib/planner';
 import { localDate } from '../lib/planner';
+import { NO_DATE } from '../lib/noDate';
 import { whenSummary } from '../lib/planDetails';
 
 /**
@@ -35,7 +36,7 @@ export function PlanDetailsFields({ value, onChange, namePlaceholder = 'Give it 
       <legend className="text-label">Date{optional}</legend>
       <div className="mt-2 grid grid-cols-2 gap-3">
         <label className="min-w-0 text-small text-muted-foreground">Start
-          <input type="date" aria-label="Start date" className="ux-field mt-1 w-full min-w-0" value={value.date}
+          <input type="date" aria-label="Start date" className="ux-field mt-1 w-full min-w-0" value={value.date === NO_DATE ? '' : value.date}
             onChange={(e) => set({ date: e.target.value, ...(value.endDate && e.target.value > value.endDate ? { endDate: e.target.value } : {}) })} />
         </label>
         <label className="min-w-0 text-small text-muted-foreground">Finish

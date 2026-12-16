@@ -11,6 +11,7 @@ import { LoadError } from '../components/LoadError';
 import { formatTime } from '../lib/time';
 import { isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
+import { isUndecided } from '../lib/noDate';
 import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
@@ -144,8 +145,8 @@ export function HomeDashboard({
       {state === 'loading' ? <div role="status" className="reference-panel reference-loading flow-box">Getting your next good plan ready…</div>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
-            <EventCard badge={`Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
-              meta={[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+            <EventCard badge={isUndecided(next) ? eventDay(next.date) : `Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
+              meta={[isUndecided(next) && nextTime === 'All day' ? '' : nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
               going={going?.map(person => person.name)} onClick={() => onEvent(next.id)} />
           ) : (
             <button type="button" className="reference-panel reference-next flow-box" onClick={() => onPlan()}>

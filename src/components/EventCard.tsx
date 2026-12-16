@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight, Globe, Lock, Utensils, type LucideIcon } from 'lucide-react';
 import { parseLocalDate } from '../lib/time';
+import { NO_DATE, NO_DATE_LABEL } from '../lib/noDate';
 
 /** "Thu, 10 Dec", with the year when it isn't this one. */
 export function eventDay(date: string): string {
+  if (date === NO_DATE) return NO_DATE_LABEL;
   const day = parseLocalDate(date);
   return day.toLocaleDateString('en-AU', {
     weekday: 'short', day: 'numeric', month: 'short',

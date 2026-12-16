@@ -461,3 +461,19 @@ it('without location allowed there is no limit and no permission request until U
   first.unmount(); renderPlanner();
   expect(await screen.findByRole('slider', { name: 'About 30 min drive' })).toBeInTheDocument();
 });
+
+it('Decide later makes a plan with no date yet (founder, 17 Dec)', async () => {
+  mocks.confirm.mockRejectedValueOnce(new Error('Network down'));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await user.click(screen.getByRole('button', { name: 'Decide later' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
+  expect(screen.getByText('Date to be decided')).toBeInTheDocument();
+  await begin(user, 'Own place');
+  expect(screen.getByLabelText('Start date')).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ date: '2099-12-31', startTime: '00:00', endTime: '23:59' });
+});
