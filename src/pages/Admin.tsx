@@ -22,6 +22,7 @@ import { Badge, Figure, RatingLine, Stat, StatusBadge } from '../components/Part
 import { money } from '../lib/partners';
 import { TypeTag } from '../components/CategoryChips';
 import { cn } from '../lib/utils';
+import { QuokkaLoading } from '../components/Quokka';
 
 type Tab = 'overview' | 'approvals' | 'venues' | 'team' | 'results';
 const TABS: { key: Tab; label: string }[] = [
@@ -175,7 +176,7 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
             )}
 
             {loading && partners.length === 0 && team.length === 0 ? (
-              <div className="flex justify-center py-16"><Loader2 size={24} className="animate-spin text-muted-foreground" /></div>
+              <QuokkaLoading />
             ) : tab === 'overview' ? (
               <Overview partners={partners} team={team} isAdmin={isAdmin} onRateChanged={load} />
             ) : tab === 'approvals' ? (

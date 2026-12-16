@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react';
-import { ProgressBorder } from './ProgressBorder';
+import { QuokkaProgress } from './Quokka';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -64,9 +64,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   /** The saved venue being shared with Quick Share, if any. */
   const [sharing, setSharing] = useState<SharedVenue>();
   const edited = useRef(false);
-  /** The loading ring: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
+  /** The progress bar: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
   const [ring, setRing] = useState(0);
-  const [ringFilled, setRingFilled] = useState(false);
   /** Closed while reading, where there is no phone share screen to move behind: reading carries on and the sheet comes back. */
   const [hidden, setHidden] = useState(false);
   const [notice, setNotice] = useState('');
@@ -249,8 +248,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
     <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0"
       onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}>
-      {(phase === 'reading' || !ringFilled) && <ProgressBorder value={ring} done={phase !== 'reading'}
-        onFilled={() => setRingFilled(true)} />}
       <div>
       <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
       <div className="pr-10">
@@ -261,6 +258,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
       </DialogDescription>
       </div>
       </div>
+      {phase === 'reading' && <QuokkaProgress value={ring} />}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {sharing ? <QuickSharePanel venue={sharing} message={message} onMessage={setMessage} onBack={() => setSharing(undefined)} /> : <>
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}

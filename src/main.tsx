@@ -9,6 +9,7 @@ import { captureSharedLink, listenForInstallPrompt } from './lib/shareTarget';
 import './index.css';
 import './theme.css';
 import './home-dashboard.css';
+import './looks.css';
 import './preview.css';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {

@@ -216,3 +216,9 @@ button.adventure-card:active { transform:scale(.99); }
 .dark .reference-panel.flow-box { border-left-color:hsl(var(--primary)); }
 .flow-box, .reference-panel.flow-box { position:relative; border-radius:5px 17px 7px 15px; border-left:3px solid hsl(var(--primary)); }
 .flow-box::after { content:''; position:absolute; pointer-events:none; left:12px; right:12px; bottom:0; height:5px; background:var(--adventure-gradient); clip-path:var(--urban-rip); opacity:.65; }
+/* The quokka (founder, 16 Dec 2026): searching while something loads, and standing on Home's first card. */
+.quokka-search { animation:quokka-search 1.8s ease-in-out infinite; transform-origin:50% 100%; }
+.quokka-late { animation:quokka-late .2s ease-out .25s backwards; }
+@keyframes quokka-search { 0%,100% { transform:translateX(-7px) rotate(-4deg); } 50% { transform:translateX(7px) rotate(4deg); } }
+@keyframes quokka-late { from { opacity:0; } }
+@media(prefers-reduced-motion:reduce) { .quokka-search,.quokka-late { animation:none; } }
