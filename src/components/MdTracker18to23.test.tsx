@@ -76,7 +76,7 @@ describe('tracker 19: dates and optional times', () => {
     const { fireEvent } = await import('@testing-library/react');
     fireEvent.change(await screen.findByLabelText('Date for Far Bar'), { target: { value: '2099-01-09' } });
     await user.click(screen.getByLabelText('No set time for Far Bar'));
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Create plan' })); await user.click(screen.getByRole('button', { name: 'Today, all day' }));
     await waitFor(() => expect(done).toHaveBeenCalledWith('p1'));
     const sent = mocks.confirm.mock.calls[0][0] as PlannerDraft;
     expect(sent.stops.map(s => s.name)).toEqual(['Near Cafe', 'Far Bar']);

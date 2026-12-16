@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
   supabase: { auth: { getSession: vi.fn() } },
 }));
 vi.mock('../lib/supabase', () => api);
-vi.mock('../components/EventCalendar', () => ({ EventCalendar: () => null }));
+vi.mock('../components/EventCalendar', () => ({ EventCalendar: ({ onSelect }: { onSelect: (d: string) => void }) => <>{['2099-12-19', '2020-01-01'].map((d) => <button key={d} onClick={() => onSelect(d)}>{d}</button>)}</> }));
 
 const plan = (id: string, title: string) => ({ id, title, date: '2099-10-17', canceled: false, owner_id: 'me' });
 
@@ -107,7 +107,20 @@ it('New starts a plan', async () => {
   const onPlan = vi.fn();
   render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
   await userEvent.click(await screen.findByRole('button', { name: 'New' }));
-  expect(onPlan).toHaveBeenCalled();
+  expect(onPlan).toHaveBeenCalledWith(undefined);
+});
+
+it('a plan started with a calendar day selected gets that day, unless it has passed (regression: the day was dropped)', async () => {
+  const onPlan = vi.fn(); const user = userEvent.setup();
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
+  await user.click(await screen.findByRole('button', { name: '2099-12-19' }));
+  await user.click(screen.getByRole('button', { name: 'Start planning' }));
+  expect(onPlan).toHaveBeenLastCalledWith('2099-12-19');
+  await user.click(screen.getByRole('button', { name: 'New' }));
+  expect(onPlan).toHaveBeenLastCalledWith('2099-12-19');
+  await user.click(screen.getByRole('button', { name: '2020-01-01' }));
+  await user.click(screen.getByRole('button', { name: 'New' }));
+  expect(onPlan).toHaveBeenLastCalledWith(undefined);
 });
 
 it('an event with no time says All day, not 12:00 AM (founder, 10 Dec)', async () => {

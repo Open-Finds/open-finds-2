@@ -55,7 +55,8 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export function EventsPage({
   onOpenPlan, onPlan, currentFirst = false,
 }: {
-  onOpenPlan: (planId: string) => void; onPlan?: () => void;
+  onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
+  onPlan?: (date?: string) => void;
   /** MD's Settings, tracker 14: what's on now at the top, and nothing moves to past until it has ended. */
   currentFirst?: boolean;
 }) {
@@ -226,6 +227,8 @@ export function EventsPage({
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
+  const planDay = () => onPlan?.(selectedDate && selectedDate >= localDate() ? selectedDate : undefined);
+
   // Only the soonest event says "Next up".
   const today = localDate();
   const nextId = ahead.find((p) => p.date >= today)?.id;
@@ -286,9 +289,9 @@ export function EventsPage({
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={onPlan}><Plus size={17} />New</button>}</div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
         <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
-        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={onPlan}>Start planning</button></div>}
+        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
