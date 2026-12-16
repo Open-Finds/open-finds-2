@@ -11,9 +11,16 @@
 .reference-avatar { width:44px; height:44px; border:2px solid hsl(var(--foreground)); border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-size:19px; font-weight:800; }
 .reference-avatar-large { width:112px; height:112px; font-size:46px; }
 .reference-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
-.reference-quokka { position:relative; z-index:1; flex:none; align-self:flex-end; width:auto; height:clamp(78px, 23vw, 92px); margin:-40px 0 -17px auto; transform-origin:50% 100%; animation:quokka-hop .55s ease-out .25s backwards; }
+.reference-quokka { position:relative; z-index:1; flex:none; align-self:flex-end; width:auto; height:clamp(78px, 23vw, 92px); margin:-40px 0 -17px auto; transform-origin:50% 100%; }
+.quokka-pop { animation:quokka-hop .55s ease-out .25s backwards; }
+/* Searching in its place while Home loads: it sways from where it landed, so there is no jump. */
+.reference-quokka.quokka-search { animation:quokka-look 1.8s ease-in-out infinite; }
+@keyframes quokka-look { 0%,50%,100% { transform:none; } 25% { transform:rotate(-4deg); } 75% { transform:rotate(4deg); } }
+/* The quokka on its way from the loading screen to its place (PerchedQuokka). */
+.quokka-climber { position:absolute; z-index:30; max-width:none; pointer-events:none; transform-origin:50% 100%; }
+.reference-loading { display:grid; place-items:center; min-height:112px; padding:12px; text-align:center; font-size:14px; color:hsl(var(--muted-foreground)); }
 @keyframes quokka-hop { from { opacity:0; transform:translateY(34px); } 60% { opacity:1; transform:translateY(-5px) rotate(-3deg); } }
-@media(prefers-reduced-motion:reduce) { .reference-quokka { animation:none; } }
+@media(prefers-reduced-motion:reduce) { .quokka-pop,.reference-quokka.quokka-search { animation:none; } }
 .reference-stroke { position:relative; }
 .reference-stroke::after { content:''; pointer-events:none; position:absolute; right:0; bottom:-4px; width:min(68px, 78%); height:8px; background:hsl(var(--primary)); clip-path:polygon(0 30%,98% 0,100% 31%,56% 63%,99% 63%,98% 93%,32% 100%,32% 70%,65% 35%,0 65%); transform:rotate(-3deg); }
 .reference-panel { background:hsl(var(--card)); border:1px solid hsl(var(--border) / .65); border-radius:19px; box-shadow:0 2px 7px hsl(var(--primary-text) / .12); }
