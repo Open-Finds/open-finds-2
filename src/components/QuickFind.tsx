@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
 import { StepSlide } from './StepSlide';
 import { Input } from './ui/input';
 import { SegmentedControl } from './ui/segmented-control';
@@ -99,7 +99,7 @@ const tidyLocationError = (e: unknown) =>
  * is the nearest place you saved, the right card the nearest new place from Google. One Google search per category and
  * place (rate-limited by resolve-place); "Another" steps through what that search already returned. Change search goes
  * back to the first step, and the arrow at the top returns to the results.
- * Nature asks one more thing first (walks or parks), with a switch between the two on the page (founder, 16 Dec).
+ * Nature opens on its results like the rest, with a switch there between walks and parks (founder, 16 Dec).
  */
 export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications }: {
   open: boolean;
@@ -118,9 +118,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const [detail, setDetail] = useState<{ venue: SavedVenue; owned: boolean; shareUrl?: string; plan: () => PlannerVenue; google?: GooglePlaceChoice } | null>(null);
   const [saving, setSaving] = useState<{ key: string; state: 'saving' | 'saved' | 'error' } | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
-  // Nature only: which kind is shown, and whether the page is on its "what kind" step.
+  // Nature only: which kind is shown. Walks first, then whichever was used last.
   const [nature, setNature] = useState<NatureKind>('walks');
-  const [choosingNature, setChoosingNature] = useState(false);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [finding, setFinding] = useState<Finding>({ status: 'idle' });
   const [suburb, setSuburb] = useState('');
@@ -140,7 +139,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const [asking, setAsking] = useState(true);
 
   useEffect(() => {
-    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); setAsking(true); setChoosingNature(false); return; }
+    if (!open) { setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); setAsking(true); return; }
     const last = readPlace(userId);
     if (last?.source === 'suburb') {
       setOrigin({ coord: last.coord, label: last.label, source: 'suburb', query: last.query });
@@ -276,7 +275,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     setSeen(recentlySeen(userId));
     setCategory(id);
     setNature(kind);
-    setChoosingNature(false);
     setAsking(false);
     setSavedIndex(0);
     setGoogleIndex(0);
@@ -324,15 +322,14 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   // location or a suburb) or searching Google. It starts with each wait and finishes its lap when that is done.
   const busy = google.status === 'loading' || finding.status === 'finding';
   useEffect(() => { if (busy) { setRingOn(true); setRingKey((k) => k + 1); } }, [busy]);
-  // Back leaves the choices brought back by Change search (returning to the results), then the page. On the first visit's
-  // nature step it goes back to the categories.
-  useBackToClose(open && asking && (!!category || choosingNature), () => { setChoosingNature(false); if (category) setAsking(false); });
+  // Back leaves the choices brought back by Change search (returning to the results), then the page.
+  useBackToClose(open && asking && !!category, () => setAsking(false));
   useBackToClose(!!detail, () => setDetail(null));
-  const step = !asking ? 2 : choosingNature ? 1 : 0;
+  const step = asking ? 0 : 1;
   const page = useRef<HTMLElement>(null);
   useEffect(() => { if (page.current) page.current.scrollTop = 0; }, [step]);
   // The arrow at the top: one step back while choosing, otherwise out of Quick Find.
-  const goBack = () => { if (step === 1) setChoosingNature(false); else if (step === 0 && category) setAsking(false); else onClose(); };
+  const goBack = () => { if (step === 0 && category) setAsking(false); else onClose(); };
   const CatIcon = kind?.Icon ?? label?.Icon ?? MapPin;
 
   // Both cards show their place together, once the Google search is done and the bar has filled (founder, 14 Dec).
@@ -348,7 +345,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
         <header className="flex min-h-16 items-center gap-2 pr-14">
           <button type="button" onClick={goBack} className="reference-bell shrink-0 rounded-full border border-border bg-card"
-            aria-label={step === 1 ? 'Back' : step === 0 && category ? 'Back to results' : 'Close Quick Find'}>
+            aria-label={step === 0 && category ? 'Back to results' : 'Close Quick Find'}>
             <ChevronLeft size={24} />
           </button>
           <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />
@@ -385,29 +382,13 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
             </section>
             <div className="mt-5 grid grid-cols-4 gap-2">
               {QUICK_CATEGORIES.map((c) => (
-                <button key={c.id} type="button" onClick={() => { if (c.id === 'outdoors') setChoosingNature(true); else void pick(c.id); }} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
+                <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
                   className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
                   <c.Icon size={23} className="text-info" aria-hidden />
                   <span className="text-small font-semibold">{c.label}</span>
                 </button>
               ))}
             </div>
-          </> : step === 1 ? <>
-            <h1 className="page-title mt-3 text-title"><span className="reference-stroke">What kind of nature?</span></h1>
-            <p className="mt-2 truncate text-small text-muted-foreground">
-              Near {typedSuburbPending() ? suburb.trim() : origin?.label ?? 'you'}
-            </p>
-            <div className="mt-5 grid gap-3">
-              {NATURE_KINDS.map((k) => (
-                <button key={k.id} type="button" onClick={() => void pick('outdoors', k.id)}
-                  className="grid min-h-[88px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-4 text-left shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <k.Icon size={24} className="text-info" aria-hidden />
-                  <span className="min-w-0"><span className="block text-subheading">{k.label}</span><span className="block text-small text-muted-foreground">{k.hint}</span></span>
-                  <ChevronRight size={18} className="text-muted-foreground" aria-hidden />
-                </button>
-              ))}
-            </div>
-            {ring()}
           </> : category && <>
             <h1 className="page-title mt-3 flex items-center gap-2 text-title">
               {label && <><span className="reference-stroke">{label.label} near you</span><CatIcon size={26} className="shrink-0 text-info" aria-hidden /></>}
