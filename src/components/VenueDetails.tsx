@@ -19,7 +19,7 @@ import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { CATEGORY_SHORT, categoryOf, tagLabel } from '../lib/taxonomy';
 import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
-import { HeaderActions } from './HeaderActions';
+import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import type { VenueAction } from '../lib/pendingVenue';
@@ -41,7 +41,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
  */
 
 export function VenueDetails({
-  venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications, onSettings,
+  venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications,
   signedIn = true, asPage = false, onLoginRequired, autoSave = false, onCopied,
   collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false,
 }: {
@@ -64,7 +64,6 @@ export function VenueDetails({
   onOpenVenue?: (v: SavedVenue) => void;
   unreadCount?: number;
   onNotifications?: () => void;
-  onSettings?: () => void;
   /** Opened at its own address: the phone's Back goes to the page before it. */
   asPage?: boolean;
   /** Signed out: Save and Add to plan call onLoginRequired instead. */
@@ -175,16 +174,16 @@ export function VenueDetails({
           onInteractOutside={ignoreMenu}
           className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
-            <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
-              <header className="flex min-h-16 items-center gap-2">
+            <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
+              {/* The bell sits in the corner, level with this row; the row leaves it room. */}
+              <header className={`flex min-h-16 items-center gap-2 ${onNotifications ? 'pr-14' : ''}`}>
                 <DialogPrimitive.Close className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Back">
                   <ChevronLeft size={24} />
                 </DialogPrimitive.Close>
                 <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />
                 <span className="flex-1" />
                 {!signedIn && <button type="button" onClick={() => onLoginRequired?.(null)} className="btn-outline btn-sm shrink-0 rounded-full"><LogIn size={16} />Log in</button>}
-                <HeaderActions unreadCount={unreadCount}
-                  onNotifications={onNotifications} onSettings={onSettings} />
+                {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
               </header>
 
               <div className="relative mt-3 grid aspect-[16/10] place-items-center overflow-hidden rounded-[22px] bg-muted">

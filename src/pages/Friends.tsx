@@ -31,8 +31,8 @@ const TAB_LABELS: Record<Tab, string> = { activity: 'Activity', friends: 'Friend
 /** One of my collections, with how many friends it's shared with. */
 type MyCollection = Collection & { memberCount: number };
 
-export function FriendsPage({ onPlan, unreadCount, onNotifications, onSettings }: {
-  onPlan: (venue: SharedVenue) => void; unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
+export function FriendsPage({ onPlan, unreadCount, onNotifications }: {
+  onPlan: (venue: SharedVenue) => void; unreadCount?: number; onNotifications?: () => void;
 }) {
   const [inviteStatus, setInviteStatus] = useState('');
   const inviteApp = async () => { try { if (navigator.share) await navigator.share({ title: 'The Unsaved', text: 'Good plans need good company. Join me on The Unsaved.', url: APP_URL }); else setInviteStatus(await copyToClipboard(APP_URL) ? 'App invitation link copied. Friends are added only after an accepted request.' : 'Copy this app link: ' + APP_URL); } catch { setInviteStatus('Sharing was cancelled. No friend request was sent.'); } };
@@ -220,7 +220,7 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications, onSettings }
         </div>
 
         {tab === 'activity' && currentUserId && <FriendsActivity friendIds={acceptedFriends.map((f) => f.user_id).sort().join()} userId={currentUserId} hasFriends={acceptedFriends.length > 0}
-          onInvite={inviteApp} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
+          onInvite={inviteApp} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />}
 
         {/* ── FRIENDS TAB ── */}
         {tab === 'friends' && (
@@ -430,7 +430,7 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications, onSettings }
                           >
                             <FolderOpen size={20} className="shrink-0 text-primary-text" />
                             <span className="min-w-0">
-                              <span className="block truncate font-semibold text-foreground">{c.name}</span>
+                              <span className="look-heading block truncate font-semibold text-foreground">{c.name}</span>
                               <span className="block text-xs text-muted-foreground">
                                 {owned ? `Yours · ${count} people` : 'Shared with you'}
                               </span>

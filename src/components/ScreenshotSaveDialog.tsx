@@ -302,7 +302,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
                 onClick={() => toggle(index)}
                 className="-m-3 flex w-[calc(100%+1.5rem)] min-w-0 items-start gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words font-semibold">{row.venue.name}</span>
+                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
                   <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
                   <span className="block text-small text-muted-foreground">{done ? 'Saved to My Venues'
                     : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
@@ -316,7 +316,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
                 onNewPlan={onPlan && (() => onPlan({ ...row.venue, link: link ?? null }))} />}
               {suggestion && <div className="mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
-                <p className="break-words text-small font-semibold">{suggestion.name}</p>
+                <p className="look-heading break-words text-small font-semibold">{suggestion.name}</p>
                 <p className="break-words text-small">{suggestion.address}</p>
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => accept(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
@@ -347,7 +347,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
           {searched && (searched.length ? <div className="grid gap-2">
             {searched.map((row, index) => <Button key={index} type="button" variant="outline" className="h-auto justify-start whitespace-normal py-2 text-left"
               onClick={() => pick(row)}>
-              <span className="grid min-w-0"><span className="break-words font-semibold">{row.venue.name}</span>
+              <span className="grid min-w-0"><span className="look-heading break-words font-semibold">{row.venue.name}</span>
                 <span className="break-words text-muted-foreground">{row.venue.address}</span></span>
             </Button>)}
           </div> : <p className="text-small text-muted-foreground">No places found. Try adding the suburb or city.</p>)}

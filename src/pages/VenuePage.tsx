@@ -29,10 +29,10 @@ const loadRecommended = async (id: string): Promise<PublicVenue | null> => {
  * the action carries on once they're in (rememberVenueAction). Your own
  * venue opens as your full page.
  */
-export function VenuePage({ id, quickShare = false, unverified = false, signedIn, onClose, onPlan, unreadCount, onNotifications, onSettings }: {
+export function VenuePage({ id, quickShare = false, unverified = false, signedIn, onClose, onPlan, unreadCount, onNotifications }: {
   id: string; quickShare?: boolean; unverified?: boolean; signedIn: boolean; onClose: () => void;
   onPlan?: (venue: SavedVenue) => void;
-  unreadCount?: number; onNotifications?: () => void; onSettings?: () => void;
+  unreadCount?: number; onNotifications?: () => void;
 }) {
   const [state, setState] = useState<'loading' | 'missing' | 'error' | 'ready'>('loading');
   const [venue, setVenue] = useState<SavedVenue | null>(null);
@@ -104,7 +104,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
         onClose={close} onPlan={() => onPlan?.(venue)} onSaved={setVenue}
         shareUrl={quickShare ? quickShareUrl(id, unverified) : undefined}
         notice={quickShare && unverified ? UNCHECKED_ADDRESS_NOTICE : undefined} checkAddress={!quickShare}
-        onLoginRequired={askLogin} unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
+        onLoginRequired={askLogin} unreadCount={unreadCount} onNotifications={onNotifications} />
       {login !== false && !signedIn && (
         <DialogPrimitive.Root open onOpenChange={(open) => !open && cancelLogin()}>
           <DialogPrimitive.Portal>

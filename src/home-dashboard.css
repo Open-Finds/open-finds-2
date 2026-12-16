@@ -1,11 +1,10 @@
 /* Dashboard and mobile navigation */
-.reference-home { max-width: 720px; padding-top: max(20px, env(safe-area-inset-top)); }
+.reference-home { max-width: 720px; padding-top: calc(env(safe-area-inset-top, 0px) + 6px); }
 .reference-header { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:64px; padding-inline:4px; }
-.reference-wordmark { display:block; width:clamp(154px, 53vw, 228px); max-width:calc(100% - 56px); height:auto; }
+.reference-wordmark { display:block; width:clamp(154px, 53vw, 228px); max-width:calc(100% - 108px); height:auto; }
 .reference-bell,.reference-avatar { position:relative; display:grid; place-items:center; flex:none; }
 .reference-bell { width:44px; height:44px; border-radius:13px; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
 .dark .reference-bell { background:hsl(var(--card)); border:1px solid hsl(var(--border)); }
-.reference-unread { position:absolute; top:-5px; right:-5px; min-width:19px; padding:1px 4px; border-radius:99px; background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-size:11px; font-weight:800; }
 .reference-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 4px 13px; }
 .reference-greeting h1 { font-size:clamp(18px, 5.5vw, 24px); font-weight:800; line-height:1.15; letter-spacing:-.035em; overflow-wrap:anywhere; }
 .reference-greeting p { margin-top:6px; font-size:clamp(13px, 3.6vw, 16px); }

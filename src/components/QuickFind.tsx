@@ -20,7 +20,7 @@ import { useCachedState } from '../lib/cache';
 import { QuokkaProgress } from './Quokka';
 import { type Category } from '../lib/taxonomy';
 import { BrandWordmark } from './BrandWordmark';
-import { HeaderActions } from './HeaderActions';
+import { NotificationBell } from './NotificationBell';
 
 /**
  * The venue cards wear the Settings card look (founder, 12 Dec); each has its own searching quokka. The coloured edges
@@ -102,7 +102,7 @@ const tidyLocationError = (e: unknown) =>
  * steps through what that search already returned. Change search brings the pop-up back.
  * Nature asks one more thing first (walks or parks), with a switch between the two on the page (founder, 16 Dec).
  */
-export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications, onSettings }: {
+export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications }: {
   open: boolean;
   onClose: () => void;
   userId: string | undefined;
@@ -110,7 +110,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   /** Passed to the venue page so it has the same header as everywhere else. */
   unreadCount?: number;
   onNotifications?: () => void;
-  onSettings?: () => void;
 }) {
   // Shared with the Saved page's cache: shown at once, refreshed behind it.
   const [saved, setSaved] = useCachedState<SavedVenue[]>('venues', []);
@@ -342,14 +341,15 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     <>
     {/* The page. It is not a pop-up, so the menu wheel works on it as on any page. */}
     <section aria-label="Quick Find" hidden={!!detail} className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-background text-foreground">
-      <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-[calc(13rem+env(safe-area-inset-bottom,0px))] pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
-        <header className="flex min-h-16 items-center gap-2">
+      <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-[calc(13rem+env(safe-area-inset-bottom,0px))] pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
+        {/* The bell sits in the corner, level with this row; the row leaves it room. */}
+        <header className="flex min-h-16 items-center gap-2 pr-14">
           <button type="button" onClick={onClose} className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Close Quick Find">
             <ChevronLeft size={24} />
           </button>
           <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />
           <span className="flex-1" />
-          <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
+          {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 
         <h1 className="page-title mt-3 flex items-center gap-2 text-title">
@@ -484,7 +484,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
       </DialogContent>
     </Dialog>
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl} checkAddress={detail.owned}
-      unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings}
+      unreadCount={unreadCount} onNotifications={onNotifications}
       onClose={() => setDetail(null)}
       onPlan={() => { const venue = detail.plan(); setDetail(null); onPlan(venue); }}
       onSaved={(updated) => { setDetail((d) => d && { ...d, venue: updated }); setSaved((rows) => rows.map((r) => r.id === updated.id ? updated : r)); }}

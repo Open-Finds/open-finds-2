@@ -34,8 +34,8 @@ import type { SharedVenue } from './lib/aiSave';
 import { GuidedTour } from './components/GuidedTour';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
-import { Bell } from 'lucide-react';
 import { ProfileButton } from './components/ProfileButton';
+import { CORNER_TOP, NotificationBell } from './components/NotificationBell';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
 import { QuokkaLoading } from './components/Quokka';
@@ -73,7 +73,7 @@ function Shell({
   onOpenNotifications,
   isEditingItinerary = false,
   guard,
-  inlineNotifications = false,
+  isHome = false,
   onQuickFind,
   quickCentre,
   quickFindOpen,
@@ -88,7 +88,7 @@ function Shell({
   onOpenNotifications: () => void;
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
-  inlineNotifications?: boolean;
+  isHome?: boolean;
   onQuickFind: () => void;
   quickCentre?: React.ComponentProps<typeof MainNavigation>['centre'];
   quickFindOpen: boolean;
@@ -99,27 +99,16 @@ function Shell({
   return (
     <>
       {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
-      <div className="app-main" data-floating-actions={!isEditingItinerary && (!inlineNotifications || roomForMenu)}>
+      <div className="app-main" data-floating-actions={!isEditingItinerary && (!isHome || roomForMenu)}>
         <div className="app-canvas">{children}</div>
       </div>
 
       {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[39] h-[env(safe-area-inset-top,0px)] bg-background" />
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
-      {!isEditingItinerary && !inlineNotifications && <button
-        onClick={onOpenNotifications}
-        className="fixed right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-50 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-5 sm:top-5"
-        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-      >
-        <Bell size={20} />
-        {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
-      </button>}
-
-      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <ProfileButton onSettings={() => onChangeView('settings')} className="fixed right-[4.25rem] top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 sm:right-[4.5rem] sm:top-5" />}
+      {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
+      {/* Home only, to the left of the bell; it scrolls away with the page's heading (founder, 16 Dec). */}
+      {isHome && <ProfileButton onSettings={() => onChangeView('settings')} className={`absolute right-[4.25rem] z-40 sm:right-[4.5rem] ${CORNER_TOP}`} />}
       <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} pages={menuItems} />
       {guard}
     </>
@@ -439,8 +428,7 @@ function AppInner() {
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
       <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
-        unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }}
-        onSettings={() => { setQuickFind(false); switchView('settings'); }} />
+        unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
@@ -501,7 +489,7 @@ function AppInner() {
         <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn onClose={() => navigate('/')}
           // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
           onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
-          unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
+          unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
       </Shell>
     );
   }
@@ -532,7 +520,7 @@ function AppInner() {
   }
 
   return (
-    <Shell {...shellProps} inlineNotifications={view === 'home'} roomForMenu={!!sidePages}>
+    <Shell {...shellProps} isHome={view === 'home'} roomForMenu={!!sidePages}>
       {sidePages && <MdSideMenu pages={sidePages} current={view === 'discover' ? 'planner' : view}
         onChoose={id => id === 'quickfind' ? shellProps.onQuickFind() : shellProps.onMenu(id)} />}
       {tourActive && !incomingShare && <GuidedTour initialDietary={dietaryPreferences} onFinish={finishTour} />}
@@ -542,7 +530,7 @@ function AppInner() {
       <div key={view === 'home' ? `home-${homeResetKey}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
-            onEvents={() => switchView('events')} onSettings={() => switchView('settings')}
+            onEvents={() => switchView('events')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
@@ -551,13 +539,13 @@ function AppInner() {
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} currentFirst={isOn(mdSettings, 'currentEvents')} />
         ) : view === 'friends' ? (
-          <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
+          <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
-          <SettingsPage onBack={() => switchView('home')} onFriends={() => switchView('friends')} />
+          <SettingsPage onBack={() => switchView('home')} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
-            unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSettings={() => switchView('settings')} />
+            unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}
       </div>
     </Shell>

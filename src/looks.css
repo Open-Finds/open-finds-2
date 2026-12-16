@@ -4,6 +4,9 @@
    Colours come first per theme, then the --look-* parts, which the shared rules at the end apply to every page. */
 @font-face { font-family:'Unsaved Pixel'; src:url('./assets/fonts/unsaved-pixel.ttf') format('truetype'); font-style:normal; font-weight:100 900; font-display:swap; }
 
+/* Headings' font: Graffiti's, unless the theme names its own below. */
+:root { --look-title:'Unsaved Brush','Bricolage Grotesque',sans-serif; }
+
 [data-look='paper'] {
   --background:36 52% 93%; --card:40 70% 99%; --muted:36 40% 89%; --accent:36 42% 85%; --border:32 30% 79%;
   --ai-soft:262 75% 94%; --primary-soft:22 88% 91%;
@@ -86,9 +89,12 @@
   --look-sky-colour:hsl(252 41% 12%);
 }
 
+/* ── Headings, in every theme ── */
+/* One font per theme for every heading, on every page: page, section, card and pop-up titles, venue and event names, and the
+   big numbers (founder, 16 Dec). Set here only. A title that is not an h1-h4 needs a text-title/heading/subheading or .look-heading class. */
+:root :is(h1,h2,h3,h4,.brand-title,.adventure-display,.page-title,.look-heading,.text-display,.text-title,.text-heading,.text-subheading,.reference-event-title,.reference-venue-name,.reference-stat strong,.reference-progress strong) { font-family:var(--look-title); font-weight:800; letter-spacing:var(--look-title-space,0); font-style:var(--look-title-style,normal); }
+
 /* ── Shared by every theme but Graffiti ── */
-/* Headings. */
-[data-look]:not([data-look='graffiti']) :is(.brand-title,.adventure-display,.page-title,.ux-page > header h1) { font-family:var(--look-title,'Unsaved Brush','Bricolage Grotesque',sans-serif); font-weight:var(--look-title-weight,800); letter-spacing:var(--look-title-space,0); font-style:var(--look-title-style,normal); }
 [data-look='pixel'] .adventure-display { text-shadow:none; }
 /* The page: its sky at the top, its paper all the way down. Pages that cover the screen carry their own. */
 [data-look]:not([data-look='graffiti']) body,
@@ -96,7 +102,7 @@
 html.android-share-window[data-look] body { background:transparent; }
 /* Home's harbour, behind the greeting; the first card sits on its water. */
 [data-look]:not([data-look='graffiti']) .reference-home { position:relative; isolation:isolate; }
-[data-look]:not([data-look='graffiti']) .reference-home::before { content:''; position:absolute; z-index:-1; pointer-events:none; top:0; left:50%; width:100vw; height:calc(83.4vw + max(20px, env(safe-area-inset-top)) - 20px); margin-left:-50vw; background:var(--look-scene,none) bottom center / 100% auto no-repeat; }
+[data-look]:not([data-look='graffiti']) .reference-home::before { content:''; position:absolute; z-index:-1; pointer-events:none; top:0; left:50%; width:100vw; height:calc(83.4vw + env(safe-area-inset-top, 0px) - 14px); margin-left:-50vw; background:var(--look-scene,none) bottom center / 100% auto no-repeat; }
 [data-look]:not([data-look='graffiti']) .reference-home::before { background-color:var(--look-sky-colour); -webkit-mask-image:linear-gradient(#000 86%,transparent); mask-image:linear-gradient(#000 86%,transparent); }
 @media(min-width:600px) { [data-look]:not([data-look='graffiti']) .reference-home::before { left:0; width:100%; margin-left:0; height:320px; background-size:cover; background-position:center 78%; } }
 /* Cards and pop-ups. A chosen card keeps its own coloured edge. */
@@ -117,7 +123,7 @@ html.android-share-window[data-look] body { background:transparent; }
 [data-look='cartoon'] .reference-progress progress { border-radius:99px; }
 [data-look='pixel'] .reference-progress strong::before { display:none; }
 /* Pixel art has no curves: chips, badges and the menu button turn square, with stepped corners where they are big enough. */
-[data-look='pixel'] :is(.rounded-full,.rounded-sm,.rounded-md,.rounded-lg,.rounded-xl,.rounded-3xl,.reference-badge,.reference-plan,.reference-heart,.reference-avatar,.reference-unread,.workflow-nav,.workflow-next,.ux-progress,.ux-field) { border-radius:var(--look-round); }
+[data-look='pixel'] :is(.rounded-full,.rounded-sm,.rounded-md,.rounded-lg,.rounded-xl,.rounded-3xl,.reference-badge,.reference-plan,.reference-heart,.reference-avatar,.workflow-nav,.workflow-next,.ux-progress,.ux-field) { border-radius:var(--look-round); }
 [data-look='pixel'] .arc-circle { border-radius:0; clip-path:polygon(30% 0,70% 0,70% 8%,85% 8%,85% 15%,92% 15%,92% 30%,100% 30%,100% 70%,92% 70%,92% 85%,85% 85%,85% 92%,70% 92%,70% 100%,30% 100%,30% 92%,15% 92%,15% 85%,8% 85%,8% 70%,0 70%,0 30%,8% 30%,8% 15%,15% 15%,15% 8%,30% 8%); }
 /* Phones that ask for strong contrast get plain backgrounds. */
 @media(forced-colors:active) { [data-look] .reference-home::before { display:none; } }

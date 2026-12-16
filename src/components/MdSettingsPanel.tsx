@@ -22,7 +22,7 @@ export function AdvancedSettings() {
   return <section className="mb-6 rounded-lg border border-border bg-card p-5">
     <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground"><Code2 size={13} /> Advanced settings</h2>
     <details>
-      <summary className="min-h-11 cursor-pointer py-2 text-label">Developer options</summary>
+      <summary className="min-h-11 cursor-pointer py-2 text-label"><span className="look-heading">Developer options</span></summary>
       <button type="button" onClick={() => setOpen(true)}
         className="mt-2 flex min-h-11 w-full items-center justify-between rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground hover:bg-muted">
         <span>MD's Settings</span><ChevronRight size={18} aria-hidden="true" />

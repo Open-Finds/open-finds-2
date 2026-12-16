@@ -936,7 +936,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
                 onClick={() => toggleRow(index)}
                 className="-m-3 flex min-w-0 flex-1 items-start gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words font-semibold">{row.venue.name}</span>
+                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
                   <span className="flex items-start gap-1 break-words text-sm">{hasAddress && !row.verified && <UnconfirmedAddressMark />}<span>{hasAddress ? row.venue.address : 'No address found'}</span></span>
                   {!done && row.mentioned === false ? <span className="flex items-start gap-1 text-xs text-warning">
                     <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
@@ -953,7 +953,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
               {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link }} onNewPlan={() => onPlan(row.venue)} />}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-xs text-muted-foreground">Is this it? Google's closest match:</p>
-                <p className="break-words text-sm font-semibold">{suggestion.name}</p>
+                <p className="look-heading break-words text-sm font-semibold">{suggestion.name}</p>
                 <p className="break-words text-sm">{suggestion.address}</p>
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => acceptSuggestion(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
@@ -988,7 +988,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
               className={cn('flex w-full items-center rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 selected ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="break-words font-semibold">{candidate.name}</span>
+                <span className="look-heading break-words font-semibold">{candidate.name}</span>
                 <span className="break-words text-sm">{candidate.address}</span>
                 <span className="text-sm text-muted-foreground"><TypeTag type={candidate.type} /></span>
               </span>
@@ -1035,7 +1035,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
                   setPosition(undefined);
                 }
               }}>
-              <span className="grid min-w-0"><span className="break-words font-semibold">{candidate.name}</span><span className="break-words text-muted-foreground">{candidate.address}</span></span>
+              <span className="grid min-w-0"><span className="look-heading break-words font-semibold">{candidate.name}</span><span className="break-words text-muted-foreground">{candidate.address}</span></span>
             </Button>;
           })}
           {pickedPlaces.length > 1 && <Button type="button" disabled={saving} onClick={() => void savePicked()}>
@@ -1070,7 +1070,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           <div className="flex items-start gap-3">
             {detailsMatchSaved && saved?.photo_url && <img src={saved.photo_url} alt="" className="size-12 rounded object-cover" />}
             <div className="min-w-0 flex-1">
-              <p className="break-words font-semibold">{venue.name}</p>
+              <p className="look-heading break-words font-semibold">{venue.name}</p>
               <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
               {!isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedNote(venue)}</p>}
               {venue.mentioned === false && <NotMentionedNote />}

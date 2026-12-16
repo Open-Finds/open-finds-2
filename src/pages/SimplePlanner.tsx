@@ -317,7 +317,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
               return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
                 className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
                 {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
-                <span className="block min-w-0 p-3"><span className="block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
+                <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
                 <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
               </button></li>;
             })}</ul>
@@ -384,7 +384,7 @@ function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftSto
     className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} number={index + 1} />
     <div className="min-w-0">
-      <p className="truncate text-label">{stop.name}</p>
+      <p className="look-heading truncate text-label">{stop.name}</p>
       <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
     </div>
     {/* Category icon, then the grip close to the bin, on one line in the same spot on every row (founder, 7 Dec). */}
