@@ -1013,21 +1013,6 @@ export async function resequenceStopsByTime(planId: string, stops: Stop[]): Prom
 
 /* ── Trips (Travel Mode — multi-day itineraries) ── */
 
-/**
- * Records a guest's decline reason.
- *
- * Guests cannot UPDATE rsvps directly — the only UPDATE policy requires owning
- * the parent plan. The RPC accepts a reason exactly once, onto a row that is
- * already declined.
- */
-export async function setRsvpDeclineReason(rsvpId: string, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('set_rsvp_decline_reason', {
-    p_rsvp_id: rsvpId,
-    p_reason: reason,
-  });
-  if (error) throw error;
-}
-
 export async function createTrip(
   trip: Omit<Trip, 'id' | 'created_at' | 'share_link' | 'is_paid' | 'user_id' | 'status'> & {
     status?: string;
