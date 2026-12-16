@@ -24,6 +24,7 @@ import { OwnPlaceForm } from '../components/OwnPlaceForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
+import { NO_DATE } from '../lib/noDate';
 import { WhenDialog, type When } from '../components/WhenDialog';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails, whenSummary } from '../lib/planDetails';
 import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
@@ -306,7 +307,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const end = wantsAllDay && !allDay ? '' : settled.endTime;
       const planDate = d.date || localDate();
       const dated = datesReady && (!!editPlanId || stops.some((s) => s.mdDate || s.mdTime || s.mdNoTime));
-      const chosen = finalStops();
+      // A stop's own day only counts while the event has a date; a day left over from "Decide later" is dropped too.
+      const chosen = finalStops().map((s) => s.mdDate && (s.mdDate >= NO_DATE) !== (planDate === NO_DATE) ? { ...s, mdDate: undefined } : s);
       const early = dated ? chosen.find((s) => s.mdDate && s.mdDate < planDate) : undefined;
       if (early) throw new Error(`${early.name} is before the event starts. Choose a later date for it.`);
       const list = dated ? scheduleStops(chosen, planDate, start, allDay) : chosen;
@@ -360,7 +362,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
           onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })}
-          planDate={datesReady ? details.date || localDate() : undefined} onWhen={(when) => dispatch({ type: 'when', key: venueKey(s), when })} />)}
+          planDate={datesReady && details.date !== NO_DATE ? details.date || localDate() : undefined} onWhen={(when) => dispatch({ type: 'when', key: venueKey(s), when })} />)}
       </Reorder.Group>}
   </section>;
 

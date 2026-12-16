@@ -1,6 +1,7 @@
 import type { PlanDetails } from './planner';
 import { localDate } from './planner';
 import { endFields } from './eventTiming';
+import { NO_DATE, NO_DATE_LABEL } from './noDate';
 import { ALL_DAY_END, ALL_DAY_START } from './allDay';
 
 /** Only for a finish time with no start time; no times at all is all day. */
@@ -45,6 +46,7 @@ export function detailsProblem(raw: PlanDetails): string {
 }
 
 function dayLabel(date: string): string {
+  if (date === NO_DATE) return NO_DATE_LABEL;
   if (date === localDate()) return 'Today';
   return new Date(`${date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
 }
@@ -56,6 +58,7 @@ function timeLabel(t: string): string {
 /** One line for the folded Date and time row, e.g. "Today, all day" or "Fri 11 Dec, 6:00 pm – Sun 13 Dec, 11:00 am". */
 export function whenSummary(raw: PlanDetails): string {
   const d = settleDetails(raw);
+  if (noTimes(raw) && d.date === NO_DATE) return NO_DATE_LABEL;
   if (noTimes(raw)) return `${dayLabel(d.date || localDate())}${d.endDate ? ` – ${dayLabel(d.endDate)}` : ''}, all day`;
   const start = `${dayLabel(d.date || localDate())}, ${timeLabel(d.startTime || DEFAULT_START)}`;
   if (!d.endTime) return start;

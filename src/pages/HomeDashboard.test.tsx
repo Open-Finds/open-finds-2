@@ -93,3 +93,17 @@ it('shows the copy kept on the phone straight away when it cannot refresh (found
   expect(screen.queryByText(/Getting your next good plan ready/)).not.toBeInTheDocument();
   expect(await screen.findByText(/Showing your last copy/)).toBeInTheDocument();
 });
+
+it('an event with no date yet never hides one that has a date, and says so when it is the only one (founder, 17 Dec)', async () => {
+  const someday = { id: 'e2', title: 'Some day trip', date: '2099-12-31', end_time: '23:59:00', location: null };
+  api.fetchStops.mockResolvedValue([{ time: '00:00:00' }]); api.fetchRsvps.mockResolvedValue([]);
+  api.fetchAllPlans.mockResolvedValue([someday, { id: 'e1', title: 'Dinner', date: '2099-10-17', location: null }]);
+  const first = render(<HomeDashboard {...props()} />);
+  expect(await screen.findByRole('button', { name: /Next up.*Dinner/ })).toBeInTheDocument();
+  first.unmount(); resetCacheForTests(); localStorage.clear();
+  api.fetchAllPlans.mockResolvedValue([someday]);
+  render(<HomeDashboard {...props()} />);
+  const card = await screen.findByRole('button', { name: /Some day trip/ });
+  expect(card).toHaveTextContent('Date to be decided');
+  expect(card).not.toHaveTextContent(/2099|Next up|All day/);
+});

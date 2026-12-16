@@ -3,6 +3,7 @@ import { CalendarPlus, Plus } from 'lucide-react';
 import { Button } from './ui/button';
 import { addVenueToPlan, plansToJoin } from '../lib/addToPlan';
 import { formatTime, parseLocalDate } from '../lib/time';
+import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import type { Plan } from '../lib/supabase';
 import { cn } from '../lib/utils';
 
@@ -49,7 +50,7 @@ export function MdAddToPlan({ venue, onNewPlan, className }: {
     {!!plans?.length && <div className="grid max-h-[252px] gap-2 overflow-y-auto">
       {plans.map(plan => <Button key={plan.id} type="button" variant="outline" disabled={busy}
         className="h-auto min-w-0 justify-between gap-3 whitespace-normal py-2 text-left" onClick={() => void add(plan)}>
-        <span className="min-w-0 break-words">{plan.title}</span><span className="shrink-0 text-small text-muted-foreground">{day(plan.date)}</span>
+        <span className="min-w-0 break-words">{plan.title}</span><span className="shrink-0 text-small text-muted-foreground">{isUndecided(plan) ? NO_DATE_LABEL : day(plan.date)}</span>
       </Button>)}
     </div>}
     {onNewPlan && <Button type="button" variant="outline" disabled={busy} onClick={onNewPlan}><Plus aria-hidden="true" />Create a new plan</Button>}

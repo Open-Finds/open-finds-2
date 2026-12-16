@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
+import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { navigate } from '../lib/router';
 import {
   fetchPlan,
@@ -89,7 +90,7 @@ export function PlanViewPage({ id }: { id: string }) {
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <CalendarDays size={15} />
-            {parseLocalDate(plan.date).toLocaleDateString('en-AU', {
+            {isUndecided(plan) ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', {
               weekday: 'long',
               day: 'numeric',
               month: 'long',

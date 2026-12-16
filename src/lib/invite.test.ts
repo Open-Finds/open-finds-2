@@ -61,6 +61,7 @@ it('copies the words when nothing can share them, and refuses an empty message',
 it('writes the warm invite: name and "you in?", then date and time, then the host (founder, 8 Dec)', () => {
   const plan = { id: 'p1', title: 'Out with Pho Vien', date: '2026-12-12', host_name: 'Robert' } as Plan;
   expect(buildInviteMessage(plan, { time: '18:00' })).toBe('Out with Pho Vien — you in? 🙌\nSat 12 Dec · 6:00 PM\nRobert is hosting. RSVP here 👇');
+  expect(buildInviteMessage({ ...plan, date: '2099-12-31' })).toBe('Out with Pho Vien — you in? 🙌\nDate to be decided\nRobert is hosting. RSVP here 👇');
   expect(buildInviteMessage(plan)).toBe('Out with Pho Vien — you in? 🙌\nSat 12 Dec\nRobert is hosting. RSVP here 👇');
 });
 

@@ -7,6 +7,8 @@ vi.mock('../../api/_recommendation.js', async (original) => ({
   loadEvent: loaded.event,
 }));
 import eventPage from '../../api/event.js';
+import { eventWhen } from '../../api/_page.js';
+import { NO_DATE, NO_DATE_LABEL } from './noDate';
 import { renderEventCard } from '../../api/event-image.js';
 import { eventPhoto } from '../../api/_recommendation.js';
 
@@ -64,4 +66,9 @@ it('renders the default artwork as a small 1200 by 630 JPEG', async () => {
   const picture = Buffer.from(await renderEventCard());
   expect(jpeg.decode(picture)).toMatchObject({ width: 1200, height: 630 });
   expect(picture.length).toBeLessThan(300_000);
+});
+
+it('a link preview for an event with no date yet says so (the server keeps its own copy of the date)', () => {
+  expect(eventWhen(NO_DATE, null)).toBe(NO_DATE_LABEL);
+  expect(eventWhen('2026-12-12', '18:00')).toBe('Sat 12 Dec · 6:00 PM');
 });

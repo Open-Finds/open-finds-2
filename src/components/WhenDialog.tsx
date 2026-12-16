@@ -1,13 +1,14 @@
 import { useEffect, useId, useState } from 'react';
-import { CalendarDays, ChevronLeft, Sun } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Clock, Sun } from 'lucide-react';
 import { localDate, type PlanDetails } from '../lib/planner';
+import { NO_DATE } from '../lib/noDate';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 export type When = Pick<PlanDetails, 'date' | 'endDate' | 'startTime' | 'endTime'>;
 
 /**
  * "When is it?", asked once when a new plan is created and no date was chosen yet (founder, 17 Dec): today, all day,
- * or a date with optional times. It is skipped for a plan started from a calendar day. Closing it creates nothing.
+ * a date with optional times, or decide later. It is skipped for a plan started from a calendar day. Closing it creates nothing.
  */
 export function WhenDialog({ open, onClose, onChoose }: { open: boolean; onClose: () => void; onChoose: (when: When) => void }) {
   const id = useId();
@@ -29,6 +30,7 @@ export function WhenDialog({ open, onClose, onChoose }: { open: boolean; onClose
     {!picking ? <>
       <button type="button" className="btn-primary" onClick={() => onChoose({ date: localDate(), endDate: '', startTime: '', endTime: '' })}><Sun size={17} aria-hidden />Today, all day</button>
       <button type="button" className="btn-outline" onClick={() => setPicking(true)}><CalendarDays size={17} aria-hidden />Pick a date</button>
+      <button type="button" className="btn-outline" onClick={() => onChoose({ date: NO_DATE, endDate: '', startTime: '', endTime: '' })}><Clock size={17} aria-hidden />Decide later</button>
     </> : <form className="space-y-4" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div>
         <label className="block text-label" htmlFor={`${id}-date`}>Date</label>

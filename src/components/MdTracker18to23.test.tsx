@@ -83,6 +83,19 @@ describe('tracker 19: dates and optional times', () => {
     expect(sent).toMatchObject({ endDate: '2099-01-09', endTime: '23:59' });
     expect(mocks.saveDays.mock.calls[0][1].s2).toEqual({ date: '2099-01-09', noTime: true });
   });
+  it('Decide later: a date already given to a stop is dropped, not refused (founder, 17 Dec)', async () => {
+    const user = userEvent.setup();
+    render(<SimplePlanner mode="saved" stopDates onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Add Near Cafe' }));
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.change(await screen.findByLabelText('Date for Near Cafe'), { target: { value: '2099-01-03' } });
+    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+    await user.click(screen.getByRole('button', { name: 'Decide later' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
+    const sent = mocks.confirm.mock.calls[0][0] as PlannerDraft;
+    expect(sent.date).toBe('2099-12-31');
+    expect(sent.stops.map(s => s.mdDate)).toEqual(['2099-12-31']);
+  });
   it('without its toggle, or when the table cannot be read, the planner is unchanged', async () => {
     mocks.extras.mockRejectedValue(new Error('missing'));
     const user = userEvent.setup();
