@@ -6,7 +6,7 @@ vi.mock('../lib/geolocation', () => ({ quietLocation: mocks.quiet, locateUser: m
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
-  fetchPlan: mocks.plan, fetchStops: mocks.stops, canEditPlan: async (p: { owner_id?: string } | null, u: string) => p?.owner_id === u, sortStopsForNight: <T,>(rows: T[]) => rows,
+  fetchPlan: mocks.plan, fetchStops: mocks.stops, canEditPlan: async (p: { owner_id?: string } | null, u: string) => p?.owner_id === u, sortStopsForNight: <T,>(rows: T[]) => rows, nightKey: (t: string) => (t < '05:00' ? '1' : '0') + t,
   fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true, fetchEventInfoSupport: mocks.info }));
 vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePlannerEdits: mocks.edits }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
@@ -113,7 +113,8 @@ it('saved venues: details typed under Own place are kept, tap venues, and create
   await waitFor(() => expect(done).toHaveBeenCalled());
   const plan = sent();
   expect(plan.name).toBe('Saturday');
-  expect(plan.stops.map((s) => [s.name, s.time])).toEqual([['Food Two', '18:00'], ['Cafe One', '19:30']]);
+  // Nobody chose a time for either stop (founder, 17 Dec).
+  expect(plan.stops.map((s) => [s.name, s.time, s.timeSet])).toEqual([['Food Two', '18:00', false], ['Cafe One', '18:00', false]]);
   expect(plan).toMatchObject({ startTime: '18:00', endTime: '01:00', endNextDay: true });
 });
 
@@ -221,7 +222,7 @@ it("the pencil on a plan opens it here with its stops in, and saves changes to t
   expect(plan.editPlanId).toBe('plan-1');
   expect(plan.name).toBe('Friday out');
   expect(plan.date).toBe('2026-12-11');
-  expect(plan.stops.map((s) => [s.name, s.existingStopId, s.time])).toEqual([['Food One', 's1', '18:00'], ['Cafe One', undefined, '19:30']]);
+  expect(plan.stops.map((s) => [s.name, s.existingStopId, s.time, s.timeSet])).toEqual([['Food One', 's1', '18:00', true], ['Cafe One', undefined, '18:00', false]]);
   // An edit never touches the new-plan draft kept on the phone.
   expect(localStorage.getItem('unsaved:planner:qa')).toBeNull();
 });
@@ -232,6 +233,16 @@ it('editing keeps the times set on the itinerary page when the start time is unc
   await user.click(screen.getByRole('button', { name: 'Save stops' }));
   await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
   expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => s.time)).toEqual(['18:00', '20:15']);
+});
+
+it('moving a stop before an earlier one clears its time, so the new order is kept', async () => {
+  renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
+  await waitFor(() => expect(itinerary().getAllByRole('listitem')).toHaveLength(2));
+  itinerary().getByRole('button', { name: /^Reorder Sweet One/ }).focus();
+  await user.keyboard('{ArrowUp}');
+  await user.click(screen.getByRole('button', { name: 'Save stops' }));
+  await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
+  expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => [s.name, s.timeSet])).toEqual([['Sweet One', true], ['Food One', false]]);
 });
 
 it('opens straight on picking venues: no page or pop-up first, and no keyboard (founder, 17 Dec)', async () => {
@@ -335,7 +346,7 @@ it('no venues needed: own place, event info and extra stops, starting private', 
   await create(user);
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   expect(sent()).toMatchObject({ name: 'Birthday', isPublic: false, eventInfo: 'Bring a plate' });
-  expect(sent().stops.map((s) => [s.name, s.address, s.time])).toEqual([["Sister's house", '1 Home St', '12:00'], ['The beach', '', '13:30']]);
+  expect(sent().stops.map((s) => [s.name, s.address, s.time])).toEqual([["Sister's house", '1 Home St', '12:00'], ['The beach', '', '12:00']]);
   expect(sessionStorage.getItem('unsaved:ask-password')).toBe('new-plan');
 });
 

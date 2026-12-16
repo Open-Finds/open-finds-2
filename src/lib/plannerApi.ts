@@ -1,4 +1,4 @@
-import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, canEditPlan, updateStop, insertStop, deleteStop, reorderStops } from './supabase';
+import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, canEditPlan, savePlanStops } from './supabase';
 import { venueKey, type PlannerDraft } from './planner';
 import { endFields, isDate, isTime } from './eventTiming';
 
@@ -9,7 +9,7 @@ export function validateEventDraft(d: PlannerDraft): void {
   if (new Set(d.stops.map(venueKey)).size !== d.stops.length) throw new Error('Remove duplicate venues before confirming.');
   if (d.stops.some((s) => !s.name.trim() || !isTime(s.time))) throw new Error('Every stop needs a name and valid time.');
 }
-const rows = (d: PlannerDraft) => d.stops.map((s, i) => ({ name: s.name, address: s.address, time: s.time,
+const rows = (d: PlannerDraft) => d.stops.map((s, i) => ({ name: s.name, address: s.address, time: s.time, time_set: s.timeSet !== false,
   vibe_link: s.link, sort_order: i, venue_partner_id: s.partnerId ?? null }));
 
 /** Called only from the final confirmation action. A saved pending ID is
@@ -19,7 +19,7 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
   let id = d.pendingPlanId;
   if (!id) {
     const plan = await createPlan({ title: d.name.trim(), date: d.date, location: d.location.trim() || null,
-      host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', ...endFields(d),
+      host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', start_time: d.startTime, ...endFields(d),
       ...(d.isPublic === false ? { guests_can_invite: false } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}) });
     id = plan.id; onCreated(id);
   }
@@ -32,7 +32,7 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
     }
   }
   // A pending row reflects an earlier attempt; reconcile details before retrying stops.
-  if (pending) await updatePlan(id, { title: d.name.trim(), date: d.date, location: d.location.trim() || null,
+  if (pending) await updatePlan(id, { title: d.name.trim(), date: d.date, start_time: d.startTime, location: d.location.trim() || null,
     ...(d.isPublic !== undefined ? { guests_can_invite: d.isPublic } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}),
     type: [...new Set(d.stops.map(s => s.category))].join(','),
     ...(d.endTime ? endFields(d) : pending.end_time || pending.end_date ? { end_time: null, end_date: null } : {}) });
@@ -48,27 +48,9 @@ export async function savePlannerEdits(d: PlannerDraft, ownerId: string): Promis
   const retained = new Set(d.stops.map((s) => s.existingStopId).filter(Boolean));
   // Existing stop IDs must be in this event; never trust a persisted draft ID.
   if ([...retained].some((id) => !existing.some((s) => s.id === id))) throw new Error('The event changed. Reopen it before editing.');
-  await updatePlan(plan.id, { title: d.name.trim(), date: d.date, location: d.location.trim() || null,
+  await updatePlan(plan.id, { title: d.name.trim(), date: d.date, start_time: d.startTime, location: d.location.trim() || null,
     type: d.originalType ?? [...new Set(d.stops.map((s) => s.category))].join(','),
     ...(d.endTime ? endFields(d) : plan.end_time ? { end_time: null, end_date: null } : {}) });
-  // Reuse removed slots for replacements so full itineraries stay within
-  // the backend cap throughout an edit.
-  const reusable = existing.filter((s) => !retained.has(s.id));
-  const reused = new Set<string>();
-  const order: string[] = [];
-  for (const [i, stop] of d.stops.entries()) {
-    if (stop.existingStopId) {
-      await updateStop(stop.existingStopId, { name: stop.name, address: stop.address, time: stop.time, sort_order: i });
-      order.push(stop.existingStopId);
-    } else {
-      const slot = reusable.shift();
-      if (slot) {
-        await updateStop(slot.id, rows(d)[i]);
-        reused.add(slot.id); order.push(slot.id);
-      } else order.push((await insertStop(plan.id, rows(d)[i])).id);
-    }
-  }
-  for (const stop of existing) if (!retained.has(stop.id) && !reused.has(stop.id)) await deleteStop(stop.id);
-  await reorderStops(plan.id, order);
+  await savePlanStops(plan.id, rows(d).map((row, i) => ({ ...row, ...(d.stops[i].existingStopId ? { id: d.stops[i].existingStopId } : {}) })));
   return plan.id;
 }

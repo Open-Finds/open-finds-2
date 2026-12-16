@@ -36,7 +36,7 @@ import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
-import { isAllDay, isUntimed } from '../lib/allDay';
+import { eventStart, isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
 import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { AddToCalendar } from '../components/AddToCalendar';
@@ -172,7 +172,7 @@ export function DashboardPage({
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
     setInviteOpen(false);
-    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : stops[0]?.time }), url: getShareUrl(plan.id) });
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
   };
   const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
@@ -216,7 +216,7 @@ export function DashboardPage({
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
           {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
-          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
+          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}

@@ -376,6 +376,8 @@ export const isTeam = (role: AppRole) => role !== 'user';
 export const isManagerRole = (role: AppRole) => role === 'manager' || role === 'admin';
 
 export type Plan = {
+  /** When the event starts (founder, 17 Dec). Null on older events: read it with eventStart() in allDay.ts. */
+  start_time?: string | null;
   end_time?: string | null;
   /** What guests should know (founder, 10 Dec). Undefined on a database without it yet. */
   event_info?: string | null;
@@ -438,7 +440,11 @@ export type Stop = {
   plan_id: string;
   name: string;
   address: string;
+  /** With `time_set` false nobody chose a time: this holds the event's start, for older apps, and isn't shown. */
   time: string;
+  time_set?: boolean;
+  /** Which day of the plan it's on, 1 to 28. Left out on older rows: day 1. */
+  day?: number;
   vibe_link: string | null;
   sort_order: number;
   user_id: string;
@@ -514,17 +520,22 @@ export type Collection = {
  */
 export function sortStops(stops: Stop[]): Stop[] {
   return [...stops].sort(
-    (a, b) => a.sort_order - b.sort_order || a.time.localeCompare(b.time)
+    (a, b) => (a.day ?? 1) - (b.day ?? 1) || a.sort_order - b.sort_order || a.time.localeCompare(b.time)
   );
 }
 
+/** Sorts times so that ones before 5 am count as after midnight. */
+export const nightKey = (time: string) => (time < '05:00' ? '1' : '0') + time;
+
 /**
- * A night out in time order (founder, 7 Dec): times before 5 am count as after
- * midnight, so a 12:30 am stop stays after an 11 pm one.
+ * Day by day. A day where every stop has a time is in time order (founder,
+ * 7 Dec), with a 12:30 am stop after an 11 pm one. With a blank time among
+ * them, the day stays in the order its host chose (founder, 17 Dec).
  */
 export function sortStopsForNight(stops: Stop[]): Stop[] {
-  const key = (t: string) => (t < '05:00' ? '1' : '0') + t;
-  return [...stops].sort((a, b) => key(a.time).localeCompare(key(b.time)) || a.sort_order - b.sort_order);
+  const blank = new Set(stops.filter((s) => s.time_set === false).map((s) => s.day ?? 1));
+  return [...stops].sort((a, b) => (a.day ?? 1) - (b.day ?? 1)
+    || (blank.has(a.day ?? 1) ? 0 : nightKey(a.time).localeCompare(nightKey(b.time))) || a.sort_order - b.sort_order);
 }
 
 /** Chronological order, without touching what is stored. */
@@ -692,7 +703,7 @@ export async function fetchFirstStopTimes(planIds: string[]): Promise<Map<string
   const first = new Map<string, Stop>();
   const ids = [...new Set(planIds)];
   await Promise.all(chunks(ids).map(async (part) => {
-    const { data, error } = await supabase.from('stops').select('plan_id, time, sort_order').in('plan_id', part);
+    const { data, error } = await supabase.from('stops').select('*').in('plan_id', part);
     if (error) throw error;
     for (const row of (data ?? []) as Stop[]) {
       const have = first.get(row.plan_id);
@@ -906,7 +917,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'event_info'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'start_time' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'event_info'>>
 ) {
   const { data, error } = await supabase
     .from('plans')
@@ -939,9 +950,20 @@ export async function replaceStops(
   return createStops(planId, stops);
 }
 
+/**
+ * Saves a plan's whole itinerary at once, in this order: all of it or none of
+ * it. Stops with an id are kept (guests' answers hang off them), ones without
+ * are added, and ones left out are removed.
+ */
+export async function savePlanStops(planId: string, stops: (Pick<Stop, 'name' | 'address' | 'time' | 'vibe_link'> & Partial<Pick<Stop, 'id' | 'time_set' | 'day' | 'venue_partner_id'>>)[]): Promise<Stop[]> {
+  const { data, error } = await supabase.rpc('save_plan_stops', { p_plan_id: planId, p_stops: stops });
+  if (error) throw new Error(error.message || 'Could not save these stops.');
+  return (data ?? []) as Stop[];
+}
+
 export async function updateStop(
   id: string,
-  updates: Partial<Pick<Stop, 'name' | 'address' | 'time' | 'sort_order' | 'vibe_link' | 'venue_partner_id'>>
+  updates: Partial<Pick<Stop, 'name' | 'address' | 'time' | 'time_set' | 'day' | 'sort_order' | 'vibe_link' | 'venue_partner_id'>>
 ) {
   await assertOwnStop(id);
   const { data, error } = await supabase

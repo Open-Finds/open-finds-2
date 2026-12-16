@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ update: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ updateStop: mocks.update }));
@@ -9,16 +9,19 @@ import type { Stop } from '../lib/supabase';
 
 const stop = { id: 's1', plan_id: 'p1', name: 'Pho Vien', address: '283 Liverpool Rd, Ashfield NSW 2131', time: '19:00:00', vibe_link: null, sort_order: 0, venue_partner_id: null } as unknown as Stop;
 
-it('editing a stop on the itinerary page changes only its time (founder, 7 Dec)', async () => {
+it('the pencil opens a window that changes only the time (founder, 7 and 17 Dec)', async () => {
   mocks.update.mockResolvedValue({ ...stop, time: '18:00:00' });
   const saved = vi.fn(); const user = userEvent.setup();
   render(<StopCard stop={stop} index={0} onSaved={saved} />);
   await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  expect(screen.getByRole('dialog', { name: 'Pho Vien' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-  expect(screen.getByText('Pho Vien')).toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/^Time/)).toHaveValue('19:00');
+  fireEvent.change(screen.getByLabelText(/^Time/), { target: { value: '18:00' } });
   await user.click(screen.getByRole('button', { name: /Save/ }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
-  expect(Object.keys(mocks.update.mock.calls[0][1])).toEqual(['time']);
+  expect(mocks.update).toHaveBeenCalledWith('s1', { time: '18:00', time_set: true });
 });
 
 it('removes a stop after asking once', async () => {
@@ -40,4 +43,20 @@ it('shows the venue photo with the stop number, like the planner rows (founder, 
   rerender(<StopCard stop={stop} index={1} onSaved={vi.fn()} />);
   expect(container.querySelector('img')).toBeNull();
   expect(screen.getByRole('button', { name: 'Edit stop' })).toBeInTheDocument();
+});
+
+it('a stop nobody gave a time shows none, opens blank, and a time can be cleared again (founder, 17 Dec)', async () => {
+  mocks.update.mockReset().mockResolvedValue(stop); const user = userEvent.setup();
+  const { rerender } = render(<StopCard stop={stop} index={0} onSaved={vi.fn()} untimed />);
+  expect(screen.queryByText('7:00 PM')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  expect(screen.getByLabelText(/^Time/)).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: /Save/ }));
+  expect(mocks.update).not.toHaveBeenCalled();
+  rerender(<StopCard stop={stop} index={0} onSaved={vi.fn()} />);
+  expect(screen.getByText('7:00 PM')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  await user.click(screen.getByRole('button', { name: 'Clear time' }));
+  await user.click(screen.getByRole('button', { name: /Save/ }));
+  await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('s1', { time_set: false }));
 });

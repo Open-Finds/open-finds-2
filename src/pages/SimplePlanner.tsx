@@ -3,9 +3,9 @@ import { useBackHandler } from '../lib/back';
 import { PageTitle } from '../components/PageTitle';
 import { CalendarDays, Check, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
-import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
+import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey,
   readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop, type PlanDetails } from '../lib/planner';
 import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { CategoryChips, CategoryIcon, CategoryTag } from '../components/CategoryChips';
@@ -26,7 +26,7 @@ import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
 import { WhenDialog, type When } from '../components/WhenDialog';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails, whenSummary } from '../lib/planDetails';
-import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
+import { ALL_DAY_END, ALL_DAY_START, eventStart, isUntimed } from '../lib/allDay';
 import { QuokkaLoading } from '../components/Quokka';
 
 /**
@@ -46,7 +46,6 @@ import { QuokkaLoading } from '../components/Quokka';
 type Way = 'random' | 'saved' | 'own';
 const MAX_STOPS = 6;
 const PAGE = 10;
-const GAP_MINUTES = 90;
 // Random night's starting place and travel limit, remembered on this phone.
 const startKey = (owner: string) => `unsaved:random-night-start:${owner}`;
 function readStart(owner: string): { place: string; minutes: number; located?: boolean } {
@@ -85,8 +84,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingPlan, setLoadingPlan] = useState(!!editPlanId);
-  // The plan's start time when opened: unchanged, its stops keep the times set on the itinerary page.
-  const originalStart = useRef('');
+  // The times chosen on the itinerary page. They belong to the stop, not to its place in the list.
+  const chosenTimes = useRef(new Map<string, string>());
   const [collectionIds, setCollectionIds] = useState<string[] | null>(null);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [shown, setShown] = useState(PAGE);
@@ -157,9 +156,9 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       if (!live) return;
       if (!p || !await canEditPlan(p, owner)) { if (live) setError('Only the host or a co-host can edit this plan.'); return; }
       if (!live) return;
-      const ordered = sortStopsForNight(rows);
-      const start = ordered[0]?.time.slice(0, 5) || DEFAULT_START;
-      originalStart.current = start;
+      const ordered = sortStopsForNight(rows).map((s) => ({ ...s, time_set: !isUntimed(p, s) }));
+      const start = eventStart(p, ordered) || DEFAULT_START;
+      chosenTimes.current = new Map(ordered.filter((s) => s.time_set).map((s) => [s.id, s.time.slice(0, 5)]));
       dispatch({ type: 'reset', draft: draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
         endTime: p.end_time?.slice(0, 5) ?? '', endNextDay: !!p.end_date && p.end_date > p.date, location: p.location ?? '', editPlanId, originalType: p.type },
       ordered, venues.map(savedCandidate)) });
@@ -187,14 +186,17 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   }, [candidates, collectionIds]);
   const wanted = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const suggestedName = way === 'own' && !stops.some((s) => s.source !== 'external') ? (stops[0] ?? ownPlace(own) ? `Plan at ${(stops[0] ?? ownPlace(own))!.name}` : 'My plan') : stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
-  // Stops are 90 minutes apart. When editing with the same start time, a kept stop keeps its own
-  // time (set on the itinerary page) as long as it still comes after the stop before it.
-  const timesFrom = (list: DraftStop[], start: string, allDay: boolean) => list.reduce<string[]>((times, s, i) => {
-    if (allDay) return [...times, start];
-    const prev = times[i - 1];
-    const keep = !!editPlanId && !!s.existingStopId && start === originalStart.current && i > 0 && s.time > prev;
-    return [...times, i === 0 ? start : keep ? s.time : minutesAfter(prev, GAP_MINUTES)];
-  }, []);
+  // Stops have no time until someone sets one on the itinerary page (founder, 17 Dec). When editing, a
+  // stop keeps the time it was given, unless it was moved to before a stop that's earlier in the night.
+  const withTimes = (list: DraftStop[], start: string) => {
+    let last = '';
+    return list.map((s) => {
+      const chosen = chosenTimes.current.get(s.existingStopId ?? '');
+      const keep = !!chosen && nightKey(chosen) >= last;
+      if (keep) last = nightKey(chosen);
+      return { ...s, time: keep ? chosen : start, timeSet: keep };
+    });
+  };
 
   const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
   const addOwn = () => {
@@ -284,12 +286,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const start = wantsAllDay && !allDay ? DEFAULT_START : settled.startTime || DEFAULT_START;
       const end = wantsAllDay && !allDay ? '' : settled.endTime;
       const list = finalStops();
-      const times = timesFrom(list, start, allDay);
       const isPublic = editPlanId || !(way === 'own' || list.some((s) => s.addedFrom === 'own')) ? undefined : ownPublic;
       const final: PlannerDraft = {
         ...draft, name: d.name.trim() || suggestedName, date: d.date || localDate(), startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
-        stops: list.map((s, i) => ({ ...s, time: times[i] })),
+        stops: withTimes(list, start),
         isPublic, eventInfo: infoSupported ? draft.eventInfo : undefined,
       };
       if (end && !timing) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');

@@ -17,7 +17,8 @@ export type PlannerVenue = {
   // Future dated experiences remain distinct from permanent venues.
   entityKind: 'venue' | 'experience'; startsAt?: string; endsAt?: string; ticketUrl?: string;
 };
-export type DraftStop = PlannerVenue & { time: string; addedFrom: PlannerMode; existingStopId?: string };
+/** `timeSet` false: no time was chosen for this stop, so none is shown (founder, 17 Dec). */
+export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; addedFrom: PlannerMode; existingStopId?: string };
 export type PlannerDraft = {
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
@@ -160,7 +161,7 @@ export function draftFromStops(d: PlannerDraft, stops: Stop[], known: PlannerVen
   return { ...d, stops: stops.map((s) => ({ id: s.id, name: s.name, address: s.address,
     category: 'activity', source: s.venue_partner_id ? 'partner' : 'event', partnerId: s.venue_partner_id ?? undefined,
     link: s.vibe_link, lat: null, lon: null, tags: [], entityKind: 'venue',
-    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), addedFrom: 'saved' })) };
+    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), timeSet: s.time_set !== false, addedFrom: 'saved' })) };
 }
 export function readPlannerDraft(owner: string): PlannerDraft {
   try {
