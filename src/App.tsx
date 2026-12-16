@@ -34,7 +34,8 @@ import type { SharedVenue } from './lib/aiSave';
 import { GuidedTour } from './components/GuidedTour';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
-import { Bell, Menu, Settings } from 'lucide-react';
+import { Bell } from 'lucide-react';
+import { ProfileButton } from './components/ProfileButton';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
 import { QuokkaLoading } from './components/Quokka';
@@ -118,7 +119,7 @@ function Shell({
         )}
       </button>}
 
-      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40"><Settings size={19} className="lg:hidden" /><Menu size={19} className="hidden lg:block" /></button>}
+      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <ProfileButton onSettings={() => onChangeView('settings')} className="fixed right-[4.25rem] top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 sm:right-[4.5rem] sm:top-5" />}
       <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} pages={menuItems} />
       {guard}
     </>

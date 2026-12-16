@@ -234,7 +234,7 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
       </div>
       <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, ...extras].map((tab) => face(tab, centre)).map(({ id, label, Icon }) => {
         const current = isCurrent(id);
-        return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
+        return <button key={id} data-tour={`tab-${id}`} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
           className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;
       })}</nav>
     </aside></>;

@@ -9,7 +9,8 @@
 .reference-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 4px 13px; }
 .reference-greeting h1 { font-size:clamp(18px, 5.5vw, 24px); font-weight:800; line-height:1.15; letter-spacing:-.035em; overflow-wrap:anywhere; }
 .reference-greeting p { margin-top:6px; font-size:clamp(13px, 3.6vw, 16px); }
-.reference-avatar { width:68px; height:68px; border:2px solid hsl(var(--foreground)); border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-size:29px; font-weight:800; }
+.reference-avatar { width:44px; height:44px; border:2px solid hsl(var(--foreground)); border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-size:19px; font-weight:800; }
+.reference-avatar-large { width:112px; height:112px; font-size:46px; }
 .reference-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
 .reference-quokka { position:relative; z-index:1; flex:none; align-self:flex-end; width:auto; height:clamp(78px, 23vw, 92px); margin:-40px 0 -17px auto; transform-origin:50% 100%; animation:quokka-hop .55s ease-out .25s backwards; }
 @keyframes quokka-hop { from { opacity:0; transform:translateY(34px); } 60% { opacity:1; transform:translateY(-5px) rotate(-3deg); } }
@@ -98,5 +99,4 @@
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }
   .reference-next:not(.reference-next-compact) { padding:16px; }
-  .reference-avatar { width:78px; height:78px; }
 }
