@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn(), info: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn(), info: vi.fn(), quiet: vi.fn(), locate: vi.fn() }));
+vi.mock('../lib/geolocation', () => ({ quietLocation: mocks.quiet, locateUser: mocks.locate }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
 vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchCollectionVenueIds: async () => ['f0', 'd0'],
@@ -27,6 +28,7 @@ beforeEach(() => {
     { id: 's2', plan_id: 'plan-1', name: 'Sweet One', address: 'd0 Test St', time: '20:15:00', vibe_link: null, sort_order: 1, venue_partner_id: null }]);
   mocks.timing.mockReset().mockResolvedValue(true);
   mocks.info.mockReset().mockResolvedValue(true); sessionStorage.clear();
+  mocks.quiet.mockReset().mockResolvedValue(null); mocks.locate.mockReset();
   mocks.support.mockReset().mockResolvedValue(true);
   mocks.geocode.mockReset().mockResolvedValue({ lat: -33.8, lon: 151.2 });
 });
@@ -38,6 +40,12 @@ type User = ReturnType<typeof userEvent.setup>;
 /** A new plan opens on Randomise; the switch at the top changes how to pick. */
 const begin = async (user: User, way: 'Randomise' | 'Saved venues' | 'Own place' = 'Randomise') => {
   await user.click(await screen.findByRole('radio', { name: way }));
+};
+/** Create plan, answering "When is it?" with today when it asks. */
+const create = async (user: User) => {
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  const today = screen.queryByRole('button', { name: 'Today, all day' });
+  if (today) await user.click(today);
 };
 
 it('random night: pick a mix, randomise, reshuffle, then finalise with every detail left blank', async () => {
@@ -54,7 +62,7 @@ it('random night: pick a mix, randomise, reshuffle, then finalise with every det
   await user.click(screen.getByRole('button', { name: /Reshuffle/ }));
   expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
   // Create plan saves straight away: no separate Finalise page (founder, 8 Dec).
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   const plan = sent();
   expect(plan.name).toMatch(/^Out with /);
@@ -101,7 +109,7 @@ it('saved venues: details typed under Own place are kept, tap venues, and create
   expect(screen.getByText('Drag to reorder')).toBeInTheDocument();
   screen.getByRole('button', { name: /^Reorder Food Two, stop 2 of 2/ }).focus();
   await user.keyboard('{ArrowUp}');
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   const plan = sent();
   expect(plan.name).toBe('Saturday');
@@ -135,7 +143,7 @@ it('keeps the venues and shows the problem when finalising fails', async () => {
   renderPlanner(); const user = userEvent.setup();
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
   expect(screen.getByRole('button', { name: 'Remove Cafe One' })).toBeInTheDocument();
   expect(done).not.toHaveBeenCalled();
@@ -162,7 +170,7 @@ it('random night only uses saves within the travel limit of the starting place, 
   renderPlanner(); const user = userEvent.setup();
   await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
-  await user.type(screen.getByLabelText(/Starting from/), 'Bankstown');
+  await user.type(screen.getByLabelText(/From where/), 'Bankstown');
   expect(mocks.geocode).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
@@ -178,7 +186,7 @@ it("says when the starting place can't be found", async () => {
   renderPlanner(); const user = userEvent.setup();
   await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
-  await user.type(screen.getByLabelText(/Starting from/), 'Nowhereville');
+  await user.type(screen.getByLabelText(/From where/), 'Nowhereville');
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
   await user.click(screen.getByRole('button', { name: /Randomise/ }));
   expect(await screen.findByText(/Couldn't find “Nowhereville”/)).toBeInTheDocument();
@@ -189,12 +197,12 @@ it('finds the starting suburb from your own saves, with no lookup', async () => 
   renderPlanner(); const user = userEvent.setup();
   await begin(user);
   await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
-  await user.type(screen.getByLabelText(/Starting from/), 'bankstown');
+  await user.type(screen.getByLabelText(/From where/), 'bankstown');
   await user.click(screen.getByRole('button', { name: 'More Food stops' }));
   await user.click(screen.getByRole('button', { name: /Randomise/ }));
   expect(await itinerary().findByText('Food One')).toBeInTheDocument();
   expect(mocks.geocode).not.toHaveBeenCalled();
-  expect(screen.getByLabelText(/Starting from/)).toHaveAttribute('placeholder', 'Search location…');
+  expect(screen.getByLabelText(/From where/)).toHaveAttribute('placeholder', 'Any suburb');
 });
 
 it("the pencil on a plan opens it here with its stops in, and saves changes to that plan (founder, 7 Dec)", async () => {
@@ -262,7 +270,7 @@ it('odd combinations of optional details still go on (founder phone test, 8 Dec)
   await user.type(screen.getByLabelText('Finish date'), '2099-12-11');
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent()).toMatchObject({ date: '2099-12-11', startTime: '00:00', endTime: '23:59', endDate: '' });
 });
@@ -278,7 +286,7 @@ it('a fresh plan does not carry over a name and date typed for an earlier one th
   renderPlanner();
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent()).toMatchObject({ name: 'Out with Cafe One', date: localDate() });
 });
@@ -300,7 +308,7 @@ it('with no end times on the server, a plan with no times starts at 7 pm instead
   renderPlanner(); const user = userEvent.setup();
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent()).toMatchObject({ startTime: '19:00', endTime: '', endDate: '' });
 });
@@ -324,7 +332,7 @@ it('no venues needed: own place, event info and extra stops, starting private', 
   await user.type(await screen.findByLabelText(/Event info/), 'Bring a plate');
   // Typed but not added still counts.
   await user.type(screen.getByLabelText(/^Place/), 'The beach');
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   expect(sent()).toMatchObject({ name: 'Birthday', isPublic: false, eventInfo: 'Bring a plate' });
   expect(sent().stops.map((s) => [s.name, s.address, s.time])).toEqual([["Sister's house", '1 Home St', '12:00'], ['The beach', '', '13:30']]);
@@ -335,7 +343,7 @@ it('no venues needed works with nothing filled in, and can be made public', asyn
   renderPlanner(); const user = userEvent.setup();
   await begin(user, 'Own place');
   await user.click(screen.getByRole('switch', { name: /Private event/ }));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent()).toMatchObject({ name: 'My plan', isPublic: true });
   expect(sent().stops.map((s) => s.name)).toEqual(['Place to be confirmed']);
@@ -354,7 +362,7 @@ it('a plan made only from saved venues keeps the usual privacy', async () => {
   renderPlanner(); const user = userEvent.setup();
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent().isPublic).toBeUndefined();
 });
@@ -368,4 +376,88 @@ it('adding a real place to a plan replaces the to-be-confirmed stand-in', async 
   await user.click(screen.getByRole('button', { name: 'Save stops' }));
   await waitFor(() => expect(mocks.edits).toHaveBeenCalled());
   expect((mocks.edits.mock.calls[0][0] as PlannerDraft).stops.map((s) => [s.name, s.time])).toEqual([['The park', '18:00']]);
+});
+
+it('asks when it is, once, and only when no date was chosen (founder, 17 Dec)', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  const ask = () => within(screen.getByRole('dialog', { name: 'When is it?' }));
+  // Closing it creates nothing.
+  await user.click(ask().getByRole('button', { name: 'Close' }));
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  mocks.confirm.mockRejectedValueOnce(new Error('Network down'));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+
+  await user.click(ask().getByRole('button', { name: 'Pick a date' }));
+  await user.click(ask().getByRole('button', { name: 'Create plan' }));
+  expect(ask().getByRole('alert')).toHaveTextContent('Choose a date first.');
+  fireEvent.change(ask().getByLabelText('Date'), { target: { value: '2020-01-01' } });
+  await user.click(ask().getByRole('button', { name: 'Create plan' }));
+  expect(ask().getByRole('alert')).toHaveTextContent('Choose today or a later date.');
+  fireEvent.change(ask().getByLabelText('Date'), { target: { value: '2099-12-12' } });
+  await user.type(ask().getByLabelText(/Start time/), '18:00');
+  await user.click(ask().getByRole('button', { name: 'Create plan' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
+  // Trying again keeps the answer.
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
+  expect(sent()).toMatchObject({ date: '2099-12-12', startTime: '18:00' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('a plan started from a calendar day is on that day, with no question (regression: it was made for today)', async () => {
+  renderPlanner({ date: '2099-12-19' }); const user = userEvent.setup();
+  expect(screen.getByText(/19 Dec, all day/)).toBeInTheDocument();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ date: '2099-12-19', startTime: '00:00', endTime: '23:59' });
+});
+
+it('Randomise asks what, then from where, then randomises (founder, 17 Dec)', async () => {
+  renderPlanner();
+  const what = screen.getByRole('group', { name: /How many of each/ });
+  const from = screen.getByLabelText(/From where/);
+  const go = screen.getByRole('button', { name: 'Randomise' });
+  expect(what.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(from.compareDocumentPosition(go) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('keeps to 30 minutes from you when location is already allowed, and can search anywhere instead', async () => {
+  mocks.quiet.mockResolvedValue({ lat: -33.8, lon: 151.2 });
+  mocks.saved.mockResolvedValue([venue('f0', 'Food One', 'food'), { ...venue('f1', 'Food Two', 'food'), lat: -34.07 }]);
+  renderPlanner(); const user = userEvent.setup();
+  expect(await screen.findByRole('slider', { name: 'About 30 min drive' })).toBeInTheDocument();
+  expect(screen.getByLabelText(/From where/)).toHaveAttribute('placeholder', 'Your location');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More Food stops' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: 'More Food stops' }));
+  await user.click(screen.getByRole('button', { name: 'Randomise' }));
+  expect(await itinerary().findByText('Food One')).toBeInTheDocument();
+  expect(itinerary().queryByText('Food Two')).toBeNull();
+  expect(screen.getByText(/Found 1 of 2.*within 30 min of you/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Search anywhere' }));
+  expect(await itinerary().findByText('Food Two')).toBeInTheDocument();
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Search anywhere' })).toBeNull();
+  expect(mocks.locate).not.toHaveBeenCalled();
+});
+
+it('without location allowed there is no limit and no permission request until Use my location is tapped', async () => {
+  mocks.locate.mockRejectedValueOnce(new Error('denied')).mockResolvedValue({ lat: -33.8, lon: 151.2 });
+  const first = renderPlanner(); const user = userEvent.setup();
+  await waitFor(() => expect(mocks.quiet).toHaveBeenCalled());
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(mocks.locate).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Use my location' }));
+  expect(await screen.findByText(/Couldn't get your location/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Use my location' }));
+  expect(await screen.findByRole('slider', { name: 'About 30 min drive' })).toBeInTheDocument();
+  // Next time it starts from there, even on a phone that can't say location is allowed.
+  first.unmount(); renderPlanner();
+  expect(await screen.findByRole('slider', { name: 'About 30 min drive' })).toBeInTheDocument();
 });
