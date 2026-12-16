@@ -25,6 +25,7 @@ import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails } from '../lib/planDetails';
 import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
+import { QuokkaLoading } from '../components/Quokka';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
@@ -253,7 +254,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
     <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
     {notice && <p role="status" className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">{notice}</p>}
-    {loadingPlan ? <p role="status" className="text-small text-muted-foreground">Loading your plan…</p> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
+    {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
           onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} />)}
@@ -307,7 +308,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
             aria-label="Search your saved venues" placeholder="Suburb, tag or category: Bankstown, pho, cafe" />
         </div>
         <CategoryChips value={category} onChange={setCategory} className="mt-3" />
-        {loading ? <p role="status" className="mt-3 text-small text-muted-foreground">Loading your saved venues…</p>
+        {loading ? <QuokkaLoading label="Loading your saved venues…" />
           : !listed.length ? <p className="mt-3 rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{search.trim() ? `No saved venues match “${search.trim()}”.` : 'No saved venues here yet.'}</p>
           : <>
             <ul className="mt-3 grid grid-cols-2 gap-3" aria-label="Saved venues">{listed.slice(0, shown).map((v) => {

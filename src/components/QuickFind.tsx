@@ -17,14 +17,14 @@ import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import { useCachedState } from '../lib/cache';
-import { ProgressBorder } from './ProgressBorder';
+import { QuokkaProgress } from './Quokka';
 import { type Category } from '../lib/taxonomy';
 import { BrandWordmark } from './BrandWordmark';
 import { HeaderActions } from './HeaderActions';
 
 /**
- * The venue cards wear the Settings card look (founder, 12 Dec); each has its own loading ring. The coloured edges
- * (orange left side, torn line underneath) only appear once loading is done, so they don't fight the ring (14 Dec).
+ * The venue cards wear the Settings card look (founder, 12 Dec); each has its own searching quokka. The coloured edges
+ * (orange left side, torn line underneath) only appear once loading is done, (14 Dec).
  */
 const CARD = 'relative isolate flex min-w-0 flex-col border border-border bg-card';
 const cardClass = (loaded: boolean) => `${CARD} ${loaded ? 'flow-box' : 'rounded-lg'}`;
@@ -323,7 +323,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   }, [newKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The phone's Back closes the venue page first, then Quick Find.
   useBackToClose(open, onClose);
-  // The Quick Save loading ring runs round the whole overlay while Quick Find is busy: finding where you are (your
+  // The quokka searches above a filling bar while Quick Find is busy: finding where you are (your
   // location or a suburb) or searching Google. It starts with each wait and finishes its lap when that is done.
   const busy = google.status === 'loading' || finding.status === 'finding';
   useEffect(() => { if (busy) { setRingOn(true); setRingKey((k) => k + 1); } }, [busy]);
@@ -333,9 +333,9 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   useBackToClose(!!detail, () => setDetail(null));
   const CatIcon = kind?.Icon ?? label?.Icon ?? MapPin;
 
-  // Both cards show their place together, once the Google search is done and the ring has finished (founder, 14 Dec).
+  // Both cards show their place together, once the Google search is done and the bar has filled (founder, 14 Dec).
   const loaded = settled && !ringOn;
-  const ring = ringOn && <ProgressBorder key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} />;
+  const ring = (flip = false) => ringOn && <QuokkaProgress key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} flip={flip} className="p-3" />;
 
   if (!open) return null;
   return (
@@ -371,10 +371,10 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               className="mt-4 grid w-full grid-cols-2 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-1" />}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <section aria-label="From your saved places" className={cardClass(loaded)}>
-                {!asking && ring}
                 <SideLabel text="Your saved venues" />
+                {!asking && ring()}
                 {!loaded ? (
-                  <p role="status" className="p-3 text-small text-muted-foreground">Looking through your saves…</p>
+                  <p role="status" className="px-3 pb-4 text-center text-small text-muted-foreground">Looking through your saves…</p>
                 ) : mySpot ? (
                   <PlaceCard
                     name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}
@@ -389,10 +389,10 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               </section>
 
               <section aria-label="New from Google" className={cardClass(loaded)}>
-                {!asking && ring}
                 <SideLabel text="The Unsaved" />
+                {!asking && ring(true)}
                 {!loaded ? (
-                  <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>
+                  <p role="status" className="px-3 pb-4 text-center text-small text-muted-foreground">Looking nearby…</p>
                 ) : google.status === 'error' ? (
                   <div className="p-3">
                     <p role="alert" className="text-small text-muted-foreground">{google.message}</p>
@@ -420,7 +420,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     {/* The pop-up: where and what. Closing it before a category is picked leaves Quick Find (like Create plans). */}
     <Dialog open={asking && !detail} onOpenChange={(value) => { if (!value) { setChoosingNature(false); if (category) setAsking(false); else onClose(); } }}>
       <DialogContent className="isolate sm:max-w-2xl" data-back="page">
-        {asking && ring}
         {choosingNature ? (
         <div className="min-w-0">
           <button type="button" className="btn-ghost btn-sm -ml-2 mb-2" onClick={() => setChoosingNature(false)}><ChevronLeft size={16} aria-hidden />Back</button>
@@ -440,6 +439,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               </button>
             ))}
           </div>
+          {asking && ring()}
         </div>
         ) : (
         <div className="min-w-0">
@@ -466,6 +466,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
             </button>
           </form>
           {finding.status !== 'finding' && typedSuburbPending() && <p className="text-small text-muted-foreground">Tap a category to search near “{suburb.trim()}”.</p>}
+          {asking && ring()}
           {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
           {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
         </section>

@@ -8,6 +8,7 @@ import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
 import { AdvancedSettings } from '../components/MdSettingsPanel';
+import { LookPicker } from '../components/LookPicker';
 import { ThemeSwitch } from '../components/ThemeProvider';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -191,8 +192,7 @@ export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFrie
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
             <SunMoon size={13} /> Appearance
           </h2>
-          <ThemeSwitch />
-          <p className="mt-3 text-small text-muted-foreground">System follows your phone or computer's light or dark setting.</p>
+          <div className="space-y-5"><LookPicker /><ThemeSwitch /></div>
         </section>
 
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>

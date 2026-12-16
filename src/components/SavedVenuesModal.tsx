@@ -20,6 +20,7 @@ import {
   Lock,
   ChevronRight,
 } from 'lucide-react';
+import { QuokkaLoading } from './Quokka';
 
 export function SavedVenuesModal({
   open,
@@ -231,7 +232,7 @@ export function SavedVenuesModal({
               )}
 
               {loading ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
+                <QuokkaLoading />
               ) : venues.length === 0 && !showAddForm ? (
                 <div className="py-8 text-center">
                   <p className="mb-4 text-sm text-muted-foreground">No saved venues yet.</p>

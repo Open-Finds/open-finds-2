@@ -15,6 +15,7 @@ import { SaveVenueSheet } from './SaveVenueSheet';
 import { VenueDetails } from './VenueDetails';
 import { VenueThumb } from './VenueThumb';
 import { Switch } from './ui/switch';
+import { QuokkaLoading } from './Quokka';
 
 const KEY = 'friends:activity';
 const mapsLink = (v: SavedVenue) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${v.name}, ${v.address}` })}`;
@@ -107,7 +108,7 @@ export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPla
         {sharing !== false && <button type="button" onClick={() => setMineOpen(true)} className="mt-1 inline-flex min-h-11 items-center gap-1 text-small font-semibold text-info">See what friends see<ChevronRight size={16} aria-hidden /></button>}
       </section>
 
-      {loading ? <p role="status" className="mt-6 flex items-center gap-2 text-small text-muted-foreground"><Loader2 size={16} className="animate-spin" aria-hidden />Loading what friends are up to…</p>
+      {loading ? <QuokkaLoading label="Loading what friends are up to…" />
         : failed && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
         : items.length === 0 ? (
           <div className="reference-panel mt-6 p-6 text-center">

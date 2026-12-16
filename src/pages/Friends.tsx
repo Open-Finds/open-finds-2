@@ -21,6 +21,7 @@ import { checkActivitySharing } from '../lib/activitySharing';
 import type { SharedVenue } from '../lib/aiSave';
 import { LoadError } from '../components/LoadError';
 import { hasCached, useCachedState } from '../lib/cache';
+import { QuokkaLoading } from '../components/Quokka';
 
 // Friend groups were replaced by group collections (client, 2026-10-05): a
 // group is now a shared collection that everyone in it can add venues to.
@@ -323,7 +324,7 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications, onSettings }
             <div>
               <div className="reference-section-heading"><h2><span className="reference-stroke">Connected</span> with you ({acceptedFriends.length})</h2></div>
               {friendsLoading ? (
-                <p className="text-sm text-muted-foreground">Loading...</p>
+                <QuokkaLoading />
               ) : friendsFailed && friends.length === 0 ? (
                 <LoadError onRetry={loadFriends} />
               ) : acceptedFriends.length === 0 ? (
@@ -404,9 +405,7 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications, onSettings }
             </div>
 
             {collectionsLoading ? (
-              <div className="flex justify-center py-10">
-                <Loader2 size={24} className="animate-spin text-muted-foreground" />
-              </div>
+              <QuokkaLoading />
             ) : collectionsFailed && mine.length === 0 && sharedWithMe.length === 0 ? (
               <LoadError onRetry={loadCollections} />
             ) : (

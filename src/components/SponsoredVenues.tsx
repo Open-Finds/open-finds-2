@@ -13,6 +13,7 @@ import { Badge, RatingLine } from './PartnerBits';
 import { TYPE_LABELS } from '../lib/partners';
 import { TypeTag } from './CategoryChips';
 import { cn } from '../lib/utils';
+import { QuokkaLoading } from './Quokka';
 
 const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
   const rad = (d: number) => (d * Math.PI) / 180;
@@ -65,7 +66,7 @@ export function SponsoredVenuePicker({
   }, [venues, search, selected, origin]);
 
   if (failed) return <LoadError onRetry={() => void load(false)} />;
-  if (!venues) return <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-muted-foreground" /></div>;
+  if (!venues) return <QuokkaLoading />;
   if (venues.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-background p-8 text-center">
@@ -288,7 +289,7 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
         {failed ? (
           <LoadError onRetry={() => void load()} />
         ) : !reviews ? (
-          <div className="flex justify-center py-6"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+          <QuokkaLoading />
         ) : reviews.length === 0 ? (
           <p className="py-2 text-center text-sm text-muted-foreground">No reviews yet. Be the first.</p>
         ) : (

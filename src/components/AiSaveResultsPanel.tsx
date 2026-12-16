@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, RefreshCw, ThumbsDown } from 'lucide-react';
+import { RefreshCw, ThumbsDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { copyToClipboard } from '../lib/invite';
 import {
   dislikedVenues, fetchAiSaveResults, fromStart, likeRate, REASON_LABELS, rightFirstTimeRate, savedRate, SEARCH_OUTCOME_LABELS,
   searchOutcomes, summarize, testSetRows, wasSaved, type AiSaveResult, type Tally,
 } from '../lib/aiSaveResults';
+import { QuokkaLoading } from './Quokka';
 
 const pct = (value: number | null) => (value === null ? '–' : `${value}%`);
 
@@ -73,7 +74,7 @@ export function AiSaveResultsPanel() {
 
   const summary = useMemo(() => summarize(rows ?? []), [rows]);
   const disliked = useMemo(() => dislikedVenues(rows ?? []), [rows]);
-  if (!rows) return <div className="flex justify-center py-16"><Loader2 size={24} className="animate-spin text-muted-foreground" aria-label="Loading" /></div>;
+  if (!rows) return <QuokkaLoading />;
 
   const { all } = summary;
   const stats: [string, string, string][] = [
