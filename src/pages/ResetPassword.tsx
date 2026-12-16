@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 
 /**
  * Where a password-reset email lands. The link has already signed the user
@@ -22,8 +23,8 @@ export function ResetPasswordPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      setError('Use at least 6 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     if (password !== confirm) {
@@ -83,7 +84,7 @@ export function ResetPasswordPage() {
                     type={show ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 6 characters"
+                    placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
                     autoComplete="new-password"
                     className="pl-11 pr-11"
                   />
