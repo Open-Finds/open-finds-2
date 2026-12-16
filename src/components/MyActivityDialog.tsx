@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { fetchSavedVenues, updateSavedVenue, type SavedVenue } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
 import { LoadError } from './LoadError';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { QuokkaLoading } from './Quokka';
 
 const STEP = 30;
 
@@ -43,7 +43,7 @@ export function MyActivityDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         {saveFailed && <p role="alert" className="text-small text-destructive-text">That could not be saved. Try again.</p>}
         {failed ? <LoadError onRetry={() => setAttempt((n) => n + 1)} />
-          : !venues ? <p role="status" className="flex items-center gap-2 text-small text-muted-foreground"><Loader2 size={16} className="animate-spin" aria-hidden />Loading your places…</p>
+          : !venues ? <QuokkaLoading label="Loading your places…" />
           : venues.length === 0 ? <p className="text-small text-muted-foreground">You have no saved venues yet.</p>
           : <ul className="divide-y divide-border">{venues.slice(0, shown).map((v) => (
             <li key={v.id} className="flex items-center gap-3 py-3">

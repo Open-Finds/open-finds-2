@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { ProgressBorder } from './ProgressBorder';
+import { QuokkaLoading, QuokkaProgress } from './Quokka';
 import { linkProgress, RING_START, stepRing, type RingState } from '../lib/progressRing';
 
 const TICK = 0.05;
@@ -57,19 +57,24 @@ it('reads how far a link search has got from its progress', () => {
   expect(linkProgress({ rows: [] })).toBe(0.9);
 });
 
-it('fills the ring on a timer (the share pop-up may get no animation frames) and says when it is done', () => {
+it('fills the bar on a timer (the share pop-up may get no animation frames) and says when it is done', () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   const onFilled = vi.fn();
-  const { rerender } = render(<ProgressBorder value={0} onFilled={onFilled} />);
+  const { rerender } = render(<QuokkaProgress value={0} onFilled={onFilled} />);
   act(() => { vi.advanceTimersByTime(3000); });
   const ring = screen.getByRole('progressbar', { name: 'AI Save progress' });
   expect(Number(ring.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
   expect(onFilled).not.toHaveBeenCalled();
-  rerender(<ProgressBorder value={0.9} done onFilled={onFilled} />);
+  rerender(<QuokkaProgress value={0.9} done onFilled={onFilled} />);
   act(() => { vi.advanceTimersByTime(1500); });
   expect(ring).toHaveAttribute('aria-valuenow', '100');
   expect(onFilled).toHaveBeenCalledTimes(1);
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('says what is loading, to screen readers too', () => {
+  render(<QuokkaLoading label="Loading your places…" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading your places…');
 });

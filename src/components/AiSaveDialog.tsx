@@ -1,4 +1,4 @@
-import { ProgressBorder } from './ProgressBorder';
+import { QuokkaProgress } from './Quokka';
 import { linkProgress } from '../lib/progressRing';
 import { useEffect, useRef, useState } from 'react';
 import { Info, AlertTriangle, ImagePlus } from 'lucide-react';
@@ -170,12 +170,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const searchStarted = useRef<number>();
   /** The person saved from screenshots in this attempt. */
   const usedShots = useRef(false);
-  /** The loading ring: how far the search has got (read from `progress` while busy), and whether it has finished filling. */
+  /** The progress bar: how far the search has got (read from `progress` while busy). */
   const [ringStep, setRingStep] = useState(() => linkProgress(progress.current));
-  const [ringFilled, setRingFilled] = useState(false);
   useEffect(() => {
     if (!busy) return;
-    setRingFilled(false);
     const timer = setInterval(() => setRingStep(linkProgress(progress.current)), 250);
     return () => clearInterval(timer);
   }, [busy]);
@@ -781,7 +779,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
     <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0"
       onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}>
-      {(busy || !ringFilled) && <ProgressBorder key={attempt} value={ringStep} done={!busy} onFilled={() => setRingFilled(true)} />}
       <div>
         {compact && <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />}
         <div className="pr-10">
@@ -795,6 +792,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           : editing ? 'Check the venue details.' : 'Choose what to do with this venue.'}</DialogDescription>
         </div>
       </div>
+      {busy && <QuokkaProgress key={attempt} value={ringStep} />}
       <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => pickShots(event.target)} />
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}

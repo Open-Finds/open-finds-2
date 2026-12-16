@@ -44,6 +44,7 @@ import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
+import { QuokkaLoading } from '../components/Quokka';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -123,11 +124,7 @@ export function DashboardPage({
   }, [id, reload]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
+    return <QuokkaLoading page />;
   }
   if (privateEvent) return <PrivateEvent planId={id} hasPassword={privateEvent.hasPassword} signedIn={!!session} onBack={onBack}
     onUnlocked={() => { setLoading(true); setReload((n) => n + 1); }} />;

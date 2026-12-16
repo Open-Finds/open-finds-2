@@ -1,5 +1,5 @@
 /**
- * The maths behind the AI Save loading ring (components/ProgressBorder).
+ * The maths behind the AI Save progress bar (components/Quokka). It began as a ring round the window, hence the names.
  *
  * Time drives the line, so it moves steadily: it follows a curve planned around a typical AI Save (about 20 s on
  * staging, 22 saves, Nov 2026; a quick one about 9 s, a slow one about 27 s) and eases off near the end, so a slow
@@ -8,7 +8,7 @@
  * gradually. When the result arrives, the line glides the rest of the way round in under a second.
  */
 
-/** How often the line moves (a timer, see ProgressBorder). */
+/** How often the line moves (a timer, see QuokkaProgress). */
 export const TICK_MS = 50;
 /** The curve never passes this before the result arrives. */
 const CEILING = 0.95;

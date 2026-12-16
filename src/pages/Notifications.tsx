@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '../lib/aiSaveInbox';
+import { QuokkaLoading } from '../components/Quokka';
 
 export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
   onBack: () => void; onOpenFriends: () => void; onOpenAiSave: (item: AiSaveItem) => void;
@@ -148,7 +149,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
         )}
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <QuokkaLoading />
         ) : failed && notifications.length === 0 ? (
           <LoadError onRetry={load} />
         ) : notifications.length === 0 ? aiSaves.length === 0 && (

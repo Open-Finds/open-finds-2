@@ -32,6 +32,7 @@ import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, upda
 import { Bell, Menu, Settings } from 'lucide-react';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
+import { QuokkaLoading } from './components/Quokka';
 
 /*
   Pages most people rarely open (admin, venue portal, subscription and its
@@ -285,9 +286,9 @@ function AppInner() {
     }
     return <SubscriptionPage onBack={() => navigate('/')} />;
   }
-  // Blank screen while session loads — avoids flash of login page for returning users
+  // While the session loads — avoids flash of login page for returning users
   if (authLoading) {
-    return <div className="min-h-screen bg-background" />;
+    return <QuokkaLoading page />;
   }
 
   // A venue's page from a shared link: open to everyone.
@@ -307,7 +308,7 @@ function AppInner() {
 
   // Wait for profile to load before deciding whether to show onboarding
   if (!profileLoaded) {
-    return <div className="min-h-screen bg-background" />;
+    return <QuokkaLoading page />;
   }
 
   // Anyone without a username (a first Google sign-in, or an older email
@@ -555,7 +556,7 @@ function App() {
     <div className="app-shell">
       <AuthProvider>
         {/* Shown for the moment a page that loads on demand is downloading. */}
-        <Suspense fallback={<div className="min-h-screen bg-background" />}>
+        <Suspense fallback={<QuokkaLoading page />}>
           <AppInner />
         </Suspense>
         {/* Offers a credit for one more AI use once today's free ones are gone. */}

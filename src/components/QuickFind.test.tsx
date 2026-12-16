@@ -496,7 +496,7 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('runs a loading ring on each card on its own (founder, 12 Dec), not one round both', async () => {
+  it('shows a searching quokka and bar on each card on its own (founder, 12 and 16 Dec)', async () => {
     const user = userEvent.setup();
     let finish: (v: unknown) => void = () => {};
     mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
@@ -519,7 +519,7 @@ describe('QuickFind overlay', () => {
     expect(screen.getByRole('region', { name: 'New from Google' })).toHaveClass('flow-box');
   });
 
-  it('runs the ring while finding your location', async () => {
+  it('shows the searching quokka while finding your location', async () => {
     const user = userEvent.setup();
     mocks.locate.mockImplementation(() => new Promise(() => {}));
     show();

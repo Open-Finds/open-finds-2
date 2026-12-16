@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PageTitle } from '../components/PageTitle';
-import { Plus, Pencil, MapPin, Loader2, Store, ShieldCheck, Lock } from 'lucide-react';
+import { Plus, Pencil, MapPin, Store, ShieldCheck, Lock } from 'lucide-react';
 import {
   fetchAdminPartners, fetchMySales, partnerStatus, isManagerRole, isTeam,
   type AdminPartner, type SalesSummary,
@@ -13,6 +13,7 @@ import { RatingLine, Stat, StatusBadge, Badge } from '../components/PartnerBits'
 import { money } from '../lib/partners';
 import { TypeTag } from '../components/CategoryChips';
 import { LoadError } from '../components/LoadError';
+import { QuokkaLoading } from '../components/Quokka';
 
 /**
  * A worker's dashboard (Robert's spec): submit venue partners, see their own
@@ -91,7 +92,7 @@ export function MyVenuesPage() {
         {error ? (
           <LoadError onRetry={() => void load()} />
         ) : loading && venues.length === 0 ? (
-          <div className="flex justify-center py-12"><Loader2 size={24} className="animate-spin text-muted-foreground" /></div>
+          <QuokkaLoading />
         ) : (
           <>
             {venues.length === 0 ? (

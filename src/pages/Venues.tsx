@@ -56,6 +56,7 @@ import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
+import { QuokkaLoading } from '../components/Quokka';
 
 export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications, onSettings }: {
   initialAdd?: boolean;
@@ -824,9 +825,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         {/* Results */}
         <div className="mt-3">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 size={24} className="animate-spin text-muted-foreground" />
-            </div>
+            <QuokkaLoading />
           ) : loadFailed && venues.length === 0 ? (
             <LoadError onRetry={loadAll} />
           ) : filtered.length === 0 ? (

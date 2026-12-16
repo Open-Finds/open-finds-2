@@ -32,6 +32,7 @@ import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
 import { groupEvents } from '../lib/eventGroups';
 import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
+import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
   /** The first stop's time, "19:30"; absent in copies kept before 10 Dec. */
@@ -276,7 +277,7 @@ export function EventsPage({
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <QuokkaLoading />
         ) : failed && upcoming.length === 0 && canceled.length === 0 ? (
           <LoadError onRetry={load} />
         ) : (

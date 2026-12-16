@@ -15,6 +15,7 @@ import { Timeline, RsvpList, BackButton } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { CalendarDays, MapPin, Send, LayoutDashboard, Smartphone, Share2, UserPlus } from 'lucide-react';
 import { getShareUrl, buildInviteMessage, shareOrCopy } from '../lib/invite';
+import { QuokkaLoading } from '../components/Quokka';
 
 export function PlanViewPage({ id }: { id: string }) {
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -51,11 +52,7 @@ export function PlanViewPage({ id }: { id: string }) {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading plan...</p>
-      </div>
-    );
+    return <QuokkaLoading page label="Loading plan…" />;
   }
   if (error || !plan) {
     return (
@@ -194,11 +191,7 @@ export function SharePage({ id }: { id: string }) {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
+    return <QuokkaLoading page />;
   }
   if (!plan) {
     return (
