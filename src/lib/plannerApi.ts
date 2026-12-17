@@ -25,7 +25,7 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
   if (!id) {
     const plan = await createPlan({ title: d.name.trim(), date: d.date, location: d.location.trim() || null,
       host_name: host, type: [...new Set(d.stops.map((s) => s.category))].join(','), status: 'active', start_time: d.startTime, ...endFields(d),
-      ...(d.isPublic === false ? { guests_can_invite: false } : {}), ...(d.showToFriends ? { show_to_friends: true } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}) });
+      ...(d.isPublic === false ? { guests_can_invite: false } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}) });
     id = plan.id; onCreated(id);
   }
   const [existing, pending] = await Promise.all([fetchStops(id), d.pendingPlanId ? fetchPlan(id) : Promise.resolve(null)]);
@@ -38,7 +38,7 @@ export async function confirmPlannerEvent(d: PlannerDraft, host: string, onCreat
   }
   // A pending row reflects an earlier attempt; reconcile details before retrying stops.
   if (pending) await updatePlan(id, { title: d.name.trim(), date: d.date, start_time: d.startTime, location: d.location.trim() || null,
-    ...(d.isPublic !== undefined ? { guests_can_invite: d.isPublic } : {}), ...(d.showToFriends !== undefined ? { show_to_friends: d.showToFriends } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}),
+    ...(d.isPublic !== undefined ? { guests_can_invite: d.isPublic } : {}), ...(d.eventInfo?.trim() ? { event_info: d.eventInfo.trim() } : {}),
     type: [...new Set(d.stops.map(s => s.category))].join(','),
     ...(d.endTime ? endFields(d) : pending.end_time || pending.end_date ? { end_time: null, end_date: null } : {}) });
   if (!existing.length) await createStops(id, rows(d));

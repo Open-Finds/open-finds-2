@@ -95,12 +95,12 @@
 @media(min-width:1024px) { .arc-nav { display:none; } }
 /* Room for the menu under whatever it sits over. */
 @media(max-width:1023px) {
-  body:has(.arc-nav) .dialog-room { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
-  body:has(.arc-nav) .venue-room { padding-bottom:calc(14rem + env(safe-area-inset-bottom,0px)); }
-  body:has(.arc-nav) .venue-dock { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
+  :root:not([data-keyboard]) body:has(.arc-nav) .dialog-room { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
+  :root:not([data-keyboard]) body:has(.arc-nav) .venue-room { padding-bottom:calc(14rem + env(safe-area-inset-bottom,0px)); }
+  :root:not([data-keyboard]) body:has(.arc-nav) .venue-dock { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
 }
-/* While typing in a pop-up, the little space above the keyboard is the pop-up's. */
-@media(max-height:560px) { body:has([role=dialog] :is(input,textarea):focus) .arc-nav { z-index:40; } }
+/* The little space above the keyboard is for what's being typed: no menu (founder, 17 Dec; lib/keyboard). */
+[data-keyboard] .arc-nav { display:none; }
 .reference-home button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }

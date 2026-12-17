@@ -29,7 +29,6 @@ import { FindPlacesDialog } from '../components/FindPlacesDialog';
 import { addDays, dayHeading, planDays } from '../lib/planDays';
 import { allDays, DEFAULT_WANT, mixTotal, moveToDay, openDay, openDayOf, randomiseDays, sameMixEveryDay, setDayCount, setDays, stopTotal } from '../lib/trip';
 import { NO_DATE } from '../lib/noDate';
-import { ShowInDiscover } from '../components/ShowInDiscover';
 import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
 import { WhenDialog, type When } from '../components/WhenDialog';
@@ -98,7 +97,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // A home address shouldn't be open to anyone with the link, so a plan with an own place starts private.
   const [ownPublic, setOwnPublic] = useState(false);
   // Off until chosen, so a plan's name never spoils a surprise (founder, 17 Dec).
-  const [showFriends, setShowFriends] = useState(false);
   const [infoSupported, setInfoSupported] = useState(false);
   useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
   const [saved, setSaved] = useState<SavedVenue[]>([]);
@@ -373,7 +371,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         ...draft, name: d.name.trim() || suggestedName, date: d.date || localDate(), startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         days: undefined, stops: byDay.flatMap((l, i) => withTimes(l, start).map((s) => ({ ...s, day: i + 1 }))),
-        isPublic, showToFriends: editPlanId ? undefined : isPublic !== false && showFriends, eventInfo: infoSupported ? draft.eventInfo : undefined,
+        isPublic, eventInfo: infoSupported ? draft.eventInfo : undefined,
       };
       if (end && !timing) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
@@ -505,7 +503,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         </>}
     </section>}
     {itinerary}
-    {showBar && !editPlanId && (ownPublic || !(way === 'own' || days.flatMap((x) => x.stops).some((s) => s.addedFrom === 'own'))) && <div className="mt-6"><ShowInDiscover checked={showFriends} onChange={setShowFriends} /></div>}
     {showBar && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
       <p className="min-w-0 truncate text-label tabular-nums">{total ? `${total} ${total === 1 ? 'stop' : 'stops'}${multi ? ` · ${days.length} days` : ''}` : 'No stops yet'}</p>
       {editPlanId

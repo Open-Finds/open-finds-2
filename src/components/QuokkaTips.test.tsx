@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 50, left: 20, right: 120, bottom: 90, width: 100, height: 40, x: 20, y: 50, toJSON: () => ({}) });
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.mocked(saveSeenTips).mockClear(); });
 
 describe('QuokkaTips', () => {
   it('goes through the page once, then never again', async () => {
@@ -65,7 +65,7 @@ describe('QuokkaTips', () => {
     rerender(<App page="events" buttons={['month']} />); await wait();
     expect(tip()).toBe(TIPS.events[0].text);
     tap('Turn off all tips');
-    rerender(<App page="home" buttons={['menu']} />); await wait();
+    rerender(<App page="home" buttons={['swipe-menu']} />); await wait();
     expect(tip()).toBeNull();
   });
 
@@ -93,8 +93,22 @@ describe('QuokkaTips', () => {
     const { rerender } = render(<App user={seen} page="events" buttons={['month']} replayPage="events" onReplayed={onReplayed} />);
     await wait(); expect(tip()).toBe(TIPS.events[0].text);
     expect(onReplayed).not.toHaveBeenCalled();
-    rerender(<App user={seen} page="home" buttons={['menu']} replayPage="events" onReplayed={onReplayed} />);
+    rerender(<App user={seen} page="home" buttons={['swipe-menu']} replayPage="events" onReplayed={onReplayed} />);
     expect(onReplayed).toHaveBeenCalled();
+  });
+
+  it('on a phone the menu tip waits for a swipe or tap, then never returns (founder, 17 Dec)', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    const home = { page: 'home' as const, buttons: ['swipe-menu'] };
+    const { rerender, unmount } = render(<App {...home} />);
+    await wait(10_000);
+    expect(tip()).toBe(TIPS.home[0].text);
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+    expect(saveSeenTips).not.toHaveBeenCalled();
+    rerender(<App page="events" buttons={[]} />);
+    expect(saveSeenTips).toHaveBeenCalledWith(['swipe-menu']);
+    unmount(); render(<App {...home} />); await wait();
+    expect(tip()).toBeNull();
   });
 
   it("the phone's Back button closes the tip and nothing else", async () => {

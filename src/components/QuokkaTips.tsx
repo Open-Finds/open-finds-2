@@ -54,6 +54,8 @@ export function QuokkaTips({ user, page, paused = false, replayPage = null, onRe
   /** Where the page was before a tip scrolled it. */
   const cameFrom = useRef<number | null>(null);
   const tip = tips?.[index];
+  /** The tip that waits for them to use the menu: the menu is lit and works, the rest of the page doesn't. */
+  const trying = !!tip?.tryIt && window.innerWidth < 1024;
 
   const userId = user.id;
   const replay = replayPage !== null && replayPage === page;
@@ -131,7 +133,7 @@ export function QuokkaTips({ user, page, paused = false, replayPage = null, onRe
   }, [box, tipId]);
 
   const shown = !!spot;
-  useEffect(() => { if (shown) next.current?.focus({ preventScroll: true }); }, [shown, tipId]);
+  useEffect(() => { if (shown) (trying ? card : next).current?.focus({ preventScroll: true }); }, [shown, tipId, trying]);
 
   const keep = useCallback((ids: string[]) => {
     seen.current = new Set([...seen.current, ...ids]);
@@ -149,12 +151,20 @@ export function QuokkaTips({ user, page, paused = false, replayPage = null, onRe
   }, [keep, page, replay]);
   const skip = useCallback(() => { if (page) close(TIPS[page].map((t) => t.id)); }, [close, page]);
 
+  // They swiped or tapped to another page: that was the tip done.
+  const tried = useRef<(() => void) | null>(null);
+  tried.current = trying && shown && tip ? () => {
+    keep([tip.id]);
+    void saveSeenTips([...seen.current]).catch(() => {});
+  } : null;
+  useEffect(() => () => tried.current?.(), [page]);
+
   // Escape, and the phone's Back button, which sends one (lib/back). First in line, so nothing under the tip closes too.
   useEffect(() => {
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); skip(); }
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || trying) return;
       const buttons = Array.from(card.current?.querySelectorAll('button') ?? []);
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
@@ -162,22 +172,22 @@ export function QuokkaTips({ user, page, paused = false, replayPage = null, onRe
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [shown, skip]);
+  }, [shown, skip, trying]);
 
   if (!tips || !tip || !box) return null;
   const last = index === tips.length - 1;
   const left = Math.max(2, box.left - PAD);
   const top = Math.max(2, box.top - PAD);
   return (
-    <div data-quokka-tip data-state="open" className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-labelledby="quokka-tip">
-      <div aria-hidden className="pointer-events-none fixed rounded-lg outline outline-2 outline-ring"
+    <div data-quokka-tip data-state="open" className={`fixed inset-0 ${trying ? 'z-[64]' : 'z-[70]'}`} role="dialog" aria-modal={!trying} aria-labelledby="quokka-tip">
+      {trying ? <div aria-hidden className="fixed inset-0 bg-scrim/60" /> : <div aria-hidden className="pointer-events-none fixed rounded-lg outline outline-2 outline-ring"
         style={{
           top, left,
           width: Math.min(window.innerWidth - 2, box.right + PAD) - left,
           height: Math.min(window.innerHeight - 2, box.bottom + PAD) - top,
           boxShadow: '0 0 0 9999px hsl(var(--scrim) / 0.6)',
-        }} />
-      <div ref={card} className="fixed rounded-lg border border-border bg-card p-4 shadow-3"
+        }} />}
+      <div ref={card} tabIndex={-1} className="fixed outline-none rounded-lg border border-border bg-card p-4 shadow-3"
         style={spot ?? { visibility: 'hidden', width: Math.min(340, window.innerWidth - MARGIN * 2) }}>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
           <img key={tip.id} src={quokkaArt(look.id, 'wave')} alt="" width="262" height="360" className="quokka-pop h-24 w-auto" />
@@ -189,9 +199,9 @@ export function QuokkaTips({ user, page, paused = false, replayPage = null, onRe
         <div className="mt-3 flex items-center justify-between gap-2">
           {replay ? <span /> : <button type="button" className="min-h-11 text-left text-small text-muted-foreground underline underline-offset-2" onClick={() => close([TIPS_OFF])}>Turn off all tips</button>}
           <div className="flex shrink-0 gap-1">
-            {!last && <button type="button" className="btn-ghost btn-sm min-h-11" onClick={skip}>Skip</button>}
-            <button ref={next} type="button" className="btn-primary btn-sm min-h-11"
-              onClick={() => { if (last) close([tip.id]); else { keep([tip.id]); setIndex(index + 1); } }}>{last ? 'Got it' : 'Next'}</button>
+            {(!last || trying) && <button type="button" className="btn-ghost btn-sm min-h-11" onClick={skip}>Skip</button>}
+            {!trying && <button ref={next} type="button" className="btn-primary btn-sm min-h-11"
+              onClick={() => { if (last) close([tip.id]); else { keep([tip.id]); setIndex(index + 1); } }}>{last ? 'Got it' : 'Next'}</button>}
           </div>
         </div>
       </div>

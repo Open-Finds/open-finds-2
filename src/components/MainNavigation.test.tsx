@@ -131,3 +131,19 @@ it('shows Create a plan as current on an old Discover link, with two people, not
   expect(create.querySelector('[data-icon="plan"]')).not.toBeNull();
   expect(create.querySelector('.lucide-plus')).toBeNull();
 });
+
+it('marks the page while the phone keyboard is up, so the menu hides, and not when it goes (founder, 17 Dec)', () => {
+  const before = window.innerHeight;
+  const height = (px: number) => { window.innerHeight = px; fireEvent(window, new Event('resize')); };
+  setup();
+  const up = () => document.documentElement.hasAttribute('data-keyboard');
+  height(800);
+  height(400); expect(up()).toBe(false); // Shorter, but nothing is being typed.
+  height(800);
+  const box = document.body.appendChild(document.createElement('input'));
+  box.focus(); expect(up()).toBe(false);
+  height(740); expect(up()).toBe(false); // Only the browser's own bar.
+  height(450); expect(up()).toBe(true);
+  height(800); expect(up()).toBe(false); // Back closed it, with the box still chosen.
+  box.remove(); height(before);
+});

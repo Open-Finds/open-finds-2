@@ -1708,16 +1708,6 @@ export async function saveSeenTips(tips: string[]): Promise<void> {
   if (error) throw error;
 }
 
-export async function updateDietaryPreferences(preferences: string[]): Promise<void> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('Not authenticated');
-  const { error } = await supabase
-    .from('profiles')
-    .update({ dietary_preferences: preferences.length > 0 ? preferences : null })
-    .eq('id', session.user.id);
-  if (error) throw error;
-}
-
 export async function checkUsernameAvailable(username: string): Promise<boolean> {
   const { data: { session } } = await supabase.auth.getSession();
   const taken = await searchUserByUsername(username);

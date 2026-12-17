@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
-  VenueSelectRow,
+  SelectButton, VenueSelectItem,
 } from '../components/SavedVenuesControls';
 import {
   collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, needsLocation, pageCollections as linedUp, rankCollections, saveCollectionSort,
@@ -472,8 +472,12 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const chosen = (selected ?? []).flatMap((id) => venues.find((v) => v.id === id) ?? []);
   const toggleSelected = (id: string) => setSelected((now) => !now ? [id] : now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
   const renderVenues = (list: SavedVenue[]) => {
-    if (selected) return <ul aria-label="Choose venues" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{list.map((v) =>
-      <VenueSelectRow key={v.id} venue={v} distance={distanceOf(v)} selected={selected.includes(v.id)} onToggle={() => toggleSelected(v.id)} />)}</ul>;
+    // Choosing keeps the view they were in (founder, 17 Dec).
+    if (selected) return <ul aria-label="Choose venues" className={{
+      list: 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card',
+      grid: 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4', photo: 'grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6', large: 'listing-grid',
+    }[prefs.view]}>{list.map((v) =>
+      <VenueSelectItem key={v.id} view={prefs.view} venue={v} distance={distanceOf(v)} canFetch={v.user_id === myId} selected={selected.includes(v.id)} onToggle={() => toggleSelected(v.id)} />)}</ul>;
     const tile = (v: SavedVenue) => {
       const mine = v.user_id === myId;
       return { venue: v, distance: distanceOf(v), onOpen: () => setDetail(v), readOnly: !mine,
@@ -768,6 +772,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
             />
           </div>
           <FilterButton count={filterCount} onClick={() => setFilterOpen(true)} />
+          {onPlanMany && venues.length > 0 && <SelectButton on={!!selected} onClick={() => setSelected(selected ? null : [])} />}
         </div>
 
         {/* All, as many collections as fit on one line, then the All button (founder, 14 Dec) */}
@@ -816,10 +821,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         {/* Sort on the left, view on the right */}
         <div className="mt-4 flex items-center justify-between gap-3">
           <SortSelect value={prefs.sort} onChange={(sort) => setPrefs((p) => ({ ...p, sort }))} />
-          <div className="flex shrink-0 items-center gap-2">
-            {onPlanMany && venues.length > 0 && !selected && <button type="button" data-tip="select" className="btn-ghost btn-sm min-h-11 px-2 text-info" onClick={() => setSelected([])}>Select</button>}
-            {!selected && <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />}
-          </div>
+          <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />
         </div>
 
         {needsLocation(prefs.sort) && (

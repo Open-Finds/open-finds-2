@@ -4,7 +4,7 @@
  * which opens from the top of Settings. All the words are here so they are easy to find and change.
  *
  * A tip points at `data-tip="<id>"`. A button that isn't on screen (nothing saved yet, no stops yet) keeps its tip
- * for later, so "tick up to six" comes after tapping Select. `data-tip-wait` on the button holds its tip back.
+ * for later, so "pick up to six" comes after tapping Select. `data-tip-wait` on the button holds its tip back.
  */
 export type TipPage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' | 'friends' | 'event' | 'settings';
 export type Tip = {
@@ -12,16 +12,18 @@ export type Tip = {
   text: string;
   /** Said instead on a computer, where the menu is a list down the side. */
   wide?: string;
+  /** On a phone there is no "Got it": it stays until they use the menu themselves (founder, 17 Dec). */
+  tryIt?: boolean;
 };
 
 export const TIPS: Record<TipPage, Tip[]> = {
   home: [
-    { id: 'menu', text: 'Swipe the menu to see every page.', wide: 'Every page is in this menu.' },
+    { id: 'swipe-menu', text: 'Swipe or tap the menu to swap pages. Try it now.', wide: 'Every page is in this menu.', tryIt: true },
   ],
   venues: [
     { id: 'save-venues', text: "Paste a link and I'll help fill in the details." },
     { id: 'select', text: 'Choose several places, then turn them into one plan.' },
-    { id: 'add-to-plan', text: 'Tick up to six for one day, then tap here for a new or upcoming plan.' },
+    { id: 'add-to-plan', text: 'Pick up to six for one day, then tap here for a new or upcoming plan.' },
     { id: 'collections', text: 'Group places, like date nights or a trip.' },
   ],
   quickfind: [
@@ -38,19 +40,18 @@ export const TIPS: Record<TipPage, Tip[]> = {
   ],
   friends: [
     { id: 'friends', text: "Add friends here, then save or plan the places they've been." },
+    { id: 'collab', text: 'Share a collection, and everyone in it can add places.' },
   ],
   event: [
     { id: 'share', text: 'Share the link, and friends can RSVP without the app.' },
   ],
-  settings: [
-    { id: 'dietary', text: 'Set your dietary needs in here, so suggestions suit you.' },
-  ],
+  settings: [],
 };
 
 /** `page`: where Show me goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what: string][] }[] = [
   { title: 'Home', page: 'home', lines: [
-    ['Menu', 'Swipe or tap to change page; tap the page you are on to go back to its start.'],
+    ['Menu', 'Swipe or tap to swap pages; tap the page you are on to go back to its start.'],
     ['Bell', 'Your notifications and finished saves.'],
     ['Your picture', 'Change your photo.'],
     ['Turned real', "How many of your saved places you've visited."],
@@ -58,7 +59,7 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
   { title: 'Saved', page: 'venues', lines: [
     ['Save Venues', 'Paste a link, pick screenshots, or type a place in.'],
     ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
-    ['Select', 'Tick several places and add them to one plan.'],
+    ['List button beside the filter', 'Choose several places and add them to one plan.'],
     ['Collections', 'Group places, and share a group with friends.'],
     ['Plan from this collection', 'Open a collection to plan with only its places.'],
     ['Mark visited', 'Open a place to tick it off.'],
@@ -84,6 +85,7 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
   ] },
   { title: 'Discover', page: 'friends', lines: [
     ['Friends', 'Add friends, answer requests, and choose what they can see.'],
+    ['Collab on a collection', 'Share a collection with friends, and everyone in it can add places.'],
     ['Post', "Tell friends about a place you've been."],
     ['Save and Plan It', "Keep a friend's place, or plan a visit."],
   ] },
@@ -91,6 +93,7 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['Pencil', 'Change the date and time.'],
     ['Co-host', 'Let up to five friends help run it.'],
     ['Private event', 'Only people you invite, or give the password to, can see it.'],
+    ['Show friends in Discover', 'Let friends see the name and day of a public plan.'],
     ['Invite friends', 'Invite people who use the app.'],
     ['Share your plan', 'Send a link; friends can RSVP without the app.'],
   ] },

@@ -474,22 +474,11 @@ it('without location allowed there is no limit and no permission request until U
   expect(await screen.findByRole('slider', { name: 'About 30 min drive' })).toBeInTheDocument();
 });
 
-it('friends see a new plan in Discover only when its host switches that on (founder, 17 Dec)', async () => {
-  const { unmount } = renderPlanner(); const user = userEvent.setup();
+it('does not ask about Discover while making a plan: the event page does (founder, 17 Dec)', async () => {
+  renderPlanner(); const user = userEvent.setup();
   await begin(user, 'Saved venues');
   await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  expect(screen.getByRole('switch', { name: 'Show friends in Discover' })).not.toBeChecked();
-  await create(user);
-  await waitFor(() => expect(done).toHaveBeenCalled());
-  expect(sent().showToFriends).toBe(false);
-  unmount(); done.mockClear(); mocks.confirm.mockClear();
-  renderPlanner();
-  await begin(user, 'Saved venues');
-  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
-  await user.click(screen.getByRole('switch', { name: 'Show friends in Discover' }));
-  await create(user);
-  await waitFor(() => expect(done).toHaveBeenCalled());
-  expect(sent().showToFriends).toBe(true);
+  expect(screen.queryByRole('switch', { name: 'Show friends in Discover' })).not.toBeInTheDocument();
 });
 
 it('Decide later makes a plan with no date yet (founder, 17 Dec)', async () => {

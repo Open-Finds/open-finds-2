@@ -113,7 +113,7 @@ export function ShareCollectionModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Share2 size={18} className="text-muted-foreground" /> Share “{collection.name}”
+            <Share2 size={18} className="shrink-0 text-muted-foreground" /> Collab on “{collection.name}” with friends
           </DialogTitle>
           <DialogDescription>
             Everyone you add can see every venue in it, add their own, and save any of them to their own venues.
