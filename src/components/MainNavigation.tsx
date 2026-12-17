@@ -85,7 +85,6 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
   const wrap = useCallback((n: number) => modOf(n + count / 2, count) - count / 2, [count]);
   const first = Math.max(0, active);
   const half = useHalfWidth();
-  const [folded, setFolded] = useState(false);
   const [shot, setShot] = useState<{ way: 1 | -1 } | null>(null);
   const shooting = useMemo(() => shot && shootOut(shot.way), [shot]);
   const [pos, setPosState] = useState(first);
@@ -135,7 +134,7 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     skipClick.current = false;
-    if (event.button === 0 && !folded) drag.current = { x: event.clientX, start: position.current, moved: false };
+    if (event.button === 0) drag.current = { x: event.clientX, start: position.current, moved: false };
   };
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const held = drag.current;
@@ -166,7 +165,7 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
   };
   const pick = (index: number) => {
     const by = wrap(index - mod(goal.current));
-    // Already in the middle: go to the top of that page, as the old menu did.
+    // The page they're on: back to its first screen (founder, 17 Dec; the circle used to hide the menu).
     if (by === 0 && index === active) onChoose(wheel[index].id);
     else { shoot(by); spinTo(Math.round(goal.current) + by, true); }
   };
@@ -185,19 +184,17 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
   // Pages fade out where the wheel joins up. An even number has one page right on the join, so it stays in view there.
   const join = count % 2 ? count / 2 : count / 2 + 0.5;
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  return <nav className="arc-nav" aria-label="Primary" data-folded={folded || undefined}
+  return <nav className="arc-nav" aria-label="Primary"
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
     onMouseDown={(event) => event.preventDefault()}
     onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
-    {!folded && <>
-      <svg className="arc-band" aria-hidden="true">
-        <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
-      </svg>
-      {shooting && <EdgeCanvas moment={shooting} className="" />}
-    </>}
-    <span className="arc-circle" aria-hidden="true">{folded && <img src="/brand/supplied/icon-mono-white.svg" alt="" width="58" height="58" />}</span>
-    {!folded && wheel.map((tab) => face(tab, custom)).map(({ id, label, short, Icon, named }, index) => {
+    <svg className="arc-band" aria-hidden="true">
+      <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
+    </svg>
+    {shooting && <EdgeCanvas moment={shooting} className="" />}
+    <span className="arc-circle" aria-hidden="true" />
+    {wheel.map((tab) => face(tab, custom)).map(({ id, label, short, Icon, named }, index) => {
       const d = wrap(index - pos);
       const { x, y, tilt } = place(d);
       const centre = Math.max(0, 1 - Math.abs(d));
@@ -207,7 +204,6 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
         <Icon size={21} /><span className={named && Math.abs(d) >= 0.5 ? 'truncate' : undefined} style={named && Math.abs(d) >= 0.5 ? { maxWidth: Math.min(step, near) - 4 } : undefined}>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
       </button>;
     })}
-    <button type="button" className="arc-toggle" aria-expanded={!folded} aria-label={folded ? 'Show menu' : 'Hide menu'} onClick={() => { setFolded(!folded); setShot(null); }} />
   </nav>;
 }
 

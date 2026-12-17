@@ -98,7 +98,7 @@ describe('tracker 15: the menus', () => {
     render(<MainNavigation view="friends" onChange={onChange} onQuickFind={vi.fn()} pages={pages} />);
     const nav = within(screen.getByRole('navigation', { name: 'Primary' }));
     const names = nav.getAllByRole('button').map(button => button.getAttribute('aria-label'));
-    expect(names).toEqual(['Places', 'Home', 'Hide menu']);
+    expect(names).toEqual(['Places', 'Home']);
     for (const name of ['Places', 'Home']) expect(Number(nav.getByRole('button', { name }).style.opacity)).toBeGreaterThan(0.5);
     // Friends isn't in this menu, so no page is marked as the current one, and the middle one still opens.
     expect(nav.queryByRole('button', { current: 'page' })).toBeNull();
