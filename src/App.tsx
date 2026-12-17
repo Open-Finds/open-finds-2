@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
 import { useBackHandler, useLastBack } from './lib/back';
-import { clearPlanDraft } from './lib/draft';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
 import { SimplePlanner } from './pages/SimplePlanner';
@@ -26,13 +25,14 @@ import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
-import { GuidedTour } from './components/GuidedTour';
+import { QuokkaTips } from './components/QuokkaTips';
+import type { TipPage } from './lib/tips';
 import { CreditPrompt } from './components/CreditPrompt';
-import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
+import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp } from './lib/supabase';
 import { ProfileButton } from './components/ProfileButton';
 import { CORNER_TOP, NotificationBell } from './components/NotificationBell';
 import { pendingVenueAction } from './lib/pendingVenue';
-import { forgetPlace, placeToRestore, rememberPlace } from './lib/lastPlace';
+import { placeToRestore, rememberPlace } from './lib/lastPlace';
 import { QuokkaLoading } from './components/Quokka';
 
 /*
@@ -140,7 +140,7 @@ function AppInner() {
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
   const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished).length;
   const bellCount = unreadCount + aiSaveWaiting;
-  const { onboardingCompleted, setOnboardingCompleted, profileLoaded, passwordRecovery, username, dietaryPreferences, refreshProfile, premiumUnlocked } = useAuth();
+  const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
     const consume = () => {
@@ -153,20 +153,8 @@ function AppInner() {
   }, [session, incomingShare]);
   useEffect(() => { if (view !== 'venues') setOpenSave(false); }, [view]);
 
-  // The walkthrough runs over the app until it's finished or skipped, and
-  // again after Settings → Replay Walkthrough. It points at Home's buttons,
-  // so it starts from the Home start screen wherever the app was.
-  const tourActive = !!session && profileLoaded && !onboardingCompleted && !passwordRecovery;
-  useEffect(() => {
-    if (!tourActive) return;
-    setEditPlanId(null);
-    setDashboardId(null);
-    setShowNotifications(false);
-    setView('home');
-    clearPlanDraft();
-    forgetPlace();
-    setHomeResetKey((k) => k + 1);
-  }, [tourActive]);
+  /** Settings → How the app works → Show me: the page whose tips play again. */
+  const [replayTips, setReplayTips] = useState<TipPage | null>(null);
 
   // Fetch unread notification count
   const refreshUnread = useCallback(async () => {
@@ -300,7 +288,7 @@ function AppInner() {
     return <ResetPasswordPage />;
   }
 
-  // Wait for profile to load before deciding whether to show onboarding
+  // Wait for the profile, so nobody who has a username is asked to pick one.
   if (!profileLoaded) {
     return <QuokkaLoading page />;
   }
@@ -310,19 +298,6 @@ function AppInner() {
   if (!username && !isSigningUp()) {
     return <ChooseUsernamePage />;
   }
-
-  // Done or skipped: off for good (until replayed). Dietary picks from the
-  // last step are saved with it.
-  const finishTour = async (dietary: string[] | null) => {
-    setOnboardingCompleted(true);
-    try {
-      await completeOnboarding();
-      if (dietary) {
-        await updateDietaryPreferences(dietary);
-        await refreshProfile();
-      }
-    } catch { /* ignore */ }
-  };
 
   const applyView = (v: View) => {
     setEditPlanId(null);
@@ -396,6 +371,13 @@ function AppInner() {
     openDashboard(planId);
   };
 
+  // Whose quokka tips can show: the page on screen.
+  const tipPage: TipPage | null = quickFind ? 'quickfind'
+    : editPlanId ? 'planner'
+    : showNotifications || route.name === 'venue-page' || route.name === 'admin' || (planPage && !isEventLink) ? null
+    : isEventLink || dashboardId ? 'event'
+    : view === 'discover' ? 'planner' : view;
+
   const shellProps = {
     view,
     onChangeView: switchView,
@@ -406,6 +388,8 @@ function AppInner() {
     onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
     quickFindOpen: quickFind,
     guard: <>
+      <QuokkaTips user={session.user} page={tipPage} paused={!!incomingShare || !!openAiSave || pendingView !== null}
+        replayPage={replayTips} onReplayed={() => setReplayTips(null)} />
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
@@ -499,10 +483,9 @@ function AppInner() {
 
   return (
     <Shell {...shellProps} isHome={view === 'home'}>
-      {tourActive && !incomingShare && <GuidedTour initialDietary={dietaryPreferences} onFinish={finishTour} />}
-      {!tourActive && !incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
-      {!tourActive && <PendingVenuePlan onPlan={planFromShare} />}
-      {!tourActive && Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
+      {!incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
+      <PendingVenuePlan onPlan={planFromShare} />
+      {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
       {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
@@ -518,7 +501,8 @@ function AppInner() {
         ) : view === 'friends' ? (
           <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
-          <SettingsPage onBack={() => switchView('home')} />
+          <SettingsPage onBack={() => switchView('home')}
+            onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}

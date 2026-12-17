@@ -1,5 +1,5 @@
 import { distanceKm } from './planner';
-import { DIETARY_OPTIONS } from './tour';
+import { DIETARY_OPTIONS } from './dietary';
 import { matchesDietary } from './venueSearch';
 import type { Coord } from './geolocation';
 

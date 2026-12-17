@@ -533,7 +533,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         <p className="min-w-0 truncate text-label tabular-nums" aria-live="polite">{chosen.length} selected</p>
         <div className="flex shrink-0 gap-2">
           <button type="button" className="btn-outline" onClick={() => setSelected(null)}>Cancel</button>
-          <button type="button" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
+          <button type="button" data-tip="add-to-plan" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
         </div>
       </div>}
       {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlanSaved(v); }}
@@ -739,6 +739,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
             <p className="mt-1 text-sm tabular-nums text-muted-foreground">{loading ? 'Loading…' : `${total} saved`}</p>
           </div>
           <button
+            data-tip="save-venues"
             onClick={() => { resetForm(); setShowAddForm(true); }}
             className="btn-primary btn-sm shrink-0"
           >
@@ -816,7 +817,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         <div className="mt-4 flex items-center justify-between gap-3">
           <SortSelect value={prefs.sort} onChange={(sort) => setPrefs((p) => ({ ...p, sort }))} />
           <div className="flex shrink-0 items-center gap-2">
-            {onPlanMany && venues.length > 0 && !selected && <button type="button" className="btn-ghost btn-sm min-h-11 px-2 text-info" onClick={() => setSelected([])}>Select</button>}
+            {onPlanMany && venues.length > 0 && !selected && <button type="button" data-tip="select" className="btn-ghost btn-sm min-h-11 px-2 text-info" onClick={() => setSelected([])}>Select</button>}
             {!selected && <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />}
           </div>
         </div>

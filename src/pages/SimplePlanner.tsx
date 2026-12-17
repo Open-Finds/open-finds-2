@@ -420,7 +420,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {/* A date already chosen (from the calendar, say) stays in sight; Own place shows it in its own boxes. */}
     {!editPlanId && dateKnown && way !== 'own' && <p className="-mt-3 mb-4 flex items-center gap-2 text-small text-muted-foreground"><CalendarDays size={16} className="shrink-0" aria-hidden />{whenSummary(details)}</p>}
     <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
-      options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
+      /* Their tips are for a fresh start, not for someone already part way through a plan. */
+      options={[{ value: 'random', label: 'Randomise', tip: 'random', tipWait: total > 0 }, { value: 'saved', label: 'Saved venues', tip: 'saved', tipWait: total > 0 }, { value: 'own', label: 'Own place', tip: 'own', tipWait: total > 0 }]} />
 
     {(daysSupported || multi) && <div className="mt-5 space-y-3">
       <DaysField value={days.length} onChange={changeDays} />
@@ -562,7 +563,7 @@ function StopRow({ stop, raw, index, total, onMove, onRemove, onMoveDay }: { sto
     <div className="-mr-1 flex shrink-0 items-center">
       {onMoveDay ? <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label={`Move ${stop.name} to another day`} onClick={onMoveDay}><ArrowLeftRight size={17} /></button>
         : <span className="mr-1 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>}
-      <button type="button" className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
+      <button type="button" data-tip={index === 0 && total > 1 ? 'reorder' : undefined} className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
         aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
       <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>
