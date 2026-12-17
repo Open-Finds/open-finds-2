@@ -11,25 +11,32 @@ import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 import { findFromScreenshots, MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
-import { insertSavedVenue, type SavedVenue } from '../lib/supabase';
+import { insertSavedVenue, updateSavedVenue, type SavedVenue } from '../lib/supabase';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
+import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { fallbackImage } from '../lib/publicRecommendation.js';
 import type { SharedVenue, VenueRow } from '../lib/aiSave';
 import { cn } from '../lib/utils';
 
+/** Under an address the person typed themselves (the same words as the link sheet). */
+const uncheckedNote = 'Address not checked on Google. Verify before you go!';
+
 /**
  * AI Save for screenshots shared to the app (see aiSaveScreenshots). Its own screen, so the link flow is unchanged.
- * The AI reads the venues once; the user ticks which to save. A search box is always there as the backup.
+ * The AI reads the venues once. One venue gets the link sheet's card and four buttons; several are a list to tick.
+ * A search box is always there as the backup.
  * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
+export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
   closeRequest = 0 }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
+  /** Create Plan with one venue, saved or not. */
+  onPlan: (venue: SharedVenue) => void;
   /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
   link?: string;
   /** After venues are saved, so the saved list can refresh. */
@@ -51,6 +58,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   const [rows, setRows] = useState<VenueRow[]>([]);
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [saved, setSaved] = useState<Record<number, SavedVenue>>({});
+  /** Saved venues edited since: the next save updates them. */
+  const [changed, setChanged] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -186,7 +195,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   const pick = (row: VenueRow) => {
     usedSearch.current = true;
     setRows(current => [...current, row]);
-    setTicked(current => new Set(current).add(rows.length));
+    // Searching beside the only venue found usually means it was the wrong one: it stays in the list, but unticked.
+    setTicked(current => new Set(single && !saved[0] ? [] : current).add(rows.length));
     setSearched(null);
     setQuery('');
   };
@@ -196,6 +206,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
     edited.current = true;
     setRows(current => current.map((old, i) => i === index ? row : old));
     setTicked(current => new Set(current).add(index));
+    if (saved[index]) setChanged(current => new Set(current).add(index));
     setEditingRow(undefined);
   };
 
@@ -208,28 +219,38 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
     });
   };
 
-  const waiting = [...ticked].filter(index => !saved[index]);
+  /** Found one venue: the same card and buttons as a link with one venue (founder, 17 Dec 2026). */
+  const single = rows.length === 1 && !!rows[0].venue.address.trim() && (rows[0].verified || !rows[0].suggestion);
+  const isSaved = (index: number) => !!saved[index] && !changed.has(index);
+  const waiting = (single ? [0] : [...ticked]).filter(index => !isSaved(index));
+  /** The venue as Quick Share and the planner take it: with the post's link, when there is one. */
+  const withLink = (venue: SharedVenue): SharedVenue => ({ ...venue, link: link ?? null });
   const saveSelected = async () => {
     setSaving(true);
     setError('');
     const done = { ...saved };
+    const edits = new Set(changed);
     let failed = false;
+    let wrote = false;
     for (const index of waiting) {
       const { venue } = rows[index];
       try {
-        done[index] = await insertSavedVenue({
-          name: venue.name, address: venue.address, type: venue.type, link: link ?? null, lat: venue.lat ?? null, lon: venue.lon ?? null, tags: [],
-        });
+        const details = { name: venue.name, address: venue.address, type: venue.type, lat: venue.lat ?? null, lon: venue.lon ?? null };
+        done[index] = saved[index] ? await updateSavedVenue(saved[index].id, details)
+          : await insertSavedVenue({ ...details, link: link ?? null, tags: [] });
+        edits.delete(index);
+        wrote = true;
       } catch {
         failed = true;
       }
     }
     setSaved(done);
+    setChanged(edits);
     setSaving(false);
-    if (failed) setError('Some venues were not saved. Try again.');
+    if (failed) setError(waiting.length === 1 ? 'Could not save this venue. Try again.' : 'Some venues were not saved. Try again.');
     const list = Object.values(done);
     if (list.length) record(usedSearch.current ? 'searched' : list.length > 1 ? 'multiple' : 'confirmed', list, ratings);
-    if (list.length > Object.keys(saved).length) onSaved?.();
+    if (wrote) onSaved?.();
   };
 
   const rate = (index: number, value: FeedbackValue) => {
@@ -254,7 +275,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
       <DialogTitle>{sharing ? 'Quick Share' : 'AI Save from screenshots'}</DialogTitle>
       <DialogDescription aria-live="polite">
         {sharing ? 'Recommend this venue to a friend.' : phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
-          : rows.length ? 'Tick the venues to save.' : 'Search for the venue to save it.'}
+          : single ? 'Choose what to do with this venue.' : rows.length ? 'Tick the venues to save.' : 'Search for the venue to save it.'}
       </DialogDescription>
       </div>
       </div>
@@ -268,9 +289,31 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
         <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue.</p>
         <ShareMessageComposer value={message} onChange={setMessage} />
       </div> : <>
-        {rows.length > 0 && <div role="group" aria-label="Venues found" className="grid gap-2">
+        {single && (editingRow === 0 ? <div className="rounded-lg border border-border bg-card p-3">
+          <VenueRowEditor row={rows[0]} attemptId={attemptId.current} onDone={next => editRow(0, next)} onCancel={() => setEditingRow(undefined)} />
+        </div> : <>
+          <div className="rounded-lg border p-3">
+            <div className="flex items-center gap-3">
+              <p className="look-heading min-w-0 flex-1 break-words font-semibold">{rows[0].venue.name}</p>
+              <Button variant="ghost" size="sm" disabled={saving} onClick={() => setEditingRow(0)}>Edit</Button>
+            </div>
+            <AiSaveFeedback venueName={rows[0].venue.name} value={ratings[0]} onRate={value => rate(0, value)}>
+              <p className="flex items-start gap-1 text-sm">{!rows[0].verified && <UnconfirmedAddressMark />}<span>{rows[0].venue.address}</span></p>
+              <p className="text-xs text-muted-foreground">{rows[0].verified ? 'Confirmed on Google Maps' : uncheckedNote}</p>
+            </AiSaveFeedback>
+          </div>
+          <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
+            <Button disabled={saving || isSaved(0)} onClick={() => void saveSelected()}>
+              {saving ? 'Saving…' : isSaved(0) ? 'Saved' : 'Save Venue'}
+            </Button>
+            <Button variant="outline" onClick={() => setSharing(withLink(rows[0].venue))}>Quick Share</Button>
+            <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create Plan</Button>
+            {saved[0] && <AddToCollection venueId={saved[0].id} />}
+          </div>
+        </>)}
+        {!single && rows.length > 0 && <div role="group" aria-label="Venues found" className="grid gap-2">
           {rows.map((row, index) => {
-            const done = saved[index];
+            const done = isSaved(index) ? saved[index] : undefined;
             const on = ticked.has(index) || !!done;
             const hasAddress = !!row.venue.address.trim();
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
@@ -286,11 +329,12 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
               </button>
               <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
                 <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
-                  : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
+                  : row.verified ? 'Confirmed on Google Maps' : hasAddress ? uncheckedNote : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" size="sm" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
-                <AddToCollection venueId={done.id} size="sm" />
+                <Button variant="outline" size="sm" onClick={() => setSharing(withLink(row.venue))}>Quick Share</Button>
+                <Button variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`} onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>
+                <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
@@ -299,15 +343,20 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => accept(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
-              {!done && !row.verified && <Button variant="outline" size="sm" className="relative mt-2" disabled={saving} aria-label={`Edit ${row.venue.name}`}
-                onClick={() => setEditingRow(index)}>Edit</Button>}
+              {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
+                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}
+                  onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>}
+                <Button variant="outline" size="sm" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                  onClick={() => setEditingRow(index)}>Edit</Button>
+              </div>}
             </div>;
           })}
         </div>}
-        {rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
+        {!single && rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}
-        <div className="grid gap-2 rounded-lg border p-3">
+        {/* Editing has its own search and Done, so these step aside. */}
+        {editingRow === undefined && <><div className="grid gap-2 rounded-lg border p-3">
           <label className="text-label" htmlFor="screenshot-place-search">Search Google Maps</label>
           <div className="flex gap-2">
             <Input id="screenshot-place-search" maxLength={200} value={query} placeholder="Venue name and suburb or city"
@@ -325,7 +374,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
             </Button>)}
           </div> : <p className="text-small text-muted-foreground">No places found. Try adding the suburb or city.</p>)}
         </div>
-        <Button variant="ghost" onClick={onClose}>{savedList.length ? 'Done' : 'Close'}</Button>
+        <Button variant="ghost" onClick={onClose}>{savedList.length ? 'Done' : 'Close'}</Button></>}
       </>}
       </>}
     </DialogContent>

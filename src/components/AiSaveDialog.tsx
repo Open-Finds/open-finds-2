@@ -772,7 +772,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     AI Save is still searching. It will open here when it's ready.
   </p>;
 
-  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
+  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} onPlan={onPlan} link={link} initialMessage={message}
     onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
@@ -813,9 +813,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             const hasAddress = !!row.venue.address.trim();
             // The whole card is the tap target: the button's `after` layer covers it, and the card's other actions sit above that layer.
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
-            // The overlay stays fast: an unchecked address is saved as it is and fixed later on the venue's page.
-            // Edit is offered only where nothing could be saved without it.
-            const needsAddress = !done && !hasAddress;
+            // The overlay stays fast: an unchecked address can be saved as it is. Edit and Create Plan are on every venue
+            // (founder, 17 Dec 2026); a plan needs an address.
             // Venues with no address are not listed one by one: one line under the list offers to search for them, and the
             // search opens there, under the cards (founder, 3 Dec 2026).
             if (!hasCard(row, index)) return null;
@@ -838,7 +837,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="outline" size="sm" onClick={() => startSharing(row.venue)}>Quick Share</Button>
-                <AddToCollection venueId={done.id} size="sm" />
+                <Button variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`} onClick={() => onPlan(row.venue)}>Create Plan</Button>
+                <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-xs text-muted-foreground">Is this it? Google's closest match:</p>
@@ -847,8 +847,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => acceptSuggestion(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
-              {needsAddress && <Button variant="outline" size="sm" className="relative mt-2" disabled={saving} aria-label={`Edit ${row.venue.name}`}
-                onClick={() => setEditingRow(index)}>Edit</Button>}
+              {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
+                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}
+                  onClick={() => onPlan(row.venue)}>Create Plan</Button>}
+                <Button variant="outline" size="sm" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                  onClick={() => setEditingRow(index)}>Edit</Button>
+              </div>}
             </div>;
           })}
         </div>
@@ -964,9 +968,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           </AiSaveFeedback>
         </div>
         {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
-        <div className="grid grid-cols-2 gap-2 [&>button]:px-2">
+        <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
           <Button disabled={saving || detailsMatchSaved} onClick={() => void save(venue)}>
-            {saving ? 'Saving…' : detailsMatchSaved ? 'Saved to My Venues' : 'Save Venue'}
+            {saving ? 'Saving…' : detailsMatchSaved ? 'Saved' : 'Save Venue'}
           </Button>
           <Button variant="outline" onClick={() => startSharing()}>Quick Share</Button>
           <Button variant="outline" className={saved ? undefined : 'col-span-2'} onClick={() => onPlan(venue)}>Create Plan</Button>

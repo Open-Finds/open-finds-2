@@ -9,6 +9,7 @@ type Place = Awaited<ReturnType<typeof searchGooglePlaces>>[number];
 
 /**
  * Edit one venue in a list before saving it: pick the right place from Google Maps, or fix the name and address by hand.
+ * Either way it stops being the venue The Unsaved already knew (knownVenueId), or the save would keep the old one.
  * A picked place is confirmed; typed changes are not, so they save with the warning mark.
  */
 export function VenueRowEditor({ row, attemptId, onDone, onCancel }: {
@@ -41,14 +42,14 @@ export function VenueRowEditor({ row, attemptId, onDone, onCancel }: {
   const pick = (place: Place) => onDone({
     verified: true,
     venue: { ...row.venue, name: place.name, address: place.address, type: place.type ?? row.venue.type,
-      lat: place.lat, lon: place.lon, venueToken: place.venueToken, mentioned: undefined },
+      lat: place.lat, lon: place.lon, venueToken: place.venueToken, knownVenueId: undefined, mentioned: undefined },
   });
 
   const done = () => {
     if (name.trim() === row.venue.name && address.trim() === row.venue.address) return onCancel();
     onDone({
       verified: false,
-      venue: { ...row.venue, name: name.trim(), address: address.trim(), lat: null, lon: null, venueToken: undefined, mentioned: undefined },
+      venue: { ...row.venue, name: name.trim(), address: address.trim(), lat: null, lon: null, venueToken: undefined, knownVenueId: undefined, mentioned: undefined },
     });
   };
 
