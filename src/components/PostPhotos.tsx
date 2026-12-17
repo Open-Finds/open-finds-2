@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { usePostPhotos } from '../lib/usePostPhotos';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { PhotoViewer } from './PhotoViewer';
 
 /** A post's photos: two across, with the first one wide when there are one or three. Tap one to see all of it. */
 export function PostPhotos({ photos, about }: { photos: string[]; about: string }) {
@@ -19,11 +19,6 @@ export function PostPhotos({ photos, about }: { photos: string[]; about: string 
         </button> : <div key={name} className={shape} aria-hidden />;
       })}
     </div>
-    {open !== null && links?.[open] && <Dialog open onOpenChange={(o) => { if (!o) setOpen(null); }}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader><DialogTitle className="pr-8">{about}</DialogTitle><DialogDescription className="sr-only">{label(open)}</DialogDescription></DialogHeader>
-        <img src={links[open]!} alt={label(open)} className="max-h-[70dvh] w-full rounded-md object-contain" />
-      </DialogContent>
-    </Dialog>}
+    {open !== null && links && <PhotoViewer photos={photos.map((id, i) => ({ id, name: id, url: links[i] ?? null }))} start={open} about={about} onClose={() => setOpen(null)} />}
   </>;
 }

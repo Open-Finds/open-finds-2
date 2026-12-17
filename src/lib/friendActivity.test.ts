@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { activityDay, activityVenue, groupFeed, outingName } from './friendActivity';
+import { activityDay, activityVenue, groupFeed, memoryName } from './friendActivity';
 import type { FriendActivity } from './supabase';
 
 const now = new Date(2026, 11, 16, 1, 0);
@@ -17,10 +17,10 @@ it('groups only a long run of one friend’s saves within a week', () => {
   const days = [16, 13, 10, 8].map((d) => ({ kind: 'saved', user_id: 'a', happened_at: new Date(2026, 11, d).toISOString() }) as FriendActivity);
   expect(groupFeed(days).map((g) => g.length)).toEqual([3, 1]);
 });
-it('names an outing after its day and suburb', () => {
-  expect(outingName({ address: '1 King St, Newtown NSW 2042' }, now)).toBe('Wednesday in Newtown');
-  expect(outingName({ address: '1 King St' }, now)).toBe('Wednesday out');
-  expect(outingName(undefined, now)).toBe('Wednesday out');
+it('names a memory after its day and suburb', () => {
+  expect(memoryName({ address: '1 King St, Newtown NSW 2042' }, now)).toBe('Wednesday in Newtown');
+  expect(memoryName({ address: '1 King St' }, now)).toBe('Wednesday out');
+  expect(memoryName(undefined, now)).toBe('Wednesday out');
 });
 it('never claims a friend’s place is their saved venue', () => {
   const venue = activityVenue({ item_id: 'x', place_id: null, name: 'A', address: 'B' } as FriendActivity);

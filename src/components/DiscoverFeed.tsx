@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, Check, ChevronDown, Flag, Heart, Loader2, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
-import { ACTIVITY_PAGE, copyVenueToLibrary, deleteFriendPost, fetchDiscoverFeed, reportFriendPost, setPostLiked, type FriendActivity, type OutingStop, type SavedVenue } from '../lib/supabase';
-import { activityDay, activityVenue, groupFeed, isOuting, outLately, samePlace, stopVenue, withoutRepeats } from '../lib/friendActivity';
+import { ArrowRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronUp, Flag, Heart, Loader2, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
+import { ACTIVITY_PAGE, copyVenueToLibrary, deleteFriendPost, fetchDiscoverFeed, fetchMemory, fetchMyMemories, reportFriendPost, setPostLiked, type FriendActivity, type FriendWithProfile, type MemoryStop, type SavedVenue } from '../lib/supabase';
+import { activityDay, activityVenue, everyoneIn, groupFeed, isMemory, nameList, samePlace, stopVenue, withoutRepeats } from '../lib/friendActivity';
 import { removePostPhotos } from '../lib/postPhotos';
 import { hasCached, useCachedState, useRefreshOnReturn } from '../lib/cache';
 import { NO_DATE } from '../lib/noDate';
@@ -10,11 +10,14 @@ import { suburbOf } from '../lib/venuePage';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { CategoryTag } from './CategoryChips';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FriendEventPage } from './FriendEventPage';
 import { LoadError } from './LoadError';
-import { OutingActions, OutingBubble, OutingCard, OutingPage } from './Outing';
+import { MemoryActions, MemoryCard, MemoryTile, People } from './Memory';
+import { MemoryPage } from './MemoryPage';
 import { PersonInitial } from './PersonInitial';
 import { PostComments } from './PostComments';
-import type { PlanVenues } from './PlanVenuesDialog';
+import { PlanVenuesDialog, type PlanVenues } from './PlanVenuesDialog';
+import { STOPS_A_DAY } from '../lib/addToPlan';
 import { PostPhotos } from './PostPhotos';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { VenueSavedDialog } from './VenueSavedDialog';
@@ -22,7 +25,6 @@ import { VenueDetails } from './VenueDetails';
 import { VenueThumb } from './VenueThumb';
 import { QuokkaLoading } from './Quokka';
 
-const KEY = 'discover:feed';
 const mapsLink = (v: SavedVenue) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${v.name}, ${v.address}` })}`;
 /** An old visit has no date of its own, only when the place was saved. */
 const when = (item: FriendActivity) => {
@@ -34,21 +36,38 @@ const DID: Record<FriendActivity['kind'], string> = { saved: 'saved a place', vi
 const eventDay = (date: string | null) => (!date || date === NO_DATE ? 'Day to be decided'
   : new Date(`${date}T00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }));
 
-/** An outing by its name, an older post by its place. */
+/** A memory by its name, an older post by its place. */
 const called = (item: FriendActivity) => item.title ?? `the post about ${item.name}`;
 const shared = (v: Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags'>) => ({ name: v.name, address: v.address, type: v.type, link: null, lat: v.lat, lon: v.lon, tags: v.tags ?? [] });
 
-/** What friends share, save, visit and plan, and my own outings, newest first. */
-export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends, onPlan, unreadCount, onNotifications }: {
+/** Comments, opened in place. */
+function Comments({ item, change }: { item: FriendActivity; change: (id: string, next: (item: FriendActivity) => FriendActivity) => void }) {
+  const id = item.item_id;
+  const count = useCallback((comment_count: number) => change(id, (i) => ({ ...i, comment_count })), [change, id]);
+  return <PostComments postId={id} onCount={count}
+    seenBy={item.shared === false ? 'Only the people in this memory see comments.' : `${item.is_own ? 'Your' : `${item.display_name}'s`} friends can see comments.`} />;
+}
+
+/**
+ * Friends: what they show, save, visit and plan, and my own memories that friends can see, newest first.
+ * My memories (`mine`): every album I made or was added to.
+ */
+export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications }: {
+  mine: boolean;
   userId: string;
+  friends: FriendWithProfile[];
   /** Who my friends are: the list loads again when that changes. */
   friendIds: string;
   hasFriends: boolean;
-  /** Goes up when I have posted something. */
+  /** Goes up when I have made something. */
   refresh: number;
+  /** The memory on screen, by its post. */
+  openId: string | null; onOpen: (id: string | null) => void;
   onFriends: () => void; onPlan: PlanVenues;
   unreadCount?: number; onNotifications?: () => void;
 }) {
+  const KEY = mine ? 'discover:mine' : 'discover:feed';
+  const fetchPage = mine ? fetchMyMemories : fetchDiscoverFeed;
   const [items, setItems] = useCachedState<FriendActivity[]>(KEY, []);
   const [loading, setLoading] = useState(() => !hasCached(KEY));
   const [failed, setFailed] = useState(false);
@@ -60,15 +79,19 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
   const [deleting, setDeleting] = useState<FriendActivity | null>(null);
   const [reporting, setReporting] = useState<FriendActivity | null>(null);
   const [reported, setReported] = useState(false);
-  const [commenting, setCommenting] = useState<FriendActivity | null>(null);
+  /** Whose comments are open, on the list or on the memory's own page. */
+  const [talking, setTalking] = useState<string | null>(null);
   /** Likes on their way, so a second tap waits for the first. */
   const [liking, setLiking] = useState<Set<string>>(new Set());
   const [likeFailed, setLikeFailed] = useState<string | null>(null);
   /** Long runs of saves that were opened. */
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [justSaved, setJustSaved] = useState<SavedVenue | null>(null);
-  /** The outing on screen, by its post. */
-  const [outingId, setOutingId] = useState<string | null>(null);
+  const [eventOpen, setEventOpen] = useState<FriendActivity | null>(null);
+  /** Too many places for one day: choose which. */
+  const [choosing, setChoosing] = useState<ReturnType<typeof shared>[] | null>(null);
+  /** The memory on screen. Kept here too: the list starts again when the phone comes back from choosing photos. */
+  const [kept, setKept] = useState<FriendActivity | null>(null);
   // A refresh starts the list again, so an older "Show more" must not add to it.
   const run = useRef(0);
 
@@ -76,7 +99,7 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     const mine = ++run.current;
     setFailed(false);
     try {
-      const rows = await fetchDiscoverFeed();
+      const rows = await fetchPage();
       if (mine !== run.current) return;
       setItems(rows);
       setMore(rows.length === ACTIVITY_PAGE);
@@ -85,7 +108,7 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     } finally {
       if (mine === run.current) setLoading(false);
     }
-  }, [setItems]);
+  }, [setItems, fetchPage]);
   useEffect(() => {
     const latestRun = run;
     void load();
@@ -97,17 +120,19 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     const mine = run.current;
     setLoadingMore(true); setMoreFailed(false);
     try {
-      const rows = await fetchDiscoverFeed(items[items.length - 1]);
+      const rows = await fetchPage(items[items.length - 1]);
       if (mine !== run.current) return;
       setItems((now) => [...now, ...rows.filter((r) => !now.some((n) => n.item_id === r.item_id))]);
       setMore(rows.length === ACTIVITY_PAGE);
     } catch { if (mine === run.current) setMoreFailed(true); } finally { setLoadingMore(false); }
   };
 
+  /** Changes what the list shows, and the memory on screen. */
+  const everywhere = useCallback((next: (item: FriendActivity) => FriendActivity) => { setItems((now) => now.map(next)); setKept((now) => now && next(now)); }, [setItems]);
   const drop = (item: FriendActivity) => setItems((now) => now.filter((i) => i.item_id !== item.item_id));
-  const markSaved = (place: { name: string; address: string }) => setItems((now) => now.map((i) => i.kind === 'event' ? i : {
+  const markSaved = (place: { name: string; address: string }) => everywhere((i) => i.kind === 'event' ? i : {
     ...i, is_mine: i.is_mine || samePlace(i, place), ...(i.stops ? { stops: i.stops.map((s) => samePlace(s, place) ? { ...s, is_mine: true } : s) } : {}),
-  }));
+  });
   const plan = (v: Parameters<typeof shared>[0]) => onPlan(shared(v));
   const saveAll = async (item: FriendActivity) => {
     let failed: unknown = null;
@@ -117,10 +142,12 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     }
     if (failed) throw failed;
   };
-  const actions = (item: FriendActivity) => <OutingActions item={item} onSaveAll={() => saveAll(item)} onPlan={() => { const [first, ...more] = item.stops!.map(shared); setOutingId(null); onPlan(first, more); }} />;
-  const openStop = (item: FriendActivity) => (stop: OutingStop) => setDetail(stopVenue(item, stop));
+  const leaveFor: PlanVenues = (venue, more) => { setChoosing(null); onOpen(null); onPlan(venue, more); };
+  const planAll = (item: FriendActivity) => { const [first, ...more] = item.stops!.map(shared); if (more.length < STOPS_A_DAY) leaveFor(first, more); else setChoosing([first, ...more]); };
+  const actions = (item: FriendActivity) => <MemoryActions item={item} onSaveAll={() => saveAll(item)} onPlan={() => planAll(item)} />;
+  const openStop = (item: FriendActivity) => (stop: MemoryStop) => setDetail(stopVenue(item, stop));
 
-  const change = useCallback((id: string, next: (item: FriendActivity) => FriendActivity) => setItems((now) => now.map((i) => i.item_id === id ? next(i) : i)), [setItems]);
+  const change = useCallback((id: string, next: (item: FriendActivity) => FriendActivity) => everywhere((i) => i.item_id === id ? next(i) : i), [everywhere]);
   // The heart changes at once, and back again if it couldn't be saved.
   const like = async (item: FriendActivity) => {
     const id = item.item_id;
@@ -131,10 +158,8 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     try { await setPostLiked(id, !item.liked); } catch { flip(!!item.liked); setLikeFailed(id); }
     setLiking((now) => { const left = new Set(now); left.delete(id); return left; });
   };
-  const commentingId = commenting?.item_id;
-  const countComments = useCallback((count: number) => { if (commentingId) change(commentingId, (i) => ({ ...i, comment_count: count })); }, [change, commentingId]);
-
-  const talk = (item: FriendActivity) => {
+  const talk = (item: FriendActivity, where = 'list') => {
+    const spot = `${where}:${item.item_id}`, open = talking === spot;
     const likes = item.like_count ?? 0, comments = item.comment_count ?? 0;
     return <>
       <div className="mt-3 flex gap-1 border-t border-border pt-2">
@@ -142,12 +167,13 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
           className={`inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-3 text-small tabular-nums hover:bg-muted ${item.liked ? 'font-semibold text-primary-text' : 'text-muted-foreground'}`}>
           <Heart size={19} fill={item.liked ? 'currentColor' : 'none'} aria-hidden />{likes > 0 && likes}
         </button>
-        <button type="button" aria-label={`Comments on ${called(item)}, ${comments}`} onClick={() => setCommenting(item)}
+        <button type="button" aria-label={`Comments on ${called(item)}, ${comments}`} aria-expanded={open} onClick={() => setTalking(open ? null : spot)}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small tabular-nums text-muted-foreground hover:bg-muted">
-          <MessageCircle size={19} aria-hidden />{comments > 0 ? comments : 'Comment'}
+          <MessageCircle size={19} aria-hidden />{comments > 0 ? comments : 'Comment'}{open ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
         </button>
       </div>
       {likeFailed === item.item_id && <p role="alert" className="text-small text-destructive-text">That could not be saved. Try again.</p>}
+      {open && <Comments item={item} change={change} />}
     </>;
   };
 
@@ -155,17 +181,19 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     <PersonInitial name={item.display_name} />
     <div className="min-w-0 flex-1"><p><strong>{item.is_own ? 'You' : item.display_name}</strong> {did}</p><p className="text-sm text-muted-foreground">{when(item)}</p></div>
     {item.kind === 'post' && (item.is_own
-      ? <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={item.title ? `Delete ${item.title}` : `Delete your post about ${item.name}`} onClick={() => setDeleting(item)}><Trash2 size={17} aria-hidden /></button>
-      : <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={item.title ? `Report ${item.title}, by ${item.display_name}` : `Report ${item.display_name}'s post about ${item.name}`} onClick={() => setReporting(item)}><Flag size={17} aria-hidden /></button>)}
+      ? <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Delete your post about ${item.name}`} onClick={() => setDeleting(item)}><Trash2 size={17} aria-hidden /></button>
+      : <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Report ${item.display_name}'s post about ${item.name}`} onClick={() => setReporting(item)}><Flag size={17} aria-hidden /></button>)}
   </div>;
 
-  /** A plan a friend made: its name and day, nothing more. */
+  /** A plan a friend made: its name and day. It opens when the host lets friends ask to join. */
   const event = (item: FriendActivity) => <>
     {who(item, DID.event)}
     <div className="mt-3 flex items-center gap-3 rounded-lg bg-muted p-3">
       <CalendarDays size={22} className="shrink-0 text-info" aria-hidden />
       <div className="min-w-0"><p className="look-heading font-semibold">{item.name}</p><p className="text-small text-muted-foreground">{eventDay(item.event_date)}</p></div>
     </div>
+    {item.can_open && <button type="button" aria-label={`See ${item.name}`} onClick={() => setEventOpen(item)}
+      className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">{item.is_own ? 'See the plan' : 'See the plan and ask to join'} <ArrowRight size={16} aria-hidden /></button>}
   </>;
 
   /** Several saves in a row: one card, a line each. */
@@ -186,14 +214,21 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     </>;
   };
 
-  const outing = (item: FriendActivity) => <>
-    {who(item, 'went out')}
-    <OutingCard item={item} onOpen={() => setOutingId(item.item_id)} onPlace={openStop(item)} />
-    <div className="mt-3">{actions(item)}</div>
-    {talk(item)}
-  </>;
+  const memory = (item: FriendActivity) => {
+    const people = everyoneIn(item, userId);
+    return <>
+      <div className="flex items-center gap-3">
+        <People people={people} />
+        <div className="min-w-0 flex-1"><p className="font-semibold">{nameList(people)}</p><p className="text-sm text-muted-foreground">{when(item)}</p></div>
+        {!item.is_own && <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Report ${item.title}, by ${item.display_name}`} onClick={() => setReporting(item)}><Flag size={17} aria-hidden /></button>}
+      </div>
+      <MemoryCard item={item} onOpen={() => onOpen(item.item_id)} onPlace={openStop(item)} />
+      {actions(item)}
+      {talk(item)}
+    </>;
+  };
 
-  /** One save or visit: a small card, so outings stand out. */
+  /** One save or visit: a small card, so memories stand out. */
   const small = (item: FriendActivity) => {
     const category = categoryOf(item), Icon = CATEGORY_ICONS[category];
     return <>
@@ -215,7 +250,7 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight text-small font-extrabold text-accent-highlight">Plan It <ArrowRight size={16} aria-hidden /></button>
   </>;
 
-  /** A post about one place, from before outings. */
+  /** A post about one place, from before memories. */
   const place = (item: FriendActivity) => <>
     {who(item, DID[item.kind])}
     {item.body && <p className="mt-3 whitespace-pre-line">{item.body}</p>}
@@ -232,11 +267,12 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
     {talk(item)}
   </>;
 
-  const out = outLately(items);
-  const onScreen = items.find((i) => i.item_id === outingId && isOuting(i));
-  /** On a place's page: who went, what they said, and the photos of that outing. */
+  const found = items.find((i) => i.item_id === openId && isMemory(i));
+  useEffect(() => { if (found) setKept(found); }, [found]);
+  const onScreen = found ?? (kept?.item_id === openId ? kept : undefined);
+  /** On a place's page: who went, what they said, and the photos of that memory. */
   const friendsSaid = (venue: SavedVenue) => {
-    const went = items.filter((i) => isOuting(i) && !i.is_own && i.stops!.some((s) => samePlace(s, venue))).slice(0, 5);
+    const went = items.filter((i) => isMemory(i) && !i.is_own && (i.stops ?? []).some((s) => samePlace(s, venue))).slice(0, 5);
     return went.length > 0 && <section aria-label="From your friends" className="mt-4 grid gap-3">{went.map((item) => <div key={item.item_id} className="rounded-lg border border-border bg-card p-4 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-3"><PersonInitial name={item.display_name} /><p className="min-w-0"><strong>{item.display_name}</strong> went here<span className="block text-small text-muted-foreground">{item.title} · {when(item)}</span></p></div>
       {item.stops!.filter((s) => s.note && samePlace(s, venue)).map((s, i) => <p key={i} className="mt-2">{s.note}</p>)}
@@ -250,35 +286,38 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
       {loading ? <QuokkaLoading label="Loading what friends are up to…" />
         : failed && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
         : items.length === 0 ? (
-          <div className="reference-panel mt-6 p-6 text-center">
+          mine ? <p className="mt-6 text-center text-small text-muted-foreground">Nothing here yet. Make your first memory above, and add the friends who were there.</p>
+          : <div className="reference-panel mt-6 p-6 text-center">
             <Users size={32} className="mx-auto mb-3 text-muted-foreground" aria-hidden />
-            <p className="text-small text-muted-foreground">{hasFriends ? 'Nothing from your friends yet. Be the first: share an outing, and theirs will show here too.' : 'Good plans need good company. Add friends to see where they go.'}</p>
+            <p className="text-small text-muted-foreground">{hasFriends ? 'Nothing from your friends yet. Be the first: make a memory and show it to them.' : 'Good plans need good company. Add friends to see where they go.'}</p>
             {!hasFriends && <button type="button" className="btn-outline mt-4" onClick={onFriends}>Add friends</button>}
           </div>
         ) : <>
-          {out.length > 1 && <ul className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1" aria-label="Friends out lately">{out.map((item) => <li key={item.item_id}><OutingBubble item={item} onOpen={() => setOutingId(item.item_id)} /></li>)}</ul>}
-          <ul className="listing-grid mt-5 items-start" aria-label="From your friends">{groupFeed(withoutRepeats(items)).map((group) => {
+          {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item))} /></li>)}</ul>
+          : <ul className="listing-grid mt-5 items-start" aria-label="From your friends">{groupFeed(withoutRepeats(items)).map((group) => {
             const [item] = group;
             return <li key={item.item_id} className="adventure-card flow-box min-w-0 border border-border bg-card p-4 [overflow-wrap:anywhere]">
-              {group.length > 1 ? several(group) : item.kind === 'event' ? event(item) : isOuting(item) ? outing(item) : item.kind === 'post' ? place(item) : small(item)}
+              {group.length > 1 ? several(group) : item.kind === 'event' ? event(item) : isMemory(item) ? memory(item) : item.kind === 'post' ? place(item) : small(item)}
             </li>;
-          })}</ul>
+          })}</ul>}
           {moreFailed && <p role="alert" className="mt-3 text-small text-destructive-text">Could not load more. Try again.</p>}
           {more && <button type="button" className="btn-outline mt-4 w-full" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
         </>}
 
-      {onScreen && <OutingPage item={onScreen} onClose={() => setOutingId(null)} onPlace={openStop(onScreen)} onSave={(stop) => setSaving(stopVenue(onScreen, stop))}
-        talk={talk(onScreen)} actions={actions(onScreen)} />}
+      {onScreen && <MemoryPage key={onScreen.item_id} item={onScreen} userId={userId} friends={friends} onBack={() => onOpen(null)} onPlace={openStop(onScreen)} onSave={(stop) => setSaving(stopVenue(onScreen, stop))}
+        onChanged={async () => { const now = await fetchMemory(onScreen); change(now.item_id, () => now); }} onGone={() => { drop(onScreen); onOpen(null); }} onAddFriends={onFriends}
+        talk={talk(onScreen, 'page')} actions={actions(onScreen)} />}
+      {eventOpen && <FriendEventPage itemId={eventOpen.item_id} title={eventOpen.name} isOwn={eventOpen.is_own} onBack={() => setEventOpen(null)} />}
+      {choosing && <PlanVenuesDialog venues={choosing} onClose={() => setChoosing(null)} onPlan={leaveFor} />}
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title="Delete this post?" body="Friends will no longer see it. This can't be undone." confirm="Delete post"
         onConfirm={async () => { if (deleting) { await deleteFriendPost(deleting.item_id); void removePostPhotos(deleting.photos ?? []); drop(deleting); } }} />
       <ConfirmDialog open={!!reporting} onOpenChange={(o) => { if (!o) setReporting(null); }} title="Report this post?" body="The Unsaved team will look at it, and you won't see it again. Your friend isn't told." confirm="Report post"
         onConfirm={async () => { if (reporting) { await reportFriendPost(reporting.item_id); drop(reporting); setReported(true); } }} />
-      {commenting && <PostComments postId={commenting.item_id} about={commenting.title ?? commenting.name} onCount={countComments} onClose={() => setCommenting(null)} />}
       {saving && <SaveVenueSheet venue={saving} onClose={() => setSaving(null)} onSaved={() => { markSaved(saving); setJustSaved(saving); setSaving(null); }} />}
-      {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); setOutingId(null); onPlan(v); }} venue={shared(justSaved)} />}
+      {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onOpen(null); onPlan(v); }} venue={shared(justSaved)} />}
       {detail && <VenueDetails venue={detail} owned={false} shareUrl={detail.id.startsWith('friend:') ? mapsLink(detail) : undefined}
         onClose={() => setDetail(null)} onSaved={() => {}} onCopied={() => markSaved(detail)}
-        onPlan={() => { plan(detail); setDetail(null); setOutingId(null); }} friendsSaid={friendsSaid(detail)}
+        onPlan={() => { plan(detail); setDetail(null); onOpen(null); }} friendsSaid={friendsSaid(detail)}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
     </div>
   );
