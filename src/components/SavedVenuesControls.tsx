@@ -496,13 +496,31 @@ export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body font-medium text-foreground">{venue.name}</span>
+          <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>
           <span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
         </span>
         {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
         {!actions && <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />}
       </button>
       <VenueActions venue={venue} onEdit={onEdit} onRemove={onRemove} />
+    </li>
+  );
+}
+
+/** A row with a tick box, for choosing several venues at once (founder, 17 Dec). */
+export function VenueSelectRow({ venue, distance, selected, onToggle }: { venue: SavedVenue; distance: string | null; selected: boolean; onToggle: () => void }) {
+  return (
+    <li>
+      <label className={cn('flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors', selected ? 'bg-ai-soft' : 'hover:bg-muted')}>
+        <input type="checkbox" checked={selected} onChange={onToggle} aria-label={venue.name} className="size-6 shrink-0 accent-primary" />
+        <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={false}
+          className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
+        <span className="min-w-0 flex-1">
+          <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>
+          <span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
+        </span>
+        {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
+      </label>
     </li>
   );
 }
@@ -514,7 +532,7 @@ export function VenueTile({ venue, distance, onOpen, readOnly, onEdit, onRemove 
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="aspect-[4/3] h-auto w-full rounded-none" fallback={<CategoryFallback venue={venue} size={32} />} />
         <span className="min-w-0 p-2.5">
-          <span className="block truncate text-small font-medium text-foreground">{venue.name}</span>
+          <span className="look-heading block truncate text-small font-medium text-foreground">{venue.name}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {distance ? <span className="tabular-nums">{distance}</span> : shortPlace(venue.address)}
           </span>

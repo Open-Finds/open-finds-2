@@ -9,9 +9,10 @@ import { localDate, type PlannerMode } from '../lib/planner';
 import { useAuth } from '../context/AuthContext';
 import { LoadError } from '../components/LoadError';
 import { formatTime } from '../lib/time';
-import { isAllDay } from '../lib/allDay';
+import { eventStart, isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
-import { HeaderActions } from '../components/HeaderActions';
+import { isUndecided } from '../lib/noDate';
+import { isUpcoming } from '../lib/planDays';
 import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
@@ -19,18 +20,18 @@ import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 import { addressUnchecked } from '../lib/venuePage';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
+import { PerchedQuokka } from '../components/Quokka';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
 
 export function HomeDashboard({
-  onPlan, onVenues, onEvent, onEvents, onSettings, onSave, onNotifications, unreadCount,
+  onPlan, onVenues, onEvent, onEvents, onSave, onNotifications, unreadCount,
 }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
   onVenues: () => void;
   onEvent: (id: string) => void;
   onEvents: () => void;
-  onSettings: () => void;
   onSave: () => void;
   onNotifications: () => void;
   unreadCount: number;
@@ -57,7 +58,7 @@ export function HomeDashboard({
     const plansDone = Promise.all([fetchAllPlans(), Promise.all([fetchInvitedPlanIds(), fetchSavedPlanIds()]).then(([a, b]) => fetchPlansByIds([...new Set([...a, ...b])]))]).then(([own, invited]) => {
       if (!live) return;
       setPlans([...new Map([...own, ...invited].map(plan => [plan.id, plan])).values()]
-        .filter(plan => !plan.canceled && plan.date >= localDate()).sort((a, b) => a.date.localeCompare(b.date)));
+        .filter(plan => !plan.canceled && isUpcoming(plan, localDate())).sort((a, b) => a.date.localeCompare(b.date)));
       setState('ready');
     });
     Promise.all([venuesDone, plansDone]).catch(() => {
@@ -72,17 +73,18 @@ export function HomeDashboard({
 
   // The copy may be from yesterday: past plans drop off straight away.
   const today = localDate();
-  const upcoming = plans.filter(plan => plan.date >= today);
+  const upcoming = plans.filter(plan => isUpcoming(plan, today));
   const next = upcoming[0];
   const nextId = next?.id;
   const nextEnd = next?.end_time;
+  const nextStart = next?.start_time;
   const nextTime = nextExtra.id === nextId ? nextExtra.time : '';
   const going = nextExtra.id === nextId ? nextExtra.going : null;
   useEffect(() => {
     if (!nextId) return;
     let live = true;
     void Promise.all([
-      fetchStops(nextId).then(stops => isAllDay({ end_time: nextEnd }, stops) ? 'All day' : sortStops(stops)[0]?.time).catch(() => undefined),
+      fetchStops(nextId).then(stops => isAllDay({ start_time: nextStart, end_time: nextEnd }, stops) ? 'All day' : eventStart({ start_time: nextStart }, sortStops(stops))).catch(() => undefined),
       fetchRsvps(nextId).then(rsvps => rsvps.filter(rsvp => rsvp.status === 'in')).catch(() => undefined),
     ]).then(([time, people]) => {
       if (!live) return;
@@ -96,7 +98,7 @@ export function HomeDashboard({
       });
     });
     return () => { live = false; };
-  }, [nextId, nextEnd, retry, setNextExtra]);
+  }, [nextId, nextStart, nextEnd, retry, setNextExtra]);
 
   const updateVenue = (updated: SavedVenue) => setVenues(current => current.map(venue => venue.id === updated.id ? updated : venue));
   const toggleFavourite = async (venue: SavedVenue) => {
@@ -117,7 +119,6 @@ export function HomeDashboard({
   const visited = venues.filter(venue => venue.visited).length;
   const percentage = venues.length ? Math.round(visited / venues.length * 100) : 0;
   const firstName = displayName?.trim().split(/\s+/)[0] || 'there';
-  const avatar = session?.user.user_metadata?.avatar_url ?? session?.user.user_metadata?.picture;
 
   return (
     <main className="ux-page reference-home">
@@ -126,11 +127,11 @@ export function HomeDashboard({
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
-        unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />}
+        unreadCount={unreadCount} onNotifications={onNotifications} />}
 
+      {/* The profile picture and the bell beside it are drawn by the app around the page (App.tsx). */}
       <header className="reference-header">
         <BrandWordmark className="reference-wordmark" />
-        <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} tour />
       </header>
 
       <div className="reference-greeting">
@@ -138,19 +139,16 @@ export function HomeDashboard({
           <h1>Hi, <span className="reference-stroke">{firstName}</span></h1>
           <p>{new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
-        {/* Just the person's picture: Settings is the menu button above. */}
-        <span className="reference-avatar" aria-hidden>
-          <span>{firstName.slice(0, 1).toUpperCase()}</span>
-          {typeof avatar === 'string' && /^https:\/\//i.test(avatar) && <img src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
-        </span>
+        {/* Stands on the top edge of the card below, without making the row taller. */}
+        <PerchedQuokka searching={state === 'loading'} />
       </div>
 
       {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}
-      {state === 'loading' ? <p role="status" className="py-6 text-muted-foreground">Getting your next good plan ready…</p>
+      {state === 'loading' ? <div role="status" className="reference-panel reference-loading flow-box">Getting your next good plan ready…</div>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
-            <EventCard badge={`Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
-              meta={[nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+            <EventCard badge={isUndecided(next) ? eventDay(next.date) : `Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
+              meta={[isUndecided(next) && nextTime === 'All day' ? '' : nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
               going={going?.map(person => person.name)} onClick={() => onEvent(next.id)} />
           ) : (
             <button type="button" className="reference-panel reference-next flow-box" onClick={() => onPlan()}>

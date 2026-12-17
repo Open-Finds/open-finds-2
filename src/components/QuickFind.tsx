@@ -1,28 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, Loader2, Plus, LocateFixed, MapPin, Navigation, RefreshCw, Search } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { StepSlide } from './StepSlide';
 import { Input } from './ui/input';
+import { SegmentedControl } from './ui/segmented-control';
 import { VenueThumb } from './VenueThumb';
 import { fetchPlacePhoto, searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
 import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
-import { QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedPicks, toSave } from '../lib/quickFind';
+import { NATURE_KINDS, QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googleNature, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedNature, savedPicks, toSave, type NatureKind } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
 import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
 import { fetchSavedVenues, type SavedVenue } from '../lib/supabase';
 import { useCachedState } from '../lib/cache';
-import { ProgressBorder } from './ProgressBorder';
+import { QuokkaProgress } from './Quokka';
 import { type Category } from '../lib/taxonomy';
 import { BrandWordmark } from './BrandWordmark';
-import { HeaderActions } from './HeaderActions';
+import { NotificationBell } from './NotificationBell';
 
 /**
- * The venue cards wear the Settings card look (founder, 12 Dec); each has its own loading ring. The coloured edges
- * (orange left side, torn line underneath) only appear once loading is done, so they don't fight the ring (14 Dec).
+ * The venue cards wear the Settings card look (founder, 12 Dec); each has its own searching quokka. The coloured edges
+ * (orange left side, torn line underneath) only appear once loading is done, (14 Dec).
  */
 const CARD = 'relative isolate flex min-w-0 flex-col border border-border bg-card';
 const cardClass = (loaded: boolean) => `${CARD} ${loaded ? 'flow-box' : 'rounded-lg'}`;
@@ -93,13 +94,14 @@ const tidyLocationError = (e: unknown) =>
   e instanceof Error ? e.message.replace(/ Enter a suburb or postcode instead\.?| or enter a suburb or postcode\.?/, '') : 'Could not get your location.';
 
 /**
- * Quick Find: a page opened from the menu, with a pop-up on top first (like Create plans, founder 12 Dec).
- * In the pop-up, choose current location or a suburb and pick one category; the pop-up closes and the page
- * shows the result: the left card is the nearest place you saved, the right card the nearest new place
- * from Google. One Google search per category and place (rate-limited by resolve-place); "Another"
- * steps through what that search already returned. Change search brings the pop-up back.
+ * Quick Find: a page opened from the menu, one step at a time with no pop-up (founder, 16 Dec; it was one from 12 Dec).
+ * First choose current location or a suburb and pick one category; the page then slides to the result: the left card
+ * is the nearest place you saved, the right card the nearest new place from Google. One Google search per category and
+ * place (rate-limited by resolve-place); "Another" steps through what that search already returned. Change search goes
+ * back to the first step, and the arrow at the top returns to the results.
+ * Nature opens on its results like the rest, with a switch there between walks and parks (founder, 16 Dec).
  */
-export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications, onSettings }: {
+export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications }: {
   open: boolean;
   onClose: () => void;
   userId: string | undefined;
@@ -107,7 +109,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   /** Passed to the venue page so it has the same header as everywhere else. */
   unreadCount?: number;
   onNotifications?: () => void;
-  onSettings?: () => void;
 }) {
   // Shared with the Saved page's cache: shown at once, refreshed behind it.
   const [saved, setSaved] = useCachedState<SavedVenue[]>('venues', []);
@@ -117,6 +118,8 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const [detail, setDetail] = useState<{ venue: SavedVenue; owned: boolean; shareUrl?: string; plan: () => PlannerVenue; google?: GooglePlaceChoice } | null>(null);
   const [saving, setSaving] = useState<{ key: string; state: 'saving' | 'saved' | 'error' } | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
+  // Nature only: which kind is shown. Walks first, then whichever was used last.
+  const [nature, setNature] = useState<NatureKind>('walks');
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [finding, setFinding] = useState<Finding>({ status: 'idle' });
   const [suburb, setSuburb] = useState('');
@@ -132,7 +135,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   const [ringKey, setRingKey] = useState(0);
   // Places shown recently, read once per category picked, so Another keeps a steady order while browsing.
   const [seen, setSeen] = useState<Map<string, number>>(() => new Map());
-  // The pop-up (where and what) over the page: open first, closed once a category is picked.
+  // The first step (where and what): shown until a category is picked, and again for Change search.
   const [asking, setAsking] = useState(true);
 
   useEffect(() => {
@@ -228,14 +231,15 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     return !!text && !(origin?.source === 'suburb' && origin.query?.toLowerCase() === text.toLowerCase());
   };
 
-  const search = async (id: Category, from: Origin) => {
+  const search = async (id: Category, from: Origin, kind: NatureKind) => {
     const mine = ++request.current;
-    const key = `${id}|${from.coord.lat.toFixed(3)},${from.coord.lon.toFixed(3)}`;
+    const query = id === 'outdoors' ? NATURE_KINDS.find((k) => k.id === kind)!.search : QUICK_CATEGORIES.find((c) => c.id === id)!.search;
+    const key = `${query}|${from.coord.lat.toFixed(3)},${from.coord.lon.toFixed(3)}`;
     const cached = cache.current.get(key);
     if (cached) { setGoogle({ status: 'ready', places: cached }); return; }
     setGoogle({ status: 'loading' });
     try {
-      const places = await googleSearch(QUICK_CATEGORIES.find((c) => c.id === id)!.search, roughOrigin(from.coord), PLACES_PER_SEARCH);
+      const places = await googleSearch(query, roughOrigin(from.coord), PLACES_PER_SEARCH);
       if (mine !== request.current) return;
       cache.current.set(key, places);
       setGoogle({ status: 'ready', places });
@@ -265,11 +269,12 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     setDetail({ venue, owned: false, shareUrl, plan: () => planFromGoogle(place, id), google: place });
   };
 
-  const pick = async (id: Category) => {
+  const pick = async (id: Category, kind: NatureKind = nature) => {
     let from = origin;
     const mine = ++request.current;
     setSeen(recentlySeen(userId));
     setCategory(id);
+    setNature(kind);
     setAsking(false);
     setSavedIndex(0);
     setGoogleIndex(0);
@@ -286,12 +291,17 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
       if (mine !== request.current) return;
       if (!from) { setGoogle({ status: 'error', message: 'Choose a suburb or turn on location to find new places near you.' }); return; }
     }
-    await search(id, from);
+    await search(id, from, kind);
   };
 
   const coord = origin?.coord ?? null;
-  const savedList = category ? freshFirst(savedPicks(saved, category, coord), seen) : [];
-  const googleList = google.status === 'ready' ? freshFirst(googlePicks(google.places, savedAtOpen, coord), seen) : [];
+  const kind = category === 'outdoors' ? NATURE_KINDS.find((k) => k.id === nature)! : null;
+  // Nature keeps its clear matches ahead of the rest, so the rotation runs within each group.
+  const rotate = <T extends { name: string; address: string }>(groups: T[][]) => groups.flatMap((group) => freshFirst(group, seen));
+  const savedAll = category ? savedPicks(saved, category, coord) : [];
+  const savedList = rotate(kind ? savedNature(savedAll, kind.id) : [savedAll]);
+  const googleAll = google.status === 'ready' ? googlePicks(google.places, savedAtOpen, coord, kind?.id === 'walks' ? 'google' : 'nearest') : [];
+  const googleList = rotate(kind ? googleNature(googleAll, kind.id) : [googleAll]);
   const mySpot = savedList.length ? savedList[savedIndex % savedList.length] : null;
   const newSpot = googleList.length ? googleList[googleIndex % googleList.length] : null;
   const label = QUICK_CATEGORIES.find((c) => c.id === category);
@@ -308,39 +318,81 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   }, [newKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The phone's Back closes the venue page first, then Quick Find.
   useBackToClose(open, onClose);
-  // The Quick Save loading ring runs round the whole overlay while Quick Find is busy: finding where you are (your
+  // The quokka searches above a filling bar while Quick Find is busy: finding where you are (your
   // location or a suburb) or searching Google. It starts with each wait and finishes its lap when that is done.
   const busy = google.status === 'loading' || finding.status === 'finding';
   useEffect(() => { if (busy) { setRingOn(true); setRingKey((k) => k + 1); } }, [busy]);
-  // Back closes the pop-up brought back by Change search, then the page.
+  // Back leaves the choices brought back by Change search (returning to the results), then the page.
   useBackToClose(open && asking && !!category, () => setAsking(false));
   useBackToClose(!!detail, () => setDetail(null));
-  const CatIcon = label?.Icon ?? MapPin;
+  const step = asking ? 0 : 1;
+  const page = useRef<HTMLElement>(null);
+  useEffect(() => { if (page.current) page.current.scrollTop = 0; }, [step]);
+  // The arrow at the top: one step back while choosing, otherwise out of Quick Find.
+  const goBack = () => { if (step === 0 && category) setAsking(false); else onClose(); };
+  const CatIcon = kind?.Icon ?? label?.Icon ?? MapPin;
 
-  // Both cards show their place together, once the Google search is done and the ring has finished (founder, 14 Dec).
+  // Both cards show their place together, once the Google search is done and the bar has filled (founder, 14 Dec).
   const loaded = settled && !ringOn;
-  const ring = ringOn && <ProgressBorder key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} />;
+  const ring = (flip = false) => ringOn && <QuokkaProgress key={ringKey} value={busy ? 0.6 : 1} done={!busy} label="Quick Find progress" onFilled={() => setRingOn(false)} flip={flip} className="p-3" />;
 
   if (!open) return null;
   return (
     <>
     {/* The page. It is not a pop-up, so the menu wheel works on it as on any page. */}
-    <section aria-label="Quick Find" hidden={!!detail} className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-background text-foreground">
-      <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-[calc(13rem+env(safe-area-inset-bottom,0px))] pt-[max(12px,env(safe-area-inset-top,0px))] sm:px-6">
-        <header className="flex min-h-16 items-center gap-2">
-          <button type="button" onClick={onClose} className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Close Quick Find">
+    <section ref={page} aria-label="Quick Find" hidden={!!detail} className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground">
+      <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-[calc(13rem+env(safe-area-inset-bottom,0px))] pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
+        {/* The bell sits in the corner, level with this row; the row leaves it room. */}
+        <header className="flex min-h-16 items-center gap-2 pr-14">
+          <button type="button" onClick={goBack} className="reference-bell shrink-0 rounded-full border border-border bg-card"
+            aria-label={step === 0 && category ? 'Back to results' : 'Close Quick Find'}>
             <ChevronLeft size={24} />
           </button>
           <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />
           <span className="flex-1" />
-          <HeaderActions unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings} />
+          {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 
-        <h1 className="page-title mt-3 flex items-center gap-2 text-title">
-          {label ? <><span className="reference-stroke">{label.label} near you</span><CatIcon size={26} className="shrink-0 text-info" aria-hidden /></> : <span className="reference-stroke">Quick Find</span>}
-        </h1>
-        {category ? (
-          <>
+        <StepSlide step={step} slideIn>
+          {step === 0 ? <>
+            <h1 className="page-title mt-3 text-title"><span className="reference-stroke">Quick Find</span></h1>
+            <p className="mt-2 text-small text-muted-foreground">Where are you, and what are you after?</p>
+            <section aria-label="Search near" className="mt-5 space-y-3">
+              <p className="flex min-w-0 items-center gap-2 text-label">
+                <MapPin size={16} aria-hidden className="shrink-0 text-primary-text" />
+                <span className="min-w-0 truncate">{origin ? `Near ${origin.label}` : 'Near you'}</span>
+              </p>
+              <form className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void findSuburb(); }}>
+                <label htmlFor="quick-find-suburb" className="sr-only">Suburb or postcode</label>
+                <Input id="quick-find-suburb" value={suburb} onChange={(e) => setSuburb(e.target.value)} placeholder="Search a suburb or postcode"
+                  maxLength={100} autoComplete="off" enterKeyHint="search" />
+                <button type="submit" className="btn-outline min-w-11 shrink-0 px-3" disabled={!suburb.trim() || finding.status === 'finding'} aria-label="Search suburb">
+                  <Search size={17} aria-hidden />
+                </button>
+                <button type="button" className={`btn-outline min-w-11 shrink-0 px-3 ${origin?.source === 'device' ? 'border-primary bg-primary-soft text-primary-text' : ''}`}
+                  aria-label="Use my current location" title="Use my current location" aria-pressed={origin?.source === 'device'}
+                  disabled={finding.status === 'finding'} onClick={() => void locateDevice()}>
+                  <LocateFixed size={17} aria-hidden />
+                </button>
+              </form>
+              {finding.status !== 'finding' && typedSuburbPending() && <p className="text-small text-muted-foreground">Tap a category to search near “{suburb.trim()}”.</p>}
+              {ring()}
+              {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
+              {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
+            </section>
+            <div className="mt-5 grid grid-cols-4 gap-2">
+              {QUICK_CATEGORIES.map((c) => (
+                <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
+                  className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                  <c.Icon size={23} className="text-info" aria-hidden />
+                  <span className="text-small font-semibold">{c.label}</span>
+                </button>
+              ))}
+            </div>
+          </> : category && <>
+            <h1 className="page-title mt-3 flex items-center gap-2 text-title">
+              {label && <><span className="reference-stroke">{label.label} near you</span><CatIcon size={26} className="shrink-0 text-info" aria-hidden /></>}
+            </h1>
             <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
               {origin
                 ? <p className="flex min-w-0 items-center gap-2 text-small text-muted-foreground"><MapPin size={14} aria-hidden className="shrink-0" /><span className="truncate">Near {origin.label}</span></p>
@@ -349,12 +401,16 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 <Search size={16} aria-hidden />Change search
               </button>
             </div>
+            {kind && <SegmentedControl ariaLabel="Kind of nature" tone="brand" value={nature}
+              onChange={(next) => { if (next !== nature) void pick('outdoors', next); }}
+              options={NATURE_KINDS.map((k) => ({ value: k.id, label: k.label }))}
+              className="mt-4 grid w-full grid-cols-2 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-1" />}
             <div className="mt-4 grid grid-cols-2 gap-3">
               <section aria-label="From your saved places" className={cardClass(loaded)}>
-                {!asking && ring}
                 <SideLabel text="Your saved venues" />
+                {ring()}
                 {!loaded ? (
-                  <p role="status" className="p-3 text-small text-muted-foreground">Looking through your saves…</p>
+                  <p role="status" className="px-3 pb-4 text-center text-small text-muted-foreground">Looking through your saves…</p>
                 ) : mySpot ? (
                   <PlaceCard
                     name={mySpot.name} address={mySpot.address} distance={distanceLabel(kmFrom(coord, mySpot))}
@@ -365,14 +421,14 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                     more={savedList.length > 1 ? () => setSavedIndex((i) => i + 1) : undefined}
                     extra={<button type="button" className="btn-outline btn-sm w-full" onClick={() => onPlan(planFromSaved(mySpot))}>Plan it <ArrowRight size={15} aria-hidden /></button>}
                   />
-                ) : <Empty text={`No saved ${label!.label.toLowerCase()} spots yet.`} />}
+                ) : <Empty text={kind ? `No saved ${kind.empty} yet. Tap + on a place you like to save it.` : `No saved ${label!.label.toLowerCase()} spots yet.`} />}
               </section>
 
               <section aria-label="New from Google" className={cardClass(loaded)}>
-                {!asking && ring}
                 <SideLabel text="The Unsaved" />
+                {ring(true)}
                 {!loaded ? (
-                  <p role="status" className="p-3 text-small text-muted-foreground">Looking nearby…</p>
+                  <p role="status" className="px-3 pb-4 text-center text-small text-muted-foreground">Looking nearby…</p>
                 ) : google.status === 'error' ? (
                   <div className="p-3">
                     <p role="alert" className="text-small text-muted-foreground">{google.message}</p>
@@ -392,56 +448,13 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
                 ) : <Empty text="Nothing new found nearby." />}
               </section>
             </div>
-          </>
-        ) : <p className="mt-2 text-small text-muted-foreground">Where are you, and what are you after?</p>}
+          </>}
+        </StepSlide>
       </div>
     </section>
 
-    {/* The pop-up: where and what. Closing it before a category is picked leaves Quick Find (like Create plans). */}
-    <Dialog open={asking && !detail} onOpenChange={(value) => { if (!value) { if (category) setAsking(false); else onClose(); } }}>
-      <DialogContent className="isolate sm:max-w-2xl" data-back="page">
-        {asking && ring}
-        <div className="min-w-0">
-        <DialogHeader>
-          <DialogTitle className="page-title text-title"><span className="reference-stroke">Quick Find</span></DialogTitle>
-          <DialogDescription className="text-small text-muted-foreground">Where are you, and what are you after?</DialogDescription>
-        </DialogHeader>
-        <section aria-label="Search near" className="mt-5 space-y-3">
-          <p className="flex min-w-0 items-center gap-2 text-label">
-            <MapPin size={16} aria-hidden className="shrink-0 text-primary-text" />
-            <span className="min-w-0 truncate">{origin ? `Near ${origin.label}` : 'Near you'}</span>
-          </p>
-          <form className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void findSuburb(); }}>
-            <label htmlFor="quick-find-suburb" className="sr-only">Suburb or postcode</label>
-            <Input id="quick-find-suburb" value={suburb} onChange={(e) => setSuburb(e.target.value)} placeholder="Search a suburb or postcode"
-              maxLength={100} autoComplete="off" enterKeyHint="search" />
-            <button type="submit" className="btn-outline min-w-11 shrink-0 px-3" disabled={!suburb.trim() || finding.status === 'finding'} aria-label="Search suburb">
-              <Search size={17} aria-hidden />
-            </button>
-            <button type="button" className={`btn-outline min-w-11 shrink-0 px-3 ${origin?.source === 'device' ? 'border-primary bg-primary-soft text-primary-text' : ''}`}
-              aria-label="Use my current location" title="Use my current location" aria-pressed={origin?.source === 'device'}
-              disabled={finding.status === 'finding'} onClick={() => void locateDevice()}>
-              <LocateFixed size={17} aria-hidden />
-            </button>
-          </form>
-          {finding.status !== 'finding' && typedSuburbPending() && <p className="text-small text-muted-foreground">Tap a category to search near “{suburb.trim()}”.</p>}
-          {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
-          {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
-        </section>
-        <div className="mt-5 grid grid-cols-4 gap-2">
-          {QUICK_CATEGORIES.map((c) => (
-            <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
-              className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
-              <c.Icon size={23} className="text-info" aria-hidden />
-              <span className="text-small font-semibold">{c.label}</span>
-            </button>
-          ))}
-        </div>
-        </div>
-      </DialogContent>
-    </Dialog>
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} shareUrl={detail.shareUrl} checkAddress={detail.owned}
-      unreadCount={unreadCount} onNotifications={onNotifications} onSettings={onSettings}
+      unreadCount={unreadCount} onNotifications={onNotifications}
       onClose={() => setDetail(null)}
       onPlan={() => { const venue = detail.plan(); setDetail(null); onPlan(venue); }}
       onSaved={(updated) => { setDetail((d) => d && { ...d, venue: updated }); setSaved((rows) => rows.map((r) => r.id === updated.id ? updated : r)); }}

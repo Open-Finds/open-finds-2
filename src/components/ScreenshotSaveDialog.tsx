@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react';
-import { ProgressBorder } from './ProgressBorder';
+import { QuokkaProgress } from './Quokka';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -14,6 +14,7 @@ import { quietLocation } from '../lib/geolocation';
 import { insertSavedVenue, type SavedVenue } from '../lib/supabase';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
+import { CreatePlanButton, type PlanVenues } from './PlanVenuesDialog';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { fallbackImage } from '../lib/publicRecommendation.js';
 import type { SharedVenue, VenueRow } from '../lib/aiSave';
@@ -24,12 +25,13 @@ import { cn } from '../lib/utils';
  * The AI reads the venues once; the user ticks which to save. A search box is always there as the backup.
  * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
+export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
   closeRequest = 0 }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
+  onPlan?: PlanVenues;
   /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
   link?: string;
   /** After venues are saved, so the saved list can refresh. */
@@ -64,9 +66,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   /** The saved venue being shared with Quick Share, if any. */
   const [sharing, setSharing] = useState<SharedVenue>();
   const edited = useRef(false);
-  /** The loading ring: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
+  /** The progress bar: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
   const [ring, setRing] = useState(0);
-  const [ringFilled, setRingFilled] = useState(false);
   /** Closed while reading, where there is no phone share screen to move behind: reading carries on and the sheet comes back. */
   const [hidden, setHidden] = useState(false);
   const [notice, setNotice] = useState('');
@@ -249,8 +250,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
     <DialogContent className="isolate focus-visible:outline-none focus-visible:ring-0"
       onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}>
-      {(phase === 'reading' || !ringFilled) && <ProgressBorder value={ring} done={phase !== 'reading'}
-        onFilled={() => setRingFilled(true)} />}
       <div>
       <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
       <div className="pr-10">
@@ -261,6 +260,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
       </DialogDescription>
       </div>
       </div>
+      {phase === 'reading' && <QuokkaProgress value={ring} />}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {sharing ? <QuickSharePanel venue={sharing} message={message} onMessage={setMessage} onBack={() => setSharing(undefined)} /> : <>
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
@@ -279,40 +279,38 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={attemptId.current} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
-            return <div key={index} className={cn('rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
+            return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggle(index)}
-                className="-m-3 flex w-[calc(100%+1.5rem)] min-w-0 items-start gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
-                <span className="min-w-0 flex-1">
-                  <span className="block break-words font-semibold">{row.venue.name}</span>
-                  <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
-                  <span className="block text-small text-muted-foreground">{done ? 'Saved to My Venues'
-                    : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
-                </span>
+                className="block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
+                <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
+                <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
               </button>
-              {done && <div className="relative mt-3 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
-                <AddToCollection venueId={done.id} />
+              <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
+                <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
+                  : row.verified ? 'Confirmed on Google Maps' : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
+              </AiSaveFeedback>
+              {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
+                <Button variant="outline" size="sm" onClick={() => setSharing({ ...row.venue, link: link ?? null })}>Quick Share</Button>
+                <AddToCollection venueId={done.id} size="sm" />
               </div>}
-              {suggestion && <div className="mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
+              {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
                 <p className="text-small text-muted-foreground">Is this it? Google's closest match:</p>
-                <p className="break-words text-small font-semibold">{suggestion.name}</p>
+                <p className="look-heading break-words text-small font-semibold">{suggestion.name}</p>
                 <p className="break-words text-small">{suggestion.address}</p>
                 <Button variant="outline" size="sm" className="mt-1 w-fit" disabled={saving} onClick={() => accept(index)}
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
-              <div className="relative mt-3">
-                <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
-                  {!done && !row.verified && <Button variant="outline" disabled={saving} aria-label={`Edit ${row.venue.name}`}
-                    onClick={() => setEditingRow(index)}>Edit</Button>}
-                </AiSaveFeedback>
-              </div>
+              {!done && !row.verified && <Button variant="outline" size="sm" className="relative mt-2" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                onClick={() => setEditingRow(index)}>Edit</Button>}
             </div>;
           })}
         </div>}
         {rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}
+        {onPlan && <CreatePlanButton disabled={saving || editingRow !== undefined} onPlan={onPlan}
+          venues={rows.flatMap((row, index) => row.venue.address.trim() && (row.verified || saved[index]) ? { ...row.venue, link: link ?? null } : [])} />}
         <div className="grid gap-2 rounded-lg border p-3">
           <label className="text-label" htmlFor="screenshot-place-search">Search Google Maps</label>
           <div className="flex gap-2">
@@ -326,7 +324,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
           {searched && (searched.length ? <div className="grid gap-2">
             {searched.map((row, index) => <Button key={index} type="button" variant="outline" className="h-auto justify-start whitespace-normal py-2 text-left"
               onClick={() => pick(row)}>
-              <span className="grid min-w-0"><span className="break-words font-semibold">{row.venue.name}</span>
+              <span className="grid min-w-0"><span className="look-heading break-words font-semibold">{row.venue.name}</span>
                 <span className="break-words text-muted-foreground">{row.venue.address}</span></span>
             </Button>)}
           </div> : <p className="text-small text-muted-foreground">No places found. Try adding the suburb or city.</p>)}

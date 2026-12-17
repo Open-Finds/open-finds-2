@@ -1,8 +1,8 @@
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { readFileSync } from 'node:fs';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
 import type { SavedVenue } from '../lib/supabase';
 
@@ -189,17 +189,51 @@ describe('QuickFind overlay', () => {
     }
   });
 
-  it('is a window with an X, and no slide-down hint', async () => {
+  describe('Nature: walks or parks (regression: it only searched for "park")', () => {
+    const nature = (id: string, name: string) => ({ ...venue(id, name, 'activity', -33.88, 151.21), tags: ['category:outdoors'] });
+    beforeEach(() => {
+      saved.push(nature('w', 'Saved Cliff Walk'), nature('p', 'Saved Corner Park'));
+      mocks.search.mockImplementation(async (query: string) => /hiking/.test(query)
+        ? [{ name: 'New Falls Track', address: '1 Bush Rd', lat: -33.9, lon: 151.21 }]
+        : [{ name: 'New Playground', address: '2 Park Rd', lat: -33.88, lon: 151.21 }]);
+    });
+    afterEach(() => { saved.splice(-2); });
+
+    it('opens straight on walks, with no page asking which kind (founder, 16 Dec); the switch shows parks, and back again is free', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
+      expect(screen.getByRole('heading', { level: 1, name: 'Nature near you' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Saved Cliff Walk' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Walks and lookouts' })).toBeChecked();
+      await user.click(screen.getByRole('radio', { name: 'Parks and picnics' }));
+      expect(await screen.findByRole('heading', { name: 'New Playground' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Saved Corner Park' })).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Walks and lookouts' }));
+      expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(2);
+    });
+
+    it('the other categories have no switch', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(screen.getByRole('button', { name: /^Food$/ }));
+      expect(await screen.findByRole('heading', { name: 'Food near you' })).toBeInTheDocument();
+      expect(screen.queryByRole('radiogroup')).toBeNull();
+    });
+  });
+
+  it('the arrow at the top leaves Quick Find before a category is picked', async () => {
     const onClose = vi.fn();
     render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    expect(screen.queryByText(/slide down/i)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close Quick Find' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('opens without the keyboard: the suburb box waits for a tap (regression)', async () => {
+  it('opens without the keyboard: the suburb box waits for a tap (regression)', () => {
     show();
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
+    expect(screen.getByRole('heading', { level: 1, name: 'Quick Find' })).toHaveFocus();
     expect(screen.getByLabelText('Suburb or postcode')).not.toHaveFocus();
   });
 
@@ -379,30 +413,36 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
   });
 
-  it('opens with the pop-up first, without your latest saved venues; picking closes it and shows the result on the page (founder, 12 Dec)', async () => {
-    const user = userEvent.setup();
-    show();
-    const popup = screen.getByRole('dialog', { name: 'Quick Find' });
-    expect(screen.queryByText(/Your latest saved venues|Your saved venues near/)).toBeNull();
-    expect(within(popup).getByRole('button', { name: /^Food$/ })).toBeInTheDocument();
-    await user.click(within(popup).getByRole('button', { name: /^Food$/ }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    const page = screen.getByRole('region', { name: 'Quick Find' });
-    expect(await within(page).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(within(page).getByRole('heading', { level: 1, name: /Food near you/ })).toBeInTheDocument();
-    // Change search brings the pop-up back; closing it keeps the result.
-    await user.click(within(page).getByRole('button', { name: 'Change search' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'Quick Find' })).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(within(page).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-  });
-
-  it('closing the pop-up before picking leaves Quick Find, like Create plans', async () => {
+  it('opens on the choices with no pop-up, and slides to the result and back (founder, 16 Dec)', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    await user.click(within(screen.getByRole('dialog', { name: 'Quick Find' })).getByRole('button', { name: 'Close' }));
-    expect(onClose).toHaveBeenCalled();
+    const { container } = render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const page = screen.getByRole('region', { name: 'Quick Find' });
+    expect(within(page).queryByText(/Your saved venues/)).toBeNull();
+    expect(container.querySelector('.animate-slide-right')).not.toBeNull();
+    await user.click(within(page).getByRole('button', { name: /^Food$/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('.animate-slide-right')).not.toBeNull();
+    expect(within(page).queryByLabelText('Suburb or postcode')).toBeNull();
+    expect(await within(page).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(within(page).getByRole('heading', { level: 1, name: /Food near you/ })).toBeInTheDocument();
+    // Change search slides back to the choices; the arrow at the top returns to the same result.
+    await user.click(within(page).getByRole('button', { name: 'Change search' }));
+    expect(container.querySelector('.animate-slide-left')).not.toBeNull();
+    expect(within(page).getByLabelText('Suburb or postcode')).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Back to results' }));
+    expect(within(page).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('the slide ends for good, so coming back from a venue page does not replay it', () => {
+    const { container } = render(<QuickFind open onClose={vi.fn()} userId="me" onPlan={vi.fn()} />);
+    const sliding = container.querySelector('.animate-slide-right')!;
+    // The test browser has no AnimationEvent, so React listens for the prefixed name here.
+    for (const name of ['animationend', 'webkitAnimationEnd']) fireEvent(sliding, new Event(name, { bubbles: true }));
+    expect(container.querySelector('[class*=animate-slide]')).toBeNull();
   });
 
   it('the page is not a pop-up, so the menu wheel works over it', async () => {
@@ -412,11 +452,6 @@ describe('QuickFind overlay', () => {
     const page = screen.getByRole('region', { name: 'Quick Find' });
     expect(page.closest('[role=dialog]')).toBeNull();
     expect(document.body.style.pointerEvents).not.toBe('none');
-  });
-
-  it('fits its content instead of always filling the screen', () => {
-    show();
-    expect(screen.getByRole('dialog').className.split(/\s+/)).not.toContain('h-[92dvh]');
   });
 
   it('starts finding the suburb while you type, so tapping a category needs just the one search', async () => {
@@ -447,7 +482,7 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it('runs a loading ring on each card on its own (founder, 12 Dec), not one round both', async () => {
+  it('shows a searching quokka and bar on each card on its own (founder, 12 and 16 Dec)', async () => {
     const user = userEvent.setup();
     let finish: (v: unknown) => void = () => {};
     mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
@@ -470,7 +505,7 @@ describe('QuickFind overlay', () => {
     expect(screen.getByRole('region', { name: 'New from Google' })).toHaveClass('flow-box');
   });
 
-  it('runs the ring while finding your location', async () => {
+  it('shows the searching quokka while finding your location', async () => {
     const user = userEvent.setup();
     mocks.locate.mockImplementation(() => new Promise(() => {}));
     show();

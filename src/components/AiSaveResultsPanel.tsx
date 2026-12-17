@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, RefreshCw, ThumbsDown } from 'lucide-react';
+import { RefreshCw, ThumbsDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { copyToClipboard } from '../lib/invite';
 import {
-  dislikedVenues, fetchAiSaveResults, fromStart, likeRate, REASON_LABELS, rightFirstTimeRate, savedRate, SEARCH_OUTCOME_LABELS,
+  dislikedVenues, fetchAiSaveResults, fromStart, REASON_LABELS, rightFirstTimeRate, savedRate, SEARCH_OUTCOME_LABELS,
   searchOutcomes, summarize, testSetRows, wasSaved, type AiSaveResult, type Tally,
 } from '../lib/aiSaveResults';
+import { QuokkaLoading } from './Quokka';
 
 const pct = (value: number | null) => (value === null ? '–' : `${value}%`);
 
@@ -17,8 +18,8 @@ function TallyTable({ title, groups }: { title: string; groups: Record<string, T
     <div className="overflow-x-auto rounded-lg border border-border bg-card">
       <table className="w-full text-small">
         <thead className="text-left text-muted-foreground">
-          <tr><th className="p-3 font-medium">Group</th><th className="p-3 font-medium">Saves</th><th className="p-3 font-medium">Venues rated</th>
-            <th className="p-3 font-medium">👍 of rated</th><th className="p-3 font-medium">Right first time (est.)</th></tr>
+          <tr><th className="p-3 font-medium">Group</th><th className="p-3 font-medium">Saves</th><th className="p-3 font-medium">Marked wrong</th>
+            <th className="p-3 font-medium">Right first time (est.)</th></tr>
         </thead>
         <tbody>
           {names.map(name => {
@@ -26,8 +27,7 @@ function TallyTable({ title, groups }: { title: string; groups: Record<string, T
             return <tr key={name} className="border-t border-border tabular-nums">
               <td className="p-3 capitalize text-foreground">{name}</td>
               <td className="p-3">{tally.total}</td>
-              <td className="p-3">{tally.likes + tally.dislikes}</td>
-              <td className="p-3">{pct(likeRate(tally))}</td>
+              <td className="p-3">{tally.dislikes}</td>
               <td className="p-3">{pct(rightFirstTimeRate(tally))}</td>
             </tr>;
           })}
@@ -73,14 +73,13 @@ export function AiSaveResultsPanel() {
 
   const summary = useMemo(() => summarize(rows ?? []), [rows]);
   const disliked = useMemo(() => dislikedVenues(rows ?? []), [rows]);
-  if (!rows) return <div className="flex justify-center py-16"><Loader2 size={24} className="animate-spin text-muted-foreground" aria-label="Loading" /></div>;
+  if (!rows) return <QuokkaLoading />;
 
   const { all } = summary;
   const stats: [string, string, string][] = [
     ['Saves tracked', String(all.total), 'The latest 1,000 AI Save results.'],
-    ['Venues rated', String(all.likes + all.dislikes), `${all.likes} 👍  ${all.dislikes} 👎`],
-    ['👍 of rated', pct(likeRate(all)), 'What people told us.'],
-    ['Right first time (est.)', pct(rightFirstTimeRate(all)), 'Thumbs, plus saves that needed no help.'],
+    ['Venues marked wrong', String(all.dislikes), 'What people told us.'],
+    ['Right first time (est.)', pct(rightFirstTimeRate(all)), 'Saves that needed no help, less the ones marked wrong.'],
   ].map(([a, b, c]) => [a as string, b as string, c as string]);
 
   return <div className="grid gap-6">
@@ -91,7 +90,7 @@ export function AiSaveResultsPanel() {
     {error && <p role="alert" className="rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">{error}</p>}
     {!error && all.total === 0 && <p className="rounded-lg border border-border bg-card p-6 text-center text-muted-foreground">No results yet. They appear as people use AI Save.</p>}
     {all.total > 0 && <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {stats.map(([label, value, hint]) => <div key={label} className="rounded-lg border border-border bg-card p-4">
           <p className="text-small text-muted-foreground">{label}</p>
           <p className="text-title tabular-nums text-foreground">{value}</p>

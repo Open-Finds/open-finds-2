@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 /**
  * AI Save results: one row per attempt, so the success rate can be tracked (table `ai_save_results`).
  * It records what AI Save did, how the venue was found, the signals that need no tap (the person edited the result, used
- * "None of these match", pasted a caption) and the person's own 👍 or 👎 on each venue. The post's caption is never stored.
+ * "None of these match", pasted a caption) and each venue the person marked wrong ('dislike'; a 'like' is an undone one, or a 👍 from before 17 Dec 2026). The post's caption is never stored.
  * Writing a result must never get in the way of saving a venue, so every failure here is swallowed.
  */
 
@@ -284,9 +284,6 @@ function add(tally: Tally, row: AiSaveResult) {
 
 /** The share of `part` in `whole`, as a whole percent, or null when there is nothing to divide by. */
 export const percent = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 100) : null);
-
-/** Of the results that were rated, how many were 👍. */
-export const likeRate = (tally: Tally) => percent(tally.likes, tally.likes + tally.dislikes);
 
 /** An estimate over all results: right without help, out of those that are not unknown. Includes the thumbs. */
 export const rightFirstTimeRate = (tally: Tally) => percent(tally.right, tally.right + tally.helped + tally.wrong);

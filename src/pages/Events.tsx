@@ -30,8 +30,11 @@ import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
 import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
+import { isUndecided } from '../lib/noDate';
+import { coversDay, datesOf, isUpcoming } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
 import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
+import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
   /** The first stop's time, "19:30"; absent in copies kept before 10 Dec. */
@@ -53,7 +56,8 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export function EventsPage({
   onOpenPlan, onPlan,
 }: {
-  onOpenPlan: (planId: string) => void; onPlan?: () => void;
+  onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
+  onPlan?: (date?: string) => void;
 }) {
   // A day tapped in the calendar: its events are scrolled to and outlined.
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -79,7 +83,7 @@ export function EventsPage({
     const [startTimes, rsvpsByPlan] = await Promise.all([fetchFirstStopTimes(ids), fetchRsvpsForPlans(ids)]);
     return Promise.all(plans.map(async (p) => {
       const guest = isGuest(p);
-      const startTime = startTimes.get(p.id) ?? (guest ? sortStops(await fetchStops(p.id))[0]?.time : undefined);
+      const startTime = p.start_time ?? startTimes.get(p.id) ?? (guest ? sortStops(await fetchStops(p.id))[0]?.time : undefined);
       const rsvps = rsvpsByPlan.get(p.id) ?? (guest ? await fetchRsvps(p.id) : []);
       return {
         ...p,
@@ -122,15 +126,16 @@ export function EventsPage({
         fetchPlansByIds(invitedOnlyIds),
       ]);
 
-      const isOld = (p: Plan) => today.getTime() - parseLocalDate(p.date).getTime() > THIRTY_DAYS_MS;
+      // With no date, it ages from the day it was made.
+      const isOld = (p: Plan) => today.getTime() - (isUndecided(p) ? new Date(p.created_at) : parseLocalDate(p.date)).getTime() > THIRTY_DAYS_MS;
       // Viewing events must never cancel plans or delete historical user data.
 
       // Upcoming: active plans from today on. Cancelled: cancelled in the last
       // 30 days, plus anything active whose date has passed.
       const allActive = [...hostedActive, ...guestPlans, ...invitedPlans];
-      const upcomingPlans = allActive.filter((p) => p.date >= todayStr).sort((a, b) => a.date.localeCompare(b.date));
+      const upcomingPlans = allActive.filter((p) => isUpcoming(p, todayStr)).sort((a, b) => a.date.localeCompare(b.date));
       const canceledPlans = Array.from(new Map(
-        [...hostedCanceled.filter((p) => !isOld(p)), ...allActive.filter((p) => p.date < todayStr)].map((p) => [p.id, p]),
+        [...hostedCanceled.filter((p) => !isOld(p)), ...allActive.filter((p) => !isUpcoming(p, todayStr))].map((p) => [p.id, p]),
       ).values());
 
       // Start times and RSVPs for both lists in one go.
@@ -195,24 +200,27 @@ export function EventsPage({
     }
   };
 
-  const past = [...canceled].sort((a, b) => b.date.localeCompare(a.date));
+  // Canceled before a date was decided: after the dated ones.
+  const past = [...canceled].sort((a, b) => Number(isUndecided(a)) - Number(isUndecided(b)) || b.date.localeCompare(a.date));
   const chooseDay = (date: string | null) => {
     setSelectedDate(date);
     // A day whose events are all past or canceled opens that list.
-    if (date && past.some((p) => p.date === date) && !upcoming.some((p) => p.date === date)) setPastOpen(true);
+    if (date && past.some((p) => coversDay(p, date)) && !upcoming.some((p) => coversDay(p, date))) setPastOpen(true);
   };
   useEffect(() => {
     if (!selectedDate) return;
     // After the month has folded away and the list is in its final place.
-    const t = window.setTimeout(() => listRef.current?.querySelector(`[data-date="${selectedDate}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
+    const t = window.setTimeout(() => listRef.current?.querySelector('[data-chosen]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
     return () => window.clearTimeout(t);
   }, [selectedDate]);
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
+  const planDay = () => onPlan?.(selectedDate && selectedDate >= localDate() ? selectedDate : undefined);
+
   // Only the soonest event says "Next up".
   const today = localDate();
-  const nextId = upcoming.find((p) => p.date >= today)?.id;
+  const nextId = upcoming.find((p) => p.date >= today && !isUndecided(p))?.id;
   const tag = (label: string) => (
     <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
   );
@@ -220,19 +228,19 @@ export function EventsPage({
   // Past and canceled events have nothing left to cancel.
   const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id);
   const renderPlanCard = (p: PlanWithMeta) => (
-    <div key={p.id} data-date={p.date} className={`relative scroll-mt-24 ${p.date === selectedDate ? 'rounded-lg ring-2 ring-ring' : ''}`}>
+    <div key={p.id} data-date={p.date} data-chosen={selectedDate && coversDay(p, selectedDate) ? '' : undefined} className={`relative scroll-mt-24 ${selectedDate && coversDay(p, selectedDate) ? 'rounded-lg ring-2 ring-ring' : ''}`}>
       <EventCard
         compact
         hasAction={canCancel(p)}
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        // Under Today the date goes without saying.
-        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : p.date === today && !p.canceled ? undefined : eventDay(p.date)}
+        // Under Today, and under Date to be decided, the date goes without saying.
+        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
         tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
         isPublic={p.guests_can_invite !== false}
-        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
+        meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? !isUndecided(p) && 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
         going={p.going}
         coverUrl={p.cover_url}
       />
@@ -270,13 +278,13 @@ export function EventsPage({
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={onPlan}><Plus size={17} />New</button>}</div>
-        <EventCalendar dates={[...upcoming, ...canceled].map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
-        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={onPlan}>Start planning</button></div>}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
+        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).flatMap(datesOf)} selected={selectedDate} onSelect={chooseDay} />
+        {selectedDate && ![...upcoming, ...canceled].some((p) => coversDay(p, selectedDate)) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <QuokkaLoading />
         ) : failed && upcoming.length === 0 && canceled.length === 0 ? (
           <LoadError onRetry={load} />
         ) : (

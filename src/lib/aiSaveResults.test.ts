@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  describeLink, foundByFrom, likeRate, percent, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, rightFirstTimeRate,
+  describeLink, foundByFrom, percent, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, rightFirstTimeRate,
   savedRate, searchOutcomes, summarize, testSetRows, verdictOf,
   type AiSaveResult, type AiSaveResultInput,
 } from './aiSaveResults';
@@ -211,7 +211,6 @@ describe('the success rate', () => {
     ];
     const summary = summarize(rows);
     expect(summary.all).toMatchObject({ total: 6, likes: 1, dislikes: 1, right: 3, wrong: 1, helped: 2 });
-    expect(likeRate(summary.all)).toBe(50);
     expect(rightFirstTimeRate(summary.all)).toBe(50);
     expect(Object.keys(summary.byGroup).sort()).toEqual(['instagram video', 'tiktok video', 'website']);
     expect(summary.byGroup['tiktok video']).toMatchObject({ total: 4, likes: 1, dislikes: 1 });
@@ -220,7 +219,7 @@ describe('the success rate', () => {
 
   it('gives no percentage when there is nothing to divide by', () => {
     expect(percent(0, 0)).toBeNull();
-    expect(likeRate(summarize([row()]).all)).toBeNull();
+    expect(rightFirstTimeRate(summarize([]).all)).toBeNull();
     expect(percent(1, 3)).toBe(33);
   });
 });

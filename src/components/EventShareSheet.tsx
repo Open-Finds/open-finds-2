@@ -6,7 +6,8 @@ import { InviteFriendsModal } from './InviteFriendsModal';
 import { buildInviteMessage, getShareUrl, copyToClipboard } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from './ShareLinkStep';
-import { isAllDay } from '../lib/allDay';
+import { eventStart, isAllDay } from '../lib/allDay';
+import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import type { Plan, Stop } from '../lib/supabase';
 
 export function EventShareSheet({ plan, stops, open, onClose, allowInvite = true }: { plan: Plan; stops: Stop[]; open: boolean; onClose: () => void;
@@ -18,11 +19,11 @@ export function EventShareSheet({ plan, stops, open, onClose, allowInvite = true
   const [error, setError] = useState('');
   const url = plan.canceled ? '' : getShareUrl(plan.id);
   const allDay = isAllDay(plan, stops);
-  const message = buildInviteMessage(plan, { time: allDay ? null : stops[0]?.time });
+  const message = buildInviteMessage(plan, { time: allDay ? null : eventStart(plan, stops) });
   const quick = useTwoStepShare({ together: true });
   const copy = async () => { if (!url) return; if (await copyToClipboard(url)) setCopied(true); else setError('Clipboard access failed. Select and copy the link below.'); };
   return <><Dialog open={open && !invite && !more} onOpenChange={(value) => !value && onClose()}><DialogContent><div className="min-w-0"><DialogHeader><DialogTitle>Share your plan</DialogTitle><DialogDescription>Friends count as confirmed guests once they RSVP.</DialogDescription></DialogHeader>
-    <div className="my-5 rounded-lg border border-border bg-background p-4"><p className="text-caption text-muted-foreground">{plan.date} · {allDay ? 'All day' : stops[0]?.time || 'Time to be agreed'}</p>{plan.end_time && !allDay && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}<h3 className="mt-2 text-heading">{plan.title}</h3><p className="mt-2 text-small text-muted-foreground">{stops.map((s) => s.name).join(' → ')}</p></div>
+    <div className="my-5 rounded-lg border border-border bg-background p-4"><p className="text-caption text-muted-foreground">{isUndecided(plan) ? NO_DATE_LABEL : plan.date}{!(isUndecided(plan) && allDay) && <> · {allDay ? 'All day' : eventStart(plan, stops) || 'Time to be agreed'}</>}</p>{plan.end_time && !allDay && !isUndecided(plan) && <p className="mt-1 text-small text-muted-foreground">Ends {plan.end_date} at {plan.end_time.slice(0, 5)}</p>}<h3 className="mt-2 text-heading">{plan.title}</h3><p className="mt-2 text-small text-muted-foreground">{stops.map((s) => s.name).join(' → ')}</p></div>
     <div className="flex items-center gap-2 rounded-md border border-input p-3"><input aria-label="Event share link" readOnly value={url} className="min-w-0 flex-1 border-0 bg-transparent p-0 text-small" /><button className="btn-secondary btn-sm" disabled={!url} onClick={copy}>{copied ? <Check size={16} /> : 'Copy'}</button></div>
     {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
     <div className={`mt-5 grid gap-2 ${allowInvite ? 'grid-cols-4' : 'grid-cols-3'}`}>{allowInvite && <button className="ux-stat items-center px-2 text-small" onClick={() => setInvite(true)}><UserPlus size={20} />Invite</button>}

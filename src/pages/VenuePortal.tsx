@@ -35,6 +35,7 @@ import {
 import { geocodeAddress } from '../lib/apiKeys';
 import { VenueTypeSelect } from '../components/ui/select';
 import { AddressInput } from '../components/AddressInput';
+import { QuokkaLoading } from '../components/Quokka';
 
 const MILESTONE_THRESHOLDS = [10, 50, 100, 500];
 
@@ -324,9 +325,7 @@ function VenueDashboard({
 
       {/* Stats grid */}
       {loadingStats ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 size={24} className="animate-spin text-muted-foreground" />
-        </div>
+        <QuokkaLoading />
       ) : stats ? (
         <>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">

@@ -77,6 +77,7 @@ import { findSimilarVenues } from '../lib/venueMatch';
 import { DuplicateVenueDialog, type PendingDuplicate } from '../components/DuplicateVenueDialog';
 import { TRIPS_ENABLED } from '../lib/features';
 import { takeSharedLink } from '../lib/shareTarget';
+import { QuokkaLoading } from '../components/Quokka';
 
 type Page =
   | 'hero'
@@ -1245,11 +1246,7 @@ export function HomePage({
   /* ── PAGE: PLAN MY NIGHT (choice) ── */
   if (page === 'planMyNight') {
     if (loadingEdit) {
-      return (
-        <div className="flex min-h-screen items-center justify-center bg-background">
-          <p className="text-sm text-foreground">Loading plan...</p>
-        </div>
-      );
+      return <QuokkaLoading page label="Loading plan…" />;
     }
     const choiceButtons = [
       { key: 'randomNight', icon: Dice5, title: 'Curate a Random Night', desc: 'Pick from your saved venues by vibe & travel time' },
@@ -1411,7 +1408,7 @@ export function HomePage({
           <h2 className="mb-2 text-title text-foreground">From Saved Venues</h2>
           <p className="mb-4 text-sm text-muted-foreground">Select up to 3 venues from your list.</p>
           {savedVenueListLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
+            <QuokkaLoading />
           ) : savedVenueList.length === 0 ? (
             <div className="py-8 text-center">
               <p className="mb-2 text-sm text-muted-foreground">No saved venues yet.</p>
@@ -1518,7 +1515,7 @@ export function HomePage({
         <div className="flex w-full flex-1 flex-col justify-center">
           <h2 className="mb-2 flex items-center gap-2 text-title text-foreground"><Building2 size={26} /> Sponsored Venues</h2>
           <p className="mb-4 text-sm text-muted-foreground">Local businesses on The Unsaved. Pick up to 3 for your night, or tap one for its reviews. Reviewing a venue earns you a credit.</p>
-          <Suspense fallback={<div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-muted-foreground" /></div>}>
+          <Suspense fallback={<QuokkaLoading />}>
             <SponsoredVenuePicker selected={picked} onToggle={toggleSponsored} origin={originCoord} />
           </Suspense>
         </div>

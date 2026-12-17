@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { ProgressBorder } from './ProgressBorder';
+import { PerchedQuokka, QuokkaLoading, QuokkaProgress } from './Quokka';
 import { linkProgress, RING_START, stepRing, type RingState } from '../lib/progressRing';
 
 const TICK = 0.05;
@@ -57,19 +57,50 @@ it('reads how far a link search has got from its progress', () => {
   expect(linkProgress({ rows: [] })).toBe(0.9);
 });
 
-it('fills the ring on a timer (the share pop-up may get no animation frames) and says when it is done', () => {
+it('fills the bar on a timer (the share pop-up may get no animation frames) and says when it is done', () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   const onFilled = vi.fn();
-  const { rerender } = render(<ProgressBorder value={0} onFilled={onFilled} />);
+  const { rerender } = render(<QuokkaProgress value={0} onFilled={onFilled} />);
   act(() => { vi.advanceTimersByTime(3000); });
   const ring = screen.getByRole('progressbar', { name: 'AI Save progress' });
   expect(Number(ring.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
   expect(onFilled).not.toHaveBeenCalled();
-  rerender(<ProgressBorder value={0.9} done onFilled={onFilled} />);
+  rerender(<QuokkaProgress value={0.9} done onFilled={onFilled} />);
   act(() => { vi.advanceTimersByTime(1500); });
   expect(ring).toHaveAttribute('aria-valuenow', '100');
   expect(onFilled).toHaveBeenCalledTimes(1);
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('says what is loading, to screen readers too', () => {
+  render(<QuokkaLoading label="Loading your places…" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading your places…');
+});
+
+it('shows one quokka at a time: the loading screen\'s hops to its place on Home (founder, 16 Dec)', () => {
+  const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 140, width: 80, bottom: 440, height: 112 } as DOMRect);
+  const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80);
+  const trip = { cancel: vi.fn(), onfinish: null as null | (() => void) };
+  const animate = vi.fn(() => trip);
+  Object.assign(HTMLElement.prototype, { animate });
+  const seen = () => [...document.querySelectorAll('img')].filter((img) => !img.classList.contains('invisible'));
+
+  const { rerender } = render(<QuokkaLoading page />);
+  expect(seen()).toHaveLength(1);
+  rerender(<main><PerchedQuokka searching /></main>);
+  expect(animate).toHaveBeenCalledOnce();
+  expect(seen()).toHaveLength(1);
+  expect(seen()[0]).toHaveClass('quokka-climber');
+  act(() => trip.onfinish?.());
+  expect(seen()).toHaveLength(1);
+  expect(seen()[0]).toHaveClass('reference-quokka');
+  rerender(<main><PerchedQuokka searching={false} /></main>);
+  expect(seen()[0].getAttribute('src')).toContain('wave');
+  expect(animate).toHaveBeenCalledOnce();
+
+  box.mockRestore();
+  tall.mockRestore();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
 });

@@ -19,14 +19,16 @@ import {
   type SponsoredVenue,
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
+import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
-import { ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
+import { ShowInDiscover } from '../components/ShowInDiscover';
 import { PrivateEvent } from '../components/PrivateEvent';
 import { SavePlanButton } from '../components/SavePlanButton';
 import { takePasswordPrompt } from '../lib/passwordPrompt';
@@ -36,14 +38,16 @@ import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
-import { isAllDay, isUntimed } from '../lib/allDay';
+import { eventStart, isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
+import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { HostBadge } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
+import { QuokkaLoading } from '../components/Quokka';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -123,11 +127,7 @@ export function DashboardPage({
   }, [id, reload]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
+    return <QuokkaLoading page />;
   }
   if (privateEvent) return <PrivateEvent planId={id} hasPassword={privateEvent.hasPassword} signedIn={!!session} onBack={onBack}
     onUnlocked={() => { setLoading(true); setReload((n) => n + 1); }} />;
@@ -171,13 +171,26 @@ export function DashboardPage({
     }
     catch { setPlan(before); setPrivacyError('Could not change who can invite. Please try again.'); }
   };
+  const setShown = async (value: boolean) => {
+    setPrivacyError('');
+    const before = plan;
+    setPlan({ ...plan, show_to_friends: value });
+    try { setPlan(await updatePlan(plan.id, { show_to_friends: value })); }
+    catch { setPlan(before); setPrivacyError('Could not change what friends see. Please try again.'); }
+  };
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
     setInviteOpen(false);
-    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : stops[0]?.time }), url: getShareUrl(plan.id) });
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
   };
   const allDay = isAllDay(plan, stops);
-  const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
+  // No date yet: no countdown, nothing to put in a calendar.
+  const undecided = isUndecided(plan);
+  const dayStops = new Map<number, Stop[]>();
+  for (const s of stops) dayStops.set(s.day ?? 1, [...(dayStops.get(s.day ?? 1) ?? []), s]);
+  const trip = planDays(plan, stops) > 1 && stops.some((s) => (s.day ?? 1) > 1);
+  // A trip's stops don't fit on one route: each day has its own link.
+  const navUrl = trip ? null : mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
@@ -214,8 +227,9 @@ export function DashboardPage({
         <div className="relative rounded-lg border border-border bg-card p-5">
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
-          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{stops[0]?.time ? formatTime(stops[0].time) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>
+          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
+          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}
@@ -223,6 +237,7 @@ export function DashboardPage({
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
+        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} onChange={(v) => void setShown(v)} /></div>}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
@@ -231,7 +246,7 @@ export function DashboardPage({
         </section>}
 
         {/* Countdown: the date and time are already on the card above. */}
-        <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
+        {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
           <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
             <Clock size={14} /> Countdown
           </p>
@@ -245,7 +260,7 @@ export function DashboardPage({
           {isOver && reviewable.length > 0 && (
             <p className="mt-1 text-sm text-muted-foreground">Give a review and gain some credits</p>
           )}
-        </div>
+        </div>}
 
         {/* RSVP list */}
         <div className="mt-6">
@@ -309,10 +324,18 @@ export function DashboardPage({
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
           <div className="space-y-3">
-            {stops.map((stop, i) => {
+            {stops.map((stop, n) => {
+              // Several days: a heading over each day's first stop, and its own numbers and directions.
+              const own = dayStops.get(stop.day ?? 1)!;
+              const i = trip ? own.indexOf(stop) : n;
+              const dayUrl = trip && i === 0 ? mapsDirectionsUrl(own.map((s) => s.address), null) : null;
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
+                  {trip && i === 0 && <div className={`mb-2 flex min-h-11 items-center justify-between gap-3 ${n ? 'mt-6' : ''}`}>
+                    <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, stop.day ?? 1)}</h3>
+                    {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
+                  </div>}
                   <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
@@ -347,7 +370,7 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          <AddToCalendar plan={plan} stops={stops} tone="purple" />
+          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"

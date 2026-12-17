@@ -62,7 +62,7 @@ export function VenueRowEditor({ row, attemptId, onDone, onCancel }: {
     {places && (places.length ? <div className="grid gap-2">
       {places.map((place, index) => <Button key={index} type="button" variant="outline" className="h-auto justify-start whitespace-normal py-2 text-left"
         onClick={() => pick(place)}>
-        <span className="grid min-w-0"><span className="break-words font-semibold">{place.name}</span>
+        <span className="grid min-w-0"><span className="look-heading break-words font-semibold">{place.name}</span>
           <span className="break-words text-muted-foreground">{place.address}</span></span>
       </Button>)}
     </div> : <p className="text-small text-muted-foreground">No places found. Try adding the suburb or city.</p>)}

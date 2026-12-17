@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { MainNavigation, type AppView } from './MainNavigation';
 
-const ALL = ['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Friends', 'Settings'];
-const WHEEL = ['Friends', 'Create plans', 'Calendar', 'Home', 'Quick Find', 'Saved', 'Settings'];
+const ALL = ['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Discover', 'Settings'];
+const WHEEL = ['Discover', 'Create plans', 'Calendar', 'Home', 'Quick Find', 'Saved', 'Settings'];
 /** `stay`: the app refuses to change page, as it does when a plan is unsaved. */
 function setup({ start = 'home' as AppView, stay = false } = {}) {
   const onChange = vi.fn();
@@ -98,7 +98,7 @@ it('closing Quick Find spins back to the page underneath', async () => {
 
 it('spins back when the page did not change', async () => {
   const { user, nav, phone, onChange } = setup({ start: 'planner', stay: true });
-  await user.click(phone.getByRole('button', { name: 'Friends' }));
+  await user.click(phone.getByRole('button', { name: 'Discover' }));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith('friends'));
   await waitFor(() => expect(middle(nav)).toBe('Create plans'), { timeout: 2000 });
 });
@@ -108,7 +108,7 @@ it('the orange circle only hides and shows the menu', async () => {
   await user.click(phone.getByRole('button', { name: 'Hide menu' }));
   expect(phone.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Show menu']);
   await user.click(phone.getByRole('button', { name: 'Show menu' }));
-  expect(phone.getByRole('button', { name: 'Friends' })).toBeInTheDocument();
+  expect(phone.getByRole('button', { name: 'Discover' })).toBeInTheDocument();
   expect(onChange).not.toHaveBeenCalled();
   expect(onQuickFind).not.toHaveBeenCalled();
 });

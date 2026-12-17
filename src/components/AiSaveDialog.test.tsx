@@ -672,8 +672,9 @@ describe('A post that names several venues', () => {
   const gamma = { venue: { ...venue, name: 'Gamma', address: '', lat: null, lon: null }, verified: false };
   const startRows = async (onSaved = vi.fn()) => {
     mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, beta, gamma], candidates: [] });
-    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} onSaved={onSaved} />));
-    return { onSaved };
+    const onPlan = vi.fn();
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={onPlan} onSaved={onSaved} />));
+    return { onSaved, onPlan };
   };
   const box = (name: string) => screen.getByRole('checkbox', { name: `Save ${name}` });
 
@@ -750,6 +751,19 @@ describe('A post that names several venues', () => {
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('group', { name: 'Venues found' })).toBeInTheDocument();
+  });
+
+  it('plans the confirmed and saved venues of a list together (founder, 17 Dec 2026)', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    const { onPlan } = await startRows();
+    // Beta is not confirmed on Google yet, so it can't go into a plan: Alpha goes straight on.
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    expect(onPlan).toHaveBeenLastCalledWith(alpha.venue);
+    fireEvent.click(box('Beta'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+    expect(onPlan).toHaveBeenLastCalledWith(alpha.venue, [beta.venue]);
   });
 
   it('the bottom Quick Share sends the venue saved last', async () => {
@@ -866,11 +880,15 @@ describe('A post that names several venues', () => {
 
   it('rates each venue on its own, and sends every rating with the result', async () => {
     await startRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Like: Alpha is right' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Dislike: Beta is wrong' }));
+    const ticked = box('Beta').getAttribute('aria-checked');
+    fireEvent.click(screen.getByRole('button', { name: 'Wrong venue? Alpha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wrong venue? Beta' }));
+    // Marking a venue wrong is not a tap on its card.
+    expect(box('Beta')).toHaveAttribute('aria-checked', ticked);
+    expect(box('Beta')).not.toContainElement(screen.getByRole('button', { name: 'Undo: Beta is not wrong' }));
     const last = results.record.mock.calls[results.record.mock.calls.length - 1][0];
     expect(last.venueRatings).toEqual([
-      { name: 'Alpha', address: '1 Test St', rating: 'like' },
+      { name: 'Alpha', address: '1 Test St', rating: 'dislike' },
       { name: 'Beta', address: '2 Test St, Sydney NSW', rating: 'dislike' },
     ]);
     expect(screen.queryByText('Was this the right venue?')).not.toBeInTheDocument();
@@ -1076,20 +1094,20 @@ describe('tracking the success rate', () => {
     expect(last()).toMatchObject({ outcome: 'unconfirmed' });
   });
 
-  it('adds a thumbs up to the same attempt after saving, and keeps what was recorded', async () => {
+  it('adds a wrong venue to the same attempt after saving, and keeps what was recorded', async () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, id: 'saved-1', name: 'Ocean Royale' });
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
     const attempt = last().attemptId;
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Like:/ })));
-    expect(last()).toMatchObject({ attemptId: attempt, outcome: 'confirmed', venueName: 'Ocean Royale', venueRatings: [expect.objectContaining({ name: 'Ocean Royale', rating: 'like' })] });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Wrong venue\?/ })));
+    expect(last()).toMatchObject({ attemptId: attempt, outcome: 'confirmed', venueName: 'Ocean Royale', venueRatings: [expect.objectContaining({ name: 'Ocean Royale', rating: 'dislike' })] });
   });
 
-  it('records a thumbs down at once, then updates the same record with the reason', async () => {
+  it('records a wrong venue at once, then updates the same record with the reason', async () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, id: 'saved-1' });
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Dislike:/ })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Wrong venue\?/ })));
     expect(last().venueRatings).toEqual([expect.objectContaining({ rating: 'dislike' })]);
     expect(last().venueRatings?.[0].reason).toBeUndefined();
     const attempt = last().attemptId;
@@ -1099,8 +1117,8 @@ describe('tracking the success rate', () => {
 
   it('records a rating given before saving as not saved', async () => {
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Like:/ })));
-    expect(last()).toMatchObject({ outcome: 'not_saved', venueRatings: [expect.objectContaining({ rating: 'like' })] });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Wrong venue\?/ })));
+    expect(last()).toMatchObject({ outcome: 'not_saved', venueRatings: [expect.objectContaining({ rating: 'dislike' })] });
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
   });
 
@@ -1164,7 +1182,7 @@ describe('tracking the success rate', () => {
     expect(screen.getByRole('button', { name: 'Saved to My Venues' })).toBeDisabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     results.record.mockImplementationOnce(() => { throw new Error('broken'); });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Like:/ })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Wrong venue\?/ })));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(record()).toHaveBeenCalledTimes(2);
   });

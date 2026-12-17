@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 
 /**
  * A social sign-in button shows only while that provider is switched on in
@@ -173,7 +174,7 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
       } else if (msg.includes('User already registered')) {
         setError('An account with this email already exists. Sign in instead.');
       } else if (msg.includes('Password should be at least')) {
-        setError('Password must be at least 6 characters.');
+        setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       } else {
         setError(msg);
       }
@@ -375,7 +376,7 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'signup' ? 'Min. 6 characters' : '••••••••'}
+                  placeholder={mode === 'signup' ? `Min. ${MIN_PASSWORD_LENGTH} characters` : '••••••••'}
                   autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   className="pl-11 pr-11"
                 />

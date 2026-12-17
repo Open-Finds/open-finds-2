@@ -46,9 +46,12 @@ export function sendSharePage(res, { status = 200, venue, origin, path, image, a
   );
 }
 
+// An event with no date yet; the same as NO_DATE in src/lib/noDate.ts.
+const NO_DATE = '2099-12-31';
+
 /** "Sat 13 Dec · 6:00 PM" from a plan's date and its first stop's time. */
 export function eventWhen(date, time) {
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date))
+  const day = date === NO_DATE ? 'Date to be decided' : /^\d{4}-\d{2}-\d{2}$/.test(String(date))
     ? new Date(date + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/,/g, '')
     : '';
   const match = String(time ?? '').match(/^(\d{1,2}):(\d{2})/);

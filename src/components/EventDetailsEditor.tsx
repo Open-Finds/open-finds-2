@@ -58,7 +58,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
         {changed ? <Check size={18} /> : <X size={18} />}
       </button>
     </div>
-    <label className="block text-label">Date
+    <label className="block text-label">Date <span className="text-small font-normal text-muted-foreground">· leave blank to decide later</span>
       <input type="date" className="ux-field mt-2 w-full" value={v.date} onChange={(e) => set({ date: e.target.value })} /></label>
     <div className="grid grid-cols-2 gap-3">
       <label className="block text-label">Start time
@@ -68,7 +68,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
     </div>
     <label className="block text-label">Finish date <span className="text-small font-normal text-muted-foreground">· optional, for events over more than one day</span>
       <input type="date" className="ux-field mt-2 w-full" value={v.endDate} min={v.date} onChange={(e) => set({ endDate: e.target.value })} /></label>
-    <p className="text-small text-muted-foreground">Leave both times blank for all day. A new start time moves every stop by the same amount.</p>
+    <p className="text-small text-muted-foreground">Leave both times blank for all day. A new start time moves any stop times you've set by the same amount.</p>
     <label className="block text-label">Meet up <span className="text-small font-normal text-muted-foreground">· optional</span>
       <input className="ux-field mt-2 w-full" value={v.location} placeholder="Where everyone meets" onChange={(e) => set({ location: e.target.value })} /></label>
     {plan.event_info !== undefined && <EventInfoField id="event-info-edit" value={v.info} onChange={(info) => set({ info })} />}

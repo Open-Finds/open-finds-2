@@ -23,7 +23,7 @@ vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 const venue = { id: 'venue-1', name: 'Supper Club', address: '11 Test Street', type: 'food', user_id: 'qa', visited: true, tags: ['casual'] };
 const props = () => ({
   onPlan: vi.fn(), onVenues: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
-  onSettings: vi.fn(), onSave: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
+  onSave: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
 });
 
 beforeEach(() => {
@@ -63,15 +63,13 @@ it('connects dashboard actions to the selected event, venue and navigation', asy
   await userEvent.click(screen.getByRole('button', { name: /Dinner/ }));
   await userEvent.click(screen.getByRole('button', { name: /Upcoming events/ }));
   await userEvent.click(screen.getByRole('button', { name: /All venues/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Notifications, 2 unread' }));
+  // The picture and the bell stand in the app's corner, not in the page (founder, 16 Dec).
+  expect(screen.queryByRole('button', { name: /Your profile|Notifications|Settings/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Plan it at Supper Club' }));
   await userEvent.click(screen.getByRole('button', { name: 'Favourite Supper Club' }));
   expect(actions.onEvent).toHaveBeenCalledWith('event-1');
   expect(actions.onEvents).toHaveBeenCalledOnce();
   expect(actions.onVenues).toHaveBeenCalledOnce();
-  expect(actions.onSettings).toHaveBeenCalledOnce();
-  expect(actions.onNotifications).toHaveBeenCalledOnce();
   expect(actions.onPlan).toHaveBeenCalledWith('saved', venue);
   expect(api.updateSavedVenue).toHaveBeenCalledWith('venue-1', { tags: ['casual', 'Favourite'] });
   expect(screen.getByRole('button', { name: 'Favourite Supper Club' })).toHaveAttribute('aria-pressed', 'true');
@@ -94,4 +92,18 @@ it('shows the copy kept on the phone straight away when it cannot refresh (found
   expect(screen.getByRole('button', { name: /Dinner/ })).toBeInTheDocument();
   expect(screen.queryByText(/Getting your next good plan ready/)).not.toBeInTheDocument();
   expect(await screen.findByText(/Showing your last copy/)).toBeInTheDocument();
+});
+
+it('an event with no date yet never hides one that has a date, and says so when it is the only one (founder, 17 Dec)', async () => {
+  const someday = { id: 'e2', title: 'Some day trip', date: '2099-12-31', end_time: '23:59:00', location: null };
+  api.fetchStops.mockResolvedValue([{ time: '00:00:00' }]); api.fetchRsvps.mockResolvedValue([]);
+  api.fetchAllPlans.mockResolvedValue([someday, { id: 'e1', title: 'Dinner', date: '2099-10-17', location: null }]);
+  const first = render(<HomeDashboard {...props()} />);
+  expect(await screen.findByRole('button', { name: /Next up.*Dinner/ })).toBeInTheDocument();
+  first.unmount(); resetCacheForTests(); localStorage.clear();
+  api.fetchAllPlans.mockResolvedValue([someday]);
+  render(<HomeDashboard {...props()} />);
+  const card = await screen.findByRole('button', { name: /Some day trip/ });
+  expect(card).toHaveTextContent('Date to be decided');
+  expect(card).not.toHaveTextContent(/2099|Next up|All day/);
 });

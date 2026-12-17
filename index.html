@@ -14,11 +14,15 @@
     <!-- The browser bar matches the page: the design system's background, light and dark. -->
     <meta name="theme-color" content="#F7F0E4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#14121A" media="(prefers-color-scheme: dark)" />
-    <!-- The saved appearance (light, dark or the device's), set before anything paints. -->
+    <!-- The saved appearance (theme, and light, dark or the device's), set before anything paints. -->
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('the-unsaved-theme') || 'system';
+          // A theme with only one mode (src/lib/looks.ts) decides light or dark itself.
+          var modes = { paper: 'light', comic: 'light', collage: 'light', poster: 'light', cartoon: 'dark', pixel: 'dark' };
+          var look = localStorage.getItem('the-unsaved-look');
+          if (modes[look]) document.documentElement.dataset.look = look;
+          var t = modes[look] || localStorage.getItem('the-unsaved-theme') || 'system';
           var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
