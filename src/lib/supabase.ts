@@ -976,6 +976,25 @@ export async function updateStop(
   return data as Stop;
 }
 
+/** Adds stops to a plan in one request: all of them go in, or none. */
+export async function addPlanStops(planId: string, stops: (Pick<Stop, 'name' | 'address' | 'time' | 'vibe_link' | 'sort_order'> & Partial<Pick<Stop, 'time_set' | 'day'>>)[]): Promise<void> {
+  const userId = getUserId();
+  const { error } = await supabase.from('stops').insert(stops.map((s) => ({ ...s, plan_id: planId, user_id: userId })));
+  if (error) throw error;
+}
+
+/** Every stop of many of the person's own plans, by plan. */
+export async function fetchStopsForPlans(planIds: string[]): Promise<Map<string, Stop[]>> {
+  const byPlan = new Map<string, Stop[]>();
+  // Fewer plans at a time than the others: a long trip has up to 168 stops, and a page holds 1000 rows.
+  await Promise.all(chunks([...new Set(planIds)], 5).map(async (part) => {
+    const { data, error } = await supabase.from('stops').select('*').in('plan_id', part);
+    if (error) throw error;
+    for (const row of (data ?? []) as Stop[]) byPlan.set(row.plan_id, [...(byPlan.get(row.plan_id) ?? []), row]);
+  }));
+  return byPlan;
+}
+
 export async function insertStop(
   planId: string,
   stop: Omit<Stop, 'id' | 'plan_id' | 'user_id'>
