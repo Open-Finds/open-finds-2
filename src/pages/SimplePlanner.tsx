@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { PageTitle } from '../components/PageTitle';
-import { ArrowLeftRight, CalendarDays, Check, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -388,7 +388,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const near = anchor ? { lat: anchor.lat!, lon: anchor.lon! } : multi ? null : here;
   const showBar = total > 0 || (way === 'own' && !editPlanId);
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
-    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">{multi ? dayHeading(tripDate, day + 1) : 'Your itinerary'}</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
+    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">{multi ? dayHeading(tripDate, day + 1) : 'Your itinerary'}</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><div className="flex shrink-0 items-center gap-1"><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span>
+      {/* The day buttons are further up the page; these are beside the stops. */}
+      {multi && <><button type="button" className="btn-ghost size-11 p-0 text-info" aria-label="Previous day" disabled={day === 0} onClick={() => goToDay(day - 1)}><ChevronLeft size={20} /></button>
+        <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label="Next day" disabled={day === days.length - 1} onClick={() => goToDay(day + 1)}><ChevronRight size={20} /></button></>}</div></div>
     {notice && <div className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">
       <p role="status">{notice}</p>
       {way === 'random' && !multi && notice === shortNotice && <button type="button" className="btn-outline btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
