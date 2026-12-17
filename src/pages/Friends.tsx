@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, FolderHeart, SquarePen, Users } from 'lucide-react';
+import { SquarePen, Users } from 'lucide-react';
 import { PageTitle } from '../components/PageTitle';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { FriendsWindow } from '../components/FriendsWindow';
@@ -19,7 +19,7 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications }: {
   const { session } = useAuth();
   const userId = session?.user.id;
   const list = useFriends();
-  const [window_, setWindow] = useState<'friends' | 'collections' | 'sharing' | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const [posting, setPosting] = useState(false);
   const [posts, setPosts] = useState(0);
   const [status, setStatus] = useState('');
@@ -34,26 +34,21 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications }: {
   };
 
   return <div className="ux-page">
-    <div className="flex items-center justify-between gap-3">
-      <PageTitle>Discover</PageTitle>
-      <button type="button" data-tip="friends" className="btn-outline btn-sm min-h-11 shrink-0" onClick={() => setWindow('friends')} aria-label={requests ? `Friends, ${requests} waiting for an answer` : 'Friends'}>
+    <PageTitle>Discover</PageTitle>
+    {/* Friends stays on the left: the bell is fixed in the top right corner and covered it (founder, 17 Dec). */}
+    <div className="mt-5 flex gap-2">
+      <button type="button" data-tip="friends" className="btn-outline btn-sm min-h-12 shrink-0" onClick={() => setFriendsOpen(true)} aria-label={requests ? `Friends, ${requests} waiting for an answer` : 'Friends'}>
         <Users size={17} aria-hidden />Friends
         {requests > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{requests}</span>}
       </button>
+      <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-small text-muted-foreground" onClick={() => setPosting(true)}>
+        <SquarePen size={18} className="shrink-0 text-info" aria-hidden />Post about a place
+      </button>
     </div>
-    <button type="button" className="mt-5 flex min-h-12 w-full items-center gap-3 rounded-lg border border-border bg-card px-4 text-left text-muted-foreground" onClick={() => setPosting(true)}>
-      <SquarePen size={18} className="shrink-0 text-info" aria-hidden />Post about a place you've been
-    </button>
-    <button type="button" data-tip="collab" className="mt-3 flex min-h-12 w-full items-center gap-3 rounded-lg border border-border bg-card px-4 py-2 text-left" onClick={() => setWindow('collections')}>
-      <FolderHeart size={18} className="shrink-0 text-info" aria-hidden />
-      <span className="min-w-0 flex-1"><span className="block text-label text-foreground">Collab on a collection with friends</span>
-        <span className="block text-small text-muted-foreground">Build one list together, like date nights or a trip</span></span>
-      <ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden />
-    </button>
     {status && <p role="status" className="mt-3 text-small text-primary-text">{status}</p>}
     {userId && <DiscoverFeed userId={userId} friendIds={accepted.map((f) => f.user_id).sort().join()} hasFriends={accepted.length > 0} refresh={posts}
-      onFriends={() => setWindow('friends')} onSharing={() => setWindow('sharing')} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />}
-    {window_ && <FriendsWindow friends={list} initialTab={window_} onInvite={() => void invite()} onClose={() => setWindow(null)} />}
+      onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />}
+    {friendsOpen && <FriendsWindow friends={list} onInvite={() => void invite()} onClose={() => setFriendsOpen(false)} />}
     {posting && userId && <PostDialog userId={userId} onClose={() => setPosting(false)} onPosted={() => { setPosting(false); setStatus('Posted.'); setPosts((n) => n + 1); }} />}
   </div>;
 }
