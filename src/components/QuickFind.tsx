@@ -391,7 +391,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
               {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
               {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
             </section>
-            <div className="mt-5 grid grid-cols-4 gap-2">
+            <div className="mt-5 grid grid-cols-4 gap-2" data-tip="categories">
               {QUICK_CATEGORIES.map((c) => (
                 <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
                   className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">

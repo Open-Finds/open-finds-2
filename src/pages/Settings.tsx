@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { PageTitle } from '../components/PageTitle';
-import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
+import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
-import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, resetOnboarding, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
+import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
@@ -10,29 +10,17 @@ import { ShareIntoApp } from '../components/ShareIntoApp';
 import { AdvancedSettings } from '../components/MdSettingsPanel';
 import { MdSettingsSearch } from '../components/MdSettingsSearch';
 import { isOn, useMdSettings } from '../lib/mdSettings';
+import { AppGuide } from '../components/AppGuide';
+import type { TipPage } from '../lib/tips';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
 
-const DIETARY_OPTIONS = [
-  { key: 'vegetarian', label: 'Vegetarian' },
-  { key: 'vegan', label: 'Vegan' },
-  { key: 'gluten-free', label: 'Gluten-Free' },
-  { key: 'halal', label: 'Halal' },
-  { key: 'kosher', label: 'Kosher' },
-  { key: 'dairy-free', label: 'Dairy-Free' },
-  { key: 'nut-allergy', label: 'Nut Allergy' },
-  { key: 'egg-free', label: 'Egg-Free' },
-  { key: 'soy-allergy', label: 'Soy Allergy' },
-  { key: 'shellfish-allergy', label: 'Shellfish Allergy' },
-  { key: 'pescatarian', label: 'Pescatarian' },
-];
-
-export function SettingsPage({ onBack }: { onBack: () => void }) {
+export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onShowTips: (page: TipPage) => void }) {
   const [privacy, setPrivacy] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
-  const { session, displayName, username, refreshProfile, setOnboardingCompleted, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
+  const { session, displayName, username, refreshProfile, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
   const currentEmail = session?.user.email ?? '';
   // MD's Settings, tracker 23.
   const { settings: mdSettings } = useMdSettings(session?.user.id);
@@ -46,10 +34,6 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     fetchMyCredits().then(setCredits, () => setCredits(null));
   }, []);
-
-  const [dietarySelections, setDietarySelections] = useState<Set<string>>(new Set(dietaryPreferences));
-  const [dietarySaving, setDietarySaving] = useState(false);
-  const [dietarySaved, setDietarySaved] = useState(false);
 
   const [nameInput, setNameInput] = useState(displayName ?? '');
   const [nameSaving, setNameSaving] = useState(false);
@@ -78,10 +62,6 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     setUsernameInput(username ?? '');
   }, [username]);
-
-  useEffect(() => {
-    setDietarySelections(new Set(dietaryPreferences));
-  }, [dietaryPreferences]);
 
   const handleSaveName = async () => {
     if (!nameInput.trim()) {
@@ -192,6 +172,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
+        <AppGuide onShow={onShowTips} />
         {isOn(mdSettings, 'settingsSearch') && <MdSettingsSearch page={page} onMd={setMdGoTo} />}
 
         <AppearanceCard />
@@ -203,7 +184,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
         </section>
         <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Friends you accepted can see the places you save and visit, and ratings you share. You can make this private, or hide one place, on the Friends page. Your notes and saved links are never shown to friends there. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
-        <details className="mb-6 flow-box border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
+        <details className="mb-6 flow-box border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, email and security</span></summary><div className="mt-5">
         {/* Display name */}
         <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
@@ -257,62 +238,6 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             {usernameSaved ? <><Check size={15} /> Saved!</> : usernameSaving ? 'Saving...' : 'Save Username'}
           </button>
           <p className="mt-2 text-xs text-muted-foreground">Friends can find you by searching this username.</p>
-        </section>
-
-        {/* Dietary Preferences */}
-        <section className="mb-6 flow-box border border-border bg-card p-5">
-          <h2 className="mb-2 flex items-center gap-2 text-caption text-muted-foreground">
-            <Utensils size={13} /> Dietary Preferences
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
-            We use these to filter AI venue recommendations so they always work for you.
-          </p>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {DIETARY_OPTIONS.map((opt) => {
-              const selected = dietarySelections.has(opt.key);
-              return (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setDietarySelections((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(opt.key)) next.delete(opt.key);
-                      else next.add(opt.key);
-                      return next;
-                    });
-                    setDietarySaved(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 ${
-                    selected
-                      ? 'border-transparent bg-ai-soft text-ai-soft-foreground'
-                      : 'border-ai-soft-foreground/25 bg-card text-ai-soft-foreground hover:bg-ai-soft'
-                  }`}
-                >
-                  {selected && <Check size={14} strokeWidth={3} />}
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            onClick={async () => {
-              setDietarySaving(true);
-              try {
-                await updateDietaryPreferences(Array.from(dietarySelections));
-                await refreshProfile();
-                setDietarySaved(true);
-                setTimeout(() => setDietarySaved(false), 2500);
-              } catch (e) {
-                console.error('Failed to save dietary preferences', e);
-              } finally {
-                setDietarySaving(false);
-              }
-            }}
-            disabled={dietarySaving}
-            className="btn-ai-soft w-full"
-          >
-            {dietarySaved ? <><Check size={15} /> Saved!</> : dietarySaving ? 'Saving...' : 'Save Preferences'}
-          </button>
         </section>
 
         {/* Email */}
@@ -452,27 +377,6 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <ShareIntoApp />
 
         <AdvancedSettings goTo={mdGoTo} onWent={mdWent} />
-
-        {/* Replay onboarding */}
-        <section className="mb-6 flow-box border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <HelpCircle size={13} /> How to Use
-          </h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            New here or need a refresher? Replay the quick walkthrough.
-          </p>
-          <button
-            onClick={async () => {
-              try {
-                await resetOnboarding();
-                setOnboardingCompleted(false);
-              } catch { /* ignore */ }
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
-          >
-            Replay Walkthrough
-          </button>
-        </section>
 
         {/* Logout */}
         <button

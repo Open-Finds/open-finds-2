@@ -399,6 +399,7 @@ export function DashboardPage({
           </a>}
           {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
+            data-tip="share"
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
           >

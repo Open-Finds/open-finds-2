@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { SegmentedControl } from './ui/segmented-control';
-import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, ListChecks, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import type { Collection, SavedVenue } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { DIETARY_ICONS } from '../lib/dietaryIcons';
-import { DIETARY_OPTIONS } from '../lib/tour';
+import { DIETARY_OPTIONS } from '../lib/dietary';
 import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VIEW_LABELS, type CollectionSort, type VenueSort, type VenueView } from '../lib/venueSort';
 import { AppSelect } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -47,6 +47,17 @@ export function ViewSwitch({ value, onChange }: { value: VenueView; onChange: (v
         );
       })}
     </div>
+  );
+}
+
+/** Choose several venues for one plan. A picture, not the word: the word pushed the views off the row (founder, 17 Dec). */
+export function SelectButton({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" data-tip="select" aria-pressed={on} aria-label="Select venues" title="Select venues" onClick={onClick}
+      className={cn('flex size-12 shrink-0 items-center justify-center rounded-md border transition-colors',
+        on ? 'border-ai bg-ai-soft text-ai-soft-foreground' : 'border-input bg-card text-foreground hover:bg-muted')}>
+      <ListChecks size={18} aria-hidden />
+    </button>
   );
 }
 
@@ -186,7 +197,7 @@ export function CollectionTabs({ collections, allCount, counts, total, active, o
           );
         })}
       </div>
-      <button type="button" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
+      <button type="button" data-tip="collections" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
         className="btn-add min-h-11 shrink-0 rounded-full px-4 text-small">
         <Folders size={16} aria-hidden />{allCount ? <>All <span className="tabular-nums">{allCount}</span></> : 'New'}
       </button>
@@ -507,19 +518,34 @@ export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }
   );
 }
 
-/** A row with a tick box, for choosing several venues at once (founder, 17 Dec). */
-export function VenueSelectRow({ venue, distance, selected, onToggle }: { venue: SavedVenue; distance: string | null; selected: boolean; onToggle: () => void }) {
+/**
+ * A venue to choose, in whichever view is open. The chosen ones are highlighted, with no tick (founder, 17 Dec);
+ * the tick box itself is only for screen readers and keyboards.
+ */
+export function VenueSelectItem({ venue, distance, view, canFetch, selected, onToggle }: {
+  venue: SavedVenue; distance: string | null; view: VenueView; canFetch: boolean; selected: boolean; onToggle: () => void;
+}) {
+  const thumb = (className: string, size: number) => <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
+    canFetch={canFetch && view !== 'list'} className={className} fallback={<CategoryFallback venue={venue} size={size} />} />;
+  const name = <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>;
   return (
-    <li>
-      <label className={cn('flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors', selected ? 'bg-ai-soft' : 'hover:bg-muted')}>
-        <input type="checkbox" checked={selected} onChange={onToggle} aria-label={venue.name} className="size-6 shrink-0 accent-primary" />
-        <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={false}
-          className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
-        <span className="min-w-0 flex-1">
-          <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>
-          <span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
-        </span>
-        {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
+    <li className="min-w-0">
+      <label className={cn('relative block cursor-pointer overflow-hidden',
+        view === 'photo' ? 'aspect-square rounded-sm bg-muted' : view === 'list' ? '' : 'rounded-lg border border-border bg-card')}>
+        <input type="checkbox" checked={selected} onChange={onToggle} aria-label={venue.name} className="peer sr-only" />
+        {view === 'photo' ? <>
+          {thumb('size-full rounded-none', 24)}
+          <span className="absolute inset-x-0 bottom-0 truncate bg-card/90 px-1 py-0.5 text-center text-xs text-foreground">{venue.name}</span>
+        </> : view === 'list' ? <span className="flex min-w-0 items-center gap-3 px-3 py-2.5">
+          {thumb('size-12 rounded-md', 20)}
+          <span className="min-w-0 flex-1">{name}<span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span></span>
+          {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
+        </span> : <>
+          {thumb('aspect-[4/3] h-auto w-full rounded-none', 32)}
+          <span className="block min-w-0 p-2.5">{name}<span className="block truncate text-small tabular-nums text-muted-foreground">{distance ?? shortPlace(venue.address)}</span></span>
+        </>}
+        <span aria-hidden className={cn('pointer-events-none absolute inset-0 rounded-[inherit] border-[3px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring',
+          selected ? 'border-ai bg-ai/20' : 'border-transparent')} />
       </label>
     </li>
   );

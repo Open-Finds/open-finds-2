@@ -2,7 +2,7 @@ import type { Collection } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { DIETARY_ICONS } from '../lib/dietaryIcons';
-import { DIETARY_OPTIONS } from '../lib/tour';
+import { DIETARY_OPTIONS } from '../lib/dietary';
 import { NO_FILTER, type MultiFilter } from '../lib/mdVenueFilter';
 import { SegmentedControl } from './ui/segmented-control';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';

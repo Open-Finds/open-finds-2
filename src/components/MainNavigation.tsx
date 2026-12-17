@@ -3,6 +3,7 @@ import { Home, CalendarDays, Bookmark, Compass, Settings, Zap, type LucideIcon }
 import { drawDot, drawTrail, routeThrough } from '../lib/edgeTrail';
 import { EdgeCanvas, type Moment } from './EdgeCanvas';
 import { PlanIcon } from './PlanIcon';
+import { useKeyboardOpen } from '../lib/keyboard';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
 // (they opened the same planner). The 'discover' view still exists for old links.
@@ -185,7 +186,7 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
   // Pages fade out where the wheel joins up. An even number has one page right on the join, so it stays in view there.
   const join = count % 2 ? count / 2 : count / 2 + 0.5;
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  return <nav className="arc-nav" aria-label="Primary"
+  return <nav className="arc-nav" aria-label="Primary" data-tip="swipe-menu"
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
     onMouseDown={(event) => event.preventDefault()}
@@ -199,7 +200,7 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
       const d = wrap(index - pos);
       const { x, y, tilt } = place(d);
       const centre = Math.max(0, 1 - Math.abs(d));
-      return <button key={id} type="button" data-tour={`tab-${id}`} aria-label={label} aria-current={index === active ? 'page' : undefined}
+      return <button key={id} type="button" aria-label={label} aria-current={index === active ? 'page' : undefined}
         data-centre={Math.abs(d) < 0.5 || undefined} className="arc-item" onClick={() => pick(index)}
         style={{ left: half + x, top: y, opacity: Math.min(1, (join - Math.abs(d)) * 2), transform: `rotate(${tilt}rad)`, '--arc-centre': centre } as CSSProperties}>
         <Icon size={21} /><span className={named && Math.abs(d) >= 0.5 ? 'truncate' : undefined} style={named && Math.abs(d) >= 0.5 ? { maxWidth: Math.min(step, near) - 4 } : undefined}>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
@@ -213,6 +214,7 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
   /** MD's Settings, tracker 15: the phone menu's pages, in order, with their names. Undefined: the usual seven. */
   pages?: { id: TabId; label?: string }[];
 }) {
+  useKeyboardOpen();
   const press = (id: TabId) => id === 'quickfind' ? onQuickFind() : onChange(id);
   const isCurrent = (id: TabId) => id === view || (id === 'planner' && view === 'discover');
   const key = pages ? JSON.stringify(pages) : '';
@@ -229,9 +231,9 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
-      <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, ...extras].map((tab) => face(tab, centre)).map(({ id, label, Icon }) => {
+      <nav aria-label="Desktop primary" data-tip="swipe-menu" className="space-y-2">{[...tabs, ...extras].map((tab) => face(tab, centre)).map(({ id, label, Icon }) => {
         const current = isCurrent(id);
-        return <button key={id} data-tour={`tab-${id}`} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
+        return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
           className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;
       })}</nav>
     </aside></>;

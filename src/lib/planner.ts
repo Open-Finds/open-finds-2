@@ -36,8 +36,6 @@ export type PlannerDraft = {
   eventInfo?: string;
   /** Whether a new event starts public; left out, the database's default. */
   isPublic?: boolean;
-  /** Friends see in Discover that it was made. Left out on a database without it. */
-  showToFriends?: boolean;
 };
 export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
 export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
