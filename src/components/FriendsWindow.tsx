@@ -358,9 +358,12 @@ export function FriendsWindow({ friends: { friends, loading: friendsLoading, fai
         {/* ── GROUP COLLECTIONS TAB ── */}
         {tab === 'collections' && (
           <div className="space-y-6">
-            <p className="text-sm text-muted-foreground">
-              Collect places together. Everyone in a group collection can add venues to it and save any of them to their own venues.
-            </p>
+            <div>
+              <h3 className="text-subheading">Collab on a collection with friends</h3>
+              <p className="mt-1 text-small text-muted-foreground">
+                Name a new one, or add friends to one you have. Everyone in it can add places and save any of them.
+              </p>
+            </div>
 
             <div>
               <div className="flex gap-2">

@@ -219,10 +219,13 @@ it('grid view has the buttons too; photos view does not', async () => {
   expect(screen.queryByRole('button', { name: 'Remove City Pho' })).not.toBeInTheDocument();
 });
 
-it('Select ticks several venues, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {
+it('chooses several venues in the view they were in, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {
   const many = vi.fn(); const user = userEvent.setup();
   render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
-  await user.click(await screen.findByRole('button', { name: 'Select' }));
+  await user.click(await screen.findByRole('button', { name: 'Select venues' }));
+  // The word used to push the views off the row: no word, and the views stay.
+  expect(screen.queryByText('Select')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Photos view' }));
   expect(screen.getByRole('button', { name: 'Add to plan' })).toBeDisabled();
   await user.click(screen.getByRole('checkbox', { name: 'City Pho' }));
   await user.type(screen.getByLabelText('Search saved venues'), 'Parramatta');

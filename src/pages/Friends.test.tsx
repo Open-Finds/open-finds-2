@@ -190,3 +190,10 @@ it('deletes my own post, and reports a friend’s, after asking', async () => {
   expect(await screen.findByText(/We'll take a look/)).toBeInTheDocument();
   expect(screen.queryByText('b')).toBeNull();
 });
+
+it('says what a shared collection is for, and opens it from Discover (founder, 17 Dec)', async () => {
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: /^Collab on a collection with friends/ }));
+  expect(await screen.findByRole('tab', { name: 'Groups' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('heading', { name: 'Collab on a collection with friends' })).toBeInTheDocument();
+});

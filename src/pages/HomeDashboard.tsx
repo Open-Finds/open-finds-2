@@ -208,7 +208,7 @@ export function HomeDashboard({
             ) : (
               <div className="reference-panel p-4">
                 <p className="text-small text-muted-foreground">Save a place to see it here.</p>
-                <button type="button" data-tour="save-venue" onClick={onSave} className="btn-primary mt-2"><Plus size={17} />Save Venues</button>
+                <button type="button" onClick={onSave} className="btn-primary mt-2"><Plus size={17} />Save Venues</button>
               </div>
             )}
           </section>
