@@ -19,6 +19,7 @@ import { MdAddToPlan } from './MdAddToPlan';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
+import { CreatePlanButton, type PlanVenues } from './PlanVenuesDialog';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { fallbackImage } from '../lib/publicRecommendation.js';
 import type { SharedVenue, VenueRow } from '../lib/aiSave';
@@ -41,8 +42,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
-  /** Create Plan with one venue, saved or not. */
-  onPlan: (venue: SharedVenue) => void;
+  /** Create Plan with one venue or several, saved or not. */
+  onPlan: PlanVenues;
   /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
   link?: string;
   /** After venues are saved, so the saved list can refresh. */
@@ -377,6 +378,9 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
         {!single && rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}
+        {/* One new plan from the venues Google confirmed, and any saved here. */}
+        {!single && <CreatePlanButton disabled={saving || editingRow !== undefined} onPlan={onPlan}
+          venues={rows.flatMap((row, index) => row.venue.address.trim() && (row.verified || saved[index]) ? withLink(row.venue) : [])} />}
         {/* Editing has its own search and Done, so these step aside. */}
         {editingRow === undefined && <><div className="grid gap-2 rounded-lg border p-3">
           <label className="text-label" htmlFor="screenshot-place-search">Search Google Maps</label>

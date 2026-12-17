@@ -4,10 +4,10 @@ import { useRef, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Plan, Stop } from '../lib/supabase';
 
-const mocks = vi.hoisted(() => ({ extras: vi.fn(), saveDays: vi.fn(), saveList: vi.fn(), geocode: vi.fn(), locate: vi.fn(), updateStop: vi.fn(), updatePlan: vi.fn(), stops: vi.fn(),
+const mocks = vi.hoisted(() => ({ extras: vi.fn(), saveList: vi.fn(), geocode: vi.fn(), locate: vi.fn(), updateStop: vi.fn(), updatePlan: vi.fn(), stops: vi.fn(),
   confirm: vi.fn(), saved: vi.fn(), settings: {} as Record<string, unknown>, update: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'host' } }, displayName: 'Sam', subscriptionTier: 'free', premiumUnlocked: true }) }));
-vi.mock('../lib/mdPlanExtras', async original => ({ ...(await original<object>()), fetchPlanExtras: mocks.extras, saveStopDays: mocks.saveDays, saveChecklist: mocks.saveList }));
+vi.mock('../lib/mdPlanExtras', async original => ({ ...(await original<object>()), fetchPlanExtras: mocks.extras, saveChecklist: mocks.saveList }));
 vi.mock('../lib/apiKeys', async original => ({ ...(await original<object>()), geocodeAddress: mocks.geocode }));
 vi.mock('../lib/geolocation', async original => ({ ...(await original<object>()), locateUser: mocks.locate }));
 vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePlannerEdits: vi.fn() }));
@@ -25,11 +25,10 @@ vi.mock('../lib/supabase', async original => ({ ...(await original<object>()),
 
 import { DashboardPage } from '../pages/Dashboard';
 import { SimplePlanner } from '../pages/SimplePlanner';
-import { cleanChecklist, cleanDays, endFor, shiftDays, withDays, type ChecklistItem } from '../lib/mdPlanExtras';
+import { cleanChecklist, type ChecklistItem } from '../lib/mdPlanExtras';
 import { cleanSettings, EMPTY_SETTINGS } from '../lib/mdSettings';
 import { MD_UPDATES, unseenUpdates } from '../lib/mdUpdates';
 import { matchesMulti, NO_FILTER } from '../lib/mdVenueFilter';
-import { scheduleStops, type DraftStop, type PlannerDraft } from '../lib/planner';
 import { MdChecklist } from './MdChecklist';
 import { MdSettingsSearch } from './MdSettingsSearch';
 import { MdUpdateGuide, MdUpdateNotices } from './MdUpdates';
@@ -42,88 +41,19 @@ beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
   Object.values(mocks).forEach(mock => { if (typeof mock === 'function') mock.mockReset(); });
   mocks.settings = EMPTY_SETTINGS;
-  mocks.extras.mockResolvedValue({ days: {}, checklist: null });
-  mocks.saveDays.mockResolvedValue(undefined); mocks.saveList.mockResolvedValue(undefined);
+  mocks.extras.mockResolvedValue({ checklist: null });
+  mocks.saveList.mockResolvedValue(undefined);
   mocks.stops.mockResolvedValue([stop('1', '19:00:00'), stop('2', '20:30:00', 1)]);
   mocks.updateStop.mockImplementation(async (id, patch) => ({ ...stop(id, '20:30:00', 1), ...patch }));
   mocks.updatePlan.mockImplementation(async (_id, patch) => ({ id: 'p1', owner_id: 'host', title: 'Trip', date: '2099-01-02', guests_can_invite: true, ...patch }));
   mocks.confirm.mockResolvedValue('p1'); mocks.saved.mockResolvedValue(saves);
 });
 
-describe('tracker 19: dates and optional times', () => {
-  it('orders by day, then time, with no-time stops last that day', () => {
-    const days = { b: { date: '2099-01-03' }, c: { noTime: true } };
-    expect(withDays([stop('b', '09:00'), stop('c', '08:00'), stop('a', '19:00')], days, '2099-01-02').map(s => s.id)).toEqual(['a', 'c', 'b']);
-  });
-  it('drops damaged data, stretches the finish, and moves days with the event (across a clock change)', () => {
-    expect(cleanDays({ a: { date: '2099-02-31' }, b: null, c: { date: '2099-01-03', noTime: 'yes' } })).toEqual({ c: { date: '2099-01-03' } });
-    expect(endFor('2099-01-02', null, null, ['2099-01-04'])).toEqual({ end_date: '2099-01-04', end_time: '23:59' });
-    expect(endFor('2099-01-02', '2099-01-05', '17:00:00', ['2099-01-04'])).toBeNull();
-    expect(shiftDays({ a: { date: '2026-10-03' }, b: { noTime: true } }, '2026-10-02', '2026-10-05')).toEqual({ a: { date: '2026-10-06' }, b: { noTime: true } });
-  });
-  it('works out blank times per day', () => {
-    const draft = (name: string, when: object) => ({ name, address: name, time: '00:00', ...when }) as DraftStop;
-    const list = scheduleStops([draft('c', { mdDate: '2099-01-03' }), draft('a', {}), draft('b', {}), draft('d', { mdDate: '2099-01-03', mdNoTime: true })], '2099-01-02', '10:00', false);
-    expect(list.map(s => [s.name, s.time, s.mdDate, !!s.mdNoTime])).toEqual([['a', '10:00', '2099-01-02', false], ['b', '11:30', '2099-01-02', false], ['c', '10:00', '2099-01-03', false], ['d', '11:30', '2099-01-03', true]]);
-  });
-  it('a new plan saves each stop on its own day and finishes on the last one', async () => {
-    const done = vi.fn(); const user = userEvent.setup();
-    mocks.stops.mockResolvedValue([stop('s1', '09:00', 0), stop('s2', '10:00', 1)]);
-    render(<SimplePlanner stopDates onDone={done} onCancel={vi.fn()} onDirty={vi.fn()} />);
-    await user.click(await screen.findByRole('radio', { name: 'Saved venues' }));
-    await user.click(await screen.findByRole('button', { name: 'Add Near Cafe' }));
-    await user.click(screen.getByRole('button', { name: 'Add Far Bar' }));
-    const { fireEvent } = await import('@testing-library/react');
-    fireEvent.change(await screen.findByLabelText('Date for Far Bar'), { target: { value: '2099-01-09' } });
-    await user.click(screen.getByLabelText('No set time for Far Bar'));
-    await user.click(screen.getByRole('button', { name: 'Create plan' })); await user.click(screen.getByRole('button', { name: 'Today, all day' }));
-    await waitFor(() => expect(done).toHaveBeenCalledWith('p1'));
-    const sent = mocks.confirm.mock.calls[0][0] as PlannerDraft;
-    expect(sent.stops.map(s => s.name)).toEqual(['Near Cafe', 'Far Bar']);
-    expect(sent).toMatchObject({ endDate: '2099-01-09', endTime: '23:59' });
-    expect(mocks.saveDays.mock.calls[0][1].s2).toEqual({ date: '2099-01-09', noTime: true });
-  });
-  it('Decide later: a date already given to a stop is dropped, not refused (founder, 17 Dec)', async () => {
-    const user = userEvent.setup();
-    render(<SimplePlanner mode="saved" stopDates onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
-    await user.click(await screen.findByRole('button', { name: 'Add Near Cafe' }));
-    const { fireEvent } = await import('@testing-library/react');
-    fireEvent.change(await screen.findByLabelText('Date for Near Cafe'), { target: { value: '2099-01-03' } });
-    await user.click(screen.getByRole('button', { name: 'Create plan' }));
-    await user.click(screen.getByRole('button', { name: 'Decide later' }));
-    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
-    const sent = mocks.confirm.mock.calls[0][0] as PlannerDraft;
-    expect(sent.date).toBe('2099-12-31');
-    expect(sent.stops.map(s => s.mdDate)).toEqual(['2099-12-31']);
-  });
-  it('without its toggle, or when the table cannot be read, the planner is unchanged', async () => {
-    mocks.extras.mockRejectedValue(new Error('missing'));
-    const user = userEvent.setup();
-    render(<SimplePlanner stopDates onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
-    await user.click(await screen.findByRole('radio', { name: 'Saved venues' }));
-    await user.click(await screen.findByRole('button', { name: 'Add Near Cafe' }));
-    expect(screen.queryByLabelText('Date for Near Cafe')).not.toBeInTheDocument();
-    expect(screen.getByText(/Dates for stops aren't available/)).toBeInTheDocument();
-  });
-  it('the event page groups by day, and the pencil moves a stop to another day', async () => {
-    const user = userEvent.setup(); const { fireEvent } = await import('@testing-library/react');
-    render(<DashboardPage id="p1" stopDates />);
-    await screen.findByText('Stop 2');
-    await waitFor(() => expect(mocks.extras).toHaveBeenCalled());
-    await user.click(screen.getAllByRole('button', { name: 'Edit stop' })[1]);
-    fireEvent.change(await screen.findByLabelText('Date'), { target: { value: '2099-01-04' } });
-    await user.click(screen.getByRole('button', { name: /^Save$/ }));
-    expect(await screen.findByRole('heading', { name: /4 Jan/ })).toBeInTheDocument();
-    expect(mocks.saveDays).toHaveBeenCalledWith('p1', { 2: { date: '2099-01-04', noTime: false } });
-    expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { end_date: '2099-01-04', end_time: '23:59' });
-  });
-  it('is not on the event page while the toggle is off', async () => {
-    render(<DashboardPage id="p1" />);
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Edit stop' }))[0]);
-    expect(screen.queryByLabelText('Date')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /checklist/i })).not.toBeInTheDocument();
-    expect(mocks.extras).not.toHaveBeenCalled();
-  });
+it('the event page has no checklist while its toggle is off', async () => {
+  render(<DashboardPage id="p1" />);
+  await screen.findAllByRole('button', { name: 'Edit stop' });
+  expect(screen.queryByRole('button', { name: /checklist/i })).not.toBeInTheDocument();
+  expect(mocks.extras).not.toHaveBeenCalled();
 });
 
 it('tracker 20: any or all of several types, collections and needs', () => {
@@ -169,7 +99,7 @@ describe('tracker 21: checklist', () => {
     expect(cleanChecklist([{ id: 1 }, null, { id: 'a', text: 'Ok' }])).toEqual([{ id: 'a', text: 'Ok', done: false }]);
   });
   it('quick taps on the event page are all kept', async () => {
-    mocks.extras.mockResolvedValue({ days: {}, checklist: two });
+    mocks.extras.mockResolvedValue({ checklist: two });
     const user = userEvent.setup(); render(<DashboardPage id="p1" checklistView="page" />);
     await user.click(await screen.findByLabelText('Tickets, done'));
     await user.click(screen.getByLabelText('Water, done'));
@@ -215,7 +145,7 @@ it('tracker 23: finds a setting on the page or in MD\'s Settings, and goes to it
 describe('tracker 18: new updates in notifications', () => {
   it('shows only with its toggle, and not once seen or paused', () => {
     expect(unseenUpdates(EMPTY_SETTINGS)).toEqual([]);
-    const on = cleanSettings({ features: { updateNotices: true }, seenUpdates: ['19-stop-dates', 5] });
+    const on = cleanSettings({ features: { updateNotices: true }, seenUpdates: ['20-multi-filter', 5] });
     expect(unseenUpdates(on)).toHaveLength(MD_UPDATES.length - 1);
     expect(unseenUpdates({ ...on, paused: true })).toEqual([]);
   });
@@ -224,8 +154,8 @@ describe('tracker 18: new updates in notifications', () => {
     render(<MdUpdateNotices owner="host" onTry={onTry} />);
     await user.click(screen.getByRole('button', { name: /^Filter by several/ }));
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ features: { updateNotices: true, multiFilter: true }, seenUpdates: ['20-multi-filter'] }));
-    expect(onTry).toHaveBeenCalledWith(MD_UPDATES[1]);
-    const close = vi.fn(); render(<MdUpdateGuide update={MD_UPDATES[1]} onClose={close} />);
+    expect(onTry).toHaveBeenCalledWith(MD_UPDATES[0]);
+    const close = vi.fn(); render(<MdUpdateGuide update={MD_UPDATES[0]} onClose={close} />);
     expect(screen.getByText(/Step 1 of 3/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next step' })); await user.click(screen.getByRole('button', { name: 'Next step' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));

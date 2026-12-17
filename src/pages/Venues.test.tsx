@@ -17,6 +17,7 @@ vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 vi.mock('../components/ScreenshotPicker', () => ({ ScreenshotPicker: () => null }));
 vi.mock('../components/ShareCollectionModal', () => ({ ShareCollectionModal: () => null }));
 vi.mock('../components/VenueDetails', () => ({ VenueDetails: () => null }));
+vi.mock('../components/AddToPlanDialog', () => ({ AddToPlanDialog: ({ venues, onNewPlan }: { venues: { name: string }[]; onNewPlan: () => void }) => <button type="button" onClick={onNewPlan}>New plan with {venues.map((v) => v.name).join(' and ')}</button> }));
 import { VenuesPage } from './Venues';
 import { resetCacheForTests } from '../lib/cache';
 import { GeolocationFailure } from '../lib/geolocation';
@@ -50,7 +51,7 @@ beforeEach(() => {
   mocks.locate.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
 });
 
-const page = () => render(<VenuesPage onSaveLink={vi.fn()} onPlanShared={vi.fn()} saveVersion={0} />);
+const page = () => render(<VenuesPage onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
 // The venue buttons only, not each row's Edit and Remove.
 const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
   .filter((b) => !/^(Edit|Remove) /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
@@ -216,4 +217,19 @@ it('grid view has the buttons too; photos view does not', async () => {
   page();
   expect(await screen.findByRole('button', { name: 'City Pho' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Remove City Pho' })).not.toBeInTheDocument();
+});
+
+it('Select ticks several venues, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {
+  const many = vi.fn(); const user = userEvent.setup();
+  render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
+  await user.click(await screen.findByRole('button', { name: 'Select' }));
+  expect(screen.getByRole('button', { name: 'Add to plan' })).toBeDisabled();
+  await user.click(screen.getByRole('checkbox', { name: 'City Pho' }));
+  await user.type(screen.getByLabelText('Search saved venues'), 'Parramatta');
+  await user.click(await screen.findByRole('checkbox', { name: 'Parramatta Grill' }));
+  expect(screen.getByText('2 selected')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Add to plan' }));
+  await user.click(screen.getByRole('button', { name: 'New plan with City Pho and Parramatta Grill' }));
+  expect(many.mock.calls[0][0].map((v: { id: string }) => v.id)).toEqual(['b', 'a']);
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });

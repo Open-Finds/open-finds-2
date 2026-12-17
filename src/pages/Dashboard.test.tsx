@@ -1,15 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
+const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], stops: null as unknown[] | null, removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
 vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => <p>Add to Calendar</p> }));
 vi.mock('../components/CheckItOut', () => ({ CheckItOut: () => null }));
 vi.mock('../lib/supabase', async (original) => { const real = await original<typeof import('../lib/supabase')>(); return { ...real,
-  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: mocks.date, location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }; },
-  fetchStops: async () => [
+  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: mocks.date, location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic, show_to_friends: false }; },
+  fetchStops: async () => mocks.stops ?? [
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
@@ -20,7 +20,7 @@ import { DashboardPage } from './Dashboard';
 
 const editPlan = vi.fn();
 beforeEach(() => {
-  mocks.date = '2026-12-07'; mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removed = []; mocks.letIn.mockReset().mockResolvedValue('password'); mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
+  mocks.date = '2026-12-07'; mocks.user = 'host'; mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removed = []; mocks.stops = null; mocks.letIn.mockReset().mockResolvedValue('password'); mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
   mocks.reorder.mockReset().mockResolvedValue(undefined); mocks.setPassword.mockReset().mockResolvedValue(undefined);
@@ -284,4 +284,29 @@ it('a guest of an event with no date yet cannot pick one', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   expect(await screen.findByText('Date to be decided')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Pick a date' })).toBeNull();
+});
+
+it('the host chooses whether friends see a public event in Discover; a private one never offers it (founder, 17 Dec)', async () => {
+  const { unmount } = render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  const show = await screen.findByRole('switch', { name: 'Show friends in Discover' });
+  expect(show).not.toBeChecked();
+  await userEvent.click(show);
+  expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { show_to_friends: true });
+  unmount();
+  mocks.isPublic = false;
+  render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  await screen.findAllByText('Pho Vien');
+  expect(screen.queryByRole('switch', { name: 'Show friends in Discover' })).toBeNull();
+});
+
+it('a plan over several days has a heading, numbers and directions for each day (founder, 17 Dec)', async () => {
+  const stop = (id: string, day: number, sort_order: number) => ({ id, name: id, address: `${id} St`, time: '00:00:00', time_set: false, day, sort_order, vibe_link: null });
+  mocks.date = '2027-01-04';
+  mocks.stops = [stop('Temple', 1, 0), stop('Ramen', 1, 1), stop('Onsen', 3, 2)];
+  render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  expect(await screen.findByRole('heading', { name: 'Day 1 · Mon 4 Jan' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Day 3 · Wed 6 Jan' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /^Day 2/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Directions for day 1' })).toHaveAttribute('href', expect.stringContaining('Ramen'));
+  expect(screen.getByRole('link', { name: 'Directions for day 1' }).getAttribute('href')).not.toContain('Onsen');
 });

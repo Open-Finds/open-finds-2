@@ -15,7 +15,7 @@ vi.mock('../lib/progressStore', () => ({ readProgress: async () => undefined, wr
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: async () => undefined, forgetAttempt: async () => undefined }));
 vi.mock('../lib/aiSaveResults', async original => ({ ...(await original<object>()), recordAiSaveResult: async () => true, recordAiSaveStart: async () => true, recordAiSaveSearch: async () => true }));
 
-import { addVenueToPlan } from '../lib/addToPlan';
+import { addVenueToPlan } from '../lib/mdAddToPlan';
 import { eventPhase } from '../lib/eventNow';
 import { askCollection } from '../lib/askCollection';
 import { cleanSettings } from '../lib/mdSettings';
@@ -75,6 +75,13 @@ describe('tracker 16: add a place to an existing plan', () => {
     data.fetchStops.mockResolvedValueOnce([0, 1, 2, 3, 4, 5].map(n => stop(String(n), `Stop ${n}`, '18:00', n)));
     await expect(addVenueToPlan(plan(), venue)).rejects.toThrow('6 stops');
     expect(data.insertStop).not.toHaveBeenCalled();
+  });
+  it('joins the last day of a plan over several days, and stays without a time when the stop before has none', async () => {
+    const trip = plan({ end_date: '2099-01-04', end_time: '23:59' });
+    const first = [0, 1, 2, 3, 4, 5].map(n => ({ ...stop(String(n), `Stop ${n}`, '18:00', n), day: 1 }));
+    data.fetchStops.mockResolvedValueOnce([...first, { ...stop('z', 'Ramen', '12:00', 6), day: 3, time_set: false }]);
+    expect(await addVenueToPlan(trip, venue)).toBe('');
+    expect(data.insertStop).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'Aperitivo', day: 3, time_set: false }));
   });
   it('lists only plans still to come, or starts a new one', async () => {
     data.fetchAllPlans.mockResolvedValue([plan({ id: 'old', title: 'Last year', date: '2020-01-01' }), plan()]);

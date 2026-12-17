@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { Button } from './ui/button';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
+import type { PlanVenues } from './PlanVenuesDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
-import type { SharedVenue } from '../lib/aiSave';
 import { shrinkImages } from '../lib/screenshotImages';
 import { screenshotTip } from '../lib/screenshotTips';
 
@@ -11,7 +11,7 @@ import { screenshotTip } from '../lib/screenshotTips';
  * A button that picks several screenshots from the gallery and opens AI Save for screenshots.
  * For when the venue is only shown in a photo or video, not written in the caption.
  */
-export function ScreenshotPicker({ onSaved, onPlan, className }: { onSaved?: () => void; onPlan: (venue: SharedVenue) => void; className?: string }) {
+export function ScreenshotPicker({ onSaved, onPlan, className }: { onSaved?: () => void; onPlan: PlanVenues; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +38,6 @@ export function ScreenshotPicker({ onSaved, onPlan, className }: { onSaved?: () 
     {error && <p role="alert" className="mt-1.5 text-small text-destructive-text">{error}</p>}
     {shots && <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images}
       onClose={() => setShots(undefined)} onSaved={onSaved}
-      onPlan={venue => { setShots(undefined); onPlan(venue); }} />}
+      onPlan={(venue, more) => { setShots(undefined); onPlan(venue, more); }} />}
   </div>;
 }

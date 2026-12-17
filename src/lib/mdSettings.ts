@@ -28,7 +28,6 @@ export type MdFeatureKey =
   | 'addToPlan'
   | 'editPlanBeforeShare'
   | 'updateNotices'
-  | 'stopDates'
   | 'multiFilter'
   | 'eventChecklist'
   | 'placeDistances'
@@ -66,8 +65,6 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: "Create plan and Share opens the plan's name, date, time and place first. Nothing is sent until you've checked them." },
   { key: 'currentEvents', category: 'Events', tracker: '14', label: 'Happening now first',
     description: 'Events on right now show at the top, and only move to past events once they have ended. With no finish time, an event counts as ended at the end of its day.' },
-  { key: 'stopDates', category: 'Events', tracker: '19', label: 'Dates and optional times for stops',
-    description: 'Give each stop its own day and time, or no set time, when you create a plan, change its stops or edit a stop on the event page.' },
   { key: 'eventChecklist', category: 'Events', tracker: '21', label: 'Event checklist',
     description: 'An Add a checklist button on your events. Nothing else shows until you add one. Tick, edit and reorder the items.' },
   { key: 'placeDistances', category: 'Save and plan', tracker: '22', label: 'Distances when adding places',
@@ -86,7 +83,7 @@ export const MD_FEATURES: readonly MdFeature[] = [
 
 /** The pages either menu can show (tracker 15), in the phone menu's usual order. */
 export const NAV_PAGES = [
-  { id: 'friends', label: 'Friends' },
+  { id: 'friends', label: 'Discover' },
   { id: 'planner', label: 'Create plans' },
   { id: 'events', label: 'Calendar' },
   { id: 'home', label: 'Home' },

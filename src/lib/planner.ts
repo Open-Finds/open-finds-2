@@ -1,5 +1,6 @@
 import type { TravelMode } from './apiKeys';
 import type { SavedVenue, SponsoredVenue, Stop } from './supabase';
+import { validDays, type DayPlan } from './trip';
 import { CATEGORIES, categoryOf, normalizeTags, type Category } from './taxonomy';
 export { CATEGORIES, CATEGORY_LABELS, categoryOf } from './taxonomy';
 export type { Category } from './taxonomy';
@@ -17,11 +18,8 @@ export type PlannerVenue = {
   // Future dated experiences remain distinct from permanent venues.
   entityKind: 'venue' | 'experience'; startsAt?: string; endsAt?: string; ticketUrl?: string;
 };
-export type DraftStop = PlannerVenue & { time: string; addedFrom: PlannerMode; existingStopId?: string } & StopWhen;
-/** MD's Settings, tracker 19: the stop's own day and time (blank: worked out), or no set time. */
-export type StopWhen = { mdDate?: string; mdTime?: string; mdNoTime?: boolean };
-/** Days and times stay with the position when stops are reordered, as the times always have. */
-const whenOf = ({ mdDate, mdTime, mdNoTime }: DraftStop): StopWhen => ({ mdDate, mdTime, mdNoTime });
+/** `timeSet` false: no time was chosen for this stop, so none is shown (founder, 17 Dec). */
+export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; /** Which day, from 1; set when a plan is saved. */ day?: number; addedFrom: PlannerMode; existingStopId?: string };
 export type PlannerDraft = {
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
@@ -30,12 +28,16 @@ export type PlannerDraft = {
   endTime: string; endNextDay: boolean; vibes: string[];
   /** Optional finish date; blank ends the same day (or next morning). */
   endDate?: string;
+  /** A plan over several days: see trip.ts. `stops` and `counts` are then the open day's. */
+  days?: DayPlan[]; day?: number; want?: number;
   /** The name, date and times typed for a new plan; blank means the default. */
   details?: PlanDetails;
   /** What guests should know (founder, 10 Dec). */
   eventInfo?: string;
   /** Whether a new event starts public; left out, the database's default. */
   isPublic?: boolean;
+  /** Friends see in Discover that it was made. Left out on a database without it. */
+  showToFriends?: boolean;
 };
 export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
 export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
@@ -79,7 +81,6 @@ export type DraftAction = { type: 'patch'; patch: Partial<Omit<PlannerDraft, 'st
   | { type: 'time'; key: string; time: string } | { type: 'move'; index: number; delta: number }
   | { type: 'count'; category: Category; delta: number } | { type: 'random'; venues: PlannerVenue[] }
   | { type: 'reorder'; keys: string[] } | { type: 'proposal'; venues: PlannerVenue[]; replace: boolean }
-  | { type: 'when'; key: string; when: StopWhen }
   | { type: 'reset'; draft?: PlannerDraft };
 export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
   if (a.type === 'reset') return a.draft ?? emptyDraft();
@@ -104,16 +105,15 @@ export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
     const stops = d.stops.map((s) => venueKey(s) === a.key ? { ...s, time: a.time } : s);
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
-  if (a.type === 'when') return { ...next, stops: d.stops.map((s) => venueKey(s) === a.key ? { ...s, ...a.when } : s) };
   if (a.type === 'move') {
     const stops = [...d.stops]; const target = a.index + a.delta;
     if (a.index < 0 || a.index >= stops.length || target < 0 || target >= stops.length) return d;
-    [stops[a.index], stops[target]] = [{ ...stops[target], time: stops[a.index].time, ...whenOf(stops[a.index]) }, { ...stops[a.index], time: stops[target].time, ...whenOf(stops[target]) }];
+    [stops[a.index], stops[target]] = [{ ...stops[target], time: stops[a.index].time }, { ...stops[a.index], time: stops[target].time }];
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'reorder') {
     if (a.keys.length !== d.stops.length || new Set(a.keys).size !== d.stops.length || a.keys.some((k) => !d.stops.some((s) => venueKey(s) === k))) return d;
-    const stops = a.keys.map((k, i) => ({ ...d.stops.find((s) => venueKey(s) === k)!, time: d.stops[i].time, ...whenOf(d.stops[i]) }));
+    const stops = a.keys.map((k, i) => ({ ...d.stops.find((s) => venueKey(s) === k)!, time: d.stops[i].time }));
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'proposal') {
@@ -139,23 +139,6 @@ export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
     return { ...next, stops: [...retained, ...added] };
   }
   return d;
-}
-/**
- * MD's Settings, tracker 19: stops in day then time order, each with its time. A blank time is 90 minutes after the stop
- * before it that day, or the event's start time for the day's first; on an all-day plan it means no set time.
- */
-export function scheduleStops(list: DraftStop[], date: string, start: string, allDay: boolean): DraftStop[] {
-  const dayOf = (s: DraftStop) => s.mdDate || date;
-  const night = (time: string) => (time < '05:00' ? '1' : '0') + time;
-  const byDay = [...list].sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
-  const timed: DraftStop[] = [];
-  for (const [i, s] of byDay.entries()) {
-    const before = timed[i - 1];
-    const set = s.mdNoTime ? '' : s.mdTime;
-    const time = set || (allDay ? start : before && dayOf(before) === dayOf(s) ? minutesAfter(before.time, 90) : start);
-    timed.push({ ...s, time, mdDate: dayOf(s), mdNoTime: !!s.mdNoTime || (allDay && !set) });
-  }
-  return timed.sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || Number(!!a.mdNoTime) - Number(!!b.mdNoTime) || night(a.time).localeCompare(night(b.time)));
 }
 export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const rad = (n: number) => n * Math.PI / 180;
@@ -183,7 +166,7 @@ export function draftFromStops(d: PlannerDraft, stops: Stop[], known: PlannerVen
   return { ...d, stops: stops.map((s) => ({ id: s.id, name: s.name, address: s.address,
     category: 'activity', source: s.venue_partner_id ? 'partner' : 'event', partnerId: s.venue_partner_id ?? undefined,
     link: s.vibe_link, lat: null, lon: null, tags: [], entityKind: 'venue',
-    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), addedFrom: 'saved' })) };
+    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), timeSet: s.time_set !== false, addedFrom: 'saved' })) };
 }
 export function readPlannerDraft(owner: string): PlannerDraft {
   try {
@@ -198,6 +181,8 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       if (det !== undefined && !(det && typeof det === 'object' && (['name', 'date', 'endDate', 'startTime', 'endTime'] as const).every((k) => typeof det[k] === 'string'))) delete d.details;
       if (d.eventInfo !== undefined && typeof d.eventInfo !== 'string') delete d.eventInfo;
       if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
+      if (d.days !== undefined && !validDays(d.days, d.day)) { delete d.days; delete d.day; }
+      if (d.want !== undefined && !(Number.isInteger(d.want) && d.want >= 1 && d.want <= 6)) delete d.want;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'

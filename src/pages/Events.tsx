@@ -31,6 +31,7 @@ import { EventCalendar } from '../components/EventCalendar';
 import { EventCard, eventDay } from '../components/EventCard';
 import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
+import { coversDay, datesOf, isUpcoming } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
 import { eventPhase } from '../lib/eventNow';
 import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
@@ -85,7 +86,7 @@ export function EventsPage({
     const [startTimes, rsvpsByPlan] = await Promise.all([fetchFirstStopTimes(ids), fetchRsvpsForPlans(ids)]);
     return Promise.all(plans.map(async (p) => {
       const guest = isGuest(p);
-      const startTime = startTimes.get(p.id) ?? (guest ? sortStops(await fetchStops(p.id))[0]?.time : undefined);
+      const startTime = p.start_time ?? startTimes.get(p.id) ?? (guest ? sortStops(await fetchStops(p.id))[0]?.time : undefined);
       const rsvps = rsvpsByPlan.get(p.id) ?? (guest ? await fetchRsvps(p.id) : []);
       return {
         ...p,
@@ -135,9 +136,9 @@ export function EventsPage({
       // Upcoming: active plans from today on. Cancelled: cancelled in the last
       // 30 days, plus anything active whose date has passed.
       const allActive = [...hostedActive, ...guestPlans, ...invitedPlans];
-      const upcomingPlans = allActive.filter((p) => p.date >= todayStr).sort((a, b) => a.date.localeCompare(b.date));
+      const upcomingPlans = allActive.filter((p) => isUpcoming(p, todayStr)).sort((a, b) => a.date.localeCompare(b.date));
       const canceledPlans = Array.from(new Map(
-        [...hostedCanceled.filter((p) => !isOld(p)), ...allActive.filter((p) => p.date < todayStr)].map((p) => [p.id, p]),
+        [...hostedCanceled.filter((p) => !isOld(p)), ...allActive.filter((p) => !isUpcoming(p, todayStr))].map((p) => [p.id, p]),
       ).values());
 
       // Start times and RSVPs for both lists in one go.
@@ -219,12 +220,12 @@ export function EventsPage({
   const chooseDay = (date: string | null) => {
     setSelectedDate(date);
     // A day whose events are all past or canceled opens that list.
-    if (date && past.some((p) => p.date === date) && ![...happening, ...ahead].some((p) => p.date === date)) setPastOpen(true);
+    if (date && past.some((p) => coversDay(p, date)) && ![...happening, ...ahead].some((p) => coversDay(p, date))) setPastOpen(true);
   };
   useEffect(() => {
     if (!selectedDate) return;
     // After the month has folded away and the list is in its final place.
-    const t = window.setTimeout(() => listRef.current?.querySelector(`[data-date="${selectedDate}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
+    const t = window.setTimeout(() => listRef.current?.querySelector('[data-chosen]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
     return () => window.clearTimeout(t);
   }, [selectedDate]);
 
@@ -242,14 +243,14 @@ export function EventsPage({
   // Past and canceled events have nothing left to cancel.
   const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id) && (!currentFirst || eventPhase(p, now) !== 'past');
   const renderPlanCard = (p: PlanWithMeta) => (
-    <div key={p.id} data-date={p.date} className={`relative scroll-mt-24 ${p.date === selectedDate ? 'rounded-lg ring-2 ring-ring' : ''}`}>
+    <div key={p.id} data-date={p.date} data-chosen={selectedDate && coversDay(p, selectedDate) ? '' : undefined} className={`relative scroll-mt-24 ${selectedDate && coversDay(p, selectedDate) ? 'rounded-lg ring-2 ring-ring' : ''}`}>
       <EventCard
         compact
         hasAction={canCancel(p)}
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
-        // Under Today the date goes without saying.
+        // Under Today, and under Date to be decided, the date goes without saying.
         badge={happening.includes(p) ? 'Happening now' : p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
         tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
@@ -293,8 +294,8 @@ export function EventsPage({
     <div className="ux-page">
       <div className="mx-auto w-full">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
-        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).map((p) => p.date)} selected={selectedDate} onSelect={chooseDay} />
-        {selectedDate && ![...upcoming, ...canceled].some((p) => p.date === selectedDate) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
+        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).flatMap(datesOf)} selected={selectedDate} onSelect={chooseDay} />
+        {selectedDate && ![...upcoming, ...canceled].some((p) => coversDay(p, selectedDate)) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (

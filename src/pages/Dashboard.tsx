@@ -19,6 +19,7 @@ import {
   type SponsoredVenue,
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
+import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
 import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
@@ -27,6 +28,7 @@ import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
+import { ShowInDiscover } from '../components/ShowInDiscover';
 import { PrivateEvent } from '../components/PrivateEvent';
 import { SavePlanButton } from '../components/SavePlanButton';
 import { takePasswordPrompt } from '../lib/passwordPrompt';
@@ -36,7 +38,7 @@ import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
-import { isAllDay, isUntimed } from '../lib/allDay';
+import { eventStart, isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
 import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { AddToCalendar } from '../components/AddToCalendar';
@@ -46,7 +48,7 @@ import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { MdChecklist } from '../components/MdChecklist';
-import { endFor, fetchPlanExtras, saveChecklist, saveStopDays, shiftDays, shortDay, withDays, type ChecklistItem, type StopDays } from '../lib/mdPlanExtras';
+import { fetchPlanExtras, saveChecklist, type ChecklistItem } from '../lib/mdPlanExtras';
 import { QuokkaLoading } from '../components/Quokka';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
@@ -58,10 +60,8 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan, stopDates = false, checklistView,
+  onBack, onEditPlan, checklistView,
 }: {
-  /** MD's Settings, tracker 19: stops have their own days. */
-  stopDates?: boolean;
   /** MD's Settings, tracker 21: where the checklist shows; left out, there isn't one. */
   checklistView?: 'popup' | 'page';
   id: string;
@@ -90,10 +90,9 @@ export function DashboardPage({
   const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
   const [askPassword, setAskPassword] = useState(false);
   const linkShare = useTwoStepShare({ together: true });
-  // MD's Settings, trackers 19 and 21. Null until read, so something that couldn't be read is never overwritten.
-  const [days, setDays] = useState<StopDays | null>(null);
+  // MD's Settings, tracker 21. Not shown until read, so one that couldn't be read is never overwritten.
   const [checklist, setChecklist] = useState<ChecklistItem[] | null>(null);
-  const [extrasFailed, setExtrasFailed] = useState(false);
+  const [checklistState, setChecklistState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const checklistSaves = useRef(Promise.resolve());
   // Shown at once and saved one after another, so quick taps never undo each other. A failure shows what is really saved.
   const changeChecklist = (next: ChecklistItem[] | null): Promise<void> => {
@@ -102,22 +101,19 @@ export function DashboardPage({
     checklistSaves.current = saving.catch(() => undefined);
     return saving.catch(async (cause) => { await fetchPlanExtras(id).then((extras) => setChecklist(extras.checklist), () => {}); throw cause; });
   };
-  const wantsExtras = !!session && (stopDates || !!checklistView);
+  const wantsChecklist = !!session && !!checklistView;
   useEffect(() => {
-    setDays(null); setChecklist(null); setExtrasFailed(false);
-    if (!wantsExtras) return;
+    setChecklist(null); setChecklistState('loading');
+    if (!wantsChecklist) return;
     let active = true;
-    fetchPlanExtras(id).then((extras) => { if (active) { setDays(extras.days); setChecklist(extras.checklist); } }, () => { if (active) setExtrasFailed(true); });
+    fetchPlanExtras(id).then((extras) => { if (active) { setChecklist(extras.checklist); setChecklistState('ready'); } }, () => { if (active) setChecklistState('failed'); });
     return () => { active = false; };
-  }, [id, wantsExtras, reload]);
+  }, [id, wantsChecklist, reload]);
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
   // start the calendar export uses.
-  const dated = stopDates ? days : null;
-  // What the page shows: with days, in day order and without the times of stops that have none.
-  const shown: (Stop & { day?: string; no_time?: boolean })[] = dated && plan ? withDays(stops, dated, plan.date) : stops;
-  const event = plan ? planToCalendarEvent(plan, shown) : null;
+  const event = plan ? planToCalendarEvent(plan, stops) : null;
   const countdown = useCountdown(event ? event.start.toISOString() : '2099-01-01');
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const isOver = !!event && Date.now() >= event.end.getTime();
@@ -198,37 +194,36 @@ export function DashboardPage({
     }
     catch { setPlan(before); setPrivacyError('Could not change who can invite. Please try again.'); }
   };
+  const setShown = async (value: boolean) => {
+    setPrivacyError('');
+    const before = plan;
+    setPlan({ ...plan, show_to_friends: value });
+    try { setPlan(await updatePlan(plan.id, { show_to_friends: value })); }
+    catch { setPlan(before); setPrivacyError('Could not change what friends see. Please try again.'); }
+  };
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
     setInviteOpen(false);
-    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, shown) || shown[0]?.no_time ? null : shown[0]?.time }), url: getShareUrl(plan.id) });
+    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
   };
-  const allDay = isAllDay(plan, shown);
+  const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
   const undecided = isUndecided(plan);
-  const severalDays = new Set(shown.map((s) => s.day)).size > 1;
-  const navUrl = mapsDirectionsUrl(shown.map((s) => s.address), plan.location);
+  const dayStops = new Map<number, Stop[]>();
+  for (const s of stops) dayStops.set(s.day ?? 1, [...(dayStops.get(s.day ?? 1) ?? []), s]);
+  const trip = planDays(plan, stops) > 1 && stops.some((s) => (s.day ?? 1) > 1);
+  // A trip's stops don't fit on one route: each day has its own link.
+  const navUrl = trip ? null : mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
-  const saveOrder = async (next: Stop[], nextDays = dated, date = plan.date) => {
-    const ordered = (nextDays ? withDays(next, nextDays, date) : sortStopsForNight(next)).map((s, i) => ({ ...s, sort_order: i }));
+  const saveOrder = async (next: Stop[]) => {
+    const ordered = sortStopsForNight(next).map((s, i) => ({ ...s, sort_order: i }));
     setStops(ordered);
     if (canEdit && next.some((s, i) => s.id !== ordered[i]?.id)) await reorderStops(plan.id, ordered.map((s) => s.id)).catch(() => {});
   };
-  const keepDays = async (next: StopDays) => {
-    try { await saveStopDays(plan.id, next); } catch { throw new Error("Couldn't save the date. Check your internet and try again."); }
-    setDays(next);
-  };
-  const handleStopSaved = async (updated: Stop, when?: { date: string; noTime: boolean }) => {
-    const next = stops.map((s) => (s.id === updated.id ? updated : s));
-    if (!when || !dated) { void saveOrder(next); return; }
-    // On the first day it keeps no date of its own, so it follows the event if that moves.
-    const nextDays = { ...dated, [updated.id]: { date: when.date === plan.date ? undefined : when.date, noTime: when.noTime } };
-    await keepDays(nextDays);
-    const longer = endFor(plan.date, plan.end_date, plan.end_time, [when.date]);
-    if (longer) setPlan(await updatePlan(plan.id, longer));
-    await saveOrder(next, nextDays);
+  const handleStopSaved = (updated: Stop) => {
+    void saveOrder(stops.map((s) => (s.id === updated.id ? updated : s)));
   };
   // A quick way to drop a stop without opening Edit plan; a plan keeps at least one stop.
   const removeStop = async (stop: Stop) => {
@@ -250,20 +245,14 @@ export function DashboardPage({
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
         <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
         {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
-        {editingDetails ? <EventDetailsEditor plan={plan} stops={shown} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
-          onSaved={(r) => {
-            setPlan(r.plan); setEditingDetails(false);
-            // Moving the event moves its stops' days with it.
-            const moved = dated ? shiftDays(dated, plan.date, r.plan.date) : null;
-            if (moved && moved !== dated) void keepDays(moved).catch(() => setGuestError("The event moved, but its stops' dates didn't save. Check them in the itinerary."));
-            void saveOrder(r.stops, moved, r.plan.date);
-          }} /> :
+        {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
+          onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
         <div className="relative rounded-lg border border-border bg-card p-5">
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
           {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
-          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{shown[0]?.time && !shown[0].no_time ? formatTime(shown[0].time) : shown[0]?.no_time ? 'No set start time' : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
+          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
           {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}
@@ -271,6 +260,7 @@ export function DashboardPage({
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
+        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} onChange={(v) => void setShown(v)} /></div>}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
@@ -278,9 +268,9 @@ export function DashboardPage({
           <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
         </section>}
 
-        {checklistView && !extrasFailed && days && <MdChecklist items={checklist} view={checklistView} canEdit={canEdit}
+        {checklistView && checklistState === 'ready' && <MdChecklist items={checklist} view={checklistView} canEdit={canEdit}
           onSave={changeChecklist} />}
-        {wantsExtras && canEdit && extrasFailed && <p role="status" className="mt-4 text-small text-muted-foreground">{[stopDates && 'Dates for stops', checklistView && 'The checklist'].filter(Boolean).join(' and ')} couldn't load. Close this event and open it again.</p>}
+        {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
         {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -361,12 +351,19 @@ export function DashboardPage({
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
           <div className="space-y-3">
-            {shown.map((stop, i) => {
+            {stops.map((stop, n) => {
+              // Several days: a heading over each day's first stop, and its own numbers and directions.
+              const own = dayStops.get(stop.day ?? 1)!;
+              const i = trip ? own.indexOf(stop) : n;
+              const dayUrl = trip && i === 0 ? mapsDirectionsUrl(own.map((s) => s.address), null) : null;
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
-                  {severalDays && stop.day && stop.day !== shown[i - 1]?.day && <h3 className="mb-2 mt-4 text-subheading text-foreground">{undecided ? `Day ${Math.round((Date.parse(stop.day) - Date.parse(plan.date)) / 86_400_000) + 1}` : shortDay(stop.day)}</h3>}
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} when={stop.day && !undecided ? { date: stop.day, noTime: !!stop.no_time, min: plan.date } : undefined} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
+                  {trip && i === 0 && <div className={`mb-2 flex min-h-11 items-center justify-between gap-3 ${n ? 'mt-6' : ''}`}>
+                    <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, stop.day ?? 1)}</h3>
+                    {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
+                  </div>}
+                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
@@ -400,7 +397,7 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          {!undecided && <AddToCalendar plan={plan} stops={severalDays ? shown.map((s) => ({ ...s, name: `${s.name} (${shortDay(s.day!)})` })) : shown} tone="purple" />}
+          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
@@ -413,7 +410,7 @@ export function DashboardPage({
       {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id}
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
       {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} />}
-      {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={shown} allowInvite={canInviteInApp} />}
+      {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>
   );
 }

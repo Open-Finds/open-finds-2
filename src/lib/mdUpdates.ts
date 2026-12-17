@@ -5,11 +5,6 @@ export type MdUpdatePage = 'planner' | 'venues' | 'events' | 'settings' | 'home'
 export type MdUpdate = { id: string; feature: MdFeatureKey; title: string; page: MdUpdatePage; steps: string[] };
 
 export const MD_UPDATES: readonly MdUpdate[] = [
-  { id: '19-stop-dates', feature: 'stopDates', title: 'Dates and optional times for stops', page: 'planner', steps: [
-    'Start a plan, tap Saved venues and add two stops.',
-    'In Your itinerary, change the date of the second stop. Leave its time blank, or tick No set time.',
-    'Tap Create plan. The event page groups the stops by day.',
-    'Tap the pencil on a stop to change its date or time.'] },
   { id: '20-multi-filter', feature: 'multiFilter', title: 'Filter by several things at once', page: 'venues', steps: [
     'Tap the filter button beside the search box.',
     'Pick two types, or a type and a collection.',

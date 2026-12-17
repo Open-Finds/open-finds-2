@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Home, CalendarDays, Bookmark, Users, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, Compass, Settings, Zap, type LucideIcon } from 'lucide-react';
 import { drawDot, drawTrail, routeThrough } from '../lib/edgeTrail';
 import { EdgeCanvas, type Moment } from './EdgeCanvas';
 import { PlanIcon } from './PlanIcon';
@@ -19,11 +19,12 @@ const tabs: Tab[] = [
   { id: 'planner', label: 'Create plans', short: 'Create', Icon: PlanIcon },
 ];
 const extras: Tab[] = [
-  { id: 'friends', label: 'Friends', Icon: Users },
+  // Discover is the friends feed (founder, 17 Dec); its id stays 'friends' because old 'discover' links open the planner.
+  { id: 'friends', label: 'Discover', Icon: Compass },
   { id: 'settings', label: 'Settings', Icon: Settings },
 ];
 // Phones (founder, 11 Dec): every page on one arc that spins; the page you're on sits in the orange circle.
-// Pop Market and Discover join here later.
+// Pop Market joins here later.
 // Left to right, in the founder's order: Home starts in the middle, with three pages either side.
 const ORDER: TabId[] = ['friends', 'planner', 'events', 'home', 'quickfind', 'venues', 'settings'];
 /** Every page with its icon (MD's Settings, tracker 15, picks from these). */

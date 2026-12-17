@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AiSaveDialog } from './AiSaveDialog';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
+import type { PlanVenues } from './PlanVenuesDialog';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { LoginPage } from '../pages/Login';
 import { useAuth } from '../context/AuthContext';
@@ -45,10 +46,6 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     if (owner) dropPendingShare(link);
     else if (keepSignedOut) keepPendingShare({ link, sharedText: share.text, at: Date.now() });
   }, [link, owner, keepSignedOut, share.text]);
-  const openPlan = (venue: SharedVenue) => {
-    void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue }) })
-      .catch(() => setError('Could not open the planner. Try again.'));
-  };
   const planError = error && <p role="alert" className="fixed inset-x-4 top-8 z-[60] rounded-lg bg-card p-3">{error}</p>;
 
   useEffect(() => {
@@ -69,6 +66,12 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
       void back.then(handle => handle.remove()).catch(() => {});
     };
   }, []);
+
+  // The planner is in the app itself, so the venues are handed over to it.
+  const openPlan: PlanVenues = (venue, more) => {
+    void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue, ...(more?.length ? { more } : {}) }) })
+      .catch(() => setError('Could not open the planner. Try again.'));
+  };
 
   // Screenshots instead of a link: their own screen (the link flow below is unchanged).
   if (!link && share.images && owner && !loading) return <>
@@ -122,7 +125,7 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
 }
 
 export function PendingAndroidSharePlan({ owner, onPlan, onOpenPlan }: {
-  owner: string; onPlan: (venue: SharedVenue) => void; onOpenPlan?: (planId: string) => void;
+  owner: string; onPlan: PlanVenues; onOpenPlan?: (planId: string) => void;
 }) {
   const handler = useRef({ onPlan, onOpenPlan });
   handler.current = { onPlan, onOpenPlan };
@@ -133,8 +136,9 @@ export function PendingAndroidSharePlan({ owner, onPlan, onOpenPlan }: {
       if (!active || !value) return;
       const plan = JSON.parse(value);
       if (plan.owner !== owner) return;
+      const usable = (v?: SharedVenue) => !!v?.name && !!v.address;
       if (typeof plan.planId === 'string') handler.current.onOpenPlan?.(plan.planId);
-      else if (plan.venue?.name && plan.venue?.address) handler.current.onPlan(plan.venue);
+      else if (usable(plan.venue)) handler.current.onPlan(plan.venue, Array.isArray(plan.more) ? plan.more.filter(usable) : undefined);
     };
     const listener = nativeShare.addListener('plan', () => { void read().catch(() => {}); });
     void listener.then(() => { if (active) return read(); }).catch(() => {});

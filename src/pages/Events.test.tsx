@@ -143,9 +143,9 @@ it("MD's Settings, tracker 14: what's on now is at the top and only ended events
   expect(now.queryByText('Next year')).toBeNull();
   expect(screen.getByRole('button', { name: /Past & canceled \(1\)/ })).toBeInTheDocument();
   unmount();
-  // Switched off, the page is as it was for everyone else.
+  // Switched off, the page is as it is for everyone else: an event over several days is past only after its last day.
   render(<EventsPage onOpenPlan={vi.fn()} />);
-  expect(await screen.findByRole('button', { name: /Past & canceled \(2\)/ })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /Past & canceled \(1\)/ })).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Happening now' })).toBeNull();
 });
 

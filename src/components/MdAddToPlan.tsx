@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarPlus, Plus } from 'lucide-react';
 import { Button } from './ui/button';
-import { addVenueToPlan, plansToJoin } from '../lib/addToPlan';
+import { addVenueToPlan, plansToJoin } from '../lib/mdAddToPlan';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import type { Plan } from '../lib/supabase';
