@@ -126,6 +126,8 @@ function AppInner() {
   const [pendingPlannerVenue, setPendingPlannerVenue] = useState<PlannerVenue>();
   const [openSave, setOpenSave] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
+  /** Rises when the menu is tapped for the page they're already on: that page goes back to its first screen. */
+  const [startOver, setStartOver] = useState(0);
   /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
   const [leaveAiSave, setLeaveAiSave] = useState(0);
   // Quick Find's See more: Saved opens with this search filled in, once.
@@ -328,6 +330,11 @@ function AppInner() {
     setShowNotifications(false);
     setSlideDir(v === 'home' ? 'right' : 'left');
     setView(v);
+    if (v === view) {
+      setStartOver((n) => n + 1);
+      setOpenSave(false);
+      setSavedSearch(null);
+    }
     if (v === 'planner' && view !== 'planner') {
       setPlannerMode(undefined);
       setPlannerDate(undefined);
@@ -396,10 +403,10 @@ function AppInner() {
     onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
-    onQuickFind: () => setQuickFind(true),
+    onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
     quickFindOpen: quickFind,
     guard: <>
-      <QuickFind open={quickFind} onClose={() => setQuickFind(false)} userId={session?.user.id}
+      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
@@ -496,7 +503,8 @@ function AppInner() {
       {!tourActive && !incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
       {!tourActive && <PendingVenuePlan onPlan={planFromShare} />}
       {!tourActive && Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
-      <div key={view === 'home' ? `home-${homeResetKey}` : view} className={`animate-slide-${slideDir}`}>
+      {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
+      <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
             onEvents={() => switchView('events')}
@@ -504,7 +512,7 @@ function AppInner() {
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
-            date={view === 'discover' ? undefined : plannerDate} onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
+            date={view === 'discover' ? undefined : plannerDate} startOver={startOver} onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' ? (
