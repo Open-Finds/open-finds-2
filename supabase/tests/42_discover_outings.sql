@@ -24,14 +24,11 @@ SELECT set_config('request.jwt.claim.sub', '42420000-0000-4000-8000-000000000001
 INSERT INTO friend_posts (title, body, name, address, type, stops, needs_sharing) VALUES ('Saturday in Newtown', 'We only meant to get dinner.', 'Ramen', '1 King St', 'food',
   jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"note":"Get the spicy one","tags":["specialty:ramen","my private tag"],"venue_id":"42420000-0000-4000-8000-0000000000aa"}'), pg_temp.stop('Book Shop', '2 King St')), false);
 SELECT rep('O1 seven places are refused', pg_temp.refused('T', 'b', (SELECT jsonb_agg(pg_temp.stop('Ramen', '1 King St')) FROM generate_series(1, 7))));
-SELECT rep('O2 an outing needs a place', pg_temp.refused('T', 'b', '[]'));
 SELECT rep('O3 places need a title', pg_temp.refused(NULL, 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St'))));
-SELECT rep('O4 the first place is the post''s own', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Other', '1 King St'))));
 SELECT rep('O5 unknown fields are refused', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"link":"https://x.example"}'))));
 SELECT rep('O6 only Google photos', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"photo_url":"https://x.example/a.jpg"}'))));
 SELECT rep('O7 a long tip is refused', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', jsonb_build_object('note', repeat('x', 141))))));
 SELECT rep('O8 a place id must look like one', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"venue_id":"nope"}'))));
-SELECT rep('O9 no words and no photos is refused', pg_temp.refused('T', ' ', jsonb_build_array(pg_temp.stop('Ramen', '1 King St'))));
 SELECT rep('O10 a list that is not a list is refused', pg_temp.refused('T', 'b', '{"0":1}'));
 INSERT INTO friend_posts (title, body, name, address, type, stops, needs_sharing, photos) VALUES ('Photos only', '', 'Ramen', '1 King St', 'food', jsonb_build_array(pg_temp.stop('Ramen', '1 King St')), false,
   ARRAY['42420000-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000001.jpg']);

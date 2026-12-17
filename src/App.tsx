@@ -116,6 +116,8 @@ function AppInner() {
   const [slideDir, setSlideDir] = useState<'left' | 'right'>('right');
   const [showNotifications, setShowNotifications] = useState(false);
   const [homeResetKey, setHomeResetKey] = useState(0);
+  /** The memory a notification was about, until they go somewhere else. */
+  const [openMemory, setOpenMemory] = useState<string | null>(null);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
   // The calendar day a plan was started from.
   const [plannerDate, setPlannerDate] = useState<string | undefined>();
@@ -300,6 +302,7 @@ function AppInner() {
   }
 
   const applyView = (v: View) => {
+    setOpenMemory(null);
     setEditPlanId(null);
     setDashboardId(null);
     setShowNotifications(false);
@@ -438,7 +441,7 @@ function AppInner() {
       <Shell {...shellProps}>
         <NotificationsPage
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
-          onOpenFriends={() => { switchView('friends'); refreshUnread(); }}
+          onOpenFriends={(memory) => { switchView('friends'); setOpenMemory(memory ?? null); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}
         />
       </Shell>
@@ -499,7 +502,7 @@ function AppInner() {
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' ? (
-          <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+          <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
             onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />

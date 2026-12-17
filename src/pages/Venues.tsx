@@ -795,7 +795,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               </span>
             )}
             {openCollection.user_id === myId ? (
-              <button onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
+              <button data-tip="share-collection" onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
                 <Share2 size={16} /> Share
               </button>
             ) : (

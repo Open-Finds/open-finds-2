@@ -25,6 +25,7 @@ export const TIPS: Record<TipPage, Tip[]> = {
     { id: 'select', text: 'Choose several places, then turn them into one plan.' },
     { id: 'add-to-plan', text: 'Pick up to six for one day, then tap here for a new or upcoming plan.' },
     { id: 'collections', text: 'Group places, like date nights or a trip.' },
+    { id: 'share-collection', text: 'Share this collection, and friends can add places to it too.' },
   ],
   quickfind: [
     { id: 'categories', text: 'Tap a category for a saved spot and a new one nearby.' },
@@ -59,7 +60,8 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['Save Venues', 'Paste a link, pick screenshots, or type a place in.'],
     ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
     ['List button beside the filter', 'Choose several places and add them to one plan.'],
-    ['Collections', 'Group places, and share a group with friends.'],
+    ['Collections', 'Group places, like date nights or a trip.'],
+    ['Share, in a collection', 'Add friends, and everyone in it can add places.'],
     ['Plan from this collection', 'Open a collection to plan with only its places.'],
     ['Mark visited', 'Open a place to tick it off.'],
   ] },
@@ -83,10 +85,13 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['New', 'Start a plan.'],
   ] },
   { title: 'Discover', page: 'friends', lines: [
-    ['Friends', 'Add friends and answer requests.'],
-    ['Groups, under Friends', 'Share a collection with friends, and everyone in it can add places.'],
-    ['Share an outing', 'Photos, a few words and up to six places you went.'],
-    ['An outing', 'Open it to see each place, save them all, or plan the same day out.'],
+    ['Person with a plus', 'Add friends and answer requests.'],
+    ['Make a memory', 'An album of photos, short videos and places you went.'],
+    ['Who was there?', 'Add friends to an album, and they can add to it too.'],
+    ['My memories', 'Every album you made or were added to.'],
+    ['Show to all my friends', 'Off, only the people in the album see it.'],
+    ['Save all and Plan this', 'Keep the places in an album, or plan the same day out.'],
+    ["A friend's plan", 'Open it to see where they are going, and ask to join.'],
     ['Heart and speech bubble', "Like a friend's post, or comment on it."],
     ['Save and Plan It', "Keep a friend's place, or plan a visit."],
   ] },
@@ -94,14 +99,11 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['Pencil', 'Change the date and time.'],
     ['Co-host', 'Let up to five friends help run it.'],
     ['Private event', 'Only people you invite, or give the password to, can see it.'],
-    ['Show friends in Discover', 'Let friends see the name and day of a public plan.'],
+    ['Show friends in Discover', 'Friends see the day and places of a public plan, and can ask to join.'],
     ['Invite friends', 'Invite people who use the app.'],
     ['Share your plan', 'Send a link; friends can RSVP without the app.'],
   ] },
 ];
-
-/** The hint about Groups, inside the Friends window (GroupsHint). */
-export const GROUPS_TIP = 'groups';
 
 /** Kept with the seen tips when someone turns them all off. */
 export const TIPS_OFF = 'off';
@@ -117,6 +119,6 @@ export function seenTips(user: { id: string; user_metadata?: Record<string, unkn
 }
 
 export function keepSeenTips(userId: string, seen: Set<string>) {
-  // Added to what is there: the Friends window and the page tips each keep their own.
+  // Added to what is there: another phone or tab may have kept more.
   try { localStorage.setItem(key(userId), JSON.stringify([...new Set([...seenTips({ id: userId }), ...seen])])); } catch { /* no storage */ }
 }

@@ -1,9 +1,9 @@
-import type { FriendActivity, OutingStop, SavedVenue } from './supabase';
+import type { FriendActivity, MemoryStop, SavedVenue } from './supabase';
 import { suburbOf } from './venuePage';
 
 const DAY = 86_400_000;
 const key = (v: { name: string; address: string }) => `${v.name.trim().toLowerCase()}|${v.address.trim().toLowerCase()}`;
-export const isOuting = (item: FriendActivity) => !!item.title && !!item.stops?.length;
+export const isMemory = (item: FriendActivity) => !!item.title;
 
 /** "Today", "Yesterday", "3 days ago", then "3 October" (with the year when it isn't this one). */
 export function activityDay(iso: string, now = new Date()): string {
@@ -32,32 +32,41 @@ export function groupFeed(items: FriendActivity[]): FriendActivity[][] {
   return runs.flatMap((run) => (run.length >= 3 ? [run] : run.map((item) => [item])));
 }
 
-/** Sharing an outing marks its places visited: those visits are already told by the outing. */
+/** Making a memory marks its places visited: those visits are already told by the memory. */
 export function withoutRepeats(items: FriendActivity[]): FriendActivity[] {
-  const told = new Set(items.filter(isOuting).flatMap((o) => o.stops!.map((s) => `${o.user_id}|${key(s)}`)));
+  const told = new Set(items.filter(isMemory).flatMap((o) => (o.stops ?? []).map((s) => `${o.user_id}|${key(s)}`)));
   return items.filter((i) => (i.kind !== 'saved' && i.kind !== 'visited') || !told.has(`${i.user_id}|${key(i)}`));
 }
 
-/** The newest outing of each friend from the last two weeks. Not my own. */
-export function outLately(items: FriendActivity[], now = Date.now()): FriendActivity[] {
-  const seen = new Set<string>();
-  return items.filter((i) => {
-    if (!isOuting(i) || i.is_own || seen.has(i.user_id) || now - new Date(i.happened_at).getTime() > 14 * DAY) return false;
-    seen.add(i.user_id);
-    return true;
-  });
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const videosIn = (item: FriendActivity) => (item.album ?? []).filter((p) => !p.photo.endsWith('.jpg')).length;
+/** What a memory wears on its cover: its first photo, or else its first video. */
+export const memoryCover = (item: FriendActivity): string[] => [item.photos?.[0] ?? item.album?.[0]?.photo].filter((name): name is string => !!name);
+/** "7 photos · 1 video · 3 places" */
+export const memoryContents = (item: FriendActivity) => [item.photos?.length && count(item.photos.length, 'photo'), videosIn(item) && count(videosIn(item), 'video'), item.stops?.length && count(item.stops.length, 'place')].filter(Boolean).join(' · ') || 'Nothing in it yet';
+/** Without photos of its own, a memory wears a photo of one of its places. */
+export const memoryPlacePhoto = (item: FriendActivity) => item.stops?.find((s) => s.photo_url)?.photo_url ?? null;
+/** Everyone in it, whoever made it first, and me last as "you". */
+export function everyoneIn(item: FriendActivity, me: string): { id: string; name: string }[] {
+  const all = [{ id: item.user_id, name: item.display_name }, ...(item.people ?? [])];
+  return [...all.filter((p) => p.id !== me), ...all.filter((p) => p.id === me).map((p) => ({ ...p, name: 'You' }))];
+}
+/** "Mia, Jordan and you" */
+export function nameList(people: { name: string }[]): string {
+  const names = people.map((p, i) => p.name === 'You' && i > 0 ? 'you' : p.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '';
 }
 
-/** "Saturday in Newtown": what an outing is called when someone leaves the name empty. */
-export function outingName(place?: { address: string }, now = new Date()): string {
+/** "Saturday in Newtown": what a memory is called when someone leaves the name empty. */
+export function memoryName(place?: { address: string }, now = new Date()): string {
   const day = now.toLocaleDateString('en-AU', { weekday: 'long' });
   const suburb = place ? suburbOf(place.address).split(',')[0] : '';
   return (suburb && !/\d/.test(suburb) ? `${day} in ${suburb}` : `${day} out`).slice(0, 80);
 }
 
-/** One place of an outing, for the venue page. */
-export function stopVenue(outing: FriendActivity, stop: OutingStop): SavedVenue {
-  return activityVenue({ ...outing, item_id: `${outing.item_id}:${outing.stops!.indexOf(stop)}`, place_id: stop.place_id, name: stop.name, address: stop.address,
+/** One place of a memory, for the venue page. */
+export function stopVenue(memory: FriendActivity, stop: MemoryStop): SavedVenue {
+  return activityVenue({ ...memory, item_id: `${memory.item_id}:${stop.id}`, place_id: stop.place_id, name: stop.name, address: stop.address,
     type: stop.type, lat: stop.lat, lon: stop.lon, tags: stop.tags, photo_url: stop.photo_url });
 }
 
