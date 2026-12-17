@@ -85,7 +85,8 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
   { title: 'Discover', page: 'friends', lines: [
     ['Friends', 'Add friends and answer requests.'],
     ['Groups, under Friends', 'Share a collection with friends, and everyone in it can add places.'],
-    ['Post', "Tell friends about a place you've been, with photos."],
+    ['Share an outing', 'Photos, a few words and up to six places you went.'],
+    ['An outing', 'Open it to see each place, save them all, or plan the same day out.'],
     ['Heart and speech bubble', "Like a friend's post, or comment on it."],
     ['Save and Plan It', "Keep a friend's place, or plan a visit."],
   ] },
