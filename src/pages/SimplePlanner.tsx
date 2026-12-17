@@ -97,7 +97,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [own, setOwn] = useState({ name: '', address: '' });
   // A home address shouldn't be open to anyone with the link, so a plan with an own place starts private.
   const [ownPublic, setOwnPublic] = useState(false);
-  const [showFriends, setShowFriends] = useState(true);
+  // Off until chosen, so a plan's name never spoils a surprise (founder, 17 Dec).
+  const [showFriends, setShowFriends] = useState(false);
   const [infoSupported, setInfoSupported] = useState(false);
   useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
   const [saved, setSaved] = useState<SavedVenue[]>([]);
