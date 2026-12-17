@@ -50,7 +50,7 @@ beforeEach(() => {
   mocks.locate.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
 });
 
-const page = () => render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} />);
+const page = () => render(<VenuesPage onSaveLink={vi.fn()} onPlanShared={vi.fn()} saveVersion={0} />);
 // The venue buttons only, not each row's Edit and Remove.
 const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
   .filter((b) => !/^(Edit|Remove) /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');

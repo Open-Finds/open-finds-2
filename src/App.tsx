@@ -443,7 +443,7 @@ function AppInner() {
       {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
       <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} />
       <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
-        onSaveLink={() => { switchView('venues'); setOpenSave(true); }} onCreatePlan={() => startPlanner()}
+        onSaveLink={() => { switchView('venues'); setOpenSave(true); }} onCreatePlan={() => startPlanner()} onPlan={planFromShare}
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
@@ -564,7 +564,7 @@ function AppInner() {
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')} />
         ) : (
-          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlanShared={planFromShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}

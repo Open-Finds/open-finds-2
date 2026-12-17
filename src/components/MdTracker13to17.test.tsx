@@ -136,10 +136,10 @@ describe('tracker 13: collections on every save', () => {
     let finish!: (rows: object[]) => void;
     data.read.mockReturnValue(new Promise(done => { finish = done; }));
     data.insertSavedVenue.mockResolvedValue({ ...venue, id: 'saved-1' });
-    render(<ScreenshotSaveDialog count={1} loadImages={async () => ['x']} onClose={vi.fn()} />);
+    render(<ScreenshotSaveDialog count={1} loadImages={async () => ['x']} onClose={vi.fn()} onPlan={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }));
     await act(async () => { finish([{ venue, verified: true }]); });
-    fireEvent.click(await screen.findByRole('button', { name: 'Save selected (1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save Venue' }));
     await waitFor(() => expect(data.addVenueToCollection).toHaveBeenCalledWith('c1', 'saved-1'));
   });
 });

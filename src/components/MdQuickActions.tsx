@@ -13,7 +13,7 @@ import { endFields } from '../lib/eventTiming';
 import { getShareUrl } from '../lib/invite';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { localDate } from '../lib/planner';
-import { sendRecommendationMessage, saveSharedVenue } from '../lib/aiSave';
+import { sendRecommendationMessage, saveSharedVenue, type SharedVenue } from '../lib/aiSave';
 import { searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
 import { attemptIdFor } from '../lib/attemptId';
@@ -34,11 +34,13 @@ const niceTime = (start: string, end: string) => [start && formatTime(start), en
  * MD's Settings, tracker 8: the middle button. `request` rises each time it is pressed; with one action ticked it opens that
  * action, with several it shows a menu. Quick Find, saving a link and the planner belong to the app, so they are handed back.
  */
-export function MdQuickActions({ request, onQuickFind, onSaveLink, onCreatePlan, onOpenPlan, onSaved }: {
+export function MdQuickActions({ request, onQuickFind, onSaveLink, onCreatePlan, onPlan, onOpenPlan, onSaved }: {
   request: number;
   onQuickFind: () => void;
   onSaveLink: () => void;
   onCreatePlan: () => void;
+  /** Create Plan with a venue read from screenshots, saved or not. */
+  onPlan: (venue: SharedVenue) => void;
   onOpenPlan: (planId: string) => void;
   onSaved: () => void;
 }) {
@@ -103,7 +105,8 @@ export function MdQuickActions({ request, onQuickFind, onSaveLink, onCreatePlan,
         </div>
       </DialogContent>
     </Dialog>
-    {shots && <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={() => setShots(undefined)} onSaved={onSaved} />}
+    {shots && <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={() => setShots(undefined)} onSaved={onSaved}
+      onPlan={venue => { setShots(undefined); onPlan(venue); }} />}
     {paste && <PasteTextDialog onClose={() => setPaste(false)} onSaved={onSaved}
       onPlan={details => { setPaste(false); setEvent(details); }} />}
     {event && <QuickEventDialog initial={event} onClose={() => setEvent(null)} onOpenPlan={id => { setEvent(null); onOpenPlan(id); }} />}

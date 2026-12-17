@@ -45,6 +45,11 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     if (owner) dropPendingShare(link);
     else if (keepSignedOut) keepPendingShare({ link, sharedText: share.text, at: Date.now() });
   }, [link, owner, keepSignedOut, share.text]);
+  const openPlan = (venue: SharedVenue) => {
+    void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue }) })
+      .catch(() => setError('Could not open the planner. Try again.'));
+  };
+  const planError = error && <p role="alert" className="fixed inset-x-4 top-8 z-[60] rounded-lg bg-card p-3">{error}</p>;
 
   useEffect(() => {
     let active = true;
@@ -66,15 +71,17 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
   }, []);
 
   // Screenshots instead of a link: their own screen (the link flow below is unchanged).
-  if (!link && share.images && owner && !loading) return <ScreenshotSaveDialog key={share.id + ':' + owner} count={share.images}
-    loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} closeRequest={closeRequest}
+  if (!link && share.images && owner && !loading) return <>
+    {planError}
+    <ScreenshotSaveDialog key={share.id + ':' + owner} count={share.images}
+    loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} onPlan={openPlan} closeRequest={closeRequest}
     onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
     onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
-    onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }}
-    onPlan={venue => { void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue }) }).catch(() => {}); }} />;
+    onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }} />
+  </>;
 
   if (link && owner && !loading) return <>
-    {error && <p role="alert" className="fixed inset-x-4 top-8 z-[60] rounded-lg bg-card p-3">{error}</p>}
+    {planError}
     <AiSaveDialog key={share.id + ':' + owner} compact link={link} sharedText={share.text} onClose={dismiss} closeRequest={closeRequest}
       onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
       onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
@@ -98,10 +105,7 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
         void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, planId }) })
           .catch(() => setError('Could not open the plan. Find it under Events.'));
       }}
-      onPlan={venue => {
-        void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, venue }) })
-          .catch(() => setError('Could not open the planner. Try again.'));
-      }}
+      onPlan={openPlan}
     />
   </>;
 
