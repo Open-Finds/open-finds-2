@@ -39,7 +39,7 @@ import {
   type VenueType,
   type Collection,
 } from '../lib/supabase';
-import { sourceUrl } from '../lib/aiSave';
+import { sourceUrl, type SharedVenue } from '../lib/aiSave';
 import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
 import { SavedVenueCard } from '../components/SavedVenueCard';
@@ -58,11 +58,13 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanShared, onPlanCollection, unreadCount, onNotifications }: {
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
-  sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+  sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void;
+  /** Create Plan with a venue read from screenshots, which may not be saved. */
+  onPlanShared: (venue: SharedVenue) => void; onPlanCollection?: (id: string) => void;
   unreadCount?: number; onNotifications?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
@@ -617,7 +619,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                   >
                     <Sparkles size={18} />Save Venues
                   </button>
-                  <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()} />
+                  <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()}
+                    onPlan={venue => { setShowAddForm(false); onPlanShared(venue); }} />
                 </div>
 
                 <div className="border-t border-border pt-4">

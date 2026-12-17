@@ -520,7 +520,7 @@ function AppInner() {
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')} />
         ) : (
-          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlanShared={planFromShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}
