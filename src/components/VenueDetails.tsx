@@ -22,6 +22,7 @@ import { BrandWordmark } from './BrandWordmark';
 import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
 import { SaveVenueSheet } from './SaveVenueSheet';
+import { AddToPlanDialog } from './AddToPlanDialog';
 import type { VenueAction } from '../lib/pendingVenue';
 import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
@@ -111,7 +112,9 @@ export function VenueDetails({
 
   // Back to the top when moving to another venue from "You might also like".
   useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setRateError(false); setShared(false); setCopied(null); setEditing(false); }, [venue.id]);
-  const plan = () => (signedIn ? onPlan() : onLoginRequired?.('plan'));
+  // A new plan, or one you already have (founder, 17 Dec).
+  const [planning, setPlanning] = useState(false);
+  const plan = () => (signedIn ? setPlanning(true) : onLoginRequired?.('plan'));
   const startSave = () => (signedIn ? setSaveOpen(true) : onLoginRequired?.('save'));
 
   // The bottom bar repeats the main actions once they have scrolled away.
@@ -292,6 +295,7 @@ export function VenueDetails({
             </div></DialogContent>
           </Dialog>}
           {owned && onDeleted && <RemoveVenueDialog venue={removing ? venue : null} onOpenChange={setRemoving} onRemoved={(id) => { setRemoving(false); onDeleted(id); }} />}
+          {planning && <AddToPlanDialog venues={[venue]} onClose={() => setPlanning(false)} onNewPlan={() => { setPlanning(false); onPlan(); }} onViewPlan={onClose} />}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}

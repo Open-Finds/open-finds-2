@@ -1,6 +1,6 @@
 import { BrandLogo } from './BrandLogo';
 import { useState } from 'react';
-import { Home, CalendarDays, Bookmark, Settings, Users } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, Settings, Compass } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,7 @@ const TABS: { view: View; label: string; icon: typeof Home }[] = [
   { view: 'home', label: 'Home', icon: Home },
   { view: 'events', label: 'Events', icon: CalendarDays },
   { view: 'venues', label: 'My Venues', icon: Bookmark },
-  { view: 'friends', label: 'Friends', icon: Users },
+  { view: 'friends', label: 'Discover', icon: Compass },
   { view: 'settings', label: 'Settings', icon: Settings },
 ];
 
