@@ -61,9 +61,10 @@ export async function loadEvent(id) {
   if (!data) return { error: { status: 404, message: 'Event not found' } };
   if (data.private || !data.plan) return { event: { private: true }, staging, origin };
   const stops = Array.isArray(data.stops) ? data.stops : [];
-  // An all-day event (every stop at 00:00, ending 23:59; see src/lib/allDay.ts) has no time to show.
-  const allDay = data.plan.end_time?.startsWith('23:59') && stops.every((s) => s.time?.startsWith('00:00'));
-  return { event: { private: false, plan: data.plan, time: allDay ? null : stops[0]?.time ?? null }, staging, origin };
+  // The event's own start; older events only have their first stop's time. Same rules as src/lib/allDay.ts.
+  const start = data.plan.start_time ?? stops[0]?.time ?? null;
+  const allDay = data.plan.end_time?.startsWith('23:59') && (data.plan.start_time ? [start] : stops.map((s) => s.time)).every((t) => t?.startsWith('00:00'));
+  return { event: { private: false, plan: data.plan, time: allDay ? null : start }, staging, origin };
 }
 
 /**

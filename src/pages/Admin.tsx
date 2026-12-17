@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AppSelect } from '../components/ui/select';
 import { PartnerForm } from '../components/PartnerForm';
 import { AiSaveResultsPanel } from '../components/AiSaveResultsPanel';
+import { PostReportsPanel } from '../components/PostReportsPanel';
 import { MyVenuesPage } from './MyVenues';
 import { Badge, Figure, RatingLine, Stat, StatusBadge } from '../components/PartnerBits';
 import { money } from '../lib/partners';
@@ -24,13 +25,14 @@ import { TypeTag } from '../components/CategoryChips';
 import { cn } from '../lib/utils';
 import { QuokkaLoading } from '../components/Quokka';
 
-type Tab = 'overview' | 'approvals' | 'venues' | 'team' | 'results';
+type Tab = 'overview' | 'approvals' | 'venues' | 'team' | 'results' | 'reports';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'approvals', label: 'Approvals' },
   { key: 'venues', label: 'Venues' },
   { key: 'team', label: 'Team' },
   { key: 'results', label: 'AI Save results' },
+  { key: 'reports', label: 'Reported posts' },
 ];
 const goTab = (t: Tab) => navigate(t === 'overview' ? '/admin' : `/admin/${t}`);
 
@@ -59,7 +61,7 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
   const isAdmin = role === 'admin';
   const canManage = isManagerRole(role);
   // The AI Save results are for admins only (the database enforces it too).
-  const tabs = TABS.filter((t) => t.key !== 'results' || isAdmin);
+  const tabs = TABS.filter((t) => (t.key !== 'results' && t.key !== 'reports') || isAdmin);
   const tab: Tab = tabs.some((t) => t.key === tabParam) ? (tabParam as Tab) : 'overview';
 
   const [partners, setPartners] = useState<AdminPartner[]>([]);
@@ -195,6 +197,8 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
               />
             ) : tab === 'results' ? (
               <AiSaveResultsPanel />
+            ) : tab === 'reports' ? (
+              <PostReportsPanel />
             ) : (
               <TeamTab team={team} payouts={payouts} isAdmin={isAdmin} onChanged={load} />
             )}

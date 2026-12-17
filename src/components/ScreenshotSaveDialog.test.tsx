@@ -169,3 +169,12 @@ it('offers Create Plan on each venue in a list, before and after saving, when it
   fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Alpha' }));
   expect(mocks.plan).toHaveBeenCalledTimes(2);
 });
+
+it('offers Create Plan for the confirmed venues, like quick save from a link (founder, 17 Dec)', async () => {
+  mocks.read.mockResolvedValue([row('Alpha', '1 King St', true), row('Beta', '2 King St', true), row('Gamma', '', false)]);
+  const onPlan = vi.fn();
+  await act(async () => { render(<ScreenshotSaveDialog count={1} loadImages={async () => images} onClose={vi.fn()} onPlan={onPlan} />); });
+  fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+  expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Alpha' }), [expect.objectContaining({ name: 'Beta' })]);
+});

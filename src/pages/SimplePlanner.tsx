@@ -2,11 +2,11 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageTitle } from '../components/PageTitle';
-import { CalendarDays, Check, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
-import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchEventInfoSupport, hasPremium, type SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey, minutesAfter,
+import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidate, venueKey,
   readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace, type PlannerDraft, type PlannerVenue, type PlannerMode, type Category, type DraftStop, type PlanDetails } from '../lib/planner';
 import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { CategoryChips, CategoryIcon, CategoryTag } from '../components/CategoryChips';
@@ -23,11 +23,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { EventInfoField } from '../components/EventInfoField';
 import { OwnPlaceForm } from '../components/OwnPlaceForm';
 import { PrivacySwitch } from '../components/PrivacySwitch';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DaysField, DayTabs, MoveDayDialog, StopsWanted } from '../components/TripDays';
+import { FindPlacesDialog } from '../components/FindPlacesDialog';
+import { addDays, dayHeading, planDays } from '../lib/planDays';
+import { allDays, DEFAULT_WANT, mixTotal, moveToDay, openDay, openDayOf, randomiseDays, sameMixEveryDay, setDayCount, setDays, stopTotal } from '../lib/trip';
+import { NO_DATE } from '../lib/noDate';
+import { ShowInDiscover } from '../components/ShowInDiscover';
 import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { PlanDetailsFields } from '../components/PlanDetailsFields';
 import { WhenDialog, type When } from '../components/WhenDialog';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails, whenSummary } from '../lib/planDetails';
-import { ALL_DAY_END, ALL_DAY_START } from '../lib/allDay';
+import { ALL_DAY_END, ALL_DAY_START, eventStart, isUntimed } from '../lib/allDay';
 import { QuokkaLoading } from '../components/Quokka';
 
 /**
@@ -41,13 +48,14 @@ import { QuokkaLoading } from '../components/Quokka';
  * Saved venues: tap venues to add them. The switch at the top stays, in case
  * they change their mind. Create plan saves it straight away and opens the
  * itinerary page, with no separate Finalise page (founder, 8 Dec).
+ * Several days (founder, 17 Dec): the same page for the day that's open, with a
+ * button for each day, and Randomise for that day or all of them. See trip.ts.
  * Editing a plan (the pencil on the itinerary page) opens here too, with its
  * stops already in (founder, 7 Dec).
  */
 type Way = 'random' | 'saved' | 'own';
 const MAX_STOPS = 6;
 const PAGE = 10;
-const GAP_MINUTES = 90;
 // Random night's starting place and travel limit, remembered on this phone.
 const startKey = (owner: string) => `unsaved:random-night-start:${owner}`;
 function readStart(owner: string): { place: string; minutes: number; located?: boolean } {
@@ -58,13 +66,19 @@ function readStart(owner: string): { place: string; minutes: number; located?: b
 function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, mode?: PlannerMode): PlannerDraft {
   let d = readPlannerDraft(owner);
   // A fresh plan starts on Random night; an unfinished one keeps its way of picking.
-  const unfinished = d.stops.length > 0 || (d.mode === 'own' && !!d.eventInfo?.trim());
+  const unfinished = stopTotal(allDays(d)) > 0 || (d.mode === 'own' && !!d.eventInfo?.trim());
   // Only Own place shows the name and date, so a fresh plan must not carry over ones typed for an earlier plan.
-  if (!unfinished) d = { ...d, details: undefined, name: '' };
+  if (!unfinished) d = { ...setDayCount(d, 1), details: undefined, name: '' };
   if ((d.mode !== 'random' && d.mode !== 'saved' && d.mode !== 'own') || !unfinished) d = { ...d, mode: 'random' };
   if (mode === 'random' || mode === 'saved') d = { ...d, mode };
   if (seed.length || collectionId) d = { ...d, mode: 'saved' };
-  for (const venue of seed) d = plannerReducer(d, { type: 'add', venue });
+  // More than fit on one day: spread over as many days as they need.
+  if (seed.length > MAX_STOPS) d = setDayCount(d, Math.max(allDays(d).length, Math.ceil(seed.length / MAX_STOPS)));
+  for (const venue of seed) {
+    if (d.stops.length >= MAX_STOPS && d.days) { const room = allDays(d).findIndex((x) => x.stops.length < MAX_STOPS); if (room >= 0) d = openDay(d, room); }
+    d = plannerReducer(d, { type: 'add', venue });
+  }
+  if (seed.length > MAX_STOPS) d = openDay(d, 0);
   return d;
 }
 
@@ -83,14 +97,27 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [own, setOwn] = useState({ name: '', address: '' });
   // A home address shouldn't be open to anyone with the link, so a plan with an own place starts private.
   const [ownPublic, setOwnPublic] = useState(false);
+  const [showFriends, setShowFriends] = useState(true);
   const [infoSupported, setInfoSupported] = useState(false);
   useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
   const [saved, setSaved] = useState<SavedVenue[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingPlan, setLoadingPlan] = useState(!!editPlanId);
-  // The plan's start time when opened: unchanged, its stops keep the times set on the itinerary page.
-  const originalStart = useRef('');
+  // The times chosen on the itinerary page. They belong to the stop, not to its place in the list.
+  const chosenTimes = useRef(new Map<string, string>());
   const [collectionIds, setCollectionIds] = useState<string[] | null>(null);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [from, setFrom] = useState(collectionId);
+  const [daysSupported, setDaysSupported] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void fetchPlannerDaysSupport().then((ok) => { if (live) setDaysSupported(ok); }, () => {});
+    fetchCollections().then((rows) => { if (live) setCollections(rows); }, () => {});
+    return () => { live = false; };
+  }, []);
+  const [fewerDays, setFewerDays] = useState<number | null>(null);
+  const [moving, setMoving] = useState<DraftStop | null>(null);
+  const [searchingGoogle, setSearchingGoogle] = useState(false);
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [shown, setShown] = useState(PAGE);
   const [search, setSearch] = useState('');
@@ -135,7 +162,18 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [askingWhen, setAskingWhen] = useState(false);
   const changeDetails = (next: PlanDetails) => {
     if ((['date', 'endDate', 'startTime', 'endTime'] as const).some((k) => next[k] !== details[k])) setDateKnown(!!next.date);
-    setDetails(next);
+    // The finish date and the number of days say the same thing, so one follows the other. Days with stops stay.
+    let { endDate } = next;
+    if (daysSupported && next.date && next.date !== NO_DATE) {
+      const used = Math.max(1, ...days.map((x, i) => (x.stops.length ? i + 1 : 0)));
+      if (multi && next.date !== details.date && endDate === details.endDate) endDate = addDays(next.date, days.length - 1);
+      else if (endDate !== details.endDate || next.endTime !== details.endTime) {
+        const n = Math.max(used, planDays({ date: next.date, end_date: endDate || null, end_time: next.endTime || null }, []));
+        if (n !== days.length) dispatch({ type: 'reset', draft: setDayCount(draft, n) });
+        if (n === used && used > 1 && endDate < addDays(next.date, n - 1)) endDate = addDays(next.date, n - 1);
+      }
+    }
+    setDetails({ ...next, endDate });
   };
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
   const pendingPlanId = useRef<string | undefined>(draft.pendingPlanId);
@@ -143,8 +181,19 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const itineraryRef = useRef<HTMLElement>(null);
 
   const stops = draft.stops;
+  const days = allDays(draft);
+  const day = openDayOf(draft);
+  const multi = days.length > 1;
+  const total = stopTotal(days);
+  const tripDate = dateKnown && details.date && details.date !== NO_DATE ? details.date : null;
+  const applyDays = (n: number) => {
+    dispatch({ type: 'reset', draft: setDayCount(draft, n) });
+    setDetails((now) => ({ ...now, endDate: n > 1 && now.date && now.date !== NO_DATE ? addDays(now.date, n - 1) : '' }));
+  };
+  const changeDays = (n: number) => { setNotice(''); if (days.slice(n).some((x) => x.stops.length)) setFewerDays(n); else applyDays(n); };
+  const goToDay = (i: number) => { setNotice(''); dispatch({ type: 'reset', draft: openDay(draft, i) }); };
   const typedOwn = !!ownPlace(own) || (way === 'own' && !!draft.eventInfo?.trim());
-  const dirty = stops.length > 0 || !!editPlanId || typedOwn;
+  const dirty = total > 0 || !!editPlanId || typedOwn;
   // Editing has no address of its own, so the phone's Back would move the page underneath: ask first instead.
   useBackHandler(!!editPlanId, () => setLeaving(true));
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
@@ -155,23 +204,31 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     const savedRequest = fetchSavedVenues();
     savedRequest.then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
       .finally(() => { if (live) setLoading(false); });
-    if (collectionId) fetchCollectionVenueIds(collectionId).then((ids) => { if (live) setCollectionIds(ids); }, () => { if (live) setCollectionIds(null); });
     if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[])]).then(async ([p, rows, venues]) => {
       if (!live) return;
       if (!p || !await canEditPlan(p, owner)) { if (live) setError('Only the host or a co-host can edit this plan.'); return; }
       if (!live) return;
-      const ordered = sortStopsForNight(rows);
-      const start = ordered[0]?.time.slice(0, 5) || DEFAULT_START;
-      originalStart.current = start;
-      dispatch({ type: 'reset', draft: draftFromStops({ ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
-        endTime: p.end_time?.slice(0, 5) ?? '', endNextDay: !!p.end_date && p.end_date > p.date, location: p.location ?? '', editPlanId, originalType: p.type },
-      ordered, venues.map(savedCandidate)) });
+      const ordered = sortStopsForNight(rows).map((s) => ({ ...s, time_set: !isUntimed(p, s) }));
+      const start = eventStart(p, ordered) || DEFAULT_START;
+      chosenTimes.current = new Map(ordered.filter((s) => s.time_set).map((s) => [s.id, s.time.slice(0, 5)]));
+      const known = venues.map(savedCandidate);
+      const base: PlannerDraft = { ...emptyDraft(), mode: 'saved', name: p.title, date: p.date, startTime: start,
+        endTime: p.end_time?.slice(0, 5) ?? '', endNextDay: !!p.end_date && p.end_date > p.date, location: p.location ?? '', editPlanId, originalType: p.type };
+      const count = planDays(p, ordered);
+      dispatch({ type: 'reset', draft: count === 1 ? draftFromStops(base, ordered, known)
+        : setDays(base, Array.from({ length: count }, (_, i) => draftFromStops(base, ordered.filter((s) => (s.day ?? 1) === i + 1), known).stops)) });
       // A finish date more than a morning later is kept as it is.
       const endDate = p.end_date && p.end_time && p.end_date > p.date ? p.end_date : '';
       setDetails({ name: p.title, date: p.date, endDate, startTime: start, endTime: p.end_time?.slice(0, 5) ?? '' });
     }, () => { if (live) setError('This plan could not be loaded. Close and try again.'); }).finally(() => { if (live) setLoadingPlan(false); });
     return () => { live = false; };
-  }, [collectionId, editPlanId, owner]);
+  }, [editPlanId, owner]);
+  useEffect(() => {
+    let live = true;
+    setCollectionIds(null);
+    if (from) fetchCollectionVenueIds(from).then((ids) => { if (live) setCollectionIds(ids); }, () => { if (live) { setFrom(''); setError('That collection could not be opened. Showing all your saved venues.'); } });
+    return () => { live = false; };
+  }, [from]);
 
   const candidates = useMemo(() => saved.map(savedCandidate), [saved]);
   const inCollection = (v: PlannerVenue) => !collectionIds || collectionIds.includes(v.id);
@@ -179,6 +236,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const listed = candidates.filter(inCollection).filter((v) => category === 'all' || v.category === category)
     .filter((v) => { const raw = rawById.get(v.id); return !search.trim() || (raw ? matchesVenueSearch(raw, search) : false); });
   useEffect(() => { setShown(PAGE); }, [category, search]);
+  const otherDay = (v: PlannerVenue) => days.findIndex((x, i) => i !== day && x.stops.some((s) => venueKey(s) === venueKey(v)));
   const isPicked = (v: PlannerVenue) => stops.some((s) => venueKey(s) === venueKey(v));
   const counts = draft.counts;
   // How many saves each category has; the mix can't ask for more than that.
@@ -190,14 +248,17 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   }, [candidates, collectionIds]);
   const wanted = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const suggestedName = way === 'own' && !stops.some((s) => s.source !== 'external') ? (stops[0] ?? ownPlace(own) ? `Plan at ${(stops[0] ?? ownPlace(own))!.name}` : 'My plan') : stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
-  // Stops are 90 minutes apart. When editing with the same start time, a kept stop keeps its own
-  // time (set on the itinerary page) as long as it still comes after the stop before it.
-  const timesFrom = (list: DraftStop[], start: string, allDay: boolean) => list.reduce<string[]>((times, s, i) => {
-    if (allDay) return [...times, start];
-    const prev = times[i - 1];
-    const keep = !!editPlanId && !!s.existingStopId && start === originalStart.current && i > 0 && s.time > prev;
-    return [...times, i === 0 ? start : keep ? s.time : minutesAfter(prev, GAP_MINUTES)];
-  }, []);
+  // Stops have no time until someone sets one on the itinerary page (founder, 17 Dec). When editing, a
+  // stop keeps the time it was given, unless it was moved to before a stop that's earlier in the night.
+  const withTimes = (list: DraftStop[], start: string) => {
+    let last = '';
+    return list.map((s) => {
+      const chosen = chosenTimes.current.get(s.existingStopId ?? '');
+      const keep = !!chosen && nightKey(chosen) >= last;
+      if (keep) last = nightKey(chosen);
+      return { ...s, time: keep ? chosen : start, timeSet: keep };
+    });
+  };
 
   const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
   // The stops, and anything typed, are kept.
@@ -210,18 +271,28 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   };
   // What gets saved: a place typed but not added yet counts, and the "to be
   // confirmed" stand-in is only there while there's no real place.
-  const finalStops = (): DraftStop[] => {
+  const finalStops = (): DraftStop[][] => {
     const typed = ownPlace(own);
     let list = typed ? plannerReducer(draft, { type: 'add', venue: typed }).stops : stops;
-    if (list.some((s) => s.name !== NO_PLACE)) list = list.filter((s) => s.name !== NO_PLACE);
-    if (!list.length && way === 'own') list = plannerReducer({ ...draft, stops: [] }, { type: 'add', venue: ownPlace({ name: NO_PLACE, address: '' })! }).stops;
-    return list;
+    const rest = days.map((x, i) => (i === day ? [] : x.stops));
+    if ([list, ...rest].some((l) => l.some((s) => s.name !== NO_PLACE))) list = list.filter((s) => s.name !== NO_PLACE);
+    if (!list.length && !rest.some((l) => l.length) && way === 'own') list = plannerReducer({ ...draft, stops: [] }, { type: 'add', venue: ownPlace({ name: NO_PLACE, address: '' })! }).stops;
+    return rest.map((l, i) => (i === day ? list : l.filter((s) => s.name !== NO_PLACE)));
   };
   const toggle = (v: PlannerVenue) => {
     setNotice('');
     if (isPicked(v)) dispatch({ type: 'remove', key: venueKey(v) });
-    else if (stops.length >= MAX_STOPS) setNotice('Six stops is the most for one plan. Remove one to add another.');
+    else if (stops.length >= MAX_STOPS) setNotice(`Six stops is the most for one ${multi ? 'day' : 'plan'}. Remove one to add another.`);
     else dispatch({ type: 'add', venue: v });
+  };
+  const randomiseTrip = (which: number[]) => {
+    setError(''); setNotice('');
+    const next = randomiseDays(draft, which, candidates.filter(inCollection));
+    dispatch({ type: 'reset', draft: next });
+    const after = allDays(next);
+    const short = which.filter((i) => after[i].stops.length < Math.min(MAX_STOPS, mixTotal(after[i].counts) || after[i].want));
+    if (short.length) setNotice(`There weren't enough saved venues${from ? ' in this collection' : ''} for ${which.length === 1 ? 'this day' : short.length === 1 ? dayHeading(null, short[0] + 1) : `${short.length} of the days`}. Change the mix, or find more places.`);
+    window.setTimeout(() => itineraryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
   };
   // Nothing is looked up until Randomise: then the place is found once (and remembered), and only
   // saves within the travel limit are used. Travel time is estimated from distance (founder, 6 Dec).
@@ -229,6 +300,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     if (finding) return;
     setError(''); setNotice(''); setPlaceNote('');
     let pool = candidates.filter(inCollection);
+    // A trip has no travel limit from home: each day's places are near one another instead.
+    if (multi) { randomiseTrip([day]); return; }
     const typed = noLimit ? '' : place.trim();
     let mine: Coord | null = null;
     if (!noLimit && !typed) {
@@ -275,10 +348,14 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     setAskingWhen(false); setDetails(next); setDateKnown(true);
     void finalise(next);
   };
-  const finalise = async (d: PlanDetails = details) => {
+  const finalise = async (chosen: PlanDetails = details) => {
+    let d = chosen;
     if (busy || finished.current) return;
     setBusy(true); setError('');
     try {
+      // Several days: it finishes on the last one, unless a later finish date was chosen.
+      const last = multi && d.date !== NO_DATE ? addDays(d.date || localDate(), days.length - 1) : '';
+      d = multi ? { ...d, endDate: last && d.endDate < last ? last : last && d.endDate } : d;
       const problem = detailsProblem(d);
       if (problem) throw new Error(problem);
       const settled = settleDetails(d);
@@ -288,20 +365,20 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const allDay = wantsAllDay && timing;
       const start = wantsAllDay && !allDay ? DEFAULT_START : settled.startTime || DEFAULT_START;
       const end = wantsAllDay && !allDay ? '' : settled.endTime;
-      const list = finalStops();
-      const times = timesFrom(list, start, allDay);
+      const byDay = finalStops();
+      const list = byDay.flat();
       const isPublic = editPlanId || !(way === 'own' || list.some((s) => s.addedFrom === 'own')) ? undefined : ownPublic;
       const final: PlannerDraft = {
         ...draft, name: d.name.trim() || suggestedName, date: d.date || localDate(), startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
-        stops: list.map((s, i) => ({ ...s, time: times[i] })),
-        isPublic, eventInfo: infoSupported ? draft.eventInfo : undefined,
+        days: undefined, stops: byDay.flatMap((l, i) => withTimes(l, start).map((s) => ({ ...s, day: i + 1 }))),
+        isPublic, showToFriends: editPlanId ? undefined : isPublic !== false && showFriends, eventInfo: infoSupported ? draft.eventInfo : undefined,
       };
       if (end && !timing) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
-      if (list.length > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`This server still allows ${legacyLimit} stops. Remove some stops to finalise.`);
+      if (Math.max(...byDay.map((l) => l.length)) > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`This server still allows ${legacyLimit} stops. Remove some stops to finalise.`);
       const id = editPlanId ? await savePlannerEdits(final, owner) : await confirmPlannerEvent(final, displayName || 'You', (created) => {
-        pendingPlanId.current = created; persistPlannerDraft(owner, { ...final, pendingPlanId: created });
+        pendingPlanId.current = created; persistPlannerDraft(owner, { ...draft, pendingPlanId: created });
       });
       if (isPublic === false) requestPasswordPrompt(id);
       finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false); onDone(id);
@@ -311,18 +388,25 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
   // Randomise keeps to the travel limit only with somewhere to measure from.
   const limited = !anywhere && (!!place.trim() || !!here);
-  const showBar = stops.length > 0 || (way === 'own' && !editPlanId);
+  // Google ranks places near this day's stops first; a trip's day can be far from where the phone is.
+  const anchor = [...stops, ...days.flatMap((x) => x.stops)].find((s) => s.lat != null && s.lon != null);
+  const near = anchor ? { lat: anchor.lat!, lon: anchor.lon! } : multi ? null : here;
+  const showBar = total > 0 || (way === 'own' && !editPlanId);
   const itinerary = <section ref={itineraryRef} className="mt-8 scroll-mt-6" aria-labelledby="itinerary-heading">
-    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">Your itinerary</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span></div>
+    <div className="mb-3 flex items-start justify-between"><div><h2 id="itinerary-heading" className="text-heading">{multi ? dayHeading(tripDate, day + 1) : 'Your itinerary'}</h2>{stops.length > 1 && <p className="text-small text-muted-foreground">Drag to reorder</p>}</div><div className="flex shrink-0 items-center gap-1"><span className="text-small text-muted-foreground tabular-nums">{stops.length}/{MAX_STOPS}</span>
+      {/* The day buttons are further up the page; these are beside the stops. */}
+      {multi && <><button type="button" className="btn-ghost size-11 p-0 text-info" aria-label="Previous day" disabled={day === 0} onClick={() => goToDay(day - 1)}><ChevronLeft size={20} /></button>
+        <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label="Next day" disabled={day === days.length - 1} onClick={() => goToDay(day + 1)}><ChevronRight size={20} /></button></>}</div></div>
     {notice && <div className="mb-3 rounded-lg bg-info-soft p-3 text-small text-info">
       <p role="status">{notice}</p>
-      {way === 'random' && notice === shortNotice && <button type="button" className="btn-outline btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
+      {way === 'random' && !multi && notice === shortNotice && <button type="button" className="btn-outline btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
     </div>}
-    {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
+    {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{multi ? 'Nothing on this day yet. You can leave it free.' : way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
-          onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} />)}
+          onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} onMoveDay={multi ? () => setMoving(s) : undefined} />)}
       </Reorder.Group>}
+    {way !== 'own' && !loadingPlan && stops.length < MAX_STOPS && <button type="button" className="btn-outline mt-3 w-full text-info" onClick={() => setSearchingGoogle(true)}><Search size={17} aria-hidden />Find more places</button>}
   </section>;
 
   return <main className="ux-page planner-page" data-bar={showBar}>
@@ -337,6 +421,17 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
       options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
 
+    {(daysSupported || multi) && <div className="mt-5 space-y-3">
+      <DaysField value={days.length} onChange={changeDays} />
+      {multi && <DayTabs days={days} open={day} date={tripDate} onOpen={goToDay} />}
+    </div>}
+    {way !== 'own' && collections.length > 0 && <div className="mt-4 flex items-center justify-between gap-3">
+      <label htmlFor="plan-from" className="text-label">Pick from</label>
+      <select id="plan-from" className="ux-field w-52 min-w-0" value={from} onChange={(e) => setFrom(e.target.value)}>
+        <option value="">All saved venues</option>{collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </div>}
+
     {way === 'own' ? <section className="mt-6 space-y-6" aria-label="Own place">
       {!editPlanId && <PlanDetailsFields value={details} onChange={changeDetails} />}
       <OwnPlaceForm value={own} onChange={setOwn} onAdd={addOwn} full={stops.length >= MAX_STOPS} hasStops={stops.length > 0} />
@@ -347,7 +442,16 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       </div>}
     </section> : way === 'random' ? <section className="mt-6" aria-labelledby="mix-heading">
       <h2 id="mix-heading" className="sr-only">Randomise</h2>
-      <CategoryCounters counts={counts} available={loading ? undefined : available} legend="How many of each" onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
+      {multi && !wanted && <StopsWanted value={draft.want ?? DEFAULT_WANT} onChange={(want) => dispatch({ type: 'patch', patch: { want } })} />}
+      <CategoryCounters counts={counts} available={loading ? undefined : available} legend={multi ? `Mix for day ${day + 1}` : 'How many of each'} onChange={(c, delta) => dispatch({ type: 'count', category: c, delta })} />
+      {multi ? <>
+        <button type="button" className="btn-ghost btn-sm mb-2 w-full text-info" onClick={() => { dispatch({ type: 'reset', draft: sameMixEveryDay(draft) }); setNotice('Every day now has this mix. Tap Randomise all days to fill them.'); }}>Use this mix for every day</button>
+        <div className="grid grid-cols-2 gap-2 [&>button]:px-2">
+          <button type="button" className="btn-outline" disabled={loading || !candidates.length} onClick={() => randomiseTrip([day])}><Shuffle size={17} aria-hidden />This day</button>
+          <button type="button" className="btn-brand" disabled={loading || !candidates.length} onClick={() => randomiseTrip(days.map((_, n) => n))}><Shuffle size={17} aria-hidden />All {days.length} days</button>
+        </div>
+        <p className="mt-2 text-small text-muted-foreground">Each day's places are close together. Ones you add yourself stay.</p>
+      </> : <>
       {/* What, then from where and how far, then the button (founder, 17 Dec). */}
       <label className="block text-label" htmlFor="random-start">From where, and how far? <span className="text-small font-normal text-muted-foreground">· optional</span></label>
       <div className="relative mt-2">
@@ -373,6 +477,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         <Shuffle size={17} />{finding ? 'Finding…' : stops.some((s) => s.addedFrom === 'random') ? 'Reshuffle' : 'Randomise'}
       </button>
       {!wanted && <p className="mt-2 text-small text-muted-foreground">Pick at least one category first.</p>}
+      </>}
     </section> : <section className="mt-6" aria-labelledby="saves-heading">
       <h2 id="saves-heading" className="text-heading">Your saved venues</h2>
       <div className="relative mt-3">
@@ -390,7 +495,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
             return <li key={v.id}><button type="button" aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Add'} ${v.name}`} onClick={() => toggle(v)}
               className={`relative flex w-full flex-col overflow-hidden rounded-lg border text-left ${picked ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
               {raw && <VenueThumb venueId={raw.id} type={raw.type} photoUrl={raw.photo_url} checked={!!raw.photo_checked_at} canFetch className="h-24 w-full" />}
-              <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" /></span>
+              <span className="block min-w-0 p-3"><span className="look-heading block truncate text-label">{v.name}</span><CategoryTag category={v.category} className="max-w-full truncate" />{otherDay(v) >= 0 && <span className="block text-small text-muted-foreground">On day {otherDay(v) + 1}</span>}</span>
               <span aria-hidden="true" className={`absolute right-2 top-2 flex size-8 items-center justify-center rounded-full border-2 ${picked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground'}`}>{picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}</span>
             </button></li>;
           })}</ul>
@@ -398,15 +503,22 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         </>}
     </section>}
     {itinerary}
+    {showBar && !editPlanId && (ownPublic || !(way === 'own' || days.flatMap((x) => x.stops).some((s) => s.addedFrom === 'own'))) && <div className="mt-6"><ShowInDiscover checked={showFriends} onChange={setShowFriends} /></div>}
     {showBar && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
-      <p className="min-w-0 truncate text-label tabular-nums">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'No stops yet'}</p>
+      <p className="min-w-0 truncate text-label tabular-nums">{total ? `${total} ${total === 1 ? 'stop' : 'stops'}${multi ? ` · ${days.length} days` : ''}` : 'No stops yet'}</p>
       {editPlanId
         // Editing: name, date and times are changed on the Event summary, so save straight back there (founder, 7 Dec).
         ? <button type="button" className="btn-primary shrink-0" disabled={busy || loadingPlan} onClick={() => void finalise()}><Check size={17} />{busy ? 'Saving…' : 'Save stops'}</button>
         : <button type="button" className="btn-primary shrink-0" disabled={busy} onClick={create}><Check size={17} />{busy ? 'Creating…' : 'Create plan'}</button>}
     </div>}
 
-    <WhenDialog open={askingWhen} onClose={() => setAskingWhen(false)} onChoose={chooseWhen} />
+    <ConfirmDialog open={fewerDays !== null} onOpenChange={(open) => { if (!open) setFewerDays(null); }} confirm={`Change to ${fewerDays} ${fewerDays === 1 ? 'day' : 'days'}`}
+      title="Remove days?" body={`The stops after day ${fewerDays} will be taken out of this plan. They stay in your saved venues.`}
+      onConfirm={async () => { if (fewerDays) applyDays(fewerDays); }} />
+    {moving && <MoveDayDialog name={moving.name} days={days} open={day} date={tripDate} has={(i) => days[i].stops.some((s) => venueKey(s) === venueKey(moving))} onClose={() => setMoving(null)}
+      onMove={(to) => { dispatch({ type: 'reset', draft: moveToDay(draft, venueKey(moving), to) }); setNotice(`${moving.name} moved to day ${to + 1}.`); setMoving(null); }} />}
+    {searchingGoogle && <FindPlacesDialog near={near} isIn={isPicked} full={stops.length >= MAX_STOPS} onAdd={(v) => { setNotice(''); dispatch({ type: 'add', venue: v }); }} onClose={() => setSearchingGoogle(false)} />}
+    <WhenDialog open={askingWhen} days={days.length} onClose={() => setAskingWhen(false)} onChoose={chooseWhen} />
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
       <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
@@ -435,7 +547,7 @@ function StopPhoto({ stop, raw, number }: { stop: PlannerVenue; raw?: SavedVenue
 }
 
 /** One itinerary stop: drag the grip to reorder (arrow keys on the grip with a keyboard), bin to remove. */
-function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftStop; raw?: SavedVenue; index: number; total: number; onMove: (delta: number) => void; onRemove: () => void }) {
+function StopRow({ stop, raw, index, total, onMove, onRemove, onMoveDay }: { stop: DraftStop; raw?: SavedVenue; index: number; total: number; onMove: (delta: number) => void; onRemove: () => void; onMoveDay?: () => void }) {
   const controls = useDragControls();
   const reduced = useReducedMotion();
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
@@ -447,7 +559,8 @@ function StopRow({ stop, raw, index, total, onMove, onRemove }: { stop: DraftSto
     </div>
     {/* Category icon, then the grip close to the bin, on one line in the same spot on every row (founder, 7 Dec). */}
     <div className="-mr-1 flex shrink-0 items-center">
-      <span className="mr-1 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>
+      {onMoveDay ? <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label={`Move ${stop.name} to another day`} onClick={onMoveDay}><ArrowLeftRight size={17} /></button>
+        : <span className="mr-1 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>}
       <button type="button" className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
         aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>

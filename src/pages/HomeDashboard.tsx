@@ -9,9 +9,10 @@ import { localDate, type PlannerMode } from '../lib/planner';
 import { useAuth } from '../context/AuthContext';
 import { LoadError } from '../components/LoadError';
 import { formatTime } from '../lib/time';
-import { isAllDay } from '../lib/allDay';
+import { eventStart, isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
 import { isUndecided } from '../lib/noDate';
+import { isUpcoming } from '../lib/planDays';
 import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
@@ -57,7 +58,7 @@ export function HomeDashboard({
     const plansDone = Promise.all([fetchAllPlans(), Promise.all([fetchInvitedPlanIds(), fetchSavedPlanIds()]).then(([a, b]) => fetchPlansByIds([...new Set([...a, ...b])]))]).then(([own, invited]) => {
       if (!live) return;
       setPlans([...new Map([...own, ...invited].map(plan => [plan.id, plan])).values()]
-        .filter(plan => !plan.canceled && plan.date >= localDate()).sort((a, b) => a.date.localeCompare(b.date)));
+        .filter(plan => !plan.canceled && isUpcoming(plan, localDate())).sort((a, b) => a.date.localeCompare(b.date)));
       setState('ready');
     });
     Promise.all([venuesDone, plansDone]).catch(() => {
@@ -72,17 +73,18 @@ export function HomeDashboard({
 
   // The copy may be from yesterday: past plans drop off straight away.
   const today = localDate();
-  const upcoming = plans.filter(plan => plan.date >= today);
+  const upcoming = plans.filter(plan => isUpcoming(plan, today));
   const next = upcoming[0];
   const nextId = next?.id;
   const nextEnd = next?.end_time;
+  const nextStart = next?.start_time;
   const nextTime = nextExtra.id === nextId ? nextExtra.time : '';
   const going = nextExtra.id === nextId ? nextExtra.going : null;
   useEffect(() => {
     if (!nextId) return;
     let live = true;
     void Promise.all([
-      fetchStops(nextId).then(stops => isAllDay({ end_time: nextEnd }, stops) ? 'All day' : sortStops(stops)[0]?.time).catch(() => undefined),
+      fetchStops(nextId).then(stops => isAllDay({ start_time: nextStart, end_time: nextEnd }, stops) ? 'All day' : eventStart({ start_time: nextStart }, sortStops(stops))).catch(() => undefined),
       fetchRsvps(nextId).then(rsvps => rsvps.filter(rsvp => rsvp.status === 'in')).catch(() => undefined),
     ]).then(([time, people]) => {
       if (!live) return;
@@ -96,7 +98,7 @@ export function HomeDashboard({
       });
     });
     return () => { live = false; };
-  }, [nextId, nextEnd, retry, setNextExtra]);
+  }, [nextId, nextStart, nextEnd, retry, setNextExtra]);
 
   const updateVenue = (updated: SavedVenue) => setVenues(current => current.map(venue => venue.id === updated.id ? updated : venue));
   const toggleFavourite = async (venue: SavedVenue) => {

@@ -59,9 +59,9 @@ export function Timeline({
           <div className="card flex-1 animate-fade-in">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-heading text-foreground">{stop.name}</h3>
-              <span className="inline-flex items-center gap-1 text-foreground text-sm font-medium">
+              {stop.time_set !== false && <span className="inline-flex items-center gap-1 text-foreground text-sm font-medium">
                 <Clock size={14} /> {formatTime(stop.time)}
-              </span>
+              </span>}
             </div>
             <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
               <MapPin size={14} className="text-muted-foreground" /> {stop.address}

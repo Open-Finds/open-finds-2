@@ -4,11 +4,12 @@ import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
-import { Search, Plus, X, Loader2, Check, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
+import { Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
+  VenueSelectRow,
 } from '../components/SavedVenuesControls';
 import {
   collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, needsLocation, pageCollections as linedUp, rankCollections, saveCollectionSort,
@@ -39,7 +40,7 @@ import {
   type VenueType,
   type Collection,
 } from '../lib/supabase';
-import { sourceUrl, type SharedVenue } from '../lib/aiSave';
+import { sourceUrl } from '../lib/aiSave';
 import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
 import { SavedVenueCard } from '../components/SavedVenueCard';
@@ -54,17 +55,22 @@ import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
+import { AddToPlanDialog } from '../components/AddToPlanDialog';
+import type { PlanVenues } from '../components/PlanVenuesDialog';
+import { VenueSavedDialog } from '../components/VenueSavedDialog';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanShared, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void;
-  /** Create Plan with a venue read from screenshots, which may not be saved. */
-  onPlanShared: (venue: SharedVenue) => void; onPlanCollection?: (id: string) => void;
+  /** Create Plan for something just saved here. */
+  onPlanSaved: PlanVenues;
+  /** Several venues at once, for one new plan. */
+  onPlanMany?: (venues: SavedVenue[]) => void; onPlanCollection?: (id: string) => void;
   unreadCount?: number; onNotifications?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
@@ -91,6 +97,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
+  // Choosing several venues for a plan (founder, 17 Dec); null when not choosing. Kept while searching and filtering.
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [planningSelected, setPlanningSelected] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
   const sharedHandled = useRef(false);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -196,7 +205,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   const [collection, setCollection] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  // Typed in by hand and saved: what to do with it next (founder, 17 Dec).
+  const [justSaved, setJustSaved] = useState<SavedVenue | null>(null);
 
   const loadAll = useCallback(async () => {
     if (!hasCached('venues')) setLoading(true);
@@ -392,10 +402,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       });
       const coords = await geocodeAddress(address.trim());
       if (coords) await updateSavedVenueCoords(savedVenue.id, coords.lat, coords.lon);
-      setSaved(true);
+      setJustSaved({ ...savedVenue, lat: coords?.lat ?? null, lon: coords?.lon ?? null });
       setShowAddForm(false);
       resetForm();
-      setTimeout(() => setSaved(false), 2500);
       loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save venue');
@@ -460,7 +469,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   });
 
   /** The chosen view: list rows, a grid, the full cards, or photos only (founder, 14 Dec). */
+  const chosen = (selected ?? []).flatMap((id) => venues.find((v) => v.id === id) ?? []);
+  const toggleSelected = (id: string) => setSelected((now) => !now ? [id] : now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
   const renderVenues = (list: SavedVenue[]) => {
+    if (selected) return <ul aria-label="Choose venues" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{list.map((v) =>
+      <VenueSelectRow key={v.id} venue={v} distance={distanceOf(v)} selected={selected.includes(v.id)} onToggle={() => toggleSelected(v.id)} />)}</ul>;
     const tile = (v: SavedVenue) => {
       const mine = v.user_id === myId;
       return { venue: v, distance: distanceOf(v), onOpen: () => setDetail(v), readOnly: !mine,
@@ -507,7 +520,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   };
 
   return (
-    <div className="ux-page">
+    <div className="ux-page" data-choosing={!!selected}>
       {detail && <VenueDetails venue={detail} owned={detail.user_id === myId} onClose={() => setDetail(null)}
         checkAddress
         onPlan={() => { onPlan?.(detail); setDetail(null); }}
@@ -516,6 +529,17 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         onDeleted={(id) => { setVenues((prev) => prev.filter((p) => p.id !== id)); setDetail(null); }}
         onSaved={(updated) => { setDetail(updated); setVenues((prev) => prev.map((v) => v.id === updated.id ? updated : v)); }}
         related={venues} onOpenVenue={setDetail} onCopied={(saved) => setVenues((prev) => [saved, ...prev.filter((v) => v.id !== saved.id)])} unreadCount={unreadCount} onNotifications={onNotifications} />}
+      {selected && <div className="ux-action-bar shadow-2" role="region" aria-label="Chosen venues">
+        <p className="min-w-0 truncate text-label tabular-nums" aria-live="polite">{chosen.length} selected</p>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" className="btn-outline" onClick={() => setSelected(null)}>Cancel</button>
+          <button type="button" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
+        </div>
+      </div>}
+      {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlanSaved(v); }}
+        venue={{ name: justSaved.name, address: justSaved.address, type: justSaved.type, link: justSaved.link, lat: justSaved.lat, lon: justSaved.lon, tags: justSaved.tags ?? [] }} />}
+      {planningSelected && <AddToPlanDialog venues={chosen} onClose={() => setPlanningSelected(false)} onAdded={() => setSelected(null)}
+        onNewPlan={() => { setPlanningSelected(false); setSelected(null); onPlanMany?.(chosen); }} />}
       <DuplicateVenueDialog
         pending={dupPending}
         onAddAnyway={() => dupProceed?.all()}
@@ -620,7 +644,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                     <Sparkles size={18} />Save Venues
                   </button>
                   <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()}
-                    onPlan={venue => { setShowAddForm(false); onPlanShared(venue); }} />
+                    onPlan={(venue, more) => { setShowAddForm(false); onPlanSaved(venue, more); }} />
                 </div>
 
                 <div className="border-t border-border pt-4">
@@ -722,11 +746,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
           </button>
         </div>
 
-        {saved && (
-          <div className="mt-4 flex items-center gap-2 rounded-md border border-success/30 bg-success-soft px-4 py-3 text-sm font-medium text-success">
-            <Check size={18} /> Venue saved
-          </div>
-        )}
         {pageError && (
           <p role="alert" className="mt-4 flex items-center justify-between gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
             {pageError}
@@ -796,7 +815,10 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         {/* Sort on the left, view on the right */}
         <div className="mt-4 flex items-center justify-between gap-3">
           <SortSelect value={prefs.sort} onChange={(sort) => setPrefs((p) => ({ ...p, sort }))} />
-          <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />
+          <div className="flex shrink-0 items-center gap-2">
+            {onPlanMany && venues.length > 0 && !selected && <button type="button" className="btn-ghost btn-sm min-h-11 px-2 text-info" onClick={() => setSelected([])}>Select</button>}
+            {!selected && <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />}
+          </div>
         </div>
 
         {needsLocation(prefs.sort) && (
