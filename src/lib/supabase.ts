@@ -385,6 +385,8 @@ export type Plan = {
   cover_url?: string | null;
   /** Public (true): guests may share and invite too. Private: only the host and co-hosts. */
   guests_can_invite?: boolean;
+  /** Friends see in Discover that this was made: its name and day only. Undefined on a database without it yet. */
+  show_to_friends?: boolean;
   end_date?: string | null;
   id: string;
   /** auth.users id once the plan has been claimed; null for device-only rows. */
@@ -472,6 +474,8 @@ export type Rsvp = {
 export type VenueType = 'food' | 'activity' | 'dessert' | 'bar';
 
 export type SavedVenue = {
+  /** The shared venue this is a copy of, when there is one. */
+  venue_id?: string | null;
   id: string;
   name: string;
   address: string;
@@ -917,7 +921,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'start_time' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'event_info'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'start_time' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'show_to_friends' | 'event_info'>>
 ) {
   const { data, error } = await supabase
     .from('plans')
@@ -1362,27 +1366,70 @@ export async function fetchFriendsRatings(venueId: string): Promise<FriendRating
 
 /** A friend's save or visit. `item_id` is only a key for the list: it does not open the friend's venue. */
 export type FriendActivity = {
+  /** A post's own id, or a one-way key for the rest. */
   item_id: string; user_id: string; display_name: string;
-  kind: 'saved' | 'visited';
+  kind: 'saved' | 'visited' | 'post' | 'event';
   happened_at: string;
   /** False for a visit from before visit dates were kept: happened_at is then when it was saved. */
   dated: boolean;
   /** The shared venue, when there is one. */
   place_id: string | null;
+  /** The place, or the event's name. */
   name: string; address: string; type: VenueType; lat: number | null; lon: number | null;
   tags: string[]; photo_url: string | null; rating: number | null;
   /** I already have this place. */
   is_mine: boolean;
+  /** What a post says. */
+  body: string | null;
+  /** An event's day. */
+  event_date: string | null;
+  /** My own post. */
+  is_own: boolean;
 };
 export const ACTIVITY_PAGE = 30;
 
-/** My accepted friends' saves and visits, newest first; pass the last one shown for the next page. */
-export async function fetchFriendsActivity(after?: FriendActivity): Promise<FriendActivity[]> {
-  const { data, error } = await supabase.rpc('friends_activity', {
+/** Discover: my friends' posts, saves, visits and new events, and my own posts, newest first; the page after `after`. */
+export async function fetchDiscoverFeed(after?: FriendActivity): Promise<FriendActivity[]> {
+  const { data, error } = await supabase.rpc('discover_feed', {
     p_before: after?.happened_at ?? null, p_before_item: after?.item_id ?? null, p_limit: ACTIVITY_PAGE,
   });
   if (error) throw error;
   return (data ?? []) as FriendActivity[];
+}
+
+export const POST_MAX = 500;
+/** The place is copied into the post, so it stays the same if the saved venue changes. Nothing private goes with it. */
+export async function createFriendPost(venue: SavedVenue, body: string, rating: number | null): Promise<void> {
+  const { error } = await supabase.from('friend_posts').insert({
+    body: body.trim(), rating, venue_id: venue.venue_id ?? null, name: venue.name.slice(0, 200), address: venue.address.slice(0, 500), type: venue.type,
+    lat: venue.lat, lon: venue.lon, tags: (venue.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
+    photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(venue.photo_url ?? '') ? venue.photo_url : null,
+  });
+  if (error) throw error;
+}
+
+export async function deleteFriendPost(id: string): Promise<void> {
+  const { error } = await supabase.from('friend_posts').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Tells the admin, and hides the post from me. */
+export async function reportFriendPost(id: string): Promise<void> {
+  const { error } = await supabase.rpc('report_friend_post', { p_post_id: id });
+  if (error) throw error;
+}
+
+export type PostReport = { id: string; post_id: string; author_id: string; body: string; name: string; created_at: string };
+/** Admins only (the database enforces it): reports nobody has looked at yet. */
+export async function fetchPostReports(): Promise<PostReport[]> {
+  const { data, error } = await supabase.from('friend_post_reports').select('id, post_id, author_id, body, name, created_at')
+    .is('resolved_at', null).order('created_at').limit(100);
+  if (error) throw error;
+  return (data ?? []) as PostReport[];
+}
+export async function resolvePostReport(postId: string, remove: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_resolve_post_report', { p_post_id: postId, p_remove: remove });
+  if (error) throw error;
 }
 
 /** Whether friends see my saves and visits. Null: I haven't been told about it yet, so they see nothing. */

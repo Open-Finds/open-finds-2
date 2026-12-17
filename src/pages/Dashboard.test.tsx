@@ -8,7 +8,7 @@ vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null })
 vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => <p>Add to Calendar</p> }));
 vi.mock('../components/CheckItOut', () => ({ CheckItOut: () => null }));
 vi.mock('../lib/supabase', async (original) => { const real = await original<typeof import('../lib/supabase')>(); return { ...real,
-  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: mocks.date, location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic }; },
+  fetchPlan: async () => { if (mocks.privateEvent) throw new real.PrivateEventError(); return { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Out with Pho Vien', date: mocks.date, location: 'Melbourne', end_time: null, end_date: null, guests_can_invite: mocks.isPublic, show_to_friends: false }; },
   fetchStops: async () => [
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
@@ -284,4 +284,17 @@ it('a guest of an event with no date yet cannot pick one', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   expect(await screen.findByText('Date to be decided')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Pick a date' })).toBeNull();
+});
+
+it('the host chooses whether friends see a public event in Discover; a private one never offers it (founder, 17 Dec)', async () => {
+  const { unmount } = render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  const show = await screen.findByRole('switch', { name: 'Show friends in Discover' });
+  expect(show).not.toBeChecked();
+  await userEvent.click(show);
+  expect(mocks.updatePlan).toHaveBeenCalledWith('p1', { show_to_friends: true });
+  unmount();
+  mocks.isPublic = false;
+  render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  await screen.findAllByText('Pho Vien');
+  expect(screen.queryByRole('switch', { name: 'Show friends in Discover' })).toBeNull();
 });

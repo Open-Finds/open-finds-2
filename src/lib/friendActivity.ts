@@ -12,16 +12,19 @@ export function activityDay(iso: string, now = new Date()): string {
   return day.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', ...(day.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}) });
 }
 
-const RECENT_DAYS = 30;
-const CARDS = 10;
-
 /**
- * The newest ten from the last month get a full card; the rest are one line each, so a friend who
- * saves forty places in one evening doesn't bury everyone else.
+ * The feed as it is shown: one entry each, except that a friend's saves in a row on the same day (three or
+ * more) share one, so someone who saves forty places in an evening doesn't bury everyone else.
  */
-export function splitActivity(items: FriendActivity[], now = Date.now()): { latest: FriendActivity[]; older: FriendActivity[] } {
-  const latest = items.filter((i) => now - Date.parse(i.happened_at) < RECENT_DAYS * 86_400_000).slice(0, CARDS);
-  return { latest, older: items.slice(latest.length) };
+export function groupFeed(items: FriendActivity[]): FriendActivity[][] {
+  const runs: FriendActivity[][] = [];
+  for (const item of items) {
+    const last = runs[runs.length - 1]?.[0];
+    if (last && item.kind === 'saved' && last.kind === 'saved' && last.user_id === item.user_id
+      && new Date(last.happened_at).toDateString() === new Date(item.happened_at).toDateString()) runs[runs.length - 1].push(item);
+    else runs.push([item]);
+  }
+  return runs.flatMap((run) => (run.length >= 3 ? [run] : run.map((item) => [item])));
 }
 
 /** A friend's place, for the venue page. It isn't their saved venue: that stays theirs, link and notes included. */

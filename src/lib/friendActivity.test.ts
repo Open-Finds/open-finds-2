@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { activityDay, activityVenue, splitActivity } from './friendActivity';
+import { activityDay, activityVenue, groupFeed } from './friendActivity';
 import type { FriendActivity } from './supabase';
 
 const now = new Date(2026, 11, 16, 1, 0);
@@ -10,10 +10,10 @@ it('names days the way people say them', () => {
   expect(activityDay(new Date(2026, 9, 3).toISOString(), now)).toBe('3 October');
   expect(activityDay(new Date(2025, 9, 3).toISOString(), now)).toBe('3 October 2025');
 });
-it('gives cards to the newest ten of the last month only', () => {
-  const at = (days: number) => ({ happened_at: new Date(now.getTime() - days * 86_400_000).toISOString() }) as FriendActivity;
-  const { latest, older } = splitActivity([...Array.from({ length: 12 }, () => at(1)), at(60)], now.getTime());
-  expect([latest.length, older.length]).toEqual([10, 3]);
+it('groups only a long run of one friend’s saves on one day', () => {
+  const at = (kind: string, user_id: string, hour: number) => ({ kind, user_id, happened_at: new Date(2026, 11, 16, hour).toISOString() }) as FriendActivity;
+  const feed = [at('saved', 'a', 9), at('saved', 'a', 8), at('saved', 'a', 7), at('post', 'a', 6), at('saved', 'b', 5), at('saved', 'b', 4), at('saved', 'a', -20)];
+  expect(groupFeed(feed).map((g) => g.length)).toEqual([3, 1, 1, 1, 1]);
 });
 it('never claims a friend’s place is their saved venue', () => {
   const venue = activityVenue({ item_id: 'x', place_id: null, name: 'A', address: 'B' } as FriendActivity);

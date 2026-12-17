@@ -111,3 +111,10 @@ it('keeps the start on the event and says which stops have no time of their own 
   expect(api.createPlan).toHaveBeenCalledWith(expect.objectContaining({ start_time: '18:00' }));
   expect(api.createStops).toHaveBeenCalledWith('plan', [expect.objectContaining({ time: '18:00', time_set: false })]);
 });
+
+it('tells friends in Discover only when chosen, and never for a private plan left out (founder, 17 Dec)', async () => {
+  await confirmPlannerEvent({ ...draft(), showToFriends: true }, 'Me', vi.fn());
+  expect(api.createPlan).toHaveBeenLastCalledWith(expect.objectContaining({ show_to_friends: true }));
+  await confirmPlannerEvent({ ...draft(), isPublic: false, showToFriends: false }, 'Me', vi.fn());
+  expect(api.createPlan.mock.lastCall![0]).not.toHaveProperty('show_to_friends');
+});
