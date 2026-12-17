@@ -19,13 +19,13 @@ import { QuickFind } from './components/QuickFind';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './components/ui/dialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
+import type { PlanVenues } from './components/PlanVenuesDialog';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
 import { Capacitor } from '@capacitor/core';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
-import type { SharedVenue } from './lib/aiSave';
 import { GuidedTour } from './components/GuidedTour';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
@@ -123,7 +123,7 @@ function AppInner() {
   const [plannerCollection, setPlannerCollection] = useState('');
   const [plannerDirty, setPlannerDirty] = useState(false);
   const [pendingView, setPendingView] = useState<View | null>(null);
-  const [pendingPlannerVenue, setPendingPlannerVenue] = useState<PlannerVenue>();
+  const [pendingPlannerVenues, setPendingPlannerVenues] = useState<PlannerVenue[]>();
   const [openSave, setOpenSave] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
   /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
@@ -350,22 +350,22 @@ function AppInner() {
     setPlannerMode(mode); setPlannerSeed(Array.isArray(seed) ? seed : seed ? [seed] : []); setPlannerCollection(collection);
     setHomeResetKey((k) => k + 1);
   };
-  const planFromShare = (venue: SharedVenue) => {
-    const stop: PlannerVenue = {
-      id: `shared:${venueKey(venue)}`,
-      name: venue.name, address: venue.address, link: venue.link, category: categoryOf(venue),
-      lat: venue.lat ?? null, lon: venue.lon ?? null, tags: venue.tags ?? [],
+  const planFromShare: PlanVenues = (venue, more = []) => {
+    const stops = [venue, ...more].map((v): PlannerVenue => ({
+      id: `shared:${venueKey(v)}`,
+      name: v.name, address: v.address, link: v.link, category: categoryOf(v),
+      lat: v.lat ?? null, lon: v.lon ?? null, tags: v.tags ?? [],
       source: 'external', entityKind: 'venue',
-    };
+    }));
     setIncomingShare(null);
     if (editPlanId || plannerDirty) {
-      setPendingPlannerVenue(stop);
+      setPendingPlannerVenues(stops);
       setPendingView('planner');
       return;
     }
-    startPlanner('saved', stop);
+    startPlanner('saved', stops);
   };
-  const closePlannerGuard = () => { setPendingView(null); setPendingPlannerVenue(undefined); };
+  const closePlannerGuard = () => { setPendingView(null); setPendingPlannerVenues(undefined); };
 
   const openDashboard = (planId: string) => {
     setDashboardId(planId);
@@ -408,7 +408,7 @@ function AppInner() {
           <button className="btn-primary" onClick={() => {
             closePlannerGuard();
             setPlannerDirty(false);
-            if (pendingPlannerVenue) startPlanner('saved', pendingPlannerVenue);
+            if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
             else if (pendingView) applyView(pendingView);
           }}>Leave planner</button>
           <button className="btn-outline" onClick={closePlannerGuard}>Keep planning</button>
@@ -419,7 +419,7 @@ function AppInner() {
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
       {openAiSave && <AiSaveDialog key={openAiSave.link} link={openAiSave.link} sharedText={openAiSave.sharedText} stored={openAiSave}
         closeRequest={leaveAiSave} onClose={() => setOpenAiSave(null)}
-        onPlan={venue => { setOpenAiSave(null); setShowNotifications(false); planFromShare(venue); }}
+        onPlan={(venue, more) => { setOpenAiSave(null); setShowNotifications(false); planFromShare(venue, more); }}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
     </>,
   };
@@ -513,6 +513,7 @@ function AppInner() {
           <SettingsPage onBack={() => switchView('home')} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+            onPlanSaved={planFromShare}
             onPlanMany={(venues) => startPlanner('saved', venues.map(savedCandidate))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />

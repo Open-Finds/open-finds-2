@@ -116,7 +116,12 @@ it('does not restore a checkpoint or open a plan for another account', async () 
   expect(onPlan).not.toHaveBeenCalled();
   mocks.takePlan.mockResolvedValueOnce({ value: JSON.stringify({ owner: 'other', venue: sharedVenue }) });
   await act(async () => mocks.listeners.get('plan')?.());
-  await waitFor(() => expect(onPlan).toHaveBeenCalledWith(sharedVenue));
+  await waitFor(() => expect(onPlan).toHaveBeenCalledWith(sharedVenue, undefined));
+  // Several venues from one post go into the same plan (founder, 17 Dec); a broken one is left out.
+  const second = { ...sharedVenue, name: 'Second Cafe' };
+  mocks.takePlan.mockResolvedValueOnce({ value: JSON.stringify({ owner: 'other', venue: sharedVenue, more: [second, { name: 'No address' }] }) });
+  await act(async () => mocks.listeners.get('plan')?.());
+  await waitFor(() => expect(onPlan).toHaveBeenLastCalledWith(sharedVenue, [second]));
 });
 
 it('checkpoints source address evidence for a verification retry after recreation', async () => {

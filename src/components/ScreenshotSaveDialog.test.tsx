@@ -124,3 +124,12 @@ it('hides while reading where there is no phone share screen, and comes back whe
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
   expect(screen.getByRole('checkbox', { name: 'Save Eagle Rock' })).toBeInTheDocument();
 });
+
+it('offers Create Plan for the confirmed venues, like quick save from a link (founder, 17 Dec)', async () => {
+  mocks.read.mockResolvedValue([row('Alpha', '1 King St', true), row('Beta', '2 King St', true), row('Gamma', '', false)]);
+  const onPlan = vi.fn();
+  await act(async () => { render(<ScreenshotSaveDialog count={1} loadImages={async () => images} onClose={vi.fn()} onPlan={onPlan} />); });
+  fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+  expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Alpha' }), [expect.objectContaining({ name: 'Beta' })]);
+});

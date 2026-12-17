@@ -14,6 +14,7 @@ import { quietLocation } from '../lib/geolocation';
 import { insertSavedVenue, type SavedVenue } from '../lib/supabase';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
+import { CreatePlanButton, type PlanVenues } from './PlanVenuesDialog';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { fallbackImage } from '../lib/publicRecommendation.js';
 import type { SharedVenue, VenueRow } from '../lib/aiSave';
@@ -24,12 +25,13 @@ import { cn } from '../lib/utils';
  * The AI reads the venues once; the user ticks which to save. A search box is always there as the backup.
  * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
+export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
   closeRequest = 0 }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
+  onPlan?: PlanVenues;
   /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
   link?: string;
   /** After venues are saved, so the saved list can refresh. */
@@ -307,6 +309,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, link, onSaved
         {rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}
+        {onPlan && <CreatePlanButton disabled={saving || editingRow !== undefined} onPlan={onPlan}
+          venues={rows.flatMap((row, index) => row.venue.address.trim() && (row.verified || saved[index]) ? { ...row.venue, link: link ?? null } : [])} />}
         <div className="grid gap-2 rounded-lg border p-3">
           <label className="text-label" htmlFor="screenshot-place-search">Search Google Maps</label>
           <div className="flex gap-2">

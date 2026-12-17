@@ -672,8 +672,9 @@ describe('A post that names several venues', () => {
   const gamma = { venue: { ...venue, name: 'Gamma', address: '', lat: null, lon: null }, verified: false };
   const startRows = async (onSaved = vi.fn()) => {
     mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, beta, gamma], candidates: [] });
-    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} onSaved={onSaved} />));
-    return { onSaved };
+    const onPlan = vi.fn();
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={onPlan} onSaved={onSaved} />));
+    return { onSaved, onPlan };
   };
   const box = (name: string) => screen.getByRole('checkbox', { name: `Save ${name}` });
 
@@ -750,6 +751,19 @@ describe('A post that names several venues', () => {
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('group', { name: 'Venues found' })).toBeInTheDocument();
+  });
+
+  it('plans the confirmed and saved venues of a list together (founder, 17 Dec 2026)', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    const { onPlan } = await startRows();
+    // Beta is not confirmed on Google yet, so it can't go into a plan: Alpha goes straight on.
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    expect(onPlan).toHaveBeenLastCalledWith(alpha.venue);
+    fireEvent.click(box('Beta'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+    expect(onPlan).toHaveBeenLastCalledWith(alpha.venue, [beta.venue]);
   });
 
   it('the bottom Quick Share sends the venue saved last', async () => {

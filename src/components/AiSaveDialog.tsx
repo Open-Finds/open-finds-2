@@ -21,6 +21,7 @@ import { QuickSharePanel } from './QuickSharePanel';
 const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
 import { AddToCollection } from './AddToCollection';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
+import { CreatePlanButton, type PlanVenues } from './PlanVenuesDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { shrinkImages } from '../lib/screenshotImages';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
@@ -70,7 +71,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   /** The text that came with the link when it was shared (TikTok puts the caption beside the link). */
   sharedText?: string;
   onClose: () => void;
-  onPlan: (venue: SharedVenue) => void;
+  onPlan: PlanVenues;
   compact?: boolean;
   initialProgress?: SharedVenueProgress;
   onSaved?: () => void;
@@ -772,7 +773,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     AI Save is still searching. It will open here when it's ready.
   </p>;
 
-  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
+  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message} onPlan={onPlan}
     onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
@@ -865,6 +866,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           : <Button disabled={saving || editingRow !== undefined || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${[...ticked].filter(index => !savedRows[index]).length})`}
         </Button>}
+        {/* One new plan from the venues Google confirmed, and any saved here (founder, 17 Dec 2026). */}
+        <CreatePlanButton disabled={saving || editingRow !== undefined} onPlan={onPlan}
+          venues={rowOrder.filter(index => rows[index].venue.address.trim() && (rows[index].verified || savedRows[index])).map(index => rows[index].venue)} />
       </> : choosing ? <>
         <div role="radiogroup" aria-label="Possible matches" className="grid gap-2">
           {choices.map((candidate, index) => {

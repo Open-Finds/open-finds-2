@@ -12,6 +12,7 @@ import { LoadError } from './LoadError';
 import { MyActivityDialog } from './MyActivityDialog';
 import { PersonInitial } from './PersonInitial';
 import { SaveVenueSheet } from './SaveVenueSheet';
+import { VenueSavedDialog } from './VenueSavedDialog';
 import { VenueDetails } from './VenueDetails';
 import { VenueThumb } from './VenueThumb';
 import { Switch } from './ui/switch';
@@ -45,6 +46,7 @@ export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPla
   const [moreFailed, setMoreFailed] = useState(false);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   const [saving, setSaving] = useState<FriendActivity | null>(null);
+  const [justSaved, setJustSaved] = useState<FriendActivity | null>(null);
   // A refresh starts the list again, so an older "Show more" must not add to it.
   const run = useRef(0);
 
@@ -167,7 +169,9 @@ export function FriendsActivity({ userId, friendIds, hasFriends, onInvite, onPla
         </>}
 
       {mineOpen && <MyActivityDialog onClose={() => setMineOpen(false)} />}
-      {saving && <SaveVenueSheet venue={activityVenue(saving)} onClose={() => setSaving(null)} onSaved={() => { markSaved(saving); setSaving(null); }} />}
+      {saving && <SaveVenueSheet venue={activityVenue(saving)} onClose={() => setSaving(null)} onSaved={() => { markSaved(saving); setJustSaved(saving); setSaving(null); }} />}
+      {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlan(v); }}
+        venue={{ name: justSaved.name, address: justSaved.address, type: justSaved.type, link: null, lat: justSaved.lat, lon: justSaved.lon, tags: justSaved.tags ?? [] }} />}
       {detail && <VenueDetails venue={detail} owned={false} shareUrl={detail.id.startsWith('friend:') ? mapsLink(detail) : undefined}
         onClose={() => setDetail(null)} onSaved={() => {}} onCopied={() => markSaved(detail)}
         onPlan={() => { plan(detail); setDetail(null); }}
