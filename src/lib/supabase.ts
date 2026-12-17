@@ -1702,23 +1702,9 @@ export async function upsertProfile(displayName: string, username?: string): Pro
   if (error) throw error;
 }
 
-export async function completeOnboarding(): Promise<void> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('Not authenticated');
-  const { error } = await supabase
-    .from('profiles')
-    .update({ onboarding_completed: true })
-    .eq('id', session.user.id);
-  if (error) throw error;
-}
-
-export async function resetOnboarding(): Promise<void> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('Not authenticated');
-  const { error } = await supabase
-    .from('profiles')
-    .update({ onboarding_completed: false })
-    .eq('id', session.user.id);
+/** The quokka tips this person has seen, kept with their sign-in (like the profile photo) so another phone knows too. */
+export async function saveSeenTips(tips: string[]): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ data: { tips_seen: tips } });
   if (error) throw error;
 }
 

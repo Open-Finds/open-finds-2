@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
-import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, resetOnboarding, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
+import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
+import { AppGuide } from '../components/AppGuide';
+import type { TipPage } from '../lib/tips';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -26,10 +28,10 @@ const DIETARY_OPTIONS = [
   { key: 'pescatarian', label: 'Pescatarian' },
 ];
 
-export function SettingsPage({ onBack }: { onBack: () => void }) {
+export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onShowTips: (page: TipPage) => void }) {
   const [privacy, setPrivacy] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
-  const { session, displayName, username, refreshProfile, setOnboardingCompleted, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
+  const { session, displayName, username, refreshProfile, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
   const currentEmail = session?.user.email ?? '';
 
   // Null until loaded, or if credits aren't available yet: the card stays hidden.
@@ -184,6 +186,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
+        <AppGuide onShow={onShowTips} />
+
         <AppearanceCard />
 
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
@@ -193,7 +197,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
         </section>
         <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Friends you accepted can see the places you save and visit, and ratings you share. You can make this private, or hide one place, on the Friends page. Your notes and saved links are never shown to friends there. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
-        <details className="mb-6 flow-box border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
+        <details className="mb-6 flow-box border border-border bg-card p-4"><summary data-tip="dietary" className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
         {/* Display name */}
         <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
@@ -440,27 +444,6 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         )}
 
         <ShareIntoApp />
-
-        {/* Replay onboarding */}
-        <section className="mb-6 flow-box border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <HelpCircle size={13} /> How to Use
-          </h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            New here or need a refresher? Replay the quick walkthrough.
-          </p>
-          <button
-            onClick={async () => {
-              try {
-                await resetOnboarding();
-                setOnboardingCompleted(false);
-              } catch { /* ignore */ }
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
-          >
-            Replay Walkthrough
-          </button>
-        </section>
 
         {/* Logout */}
         <button

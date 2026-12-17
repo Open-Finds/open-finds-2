@@ -46,16 +46,13 @@ it('tapping a page spins it to the middle and opens it', async () => {
   await waitFor(() => expect(middle(nav)).toBe('Calendar'));
 });
 
-it('shoots a line along the arc when the wheel is turned, not before, and not again when the menu comes back', async () => {
-  const { user, nav, phone } = setup();
+it('shoots a line along the arc when the wheel is turned, not before', () => {
+  const { nav } = setup();
   expect(nav.querySelector('canvas')).toBeNull();
   swipe(nav, -5);
   expect(nav.querySelector('canvas')).toBeNull();
   swipe(nav, -60);
   expect(nav.querySelector('canvas')).not.toBeNull();
-  await user.click(phone.getByRole('button', { name: 'Hide menu' }));
-  await user.click(phone.getByRole('button', { name: 'Show menu' }));
-  expect(nav.querySelector('canvas')).toBeNull();
 });
 
 it('goes round the ends', async () => {
@@ -103,14 +100,20 @@ it('spins back when the page did not change', async () => {
   await waitFor(() => expect(middle(nav)).toBe('Create plans'), { timeout: 2000 });
 });
 
-it('the orange circle only hides and shows the menu', async () => {
-  const { user, phone, onChange, onQuickFind } = setup();
-  await user.click(phone.getByRole('button', { name: 'Hide menu' }));
-  expect(phone.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Show menu']);
-  await user.click(phone.getByRole('button', { name: 'Show menu' }));
-  expect(phone.getByRole('button', { name: 'Discover' })).toBeInTheDocument();
-  expect(onChange).not.toHaveBeenCalled();
-  expect(onQuickFind).not.toHaveBeenCalled();
+it('tapping the page you are on opens it again, and never hides the menu', async () => {
+  const { user, nav, phone, onChange } = setup({ start: 'events' });
+  await user.click(phone.getByRole('button', { name: 'Calendar' }));
+  expect(onChange.mock.calls).toEqual([['events']]);
+  expect(phone.getAllByRole('button')).toHaveLength(ALL.length);
+  expect(nav.querySelector('img')).toBeNull();
+});
+
+it('tapping Quick Find while it is open asks for it again', async () => {
+  const { user, phone, onQuickFind } = setup();
+  await user.click(phone.getByRole('button', { name: 'Quick Find' }));
+  await waitFor(() => expect(phone.getByRole('button', { name: 'Quick Find' })).toHaveAttribute('aria-current', 'page'));
+  await user.click(phone.getByRole('button', { name: 'Quick Find' }));
+  expect(onQuickFind).toHaveBeenCalledTimes(2);
 });
 
 it('leaves the computer menu as it was', async () => {

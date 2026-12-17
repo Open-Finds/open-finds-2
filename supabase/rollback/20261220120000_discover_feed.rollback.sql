@@ -15,7 +15,8 @@ BEGIN
      OR NEW.host_name IS DISTINCT FROM OLD.host_name
      OR NEW.share_link IS DISTINCT FROM OLD.share_link
      OR NEW.trip_id IS DISTINCT FROM OLD.trip_id
-     OR NEW.day_number IS DISTINCT FROM OLD.day_number THEN
+     OR NEW.day_number IS DISTINCT FROM OLD.day_number
+     OR NEW.guests_can_invite IS DISTINCT FROM OLD.guests_can_invite THEN
     RAISE EXCEPTION 'Only the host can change this' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;

@@ -51,7 +51,7 @@ beforeEach(() => {
   mocks.locate.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
 });
 
-const page = () => render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} />);
+const page = () => render(<VenuesPage onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
 // The venue buttons only, not each row's Edit and Remove.
 const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
   .filter((b) => !/^(Edit|Remove) /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
@@ -221,7 +221,7 @@ it('grid view has the buttons too; photos view does not', async () => {
 
 it('Select ticks several venues, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {
   const many = vi.fn(); const user = userEvent.setup();
-  render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} onPlanMany={many} />);
+  render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
   await user.click(await screen.findByRole('button', { name: 'Select' }));
   expect(screen.getByRole('button', { name: 'Add to plan' })).toBeDisabled();
   await user.click(screen.getByRole('checkbox', { name: 'City Pho' }));

@@ -11,6 +11,7 @@ import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { NATURE_KINDS, QUICK_CATEGORIES, distanceLabel, freshFirst, pickSuburb, googleNature, googlePicks, googleVenuePage, kmFrom, markSeen, planFromGoogle, planFromSaved, recentlySeen, roughOrigin, savedNature, savedPicks, toSave, type NatureKind } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
+import { useStartOver } from '../lib/useStartOver';
 import { VenueDetails } from './VenueDetails';
 import { saveSharedVenue } from '../lib/aiSave';
 import type { PlannerVenue } from '../lib/planner';
@@ -101,8 +102,10 @@ const tidyLocationError = (e: unknown) =>
  * back to the first step, and the arrow at the top returns to the results.
  * Nature opens on its results like the rest, with a switch there between walks and parks (founder, 16 Dec).
  */
-export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unreadCount, onNotifications }: {
   open: boolean;
+  /** Rises when Quick Find is tapped in the menu while already here: back to the first step. */
+  startOver?: number;
   onClose: () => void;
   userId: string | undefined;
   onPlan: (venue: PlannerVenue) => void;
@@ -131,6 +134,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   // Google photos already fetched this visit (one paid lookup per place shown, never repeated).
   const photos = useRef(new Map<string, Promise<string | null>>());
   const request = useRef(0);
+  const page = useRef<HTMLElement>(null);
   const [ringOn, setRingOn] = useState(false);
   const [ringKey, setRingKey] = useState(0);
   // Places shown recently, read once per category picked, so Another keeps a steady order while browsing.
@@ -160,6 +164,12 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
     // Only when Quick Find opens: `saved` is read once here as the starting list, not watched.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, userId]);
+
+  useStartOver(startOver, () => {
+    request.current++; // a search still running must not bring its results back
+    setCategory(null); setGoogle({ status: 'idle' }); setDetail(null); setAsking(true);
+    if (page.current) page.current.scrollTop = 0;
+  });
 
   const locateDevice = async (): Promise<Origin | null> => {
     setFinding({ status: 'finding' });
@@ -326,7 +336,6 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
   useBackToClose(open && asking && !!category, () => setAsking(false));
   useBackToClose(!!detail, () => setDetail(null));
   const step = asking ? 0 : 1;
-  const page = useRef<HTMLElement>(null);
   useEffect(() => { if (page.current) page.current.scrollTop = 0; }, [step]);
   // The arrow at the top: one step back while choosing, otherwise out of Quick Find.
   const goBack = () => { if (step === 0 && category) setAsking(false); else onClose(); };
@@ -380,7 +389,7 @@ export function QuickFind({ open, onClose, userId, onPlan, unreadCount, onNotifi
               {finding.status === 'finding' && <p role="status" className="text-small text-muted-foreground">Finding where that is…</p>}
               {finding.status === 'error' && <p role="alert" className="text-small text-destructive-text">{finding.message}</p>}
             </section>
-            <div className="mt-5 grid grid-cols-4 gap-2">
+            <div className="mt-5 grid grid-cols-4 gap-2" data-tip="categories">
               {QUICK_CATEGORIES.map((c) => (
                 <button key={c.id} type="button" onClick={() => void pick(c.id)} disabled={finding.status === 'finding'} aria-pressed={c.id === category}
                   className="flex min-h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-0.5 py-3 shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">

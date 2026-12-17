@@ -36,7 +36,7 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications }: {
   return <div className="ux-page">
     <div className="flex items-center justify-between gap-3">
       <PageTitle>Discover</PageTitle>
-      <button type="button" className="btn-outline btn-sm min-h-11 shrink-0" onClick={() => setWindow('friends')} aria-label={requests ? `Friends, ${requests} waiting for an answer` : 'Friends'}>
+      <button type="button" data-tip="friends" className="btn-outline btn-sm min-h-11 shrink-0" onClick={() => setWindow('friends')} aria-label={requests ? `Friends, ${requests} waiting for an answer` : 'Friends'}>
         <Users size={17} aria-hidden />Friends
         {requests > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{requests}</span>}
       </button>

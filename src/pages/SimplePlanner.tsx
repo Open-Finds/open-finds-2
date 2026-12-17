@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
+import { useStartOver } from '../lib/useStartOver';
 import { PageTitle } from '../components/PageTitle';
 import { ArrowLeftRight, CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
@@ -81,7 +82,9 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, onDone, onCancel, onDirty }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, onDone, onCancel, onDirty }: {
+  /** Rises when Create plans is tapped in the menu while already here: back to the first screen. */
+  startOver?: number;
   /** The calendar day the plan was started from. */
   date?: string;
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
@@ -94,7 +97,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [own, setOwn] = useState({ name: '', address: '' });
   // A home address shouldn't be open to anyone with the link, so a plan with an own place starts private.
   const [ownPublic, setOwnPublic] = useState(false);
-  const [showFriends, setShowFriends] = useState(true);
+  // Off until chosen, so a plan's name never spoils a surprise (founder, 17 Dec).
+  const [showFriends, setShowFriends] = useState(false);
   const [infoSupported, setInfoSupported] = useState(false);
   useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
   const [saved, setSaved] = useState<SavedVenue[]>([]);
@@ -258,6 +262,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   };
 
   const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
+  // The stops, and anything typed, are kept.
+  useStartOver(startOver, () => { setAskingWhen(false); setLeaving(false); chooseWay('random'); });
   const addOwn = () => {
     const place = ownPlace(own);
     if (!place) return;
@@ -414,7 +420,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {/* A date already chosen (from the calendar, say) stays in sight; Own place shows it in its own boxes. */}
     {!editPlanId && dateKnown && way !== 'own' && <p className="-mt-3 mb-4 flex items-center gap-2 text-small text-muted-foreground"><CalendarDays size={16} className="shrink-0" aria-hidden />{whenSummary(details)}</p>}
     <SegmentedControl tone="purple" ariaLabel="How to pick venues" value={way} onChange={chooseWay} className="w-full [&>button]:px-2"
-      options={[{ value: 'random', label: 'Randomise' }, { value: 'saved', label: 'Saved venues' }, { value: 'own', label: 'Own place' }]} />
+      /* Their tips are for a fresh start, not for someone already part way through a plan. */
+      options={[{ value: 'random', label: 'Randomise', tip: 'random', tipWait: total > 0 }, { value: 'saved', label: 'Saved venues', tip: 'saved', tipWait: total > 0 }, { value: 'own', label: 'Own place', tip: 'own', tipWait: total > 0 }]} />
 
     {(daysSupported || multi) && <div className="mt-5 space-y-3">
       <DaysField value={days.length} onChange={changeDays} />
@@ -556,7 +563,7 @@ function StopRow({ stop, raw, index, total, onMove, onRemove, onMoveDay }: { sto
     <div className="-mr-1 flex shrink-0 items-center">
       {onMoveDay ? <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label={`Move ${stop.name} to another day`} onClick={onMoveDay}><ArrowLeftRight size={17} /></button>
         : <span className="mr-1 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>}
-      <button type="button" className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
+      <button type="button" data-tip={index === 0 && total > 1 ? 'reorder' : undefined} className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
         aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
       <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>

@@ -474,6 +474,24 @@ it('without location allowed there is no limit and no permission request until U
   expect(await screen.findByRole('slider', { name: 'About 30 min drive' })).toBeInTheDocument();
 });
 
+it('friends see a new plan in Discover only when its host switches that on (founder, 17 Dec)', async () => {
+  const { unmount } = renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  expect(screen.getByRole('switch', { name: 'Show friends in Discover' })).not.toBeChecked();
+  await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent().showToFriends).toBe(false);
+  unmount(); done.mockClear(); mocks.confirm.mockClear();
+  renderPlanner();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  await user.click(screen.getByRole('switch', { name: 'Show friends in Discover' }));
+  await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent().showToFriends).toBe(true);
+});
+
 it('Decide later makes a plan with no date yet (founder, 17 Dec)', async () => {
   mocks.confirm.mockRejectedValueOnce(new Error('Network down'));
   renderPlanner(); const user = userEvent.setup();
@@ -488,6 +506,20 @@ it('Decide later makes a plan with no date yet (founder, 17 Dec)', async () => {
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent()).toMatchObject({ date: '2099-12-31', startTime: '00:00', endTime: '23:59' });
+});
+
+it('tapping Create plans in the menu goes back to the first screen and keeps the stops', async () => {
+  const props = { onDone: done, onCancel: vi.fn(), onDirty: vi.fn() };
+  const user = userEvent.setup();
+  const { rerender } = render(<SimplePlanner {...props} startOver={3} />);
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Sweet One' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  rerender(<SimplePlanner {...props} startOver={4} />);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('radio', { name: 'Randomise' })).toBeChecked();
+  expect(itinerary().getByText('Sweet One')).toBeInTheDocument();
 });
 
 const setDayTotal = async (user: User, n: number) => user.selectOptions(await screen.findByLabelText('How many days?'), String(n));

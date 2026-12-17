@@ -52,7 +52,8 @@ vi.mock('./AiSaveDialog', () => ({
 }));
 
 vi.mock('./ScreenshotSaveDialog', () => ({
-  ScreenshotSaveDialog: ({ count, loadImages, onClose }: { count: number; loadImages: () => Promise<string[]>; onClose: () => void }) => <>
+  ScreenshotSaveDialog: ({ count, loadImages, onClose, onPlan }: { count: number; loadImages: () => Promise<string[]>; onClose: () => void; onPlan: (venue: SharedVenue) => void }) => <>
+    <button onClick={() => onPlan(sharedVenue)}>Plan from screenshots</button>
     <p>{count} screenshots</p>
     <button onClick={() => { void loadImages().then(images => mocks.loaded.push(...images)); }}>Load</button>
     <button onClick={onClose}>Close screenshots</button>
@@ -189,3 +190,10 @@ it('opens AI Save from screenshots when pictures are shared instead of a link, a
   expect(mocks.dismiss).toHaveBeenCalledWith({ id: 'shots-1' });
 });
 
+
+it('opens the planner with a venue read from shared screenshots', async () => {
+  mocks.owner = 'owner';
+  await act(async () => render(<AndroidShareSheet initialShare={{ id: 'shots', images: 2 }} />));
+  fireEvent.click(screen.getByRole('button', { name: 'Plan from screenshots' }));
+  expect(mocks.openPlan).toHaveBeenCalledWith({ id: 'shots', value: JSON.stringify({ owner: 'owner', venue: sharedVenue }) });
+});

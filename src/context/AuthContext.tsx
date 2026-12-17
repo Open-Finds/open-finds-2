@@ -10,7 +10,6 @@ type AuthContextType = {
   profileLoaded: boolean;
   displayName: string | null;
   username: string | null;
-  onboardingCompleted: boolean;
   dietaryPreferences: string[];
   subscriptionTier: SubscriptionTier;
   /** Stripe's view: active, trialing, past_due, or canceling (ends at renewsAt). */
@@ -25,7 +24,6 @@ type AuthContextType = {
   passwordRecovery: boolean;
   endPasswordRecovery: () => void;
   refreshProfile: () => Promise<void>;
-  setOnboardingCompleted: (v: boolean) => void;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -34,7 +32,6 @@ const AuthContext = createContext<AuthContextType>({
   profileLoaded: false,
   displayName: null,
   username: null,
-  onboardingCompleted: false,
   dietaryPreferences: [],
   subscriptionTier: 'free',
   subscriptionStatus: 'active',
@@ -45,7 +42,6 @@ const AuthContext = createContext<AuthContextType>({
   passwordRecovery: false,
   endPasswordRecovery: () => {},
   refreshProfile: async () => {},
-  setOnboardingCompleted: () => {},
 });
 
 export function AuthProvider({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
@@ -54,7 +50,6 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
-  const [onboardingCompleted, setOnboardingCompletedState] = useState(false);
   const [dietaryPreferences, setDietaryPreferences] = useState<string[]>([]);
   const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>('free');
   const [subscriptionStatus, setSubscriptionStatus] = useState('active');
@@ -72,7 +67,6 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       const profile = await fetchProfile(userId);
       setDisplayName(profile?.display_name || null);
       setUsername(profile?.username || null);
-      setOnboardingCompletedState(profile?.onboarding_completed ?? false);
       setDietaryPreferences(profile?.dietary_preferences ?? []);
       setSubscriptionTier(profile?.subscription_tier ?? 'free');
       setSubscriptionStatus(profile?.subscription_status ?? 'active');
@@ -83,9 +77,8 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       profileUser.current = userId;
     } catch {
       // Coming back to the app, the network is often not ready yet. Treating that as a new account
-      // replayed the walkthrough, which sent the user to Home and cleared their plan draft.
+      // once sent the user back to Home and cleared their plan draft.
       if (profileUser.current === userId) return;
-      setOnboardingCompletedState(false);
       setDietaryPreferences([]);
       setSubscriptionTier('free');
       setIsVenuePartner(false);
@@ -149,7 +142,6 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
         } else {
           setDisplayName(null);
           setUsername(null);
-          setOnboardingCompletedState(false);
           setDietaryPreferences([]);
           setSubscriptionTier('free');
           setIsVenuePartner(false);
@@ -185,7 +177,7 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
   }, [compact]);
 
   return (
-    <AuthContext.Provider value={{ session, loading, profileLoaded, displayName, username, onboardingCompleted, dietaryPreferences, subscriptionTier, subscriptionStatus, subscriptionRenewsAt, premiumUnlocked, isVenuePartner, role, passwordRecovery, endPasswordRecovery: () => setPasswordRecovery(false), refreshProfile, setOnboardingCompleted: setOnboardingCompletedState }}>
+    <AuthContext.Provider value={{ session, loading, profileLoaded, displayName, username, dietaryPreferences, subscriptionTier, subscriptionStatus, subscriptionRenewsAt, premiumUnlocked, isVenuePartner, role, passwordRecovery, endPasswordRecovery: () => setPasswordRecovery(false), refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

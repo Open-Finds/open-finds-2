@@ -108,6 +108,11 @@ DO $$ BEGIN
   UPDATE plans SET show_to_friends = true WHERE id = '38380000-0000-4000-8000-0000000000e3';
   PERFORM rep('D22 only the host decides whether friends see an event', false);
 EXCEPTION WHEN insufficient_privilege THEN PERFORM rep('D22 only the host decides whether friends see an event', true); END $$;
+-- The rule from 20261207140000 must survive: a co-host could otherwise open a private event to everyone.
+DO $$ BEGIN
+  UPDATE plans SET guests_can_invite = false WHERE id = '38380000-0000-4000-8000-0000000000e3';
+  PERFORM rep('D24 only the host decides whether an event is private', false);
+EXCEPTION WHEN insufficient_privilege THEN PERFORM rep('D24 only the host decides whether an event is private', true); END $$;
 RESET ROLE;
 SET LOCAL ROLE anon;
 DO $$ BEGIN

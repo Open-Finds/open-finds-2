@@ -6,7 +6,7 @@ import type { Collection, SavedVenue } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { DIETARY_ICONS } from '../lib/dietaryIcons';
-import { DIETARY_OPTIONS } from '../lib/tour';
+import { DIETARY_OPTIONS } from '../lib/dietary';
 import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VIEW_LABELS, type CollectionSort, type VenueSort, type VenueView } from '../lib/venueSort';
 import { AppSelect } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -186,7 +186,7 @@ export function CollectionTabs({ collections, allCount, counts, total, active, o
           );
         })}
       </div>
-      <button type="button" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
+      <button type="button" data-tip="collections" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
         className="btn-add min-h-11 shrink-0 rounded-full px-4 text-small">
         <Folders size={16} aria-hidden />{allCount ? <>All <span className="tabular-nums">{allCount}</span></> : 'New'}
       </button>

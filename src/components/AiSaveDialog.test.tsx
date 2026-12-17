@@ -135,7 +135,7 @@ describe('Shared venue actions', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
-    expect(screen.getByRole('button', { name: 'Saved to My Venues' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
     expect(mocks.saveSharedVenue.mock.calls).toEqual([[venue, link], [venue, link]]);
     expect(mocks.identifySharedVenue).toHaveBeenCalledOnce();
     expect(mocks.publishVenue).not.toHaveBeenCalled();
@@ -535,7 +535,7 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     await start(review);
     expect(screen.queryByRole('button', { name: 'Quick Share' })).not.toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
-    expect(screen.getByRole('button', { name: 'Saved to My Venues' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Quick Share' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Create Plan' })).toBeEnabled();
     expect(screen.getByText('Address not checked on Google. Verify before you go!')).toBeInTheDocument();
@@ -801,7 +801,6 @@ describe('A post that names several venues', () => {
   it('searches by name for a venue with no address, and saves what was found or typed', async () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     await startRows();
-    expect(screen.queryByRole('button', { name: 'Edit Alpha' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Search by name' }));
     expect(screen.getByRole('group', { name: 'Edit Gamma' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save selected/ })).toBeDisabled();
@@ -873,9 +872,33 @@ describe('A post that names several venues', () => {
   // The overlay is meant to be fast (2 Dec): an unchecked address is saved as it is, and fixed later on the venue page.
   it('lets an unchecked venue be saved without editing it', async () => {
     await startRows();
-    expect(screen.queryByRole('button', { name: 'Edit Beta' })).not.toBeInTheDocument();
     fireEvent.click(box('Beta'));
     expect(screen.getByRole('button', { name: 'Save selected (2)' })).toBeEnabled();
+  });
+
+  // Founder, 17 Dec 2026: a list had no Create Plan, and Edit only where there was no address.
+  it('offers Create Plan on each venue in the list, saved or not', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, beta], candidates: [] });
+    const onPlan = vi.fn();
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={onPlan} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Beta' }));
+    expect(onPlan).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Beta' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Alpha' }));
+    expect(onPlan).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Alpha' }));
+  });
+
+  it('saves an edited known venue as edited, not as the venue we already had', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [{ ...alpha, venue: { ...alpha.venue, knownVenueId: 'known' } }, beta], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Alpha' }));
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '9 King St, Newtown NSW' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
+    expect(mocks.saveSharedVenue).toHaveBeenCalledWith(
+      expect.objectContaining({ address: '9 King St, Newtown NSW', knownVenueId: undefined }), link);
   });
 
   it('rates each venue on its own, and sends every rating with the result', async () => {
@@ -1179,7 +1202,7 @@ describe('tracking the success rate', () => {
     results.record.mockRejectedValueOnce(new Error('offline'));
     await start({ venue: found, candidates: [{ ...found, order: 1, tags: [] }] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
-    expect(screen.getByRole('button', { name: 'Saved to My Venues' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     results.record.mockImplementationOnce(() => { throw new Error('broken'); });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Wrong venue\?/ })));
