@@ -9,11 +9,15 @@ const api = vi.hoisted(() => ({
   fetchDiscoverFeed: vi.fn(), fetchActivitySharing: vi.fn(), saveActivitySharing: vi.fn(),
   fetchSavedVenues: vi.fn(), updateSavedVenue: vi.fn(), copyVenueToLibrary: vi.fn(), fetchFriendsRatings: vi.fn(), fetchSuggestedVenues: vi.fn(),
   createFriendPost: vi.fn(), deleteFriendPost: vi.fn(), reportFriendPost: vi.fn(),
+  setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(), saveSeenTips: vi.fn(),
 }));
-vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, POST_MAX: 500, ...api }));
+const photos = vi.hoisted(() => ({ smallerPhoto: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
+vi.mock('../lib/postPhotos', () => ({ MAX_POST_PHOTOS: 4, ...photos }));
+vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, POST_MAX: 500, COMMENT_MAX: 300, ...api }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 import { FriendsPage } from './Friends';
 import { ActivityNotice } from '../components/ActivityNotice';
+import { ActivitySharing } from '../components/ActivitySharing';
 import { resetActivitySharing } from '../lib/activitySharing';
 import { resetCacheForTests } from '../lib/cache';
 
@@ -24,14 +28,10 @@ const item = (over: Partial<FriendActivity> = {}): FriendActivity => ({
 });
 const open = (onPlan = vi.fn()) => { render(<><ActivityNotice userId="me" /><FriendsPage onPlan={onPlan} /></>); return onPlan; };
 
-const openSharing = async () => {
-  await userEvent.click(screen.getByRole('button', { name: /^Friends/ }));
-  await userEvent.click(await screen.findByRole('tab', { name: 'Sharing' }));
-};
-
 beforeEach(() => {
   localStorage.clear(); resetCacheForTests(); resetActivitySharing();
-  Object.values(api).forEach((f) => f.mockReset());
+  [...Object.values(api), ...Object.values(photos)].forEach((f) => f.mockReset());
+  api.saveSeenTips.mockResolvedValue(undefined); photos.removePostPhotos.mockResolvedValue(undefined); photos.uploadPostPhotos.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([friend()]);
   api.fetchDiscoverFeed.mockResolvedValue([item()]);
   api.fetchActivitySharing.mockResolvedValue(true);
@@ -66,9 +66,6 @@ it('tells someone with a friend once, before anything is shared, and can stay pr
   await userEvent.click(within(notice).getByRole('button', { name: 'Keep mine private' }));
   expect(api.saveActivitySharing).toHaveBeenCalledWith('me', false);
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  await userEvent.click(await screen.findByRole('button', { name: 'Change' }));
-  expect(await screen.findByText(/^Private\. Friends see none/)).toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Share my activity' })).not.toBeChecked();
 });
 
 it('closing the message shares; if that can’t be saved it says nothing is shared', async () => {
@@ -91,11 +88,10 @@ it('does not ask someone who has no friends yet', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('the switch stays as it was when the change can’t be saved', async () => {
+it('the switch, in Settings, stays as it was when the change can’t be saved', async () => {
   api.saveActivitySharing.mockRejectedValue(new Error('offline'));
-  open();
-  await openSharing();
-  const toggle = screen.getByRole('switch', { name: 'Share my activity' });
+  render(<ActivitySharing userId="me" />);
+  const toggle = screen.getByRole('switch', { name: 'Show friends the places I save and visit' });
   await waitFor(() => expect(toggle).toBeEnabled());
   await userEvent.click(toggle);
   expect(await screen.findByText(/could not be saved/)).toBeInTheDocument();
@@ -106,8 +102,7 @@ it('hides a single place from friends', async () => {
   const mine = { id: 'v1', name: 'Tide Pool', visited: false, created_at: '2026-02-01T00:00:00Z', activity_hidden: false };
   api.fetchSavedVenues.mockResolvedValue([mine]);
   api.updateSavedVenue.mockResolvedValue({ ...mine, activity_hidden: true });
-  open();
-  await openSharing();
+  render(<ActivitySharing userId="me" />);
   await userEvent.click(await screen.findByRole('button', { name: 'See what friends see' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Hide Tide Pool' }));
   expect(api.updateSavedVenue).toHaveBeenCalledWith('v1', { activity_hidden: true });
@@ -172,7 +167,7 @@ it('posts about a saved place, visited ones first', async () => {
   expect(within(box).getByLabelText('What did you think?')).toHaveValue('Go at sunset');
   const loads = api.fetchDiscoverFeed.mock.calls.length;
   await userEvent.click(within(box).getByRole('button', { name: 'Post' }));
-  expect(api.createFriendPost).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'v2' }), 'Go at sunset', 4);
+  expect(api.createFriendPost).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'v2' }), 'Go at sunset', 4, []);
   expect(await screen.findByText('Posted.')).toBeInTheDocument();
   await waitFor(() => expect(api.fetchDiscoverFeed.mock.calls.length).toBeGreaterThan(loads));
 });
@@ -191,9 +186,109 @@ it('deletes my own post, and reports a friend’s, after asking', async () => {
   expect(screen.queryByText('b')).toBeNull();
 });
 
-it('says what a shared collection is for, and opens it from Discover (founder, 17 Dec)', async () => {
+it('keeps shared collections under Friends, not on the main page (founder, 17 Dec)', async () => {
   open();
-  await userEvent.click(await screen.findByRole('button', { name: /^Collab on a collection with friends/ }));
-  expect(await screen.findByRole('tab', { name: 'Groups' })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('heading', { name: 'Collab on a collection with friends' })).toBeInTheDocument();
+  const friends = await screen.findByRole('button', { name: 'Friends' });
+  expect(screen.queryByText(/Collab on a collection/)).toBeNull();
+  // The bell is fixed in the top right corner: Friends comes before the post button, on the left.
+  expect(friends.compareDocumentPosition(screen.getByRole('button', { name: /^Post about a place/ }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  await userEvent.click(friends);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Groups' }));
+  expect(await screen.findByRole('heading', { name: 'Collab on a collection with friends' })).toBeInTheDocument();
+});
+
+const myPost = (over: Partial<FriendActivity> = {}) => item({ item_id: 'p1', kind: 'post', body: 'Get the ramen.', photos: [], like_count: 2, liked: false, comment_count: 1, ...over });
+
+it('shares nothing but the post when someone posts, with their photos (founder, 17 Dec)', async () => {
+  api.fetchActivitySharing.mockResolvedValue(false);
+  api.fetchSavedVenues.mockResolvedValue([{ id: 'v1', name: 'Tide Pool', address: 'Bondi NSW', type: 'bar', visited: true, rating: null, tags: [], created_at: '2026-02-01' }]);
+  photos.smallerPhoto.mockImplementation(async (file: File) => { if (file.name === 'bad.jpg') throw new Error('That photo could not be opened. Try a different one.'); return new Blob(['x']); });
+  photos.uploadPostPhotos.mockResolvedValue(['me/a.jpg']);
+  URL.createObjectURL = vi.fn(() => `blob:${Math.random()}`); URL.revokeObjectURL = vi.fn();
+  open();
+  await userEvent.click(screen.getByRole('button', { name: 'Post about a place' }));
+  await userEvent.click(await screen.findByRole('button', { name: /Tide Pool/ }));
+  expect(screen.queryByText(/sharing is off/)).toBeNull();
+  const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
+  await userEvent.upload(screen.getByLabelText('Add photos'), [file('a.jpg'), file('bad.jpg'), file('b.jpg')]);
+  expect(await screen.findByText(/could not be opened/)).toBeInTheDocument();
+  expect(screen.getAllByRole('img', { name: /^Your photo/ })).toHaveLength(2);
+  await userEvent.click(screen.getByRole('button', { name: 'Remove photo 2' }));
+  await userEvent.type(screen.getByLabelText('What did you think?'), 'Lovely');
+  api.createFriendPost.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+  await userEvent.click(screen.getByRole('button', { name: 'Post' }));
+  expect(await screen.findByText(/Could not post/)).toBeInTheDocument();
+  // The post failed, so its photos don't stay behind.
+  expect(photos.removePostPhotos).toHaveBeenCalledWith(['me/a.jpg']);
+  await userEvent.click(screen.getByRole('button', { name: 'Post' }));
+  await waitFor(() => expect(api.createFriendPost).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'v1' }), 'Lovely', null, ['me/a.jpg']));
+  expect(photos.uploadPostPhotos.mock.calls[0][1]).toHaveLength(1);
+  expect(api.saveActivitySharing).not.toHaveBeenCalled();
+});
+
+it('shows a post’s own photos, and opens one', async () => {
+  photos.postPhotoLinks.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(['https://x.example/1', 'https://x.example/2']);
+  api.fetchDiscoverFeed.mockResolvedValue([myPost({ photos: ['mia/1.jpg', 'mia/2.jpg'] })]);
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: /Photos didn't load/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Open photo 2 of 2/ }));
+  expect(await screen.findByRole('img', { name: 'Photo 2 of 2 of Harbour Noodle House' })).toHaveAttribute('src', 'https://x.example/2');
+});
+
+it('likes a post, and takes it back when it can’t be saved', async () => {
+  api.fetchDiscoverFeed.mockResolvedValue([myPost(), item({ item_id: 's', name: 'Just saved', kind: 'saved' })]);
+  api.setPostLiked.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+  open();
+  // Only posts: not the places and plans that show by themselves.
+  expect(await screen.findAllByRole('button', { name: /^Like the post/ })).toHaveLength(1);
+  await userEvent.click(screen.getByRole('button', { name: /^Like the post/ }));
+  expect(api.setPostLiked).toHaveBeenLastCalledWith('p1', true);
+  const heart = await screen.findByRole('button', { name: 'Like the post about Harbour Noodle House, 3 likes' });
+  expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(heart);
+  expect(await screen.findByText(/could not be saved/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Like the post/ })).toHaveAccessibleName(/3 likes/);
+});
+
+it('reads, adds, deletes and reports comments', async () => {
+  const comment = (over = {}) => ({ id: 'c1', user_id: 'mia', display_name: 'Mia Chen', body: 'Try the gyoza', created_at: new Date().toISOString(), is_own: false, can_delete: false, ...over });
+  const mine = comment({ id: 'c2', user_id: 'me', body: 'Will do', is_own: true, can_delete: true });
+  api.fetchDiscoverFeed.mockResolvedValue([myPost()]);
+  api.fetchPostComments.mockResolvedValueOnce([comment()]).mockResolvedValue([comment(), mine]);
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Comments on the post about Harbour Noodle House, 1' }));
+  expect(await screen.findByText('Try the gyoza')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
+  await userEvent.type(screen.getByLabelText('Add a comment'), 'Will do');
+  api.addPostComment.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText(/Could not send/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Add a comment')).toHaveValue('Will do');
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete your comment' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+  await waitFor(() => expect(api.deletePostComment).toHaveBeenCalledWith('c2'));
+  await userEvent.click(await screen.findByRole('button', { name: "Report Mia Chen's comment" }));
+  await userEvent.click(screen.getByRole('button', { name: 'Report comment' }));
+  expect(api.reportPostComment).toHaveBeenCalledWith('c1');
+  expect(await screen.findByText(/No comments yet/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(await screen.findByRole('button', { name: /^Comments on the post/ })).toHaveAccessibleName(/, 0$/);
+});
+
+it('the quokka points at Groups the first time Friends opens, then never again', async () => {
+  open();
+  const friends = await screen.findByRole('button', { name: 'Friends' });
+  await userEvent.click(friends);
+  expect(await screen.findByText(/Tap Groups\./)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Show me' }));
+  expect(screen.getByRole('tab', { name: 'Groups' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByText(/Name your list, tap Create/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
+  expect(screen.queryByText(/Name your list/)).toBeNull();
+  expect(api.saveSeenTips).toHaveBeenCalledWith(['groups']);
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+  await userEvent.click(friends);
+  expect(await screen.findByRole('tab', { name: 'Groups' })).toBeInTheDocument();
+  expect(screen.queryByText(/Tap Groups\./)).toBeNull();
 });

@@ -498,7 +498,7 @@ export type SavedVenue = {
   rating: number | null;
   /** Friends can see the rating. False for ratings given before 15 Dec 2026, when they were private. */
   rating_shared?: boolean;
-  /** "Hide" on the Friends page: friends never see this one. */
+  /** "Hide" in Settings: friends never see this one. */
   activity_hidden?: boolean;
   /** When Mark visited was pressed, set by the database. Empty for visits before 16 Dec 2026. */
   visited_at?: string | null;
@@ -1386,6 +1386,8 @@ export type FriendActivity = {
   event_date: string | null;
   /** My own post. */
   is_own: boolean;
+  /** Posts only. Missing in a copy kept on the phone from before 17 Dec. */
+  photos?: string[]; like_count?: number; liked?: boolean; comment_count?: number;
 };
 export const ACTIVITY_PAGE = 30;
 
@@ -1400,12 +1402,44 @@ export async function fetchDiscoverFeed(after?: FriendActivity): Promise<FriendA
 
 export const POST_MAX = 500;
 /** The place is copied into the post, so it stays the same if the saved venue changes. Nothing private goes with it. */
-export async function createFriendPost(venue: SavedVenue, body: string, rating: number | null): Promise<void> {
+export async function createFriendPost(venue: SavedVenue, body: string, rating: number | null, photos: string[] = []): Promise<void> {
   const { error } = await supabase.from('friend_posts').insert({
     body: body.trim(), rating, venue_id: venue.venue_id ?? null, name: venue.name.slice(0, 200), address: venue.address.slice(0, 500), type: venue.type,
     lat: venue.lat, lon: venue.lon, tags: (venue.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
     photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(venue.photo_url ?? '') ? venue.photo_url : null,
+    // Friends always see a post, whatever the switch for saves and visits says (founder, 17 Dec).
+    photos, needs_sharing: false,
   });
+  if (error) throw error;
+}
+
+/** Likes or unlikes a friend's post, or my own. */
+export async function setPostLiked(postId: string, liked: boolean): Promise<void> {
+  // The rules only let me reach my own like.
+  const { error } = liked ? await supabase.from('friend_post_likes').insert({ post_id: postId })
+    : await supabase.from('friend_post_likes').delete().eq('post_id', postId);
+  // Already liked, from another phone.
+  if (error && error.code !== '23505') throw error;
+}
+
+export const COMMENT_MAX = 300;
+export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean };
+export async function fetchPostComments(postId: string): Promise<PostComment[]> {
+  const { data, error } = await supabase.rpc('post_comments', { p_post_id: postId });
+  if (error) throw error;
+  return (data ?? []) as PostComment[];
+}
+export async function addPostComment(postId: string, body: string): Promise<void> {
+  const { error } = await supabase.from('friend_post_comments').insert({ post_id: postId, body: body.trim() });
+  if (error) throw error;
+}
+export async function deletePostComment(id: string): Promise<void> {
+  const { error } = await supabase.from('friend_post_comments').delete().eq('id', id);
+  if (error) throw error;
+}
+/** Tells the admin, and hides the comment from me. */
+export async function reportPostComment(id: string): Promise<void> {
+  const { error } = await supabase.rpc('report_friend_comment', { p_comment_id: id });
   if (error) throw error;
 }
 
@@ -1420,16 +1454,29 @@ export async function reportFriendPost(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export type PostReport = { id: string; post_id: string; author_id: string; body: string; name: string; created_at: string };
+export type PostReport = { id: string; post_id: string; author_id: string; body: string; name: string; photos: string[]; created_at: string };
 /** Admins only (the database enforces it): reports nobody has looked at yet. */
 export async function fetchPostReports(): Promise<PostReport[]> {
-  const { data, error } = await supabase.from('friend_post_reports').select('id, post_id, author_id, body, name, created_at')
+  const { data, error } = await supabase.from('friend_post_reports').select('id, post_id, author_id, body, name, photos, created_at')
     .is('resolved_at', null).order('created_at').limit(100);
   if (error) throw error;
   return (data ?? []) as PostReport[];
 }
 export async function resolvePostReport(postId: string, remove: boolean): Promise<void> {
   const { error } = await supabase.rpc('admin_resolve_post_report', { p_post_id: postId, p_remove: remove });
+  if (error) throw error;
+}
+
+export type CommentReport = { id: string; comment_id: string; body: string; created_at: string };
+/** Admins only, like the posts above. */
+export async function fetchCommentReports(): Promise<CommentReport[]> {
+  const { data, error } = await supabase.from('friend_comment_reports').select('id, comment_id, body, created_at')
+    .is('resolved_at', null).order('created_at').limit(100);
+  if (error) throw error;
+  return (data ?? []) as CommentReport[];
+}
+export async function resolveCommentReport(commentId: string, remove: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_resolve_comment_report', { p_comment_id: commentId, p_remove: remove });
   if (error) throw error;
 }
 

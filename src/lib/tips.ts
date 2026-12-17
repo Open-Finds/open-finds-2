@@ -40,7 +40,6 @@ export const TIPS: Record<TipPage, Tip[]> = {
   ],
   friends: [
     { id: 'friends', text: "Add friends here, then save or plan the places they've been." },
-    { id: 'collab', text: 'Share a collection, and everyone in it can add places.' },
   ],
   event: [
     { id: 'share', text: 'Share the link, and friends can RSVP without the app.' },
@@ -84,9 +83,10 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['New', 'Start a plan.'],
   ] },
   { title: 'Discover', page: 'friends', lines: [
-    ['Friends', 'Add friends, answer requests, and choose what they can see.'],
-    ['Collab on a collection', 'Share a collection with friends, and everyone in it can add places.'],
-    ['Post', "Tell friends about a place you've been."],
+    ['Friends', 'Add friends and answer requests.'],
+    ['Groups, under Friends', 'Share a collection with friends, and everyone in it can add places.'],
+    ['Post', "Tell friends about a place you've been, with photos."],
+    ['Heart and speech bubble', "Like a friend's post, or comment on it."],
     ['Save and Plan It', "Keep a friend's place, or plan a visit."],
   ] },
   { title: 'Event page', lines: [
@@ -98,6 +98,9 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['Share your plan', 'Send a link; friends can RSVP without the app.'],
   ] },
 ];
+
+/** The hint about Groups, inside the Friends window (GroupsHint). */
+export const GROUPS_TIP = 'groups';
 
 /** Kept with the seen tips when someone turns them all off. */
 export const TIPS_OFF = 'off';
@@ -113,5 +116,6 @@ export function seenTips(user: { id: string; user_metadata?: Record<string, unkn
 }
 
 export function keepSeenTips(userId: string, seen: Set<string>) {
-  try { localStorage.setItem(key(userId), JSON.stringify([...seen])); } catch { /* no storage */ }
+  // Added to what is there: the Friends window and the page tips each keep their own.
+  try { localStorage.setItem(key(userId), JSON.stringify([...new Set([...seenTips({ id: userId }), ...seen])])); } catch { /* no storage */ }
 }
