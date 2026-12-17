@@ -292,3 +292,9 @@ it('the quokka points at Groups the first time Friends opens, then never again',
   expect(await screen.findByRole('tab', { name: 'Groups' })).toBeInTheDocument();
   expect(screen.queryByText(/Tap Groups\./)).toBeNull();
 });
+
+it('shows my own plan while friends can see it (founder, 17 Dec)', async () => {
+  api.fetchDiscoverFeed.mockResolvedValue([item({ item_id: 'e', kind: 'event', name: 'Rooftop drinks', address: '', event_date: '2027-01-01', rating: null, is_own: true, user_id: 'me' })]);
+  open();
+  expect((await screen.findByText('Rooftop drinks')).closest('li')).toHaveTextContent('You made a plan');
+});
