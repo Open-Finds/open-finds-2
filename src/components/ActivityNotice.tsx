@@ -36,7 +36,7 @@ export function ActivityNotice({ userId }: { userId: string }) {
         <button type="button" className="btn-outline w-full" disabled={!!busy} onClick={() => void answer(false)}>
           {busy === 'private' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Lock size={16} aria-hidden />}Keep mine private
         </button>
-        <p className="text-small text-muted-foreground">You can change this any time in Discover, under Friends.</p>
+        <p className="text-small text-muted-foreground">You can change this any time in Settings.</p>
       </DialogContent>
     </Dialog>
   );

@@ -53,6 +53,8 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
     switch (n.type) {
       case 'friend_request':
       case 'friend_accepted':
+      case 'post_like':
+      case 'post_comment':
         onOpenFriends();
         return;
       case 'collection_shared':

@@ -5,15 +5,16 @@ import {
 } from 'lucide-react';
 import {
   sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend,
-  searchUsers,
+  searchUsers, saveSeenTips,
   fetchCollections, fetchCollectionMembers, createCollection, removeCollectionMember,
   type FriendWithProfile, type Collection, type PublicProfile,
 } from '../lib/supabase';
 import { navigate } from '../lib/router';
+import { GROUPS_TIP, keepSeenTips, seenTips, TIPS_OFF } from '../lib/tips';
 import { useAuth } from '../context/AuthContext';
 import { ShareCollectionModal } from './ShareCollectionModal';
 import { ConfirmDialog } from './ConfirmDialog';
-import { ActivitySharing } from './ActivitySharing';
+import { GroupsHint } from './GroupsHint';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import type { useFriends } from '../lib/useFriends';
 import { PersonInitial } from './PersonInitial';
@@ -24,22 +25,38 @@ import { QuokkaLoading } from './Quokka';
 
 // Friend groups were replaced by group collections (client, 2026-10-05): a
 // group is now a shared collection that everyone in it can add venues to.
-type Tab = 'friends' | 'collections' | 'sharing';
-const TAB_LABELS: Record<Tab, string> = { friends: 'Friends', collections: 'Groups', sharing: 'Sharing' };
+type Tab = 'friends' | 'collections';
+const TAB_LABELS: Record<Tab, string> = { friends: 'Friends', collections: 'Groups' };
 
 /** One of my collections, with how many friends it's shared with. */
 type MyCollection = Collection & { memberCount: number };
 
 /**
  * Friends, behind the small button on Discover (founder, 17 Dec: the list is not a main feature): find, add and
- * remove friends, group collections, and what friends see of mine.
+ * remove friends, and group collections. What friends see of mine is in Settings.
  */
-export function FriendsWindow({ friends: { friends, loading: friendsLoading, failed: friendsFailed, reload: loadFriends }, onInvite, initialTab = 'friends', onClose }: {
-  friends: ReturnType<typeof useFriends>; onInvite: () => void; initialTab?: Tab; onClose: () => void;
+export function FriendsWindow({ friends: { friends, loading: friendsLoading, failed: friendsFailed, reload: loadFriends }, onInvite, onClose }: {
+  friends: ReturnType<typeof useFriends>; onInvite: () => void; onClose: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>('friends');
   const { session } = useAuth();
   const currentUserId = session?.user.id;
+  // Once per account: how to build a collection together (founder, 17 Dec).
+  const [hint, setHint] = useState<'point' | 'create' | null>(() => {
+    const seen = session ? seenTips(session.user) : null;
+    return !seen || seen.has(GROUPS_TIP) || seen.has(TIPS_OFF) ? null : 'point';
+  });
+  const openTab = (next: Tab) => {
+    setTab(next);
+    if (next === 'collections') setHint((now) => now && 'create');
+  };
+  const endHint = () => {
+    setHint(null);
+    if (!session) return;
+    const seen = seenTips(session.user).add(GROUPS_TIP);
+    keepSeenTips(session.user.id, seen);
+    void saveSeenTips([...seen]).catch(() => {});
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PublicProfile[]>([]);
@@ -183,22 +200,22 @@ export function FriendsWindow({ friends: { friends, loading: friendsLoading, fai
         <div className="min-w-0">
         {/* Tab switcher */}
         <div className="mb-4 flex min-h-11 gap-1 rounded-md bg-muted p-1" role="tablist">
-          {(['friends', 'collections', 'sharing'] as Tab[]).map((t) => (
+          {(['friends', 'collections'] as Tab[]).map((t) => (
             <button
               key={t}
-              onClick={() => setTab(t)}
+              onClick={() => openTab(t)}
               role="tab"
               aria-selected={tab === t}
               className={`text-small flex-1 rounded-sm border px-2 transition-colors ${
                 tab === t ? 'border-border bg-card text-foreground shadow-1' : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
+              } ${hint === 'point' && t === 'collections' ? 'outline outline-2 outline-ring' : ''}`}
             >
               {TAB_LABELS[t]}{t === 'friends' && pendingIncoming.length > 0 && <span className="ml-1.5 inline-grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground" aria-label={`${pendingIncoming.length} friend requests`}>{pendingIncoming.length}</span>}
             </button>
           ))}
         </div>
 
-        {tab === 'sharing' && currentUserId && <ActivitySharing userId={currentUserId} hasFriends={acceptedFriends.length > 0} />}
+        {hint && (hint === 'point' || tab === 'collections') && <GroupsHint step={hint} onShow={() => openTab('collections')} onDone={endHint} />}
 
         {/* ── FRIENDS TAB ── */}
         {tab === 'friends' && (

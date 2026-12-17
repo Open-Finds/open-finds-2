@@ -8,6 +8,7 @@ import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
 import { AppGuide } from '../components/AppGuide';
+import { ActivitySharing } from '../components/ActivitySharing';
 import type { TipPage } from '../lib/tips';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
@@ -168,13 +169,15 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
 
         <AppearanceCard />
 
+        {session && <ActivitySharing userId={session.user.id} />}
+
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
           <button className="ux-next flow-box w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>
           <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>
           <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const permission = await navigator.permissions.query({ name: 'geolocation' }); setPermissionStatus(`Location permission: ${permission.state}. The planner asks only when you choose current location.`); } catch { setPermissionStatus('Location permissions are managed by your browser. The planner can always use a typed postcode.'); } }}><SunMoon size={19} /><span className="flex-1 text-label">Location permissions</span><ChevronRight size={17} /></button>
           {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
         </section>
-        <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Friends you accepted can see the places you save and visit, and ratings you share. You can make this private, or hide one place, on the Friends page. Your notes and saved links are never shown to friends there. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
+        <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Friends you accepted can see the places you save and visit, and ratings you share. You can turn this off, or hide one place, in Settings. Friends always see the posts you write, with their photos, likes and comments. Your notes and saved links are never shown to friends there. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
         <details className="mb-6 flow-box border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, email and security</span></summary><div className="mt-5">
         {/* Display name */}
         <section className="mb-6 flow-box border border-border bg-card p-5">

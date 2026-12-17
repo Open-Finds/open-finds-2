@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, Check, CheckCircle2, ChevronDown, Flag, Loader2, MapPin, Star, Tag, Trash2, Users } from 'lucide-react';
-import { ACTIVITY_PAGE, deleteFriendPost, fetchDiscoverFeed, reportFriendPost, type FriendActivity, type SavedVenue } from '../lib/supabase';
+import { ArrowRight, Bookmark, CalendarDays, Check, CheckCircle2, ChevronDown, Flag, Heart, Loader2, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
+import { ACTIVITY_PAGE, deleteFriendPost, fetchDiscoverFeed, reportFriendPost, setPostLiked, type FriendActivity, type SavedVenue } from '../lib/supabase';
 import { activityDay, activityVenue, groupFeed, samePlace } from '../lib/friendActivity';
-import { useActivitySharing } from '../lib/activitySharing';
+import { removePostPhotos } from '../lib/postPhotos';
 import type { SharedVenue } from '../lib/aiSave';
 import { hasCached, useCachedState, useRefreshOnReturn } from '../lib/cache';
 import { NO_DATE } from '../lib/noDate';
@@ -12,6 +12,8 @@ import { CategoryTag } from './CategoryChips';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LoadError } from './LoadError';
 import { PersonInitial } from './PersonInitial';
+import { PostComments } from './PostComments';
+import { PostPhotos } from './PostPhotos';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { VenueSavedDialog } from './VenueSavedDialog';
 import { VenueDetails } from './VenueDetails';
@@ -31,17 +33,16 @@ const eventDay = (date: string | null) => (!date || date === NO_DATE ? 'Day to b
   : new Date(`${date}T00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }));
 
 /** What friends post, save, visit and plan, and my own posts, newest first. */
-export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends, onSharing, onPlan, unreadCount, onNotifications }: {
+export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends, onPlan, unreadCount, onNotifications }: {
   userId: string;
   /** Who my friends are: the list loads again when that changes. */
   friendIds: string;
   hasFriends: boolean;
   /** Goes up when I have posted something. */
   refresh: number;
-  onFriends: () => void; onSharing: () => void; onPlan: (venue: SharedVenue) => void;
+  onFriends: () => void; onPlan: (venue: SharedVenue) => void;
   unreadCount?: number; onNotifications?: () => void;
 }) {
-  const { sharing } = useActivitySharing();
   const [items, setItems] = useCachedState<FriendActivity[]>(KEY, []);
   const [loading, setLoading] = useState(() => !hasCached(KEY));
   const [failed, setFailed] = useState(false);
@@ -53,6 +54,10 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
   const [deleting, setDeleting] = useState<FriendActivity | null>(null);
   const [reporting, setReporting] = useState<FriendActivity | null>(null);
   const [reported, setReported] = useState(false);
+  const [commenting, setCommenting] = useState<FriendActivity | null>(null);
+  /** Likes on their way, so a second tap waits for the first. */
+  const [liking, setLiking] = useState<Set<string>>(new Set());
+  const [likeFailed, setLikeFailed] = useState<string | null>(null);
   /** Long runs of saves that were opened. */
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [justSaved, setJustSaved] = useState<FriendActivity | null>(null);
@@ -95,6 +100,37 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
   const markSaved = (place: { name: string; address: string }) => setItems((now) => now.map((i) => i.kind !== 'event' && samePlace(i, place) ? { ...i, is_mine: true } : i));
   const plan = (v: Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags'>) => onPlan({ name: v.name, address: v.address, type: v.type, link: null, lat: v.lat, lon: v.lon, tags: v.tags ?? [] });
 
+  const change = useCallback((id: string, next: (item: FriendActivity) => FriendActivity) => setItems((now) => now.map((i) => i.item_id === id ? next(i) : i)), [setItems]);
+  // The heart changes at once, and back again if it couldn't be saved.
+  const like = async (item: FriendActivity) => {
+    const id = item.item_id;
+    if (liking.has(id)) return;
+    const flip = (liked: boolean) => change(id, (i) => !!i.liked === liked ? i : { ...i, liked, like_count: Math.max(0, (i.like_count ?? 0) + (liked ? 1 : -1)) });
+    setLiking((now) => new Set(now).add(id)); setLikeFailed(null);
+    flip(!item.liked);
+    try { await setPostLiked(id, !item.liked); } catch { flip(!!item.liked); setLikeFailed(id); }
+    setLiking((now) => { const left = new Set(now); left.delete(id); return left; });
+  };
+  const commentingId = commenting?.item_id;
+  const countComments = useCallback((count: number) => { if (commentingId) change(commentingId, (i) => ({ ...i, comment_count: count })); }, [change, commentingId]);
+
+  const talk = (item: FriendActivity) => {
+    const likes = item.like_count ?? 0, comments = item.comment_count ?? 0;
+    return <>
+      <div className="mt-3 flex gap-1 border-t border-border pt-2">
+        <button type="button" aria-pressed={!!item.liked} aria-label={`Like the post about ${item.name}, ${likes} ${likes === 1 ? 'like' : 'likes'}`} onClick={() => void like(item)}
+          className={`inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-3 text-small tabular-nums hover:bg-muted ${item.liked ? 'font-semibold text-primary-text' : 'text-muted-foreground'}`}>
+          <Heart size={19} fill={item.liked ? 'currentColor' : 'none'} aria-hidden />{likes > 0 && likes}
+        </button>
+        <button type="button" aria-label={`Comments on the post about ${item.name}, ${comments}`} onClick={() => setCommenting(item)}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small tabular-nums text-muted-foreground hover:bg-muted">
+          <MessageCircle size={19} aria-hidden />{comments > 0 ? comments : 'Comment'}
+        </button>
+      </div>
+      {likeFailed === item.item_id && <p role="alert" className="text-small text-destructive-text">That could not be saved. Try again.</p>}
+    </>;
+  };
+
   const who = (item: FriendActivity, did: string) => <div className="flex items-center gap-3">
     <PersonInitial name={item.display_name} />
     <div className="min-w-0 flex-1"><p><strong>{item.is_own ? 'You' : item.display_name}</strong> {did}</p><p className="text-sm text-muted-foreground">{when(item)}</p></div>
@@ -133,7 +169,8 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
   const place = (item: FriendActivity) => <>
     {who(item, DID[item.kind])}
     {item.body && <p className="mt-3 whitespace-pre-line">{item.body}</p>}
-    {item.photo_url && <VenueThumb venueId={item.item_id} type={item.type} photoUrl={item.photo_url} checked canFetch={false} className="mt-3 h-44 w-full" />}
+    {item.photos?.length ? <PostPhotos photos={item.photos} about={item.name} />
+      : item.photo_url && <VenueThumb venueId={item.item_id} type={item.type} photoUrl={item.photo_url} checked canFetch={false} className="mt-3 h-44 w-full" />}
     <h3 className="mt-3 text-subheading"><button type="button" className="min-h-11 text-left" onClick={() => setDetail(activityVenue(item))}>{item.name}</button></h3>
     <p className="flex items-start gap-1 text-sm text-muted-foreground"><MapPin size={13} className="mt-1 shrink-0" aria-hidden />{suburbOf(item.address)}</p>
     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -149,11 +186,11 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
       <button type="button" aria-label={`Plan it at ${item.name}`} onClick={() => plan(item)}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight text-small font-extrabold text-accent-highlight">Plan It <ArrowRight size={16} aria-hidden /></button>
     </div>
+    {item.kind === 'post' && talk(item)}
   </>;
 
   return (
     <div>
-      {sharing === false && <p className="mt-4 text-small text-muted-foreground">Your sharing is off: friends see nothing of yours. <button type="button" className="min-h-11 font-semibold text-info" onClick={onSharing}>Change</button></p>}
       {reported && <p role="status" className="mt-4 text-small text-muted-foreground">Thanks. We'll take a look.</p>}
       {loading ? <QuokkaLoading label="Loading what friends are up to…" />
         : failed && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
@@ -175,9 +212,10 @@ export function DiscoverFeed({ userId, friendIds, hasFriends, refresh, onFriends
         </>}
 
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title="Delete this post?" body="Friends will no longer see it. This can't be undone." confirm="Delete post"
-        onConfirm={async () => { if (deleting) { await deleteFriendPost(deleting.item_id); drop(deleting); } }} />
+        onConfirm={async () => { if (deleting) { await deleteFriendPost(deleting.item_id); void removePostPhotos(deleting.photos ?? []); drop(deleting); } }} />
       <ConfirmDialog open={!!reporting} onOpenChange={(o) => { if (!o) setReporting(null); }} title="Report this post?" body="The Unsaved team will look at it, and you won't see it again. Your friend isn't told." confirm="Report post"
         onConfirm={async () => { if (reporting) { await reportFriendPost(reporting.item_id); drop(reporting); setReported(true); } }} />
+      {commenting && <PostComments postId={commenting.item_id} about={commenting.name} onCount={countComments} onClose={() => setCommenting(null)} />}
       {saving && <SaveVenueSheet venue={activityVenue(saving)} onClose={() => setSaving(null)} onSaved={() => { markSaved(saving); setJustSaved(saving); setSaving(null); }} />}
       {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlan(v); }}
         venue={{ name: justSaved.name, address: justSaved.address, type: justSaved.type, link: null, lat: justSaved.lat, lon: justSaved.lon, tags: justSaved.tags ?? [] }} />}
