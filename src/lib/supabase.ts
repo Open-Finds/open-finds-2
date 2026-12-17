@@ -1388,6 +1388,15 @@ export type FriendActivity = {
   is_own: boolean;
   /** Posts only. Missing in a copy kept on the phone from before 17 Dec. */
   photos?: string[]; like_count?: number; liked?: boolean; comment_count?: number;
+  /** An outing's name and places, in order. No title: a post about one place, from before outings. */
+  title?: string | null; stops?: OutingStop[];
+};
+export type OutingStop = {
+  place_id: string | null; name: string; address: string; type: VenueType; lat: number | null; lon: number | null;
+  tags: string[]; photo_url: string | null;
+  /** A tip for friends. */
+  note: string | null;
+  is_mine: boolean;
 };
 export const ACTIVITY_PAGE = 30;
 
@@ -1400,15 +1409,33 @@ export async function fetchDiscoverFeed(after?: FriendActivity): Promise<FriendA
   return (data ?? []) as FriendActivity[];
 }
 
-export const POST_MAX = 500;
-/** The place is copied into the post, so it stays the same if the saved venue changes. Nothing private goes with it. */
-export async function createFriendPost(venue: SavedVenue, body: string, rating: number | null, photos: string[] = []): Promise<void> {
+export const POST_MAX = 1000;
+export const OUTING_TITLE_MAX = 80;
+export const OUTING_TIP_MAX = 140;
+/** One plan has up to six stops a day, so "Plan this" always fits. */
+export const OUTING_PLACES_MAX = 6;
+/** A place in an outing being written: one of mine (visited is then known), or one I haven't saved. */
+export type OutingPlace = Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags' | 'photo_url'> & {
+  /** The shared venue, when there is one. */
+  venue_id?: string | null;
+  note?: string;
+  /** My own saved venue. */
+  mine?: { id: string; visited: boolean };
+};
+/**
+ * Shares an outing with friends. The places are copied into it, so it stays the same if a saved venue changes, and
+ * nothing private goes with them. The first place is also the post's own, which is what older apps show.
+ */
+export async function createOuting({ title, body, photos, places }: { title: string; body: string; photos: string[]; places: OutingPlace[] }): Promise<void> {
+  const copies = places.map((p) => ({
+    venue_id: p.venue_id ?? null, name: p.name.trim().slice(0, 200), address: p.address.trim().slice(0, 500), type: p.type, lat: p.lat ?? null, lon: p.lon ?? null,
+    tags: (p.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
+    photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(p.photo_url ?? '') ? p.photo_url : null,
+  }));
   const { error } = await supabase.from('friend_posts').insert({
-    body: body.trim(), rating, venue_id: venue.venue_id ?? null, name: venue.name.slice(0, 200), address: venue.address.slice(0, 500), type: venue.type,
-    lat: venue.lat, lon: venue.lon, tags: (venue.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
-    photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(venue.photo_url ?? '') ? venue.photo_url : null,
     // Friends always see a post, whatever the switch for saves and visits says (founder, 17 Dec).
-    photos, needs_sharing: false,
+    ...copies[0], title: title.trim(), body: body.trim(), photos, needs_sharing: false,
+    stops: copies.map((place, i) => ({ ...place, note: places[i].note?.trim() || null })),
   });
   if (error) throw error;
 }

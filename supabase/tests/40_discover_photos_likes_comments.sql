@@ -27,9 +27,9 @@ DO $$ BEGIN
   PERFORM rep('P1 a post cannot use someone else''s photo', false);
 EXCEPTION WHEN check_violation THEN PERFORM rep('P1 a post cannot use someone else''s photo', true); END $$;
 DO $$ BEGIN
-  INSERT INTO friend_posts (body, name, address, type, photos) VALUES ('x', 'A', '', 'bar', array_fill('40400000-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000001.jpg'::text, ARRAY[5]));
-  PERFORM rep('P2 four photos at most', false);
-EXCEPTION WHEN check_violation THEN PERFORM rep('P2 four photos at most', true); END $$;
+  INSERT INTO friend_posts (body, name, address, type, photos) VALUES ('x', 'A', '', 'bar', array_fill('40400000-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000001.jpg'::text, ARRAY[9]));
+  PERFORM rep('P2 eight photos at most', false);
+EXCEPTION WHEN check_violation THEN PERFORM rep('P2 eight photos at most', true); END $$;
 DO $$ BEGIN
   INSERT INTO storage.objects (bucket_id, name) VALUES ('post-photos', '40400000-0000-4000-8000-000000000002/x.jpg');
   PERFORM rep('P3 nobody adds to another folder', false);

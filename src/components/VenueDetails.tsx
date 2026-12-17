@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AddressCheck } from './AddressCheck';
 import { AlsoLike } from './AlsoLike';
 import { FriendsRatings } from './FriendsRatings';
@@ -44,7 +44,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications,
   signedIn = true, asPage = false, onLoginRequired, autoSave = false, onCopied,
-  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false,
+  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false, friendsSaid,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
@@ -54,6 +54,8 @@ export function VenueDetails({
   notice?: string;
   /** A saved venue's page: ask "Is this address correct?" when Google has not confirmed it (AddressCheck). */
   checkAddress?: boolean;
+  /** Discover: what friends who went said about it, with their photos. */
+  friendsSaid?: ReactNode;
   /** Edit pop-up: the collection chips, when the caller has them. */
   collections?: Collection[];
   venueCollectionIds?: string[];
@@ -227,6 +229,8 @@ export function VenueDetails({
                 <span aria-hidden className="h-7 bg-border" />
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
+
+              {friendsSaid}
 
               {owned && (
                 <section aria-labelledby="your-rating" className={`${panel} mt-4 p-4`}>

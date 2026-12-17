@@ -50,9 +50,9 @@ DELETE FROM friend_posts;
 SELECT rep('D8 nor deleted by a friend', (SELECT count(*) FROM discover_feed() WHERE kind = 'post') = 1);
 
 DO $$ BEGIN
-  INSERT INTO friend_posts (body, name, address, type) VALUES (repeat('x', 501), 'A', '', 'bar');
-  PERFORM rep('D9 over 500 characters is refused', false);
-EXCEPTION WHEN check_violation THEN PERFORM rep('D9 over 500 characters is refused', true); END $$;
+  INSERT INTO friend_posts (body, name, address, type) VALUES (repeat('x', 1001), 'A', '', 'bar');
+  PERFORM rep('D9 over 1000 characters is refused', false);
+EXCEPTION WHEN check_violation THEN PERFORM rep('D9 over 1000 characters is refused', true); END $$;
 DO $$ BEGIN
   INSERT INTO friend_posts (user_id, body, name, address, type) VALUES ('38380000-0000-4000-8000-000000000002', 'x', 'A', '', 'bar');
   PERFORM rep('D10 nobody can post as someone else', false);

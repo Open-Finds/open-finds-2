@@ -1,26 +1,26 @@
 import { useState } from 'react';
-import { SquarePen, Users } from 'lucide-react';
+import { Camera, Users } from 'lucide-react';
 import { PageTitle } from '../components/PageTitle';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { FriendsWindow } from '../components/FriendsWindow';
-import { PostDialog } from '../components/PostDialog';
+import { OutingDialog } from '../components/OutingDialog';
 import { useAuth } from '../context/AuthContext';
-import type { SharedVenue } from '../lib/aiSave';
+import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { APP_URL, copyToClipboard } from '../lib/invite';
 import { useFriends } from '../lib/useFriends';
 
 /**
- * Discover (founder, 17 Dec; was the Friends page): what friends post, save, visit and plan, newest first. The
- * friends list sits behind the small button. Its address is still /friends: /discover opens the planner on old links.
+ * Discover (founder, 17 Dec; was the Friends page): friends' outings, large, and what they save, visit and plan,
+ * newest first. The friends list sits behind the small button. Its address is still /friends: /discover opens the planner on old links.
  */
 export function FriendsPage({ onPlan, unreadCount, onNotifications }: {
-  onPlan: (venue: SharedVenue) => void; unreadCount?: number; onNotifications?: () => void;
+  onPlan: PlanVenues; unreadCount?: number; onNotifications?: () => void;
 }) {
   const { session } = useAuth();
   const userId = session?.user.id;
   const list = useFriends();
   const [friendsOpen, setFriendsOpen] = useState(false);
-  const [posting, setPosting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [posts, setPosts] = useState(0);
   const [status, setStatus] = useState('');
   const accepted = list.friends.filter((f) => f.status === 'accepted');
@@ -34,21 +34,22 @@ export function FriendsPage({ onPlan, unreadCount, onNotifications }: {
   };
 
   return <div className="ux-page">
-    <PageTitle>Discover</PageTitle>
-    {/* Friends stays on the left: the bell is fixed in the top right corner and covered it (founder, 17 Dec). */}
-    <div className="mt-5 flex gap-2">
-      <button type="button" data-tip="friends" className="btn-outline btn-sm min-h-12 shrink-0" onClick={() => setFriendsOpen(true)} aria-label={requests ? `Friends, ${requests} waiting for an answer` : 'Friends'}>
-        <Users size={17} aria-hidden />Friends
-        {requests > 0 && <span aria-hidden className="grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{requests}</span>}
-      </button>
-      <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-small text-muted-foreground" onClick={() => setPosting(true)}>
-        <SquarePen size={18} className="shrink-0 text-info" aria-hidden />Post about a place
+    {/* Friends sits beside the bell, which is fixed in the top right corner: the row leaves it room (founder, 17 Dec). */}
+    <div className="-mt-[60px] flex min-h-11 items-center justify-between gap-3 pr-14">
+      <PageTitle>Discover</PageTitle>
+      <button type="button" data-tip="friends" className="reference-bell shrink-0 border border-border" onClick={() => setFriendsOpen(true)} aria-label={requests ? `Friends, ${requests} waiting for an answer` : 'Friends'}>
+        <Users size={21} aria-hidden />
+        {requests > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{requests}</span>}
       </button>
     </div>
+    <button type="button" className="mt-5 flex w-full items-center gap-4 rounded-lg bg-primary-gradient p-4 text-left text-primary-foreground shadow-1 hover:bg-primary-gradient-hover" onClick={() => setSharing(true)}>
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary-foreground text-primary"><Camera size={24} aria-hidden /></span>
+      <span className="min-w-0"><span className="look-heading block text-heading">Share an outing</span><span className="block text-small">Photos, a few words, where you went</span></span>
+    </button>
     {status && <p role="status" className="mt-3 text-small text-primary-text">{status}</p>}
     {userId && <DiscoverFeed userId={userId} friendIds={accepted.map((f) => f.user_id).sort().join()} hasFriends={accepted.length > 0} refresh={posts}
       onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />}
     {friendsOpen && <FriendsWindow friends={list} onInvite={() => void invite()} onClose={() => setFriendsOpen(false)} />}
-    {posting && userId && <PostDialog userId={userId} onClose={() => setPosting(false)} onPosted={() => { setPosting(false); setStatus('Posted.'); setPosts((n) => n + 1); }} />}
+    {sharing && userId && <OutingDialog userId={userId} onClose={() => setSharing(false)} onShared={(kept) => { setSharing(false); setStatus(kept ? 'Shared with your friends.' : 'Shared with your friends. Some places could not be added to your venues.'); setPosts((n) => n + 1); }} />}
   </div>;
 }

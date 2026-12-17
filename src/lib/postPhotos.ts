@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 
 /** Photos on friends' posts: a private bucket, readable only by people who can see the post (20261222120000). */
 const BUCKET = 'post-photos';
-export const MAX_POST_PHOTOS = 4;
+export const MAX_POST_PHOTOS = 8;
 const LONG_SIDE = 1600;
 const MAX_BYTES = 2 * 1024 * 1024;
 
