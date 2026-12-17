@@ -67,6 +67,20 @@ describe('QuickFind overlay', () => {
     expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
   });
 
+  it('tapping Quick Find in the menu goes back to the first step, even mid-search', async () => {
+    const user = userEvent.setup();
+    let answer: (places: unknown[]) => void = () => {};
+    mocks.search.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { rerender } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /^Food$/ }));
+    await waitFor(() => expect(mocks.search).toHaveBeenCalled());
+    rerender(<QuickFind open startOver={1} onClose={() => {}} userId="me" onPlan={vi.fn()} />);
+    await act(async () => answer([]));
+    expect(await screen.findByRole('heading', { name: 'Quick Find' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'New from Google' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close Quick Find' })).toBeInTheDocument();
+  });
+
   it('steps to the next place on each side without another Google search', async () => {
     const user = userEvent.setup();
     show();

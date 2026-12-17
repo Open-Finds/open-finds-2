@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
+import { useStartOver } from '../lib/useStartOver';
 import { PageTitle } from '../components/PageTitle';
 import { CalendarDays, Check, GripVertical, LocateFixed, Plus, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
@@ -67,7 +68,9 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, onDone, onCancel, onDirty }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, onDone, onCancel, onDirty }: {
+  /** Rises when Create plans is tapped in the menu while already here: back to the first screen. */
+  startOver?: number;
   /** The calendar day the plan was started from. */
   date?: string;
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
@@ -197,6 +200,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   }, []);
 
   const chooseWay = (next: Way) => { setNotice(''); setError(''); dispatch({ type: 'patch', patch: { mode: next } }); };
+  // The stops, and anything typed, are kept.
+  useStartOver(startOver, () => { setAskingWhen(false); setLeaving(false); chooseWay('random'); });
   const addOwn = () => {
     const place = ownPlace(own);
     if (!place) return;
