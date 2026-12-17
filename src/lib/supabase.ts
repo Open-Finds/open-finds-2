@@ -801,16 +801,11 @@ export async function createStops(
   const ownerId = await getAuthUserId();
   if (ownerId) {
     const max = getPlanLimits(await limitsTier(ownerId)).maxStopsPerPlan;
-    const { count, error: countError } = await supabase
-      .from('stops')
-      .select('id', { count: 'exact', head: true })
-      .eq('plan_id', planId);
+    const { data: there, error: countError } = await supabase.from('stops').select('*').eq('plan_id', planId);
     if (countError) throw countError;
-    if ((count ?? 0) + stops.length > max) {
-      throw new Error(
-        `A plan can have up to ${max} stops.`,
-      );
-    }
+    const perDay = new Map<number, number>();
+    for (const s of [...(there ?? []) as Stop[], ...stops]) perDay.set(s.day ?? 1, (perDay.get(s.day ?? 1) ?? 0) + 1);
+    if ([...perDay.values()].some((n) => n > max)) throw new Error(`A plan can have up to ${max} stops a day.`);
   }
   const rows = stops.map((s, i) => ({
     ...s,
@@ -2949,6 +2944,12 @@ export function getPlanLimits(tier: SubscriptionTier) {
 /** Read-only capability published by the forward six-stop migration. */
 export async function fetchPlannerSixStopSupport(): Promise<boolean> {
   const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'planner_six_stops').maybeSingle();
+  return !error && data?.value === true;
+}
+
+/** Plans over several days (founder, 17 Dec). Off on a database without them yet. */
+export async function fetchPlannerDaysSupport(): Promise<boolean> {
+  const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'planner_days').maybeSingle();
   return !error && data?.value === true;
 }
 

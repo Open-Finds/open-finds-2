@@ -20,6 +20,6 @@ export function OwnPlaceForm({ value, onChange, onAdd, full, hasStops }: {
         onChange={(e) => onChange({ ...value, address: e.target.value })} />
     </div>
     <button type="submit" className="btn-outline w-full" disabled={empty || full}><Plus size={17} />{hasStops ? 'Add another stop' : 'Add stop'}</button>
-    {full && <p className="text-small text-muted-foreground">Six stops is the most for one plan.</p>}
+    {full && <p className="text-small text-muted-foreground">Six stops is the most for one day.</p>}
   </form>;
 }

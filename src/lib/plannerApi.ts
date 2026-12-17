@@ -1,15 +1,20 @@
 import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, canEditPlan, savePlanStops } from './supabase';
 import { venueKey, type PlannerDraft } from './planner';
+import { MAX_DAYS } from './planDays';
 import { endFields, isDate, isTime } from './eventTiming';
 
 export function validateEventDraft(d: PlannerDraft): void {
   if (!d.name.trim() || !isDate(d.date) || !isTime(d.startTime)) throw new Error('Add an event name, valid date and start time.');
   endFields(d);
-  if (!d.stops.length || d.stops.length > 6) throw new Error('Choose between one and six stops.');
-  if (new Set(d.stops.map(venueKey)).size !== d.stops.length) throw new Error('Remove duplicate venues before confirming.');
+  const days = new Map<number, string[]>();
+  for (const s of d.stops) days.set(s.day ?? 1, [...(days.get(s.day ?? 1) ?? []), venueKey(s)]);
+  if (!d.stops.length || [...days.values()].some((keys) => keys.length > 6)) throw new Error('Choose between one and six stops.');
+  if ([...days.keys()].some((day) => !Number.isInteger(day) || day < 1 || day > MAX_DAYS)) throw new Error(`A plan can be up to ${MAX_DAYS} days.`);
+  // The same place may come back on another day, not twice on one.
+  if ([...days.values()].some((keys) => new Set(keys).size !== keys.length)) throw new Error('Remove duplicate venues before confirming.');
   if (d.stops.some((s) => !s.name.trim() || !isTime(s.time))) throw new Error('Every stop needs a name and valid time.');
 }
-const rows = (d: PlannerDraft) => d.stops.map((s, i) => ({ name: s.name, address: s.address, time: s.time, time_set: s.timeSet !== false,
+const rows = (d: PlannerDraft) => d.stops.map((s, i) => ({ name: s.name, address: s.address, time: s.time, time_set: s.timeSet !== false, day: s.day ?? 1,
   vibe_link: s.link, sort_order: i, venue_partner_id: s.partnerId ?? null }));
 
 /** Called only from the final confirmation action. A saved pending ID is

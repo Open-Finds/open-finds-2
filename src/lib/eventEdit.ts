@@ -1,6 +1,7 @@
 import { sortStopsForNight, updatePlan, updateStop, type Plan, type Stop } from './supabase';
 import { endFields, isDate, isTime } from './eventTiming';
 import { minutesAfter } from './planner';
+import { addDays, planDays } from './planDays';
 import { NO_DATE, isUndecided } from './noDate';
 import { ALL_DAY_END, ALL_DAY_START, eventStart, isAllDay, isUntimed } from './allDay';
 
@@ -24,6 +25,16 @@ export function detailsOf(plan: Plan, stops: Stop[]): EventDetails {
 export async function saveEventDetails(plan: Plan, stops: Stop[], details: EventDetails): Promise<{ plan: Plan; stops: Stop[] }> {
   if (!details.date && details.endDate) throw new Error('Choose the date first, or clear the finish date.');
   const v = { ...details, date: details.date || NO_DATE };
+  // A plan over several days keeps all of them: moving its start moves its finish, and it can't finish before its last stop.
+  const lastStopDay = Math.max(1, ...stops.map((s) => s.day ?? 1));
+  if (lastStopDay > 1 && details.date) {
+    const before = detailsOf(plan, stops);
+    if (v.endDate && v.endDate === before.endDate && v.date !== before.date && isDate(v.date)) v.endDate = addDays(v.date, planDays(plan, stops) - 1);
+    const earliest = isDate(v.date) ? addDays(v.date, lastStopDay - 1) : '';
+    if (!v.endDate) v.endDate = earliest;
+    else if (v.endDate < earliest) throw new Error(`This plan has stops up to day ${lastStopDay}. Choose a later finish date, or remove those stops first.`);
+    if (v.startTime && !v.endTime) v.endTime = ALL_DAY_END;
+  }
   const title = v.title.trim();
   if (!title) throw new Error('Add an event name.');
   if (!isDate(v.date)) throw new Error('Choose a valid date.');

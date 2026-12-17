@@ -1,5 +1,6 @@
 import type { TravelMode } from './apiKeys';
 import type { SavedVenue, SponsoredVenue, Stop } from './supabase';
+import { validDays, type DayPlan } from './trip';
 import { CATEGORIES, categoryOf, normalizeTags, type Category } from './taxonomy';
 export { CATEGORIES, CATEGORY_LABELS, categoryOf } from './taxonomy';
 export type { Category } from './taxonomy';
@@ -18,7 +19,7 @@ export type PlannerVenue = {
   entityKind: 'venue' | 'experience'; startsAt?: string; endsAt?: string; ticketUrl?: string;
 };
 /** `timeSet` false: no time was chosen for this stop, so none is shown (founder, 17 Dec). */
-export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; addedFrom: PlannerMode; existingStopId?: string };
+export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; /** Which day, from 1; set when a plan is saved. */ day?: number; addedFrom: PlannerMode; existingStopId?: string };
 export type PlannerDraft = {
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
@@ -27,6 +28,8 @@ export type PlannerDraft = {
   endTime: string; endNextDay: boolean; vibes: string[];
   /** Optional finish date; blank ends the same day (or next morning). */
   endDate?: string;
+  /** A plan over several days: see trip.ts. `stops` and `counts` are then the open day's. */
+  days?: DayPlan[]; day?: number; want?: number;
   /** The name, date and times typed for a new plan; blank means the default. */
   details?: PlanDetails;
   /** What guests should know (founder, 10 Dec). */
@@ -178,6 +181,8 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       if (det !== undefined && !(det && typeof det === 'object' && (['name', 'date', 'endDate', 'startTime', 'endTime'] as const).every((k) => typeof det[k] === 'string'))) delete d.details;
       if (d.eventInfo !== undefined && typeof d.eventInfo !== 'string') delete d.eventInfo;
       if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
+      if (d.days !== undefined && !validDays(d.days, d.day)) { delete d.days; delete d.day; }
+      if (d.want !== undefined && !(Number.isInteger(d.want) && d.want >= 1 && d.want <= 6)) delete d.want;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'

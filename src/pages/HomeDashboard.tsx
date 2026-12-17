@@ -12,6 +12,7 @@ import { formatTime } from '../lib/time';
 import { eventStart, isAllDay } from '../lib/allDay';
 import { VenueDetails } from '../components/VenueDetails';
 import { isUndecided } from '../lib/noDate';
+import { isUpcoming } from '../lib/planDays';
 import { EventCard, eventDay } from '../components/EventCard';
 import { VenueThumb } from '../components/VenueThumb';
 import { UnconfirmedAddressMark } from '../components/UnconfirmedAddressMark';
@@ -57,7 +58,7 @@ export function HomeDashboard({
     const plansDone = Promise.all([fetchAllPlans(), Promise.all([fetchInvitedPlanIds(), fetchSavedPlanIds()]).then(([a, b]) => fetchPlansByIds([...new Set([...a, ...b])]))]).then(([own, invited]) => {
       if (!live) return;
       setPlans([...new Map([...own, ...invited].map(plan => [plan.id, plan])).values()]
-        .filter(plan => !plan.canceled && plan.date >= localDate()).sort((a, b) => a.date.localeCompare(b.date)));
+        .filter(plan => !plan.canceled && isUpcoming(plan, localDate())).sort((a, b) => a.date.localeCompare(b.date)));
       setState('ready');
     });
     Promise.all([venuesDone, plansDone]).catch(() => {
@@ -72,7 +73,7 @@ export function HomeDashboard({
 
   // The copy may be from yesterday: past plans drop off straight away.
   const today = localDate();
-  const upcoming = plans.filter(plan => plan.date >= today);
+  const upcoming = plans.filter(plan => isUpcoming(plan, today));
   const next = upcoming[0];
   const nextId = next?.id;
   const nextEnd = next?.end_time;

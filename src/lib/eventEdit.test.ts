@@ -100,3 +100,13 @@ it('a stop with its own time does not stop an event being all day', async () => 
   await saveEventDetails(allDay, one, { ...detailsOf(allDay, one), title: 'Picnic' });
   expect(mocks.stop).not.toHaveBeenCalled();
 });
+
+it('a plan over several days keeps its length when its start moves, and cannot finish before its last stop (founder, 17 Dec)', async () => {
+  const trip = { ...plan, date: '2027-01-04', start_time: '00:00:00', end_time: '23:59:00', end_date: '2027-01-07' } as Plan;
+  const rows = [{ id: 'a', time: '00:00:00', sort_order: 0, day: 1, time_set: false }, { id: 'b', time: '00:00:00', sort_order: 1, day: 3, time_set: false }] as unknown as Stop[];
+  await saveEventDetails(trip, rows, { ...detailsOf(trip, rows), date: '2027-02-01' });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ date: '2027-02-01', end_date: '2027-02-04' }));
+  await saveEventDetails(trip, rows, { ...detailsOf(trip, rows), endDate: '' });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ end_date: '2027-01-06' }));
+  await expect(saveEventDetails(trip, rows, { ...detailsOf(trip, rows), endDate: '2027-01-05' })).rejects.toThrow('stops up to day 3');
+});

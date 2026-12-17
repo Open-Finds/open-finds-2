@@ -19,6 +19,7 @@ import {
   type SponsoredVenue,
 } from '../lib/supabase';
 import { mapsDirectionsUrl } from '../lib/maps';
+import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
 import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
@@ -185,7 +186,11 @@ export function DashboardPage({
   const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
   const undecided = isUndecided(plan);
-  const navUrl = mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
+  const dayStops = new Map<number, Stop[]>();
+  for (const s of stops) dayStops.set(s.day ?? 1, [...(dayStops.get(s.day ?? 1) ?? []), s]);
+  const trip = planDays(plan, stops) > 1 && stops.some((s) => (s.day ?? 1) > 1);
+  // A trip's stops don't fit on one route: each day has its own link.
+  const navUrl = trip ? null : mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
@@ -319,10 +324,18 @@ export function DashboardPage({
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
           <div className="space-y-3">
-            {stops.map((stop, i) => {
+            {stops.map((stop, n) => {
+              // Several days: a heading over each day's first stop, and its own numbers and directions.
+              const own = dayStops.get(stop.day ?? 1)!;
+              const i = trip ? own.indexOf(stop) : n;
+              const dayUrl = trip && i === 0 ? mapsDirectionsUrl(own.map((s) => s.address), null) : null;
               const venue = isOver ? sponsoredFor(stop) : undefined;
               return (
                 <div key={stop.id}>
+                  {trip && i === 0 && <div className={`mb-2 flex min-h-11 items-center justify-between gap-3 ${n ? 'mt-6' : ''}`}>
+                    <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, stop.day ?? 1)}</h3>
+                    {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
+                  </div>}
                   <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
