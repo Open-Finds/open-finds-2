@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import {
   ChevronLeft,
   Building2,
@@ -34,6 +35,7 @@ import {
 import { geocodeAddress } from '../lib/apiKeys';
 import { VenueTypeSelect } from '../components/ui/select';
 import { AddressInput } from '../components/AddressInput';
+import { QuokkaLoading } from '../components/Quokka';
 
 const MILESTONE_THRESHOLDS = [10, 50, 100, 500];
 
@@ -85,7 +87,7 @@ export function VenuePortalPage({ onBack }: { onBack: () => void }) {
             <Building2 size={24} className="text-muted-foreground" />
           </div>
           <div>
-            <h1 className="text-title text-foreground">Venue Partner Portal</h1>
+            <PageTitle>Venue Partner Portal</PageTitle>
             <p className="text-sm text-muted-foreground">Promote your venue and track performance</p>
           </div>
         </div>
@@ -323,9 +325,7 @@ function VenueDashboard({
 
       {/* Stats grid */}
       {loadingStats ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 size={24} className="animate-spin text-muted-foreground" />
-        </div>
+        <QuokkaLoading />
       ) : stats ? (
         <>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">

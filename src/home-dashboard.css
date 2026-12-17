@@ -1,24 +1,37 @@
 /* Dashboard and mobile navigation */
-.reference-home { max-width: 720px; padding-top: max(20px, env(safe-area-inset-top)); }
+.reference-home { max-width: 720px; padding-top: calc(env(safe-area-inset-top, 0px) + 6px); }
 .reference-header { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:64px; padding-inline:4px; }
-.reference-wordmark { display:block; width:clamp(154px, 53vw, 228px); max-width:calc(100% - 56px); height:auto; }
+.reference-wordmark { display:block; width:clamp(154px, 53vw, 228px); max-width:calc(100% - 108px); height:auto; }
 .reference-bell,.reference-avatar { position:relative; display:grid; place-items:center; flex:none; }
 .reference-bell { width:44px; height:44px; border-radius:13px; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
 .dark .reference-bell { background:hsl(var(--card)); border:1px solid hsl(var(--border)); }
-.reference-unread { position:absolute; top:-5px; right:-5px; min-width:19px; padding:1px 4px; border-radius:99px; background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-size:11px; font-weight:800; }
 .reference-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 4px 13px; }
 .reference-greeting h1 { font-size:clamp(18px, 5.5vw, 24px); font-weight:800; line-height:1.15; letter-spacing:-.035em; overflow-wrap:anywhere; }
 .reference-greeting p { margin-top:6px; font-size:clamp(13px, 3.6vw, 16px); }
-.reference-avatar { width:68px; height:68px; border:2px solid hsl(var(--foreground)); border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-size:29px; font-weight:800; }
+.reference-avatar { width:44px; height:44px; border:2px solid hsl(var(--foreground)); border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-size:19px; font-weight:800; }
+.reference-avatar-large { width:112px; height:112px; font-size:46px; }
 .reference-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
-.reference-avatar::before,.reference-nav .ux-plan-button::before { content:''; position:absolute; width:25px; height:23px; background:hsl(var(--primary)); clip-path:polygon(0 83%,45% 68%,47% 83%,0 100%,0 83%,27% 23%,57% 49%,65% 38%,35% 8%,27% 23%,72% 0,84% 0,99% 39%,84% 43%,72% 0); }
-.reference-avatar::before { top:-10px; left:-25px; }
+.reference-quokka { position:relative; z-index:1; flex:none; align-self:flex-end; width:auto; height:clamp(78px, 23vw, 92px); margin:-40px 0 -17px auto; transform-origin:50% 100%; }
+.quokka-pop { animation:quokka-hop .55s ease-out .25s backwards; }
+/* Searching in its place while Home loads: it sways from where it landed, so there is no jump. */
+.reference-quokka.quokka-search { animation:quokka-look 1.8s ease-in-out infinite; }
+@keyframes quokka-look { 0%,50%,100% { transform:none; } 25% { transform:rotate(-4deg); } 75% { transform:rotate(4deg); } }
+/* The quokka on its way from the loading screen to its place (PerchedQuokka). */
+.quokka-climber { position:absolute; z-index:30; max-width:none; pointer-events:none; transform-origin:50% 100%; }
+.reference-loading { display:grid; place-items:center; min-height:112px; padding:12px; text-align:center; font-size:14px; color:hsl(var(--muted-foreground)); }
+@keyframes quokka-hop { from { opacity:0; transform:translateY(34px); } 60% { opacity:1; transform:translateY(-5px) rotate(-3deg); } }
+@media(prefers-reduced-motion:reduce) { .quokka-pop,.reference-quokka.quokka-search { animation:none; } }
 .reference-stroke { position:relative; }
 .reference-stroke::after { content:''; pointer-events:none; position:absolute; right:0; bottom:-4px; width:min(68px, 78%); height:8px; background:hsl(var(--primary)); clip-path:polygon(0 30%,98% 0,100% 31%,56% 63%,99% 63%,98% 93%,32% 100%,32% 70%,65% 35%,0 65%); transform:rotate(-3deg); }
 .reference-panel { background:hsl(var(--card)); border:1px solid hsl(var(--border) / .65); border-radius:19px; box-shadow:0 2px 7px hsl(var(--primary-text) / .12); }
 .dark .reference-panel { border-color:hsl(var(--border)); box-shadow:none; }
 .reference-next { width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; min-height:112px; padding:12px; text-align:left; }
 .reference-event-icon { display:grid; place-items:center; width:clamp(48px, 15vw, 72px); height:clamp(58px, 16vw, 77px); border-radius:12px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); }
+/* Calendar list: slim rows, so four or five events fit on a phone. */
+.reference-next-compact { min-height:64px; padding:8px 10px 11px; gap:10px; }
+.reference-next-compact .reference-event-icon { width:46px; height:46px; }
+.reference-next-compact .reference-event-title { font-size:16px; margin-top:2px; }
+.reference-next-compact .reference-event-meta { margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .reference-badge { display:inline-block; padding:3px 7px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:10px; font-weight:800; line-height:1.2; }
 .reference-next .reference-badge { text-transform:uppercase; transform:rotate(-2deg); }
 .reference-event-title { display:block; font-size:clamp(16px, 4.6vw, 22px); font-weight:800; line-height:1.15; margin-top:4px; overflow-wrap:anywhere; }
@@ -37,14 +50,16 @@
 .reference-progress strong::before { content:''; position:absolute; inset:-4px -7px -3px; border:2px solid hsl(var(--primary)); border-radius:49% 55% 46% 49%; transform:rotate(-8deg); z-index:-1; }
 .reference-progress h2 { margin-top:4px; }
 .reference-progress p { text-align:right; font-size:12px; line-height:1.2; }
-.reference-progress progress { grid-column:1/-1; appearance:none; width:100%; height:11px; overflow:hidden; border:0; border-radius:99px; background:hsl(var(--ai-soft)); color:hsl(var(--primary)); }
+.reference-progress-title { display:block; margin-top:4px; font-size:11px; font-weight:800; text-transform:uppercase; }
+.reference-progress-note { display:flex; align-items:center; justify-content:flex-end; gap:2px; text-align:right; font-size:12px; line-height:1.2; }
+.reference-progress progress { grid-column:1/-1; appearance:none; width:100%; height:9px; overflow:hidden; border:0; border-radius:0; clip-path:var(--urban-rip); background:hsl(var(--ai-soft)); color:hsl(var(--primary)); }
 .reference-progress progress::-webkit-progress-bar { background:hsl(var(--ai-soft)); }
-.reference-progress progress::-webkit-progress-value { background:hsl(var(--primary)); border-radius:99px; }
-.reference-progress progress::-moz-progress-bar { background:hsl(var(--primary)); border-radius:99px; }
+.reference-progress progress::-webkit-progress-value { background:var(--adventure-gradient); }
+.reference-progress progress::-moz-progress-bar { background:var(--adventure-gradient); }
 .reference-recommendations { margin-top:14px; }
 .reference-section-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
 .reference-section-heading h2 { font-size:clamp(16px, 4.7vw, 25px); font-weight:800; line-height:1.15; letter-spacing:-.04em; }
-.reference-section-heading .reference-stroke::after { left:0; right:auto; height:6px; bottom:-7px; background:hsl(var(--ai)); }
+.reference-section-heading .reference-stroke::after { left:0; right:0; width:auto; transform:rotate(-1deg); height:6px; bottom:-7px; background:hsl(var(--ai)); }
 .reference-section-heading button { display:flex; align-items:center; gap:1px; flex:none; min-height:32px; color:hsl(var(--primary-text)); font-size:12px; font-weight:800; }
 .reference-venue { overflow:hidden; display:flex; flex-direction:column; }
 .reference-venue-cover { height:clamp(64px, 17vw, 118px); position:relative; overflow:hidden; display:grid; place-items:center; background:hsl(var(--primary-soft)); }
@@ -59,16 +74,37 @@
 .reference-venue-body p { margin:3px 0 8px; font-size:11px; line-height:1.2; overflow-wrap:anywhere; }
 .reference-plan { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:36px; margin-top:auto; border:2px solid transparent; border-radius:99px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); font-size:14px; font-weight:800; }
 .reference-venue:nth-child(even) .reference-plan { background:transparent; border-color:hsl(var(--accent-highlight)); color:hsl(var(--accent-highlight)); }
-.reference-nav { background:hsl(var(--background)); }
-.reference-nav .ux-tab { min-height:62px; color:hsl(var(--foreground)); }
-.reference-nav .ux-tab[aria-current=page] { color:hsl(var(--primary-text)); }
-.reference-nav .ux-tab[aria-current=page] > span:first-child:not(.ux-plan-button) { background:transparent; }
-.reference-nav .ux-tab[data-tour=tab-planner] { justify-content:center; }
-.reference-nav .ux-plan-button { position:relative; width:52px; height:52px; margin-top:-6px; border:0; border-radius:50%; background:var(--primary-gradient); }
-.reference-nav .ux-plan-button::before { right:-17px; top:-12px; transform:scaleX(-1); }
-.reference-home button:hover,.reference-nav button:hover { filter:brightness(.95); }
+/* Phones (founder, 11 Dec): an arc that spins, with the page you're on in the orange circle. Hidden on computers. */
+.arc-nav { position:fixed; inset:auto 0 0; z-index:65; /* over pop-ups, so it always turns */ height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.arc-nav button,.arc-fill { pointer-events:auto; }
+.arc-band { position:absolute; inset:0; width:100%; height:100%; }
+.arc-fill { fill:hsl(var(--card)); stroke:hsl(var(--border)); stroke-width:1.5; }
+.arc-circle { position:absolute; left:50%; top:6px; width:60px; height:60px; margin-left:-30px; border-radius:50%; }
+.arc-circle { display:grid; place-items:center; background:var(--primary-gradient); box-shadow:var(--shadow-2); }
+.arc-item { -webkit-tap-highlight-color:transparent; position:absolute; display:grid; place-items:center; width:48px; height:48px; margin:-24px 0 0 -24px; color:hsl(var(--foreground)); }
+.arc-item > svg { scale:calc(1 + .3 * var(--arc-centre)); }
+.arc-item > span { position:absolute; left:50%; top:calc(37px + 20px * var(--arc-centre)); translate:-50% 0; font-size:11px; font-weight:600; line-height:1.2; white-space:nowrap; }
+.arc-item[data-centre] { z-index:1; }
+.arc-item[data-centre] > svg { color:hsl(var(--primary-foreground)); }
+.arc-item[data-centre] > span { font-size:12px; color:hsl(var(--primary-text)); }
+/* The whole orange circle can be tapped, not just the icon. */
+.arc-item[data-centre]::after { content:''; position:absolute; inset:-6px; border-radius:50%; }
+.arc-nav > canvas { left:0; top:-20px; width:100%; height:110px; }
+.arc-nav button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; border-radius:50%; }
+@media(max-width:359px) { .arc-item:not([data-centre]) > span { display:none; } }
+@media(min-width:1024px) { .arc-nav { display:none; } }
+/* Room for the menu under whatever it sits over. */
+@media(max-width:1023px) {
+  body:has(.arc-nav) .dialog-room { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
+  body:has(.arc-nav) .venue-room { padding-bottom:calc(14rem + env(safe-area-inset-bottom,0px)); }
+  body:has(.arc-nav) .venue-dock { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
+}
+/* While typing in a pop-up, the little space above the keyboard is the pop-up's. */
+@media(max-height:560px) { body:has([role=dialog] :is(input,textarea):focus) .arc-nav { z-index:40; } }
+.reference-home button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }
-  .reference-next { padding:16px; }
-  .reference-avatar { width:78px; height:78px; }
+  .reference-next:not(.reference-next-compact) { padding:16px; }
 }
+/* Only one quokka at a time (founder, 16 Dec): the others step aside while the one with a tip is out. */
+body:has([data-quokka-tip]) :is(.reference-quokka,.quokka-aside) { visibility:hidden; }

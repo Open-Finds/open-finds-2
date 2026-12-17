@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { QuokkaLoading } from './Quokka';
 
 /**
  * Owner-side sheet for adding friends to a group collection, and for seeing /
@@ -120,9 +121,7 @@ export function ShareCollectionModal({
         </DialogHeader>
 
         {loading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 size={22} className="animate-spin text-muted-foreground" />
-          </div>
+          <QuokkaLoading />
         ) : (
           <Tabs defaultValue="friends">
             <TabsList className="w-full">

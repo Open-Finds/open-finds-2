@@ -1,5 +1,6 @@
-import type { Plan, Stop } from './supabase';
+import { sortStops, type Plan, type Stop } from './supabase';
 import { formatTime } from './time';
+import { eventStart, isUntimed } from './allDay';
 
 /**
  * Calendar export for a plan.
@@ -25,12 +26,12 @@ type CalendarEvent = {
 };
 
 /**
- * Derives the calendar event from a plan. Starts at the first stop's time
+ * Derives the calendar event from a plan. Starts when the event does
  * (or 7pm), ends after the last stop's time (or three hours later).
  */
 export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
-  const ordered = [...stops].sort((a, b) => a.sort_order - b.sort_order || a.time.localeCompare(b.time));
-  const firstTime = ordered[0]?.time.slice(0, 5) ?? DEFAULT_START;
+  const ordered = sortStops(stops);
+  const firstTime = eventStart(plan, ordered) ?? DEFAULT_START;
 
   const start = new Date(`${plan.date}T${firstTime}:00`);
   let end: Date;
@@ -41,15 +42,16 @@ export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
     end = new Date(start.getTime() + DEFAULT_DURATION_HOURS * 60 * 60 * 1000);
   }
 
-  const description = ordered.length
-    ? ordered.map((s, i) => `${i + 1}. ${formatTime(s.time)} — ${s.name}, ${s.address}`).join('\n')
+  const itinerary = ordered.length
+    ? ordered.map((s, i) => `${i + 1}. ${isUntimed(plan, s) ? '' : `${formatTime(s.time)} — `}${[s.name, s.address].filter(Boolean).join(', ')}`).join('\n')
     : '';
+  const description = [plan.event_info?.trim(), itinerary].filter(Boolean).join('\n\n');
 
   return {
     title: plan.title,
     start,
     end,
-    location: ordered[0]?.address ?? plan.location ?? '',
+    location: ordered.find((s) => s.address)?.address ?? plan.location ?? '',
     description,
     uid: `plan-${plan.id}@openfinds`,
   };

@@ -10,8 +10,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CheckItOut } from './CheckItOut';
 import { LoadError } from './LoadError';
 import { Badge, RatingLine } from './PartnerBits';
-import { TYPE_LABELS, typeWithIcon } from '../lib/partners';
+import { TYPE_LABELS } from '../lib/partners';
+import { TypeTag } from './CategoryChips';
 import { cn } from '../lib/utils';
+import { QuokkaLoading } from './Quokka';
 
 const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
   const rad = (d: number) => (d * Math.PI) / 180;
@@ -64,7 +66,7 @@ export function SponsoredVenuePicker({
   }, [venues, search, selected, origin]);
 
   if (failed) return <LoadError onRetry={() => void load(false)} />;
-  if (!venues) return <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin text-muted-foreground" /></div>;
+  if (!venues) return <QuokkaLoading />;
   if (venues.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-background p-8 text-center">
@@ -106,7 +108,7 @@ export function SponsoredVenuePicker({
                   <MapPin size={13} className="shrink-0 text-muted-foreground" /> <span className="truncate">{v.address}</span>
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <Badge tone="gold">{typeWithIcon(v.type)}</Badge>
+                  <Badge tone="gold"><TypeTag type={v.type} /></Badge>
                   <RatingLine average={v.average_rating} count={v.review_count} />
                   <span className="font-semibold text-foreground">Reviews →</span>
                 </div>
@@ -227,14 +229,14 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
 
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-foreground">{venue.business_name}</DialogTitle>
           <DialogDescription className="flex items-start gap-1"><MapPin size={14} className="mt-0.5 shrink-0 text-muted-foreground" /> {venue.address}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="gold">{typeWithIcon(venue.type)}</Badge>
+          <Badge tone="gold"><TypeTag type={venue.type} /></Badge>
           <RatingLine average={average} count={count} className="text-sm" />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -287,7 +289,7 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
         {failed ? (
           <LoadError onRetry={() => void load()} />
         ) : !reviews ? (
-          <div className="flex justify-center py-6"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+          <QuokkaLoading />
         ) : reviews.length === 0 ? (
           <p className="py-2 text-center text-sm text-muted-foreground">No reviews yet. Be the first.</p>
         ) : (

@@ -48,11 +48,20 @@ describe('waitText', () => {
 });
 
 describe('asProviderError', () => {
-  it('keeps typed errors, calls a missing session a sign-in problem, and anything else unavailable', () => {
+  it('keeps typed errors, calls a missing session a sign-in problem, a failed fetch unreachable, and anything else unavailable', () => {
     const typed = new ProviderUnavailableError('limit', 429);
     expect(asProviderError(typed)).toBe(typed);
     expect(asProviderError(new Error('Please sign in to use this feature.')).reason).toBe('auth');
-    expect(asProviderError(new TypeError('Failed to fetch')).reason).toBe('unavailable');
+    expect(asProviderError(new TypeError('Failed to fetch')).reason).toBe('unreachable');
     expect(asProviderError('nope').reason).toBe('unavailable');
+  });
+});
+
+describe('a request that never reached the server (2 Dec 2026: staging refused the test site)', () => {
+  it('is "unreachable", not "temporarily unavailable"', async () => {
+    
+    expect(asProviderError(new TypeError('Failed to fetch')).reason).toBe('unreachable');
+    expect(asProviderError(new Error('Sign in to use AI Save')).reason).toBe('auth');
+    expect(asProviderError(new DOMException('timed out', 'TimeoutError')).reason).toBe('unavailable');
   });
 });

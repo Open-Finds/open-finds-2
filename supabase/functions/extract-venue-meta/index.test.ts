@@ -71,6 +71,16 @@ describe('extract-venue-meta', () => {
     expect(fetched()).toEqual(['https://www.instagram.com/p/CODE123/embed/captioned/']);
   });
 
+  // 15 Dec 2026: a reel whose caption never named the restaurant, only the collab account did.
+  it('returns the accounts of a collab post with its caption, from the same single page', async () => {
+    const header = '<div class="CollabUsernameRow"><a><span class="UsernameText">eunicexplores</span></a><span class="CollabSeparator">and</span>' +
+      '<a><span class="UsernameText CollabUsernameText">aperitivosyd</span></a></div>';
+    answer({ '/p/CODE123/embed/captioned/': () => html(header + '<div class="Caption">add this spot to your list in Leichhardt</div>') });
+    const body = await (await request(reel)).json();
+    expect(body).toMatchObject({ accounts: ['eunicexplores', 'aperitivosyd'], ogDescription: 'add this spot to your list in Leichhardt' });
+    expect(fetched()).toHaveLength(1);
+  });
+
   it('falls back to the oEmbed and page scrape when the embed has no caption', async () => {
     answer({
       '/embed/captioned/': () => html('<div class="Other">x</div>'),
@@ -112,12 +122,12 @@ describe('extract-venue-meta on staging', () => {
     expect(fetched().filter((url) => url.includes('/reel/CODE123/'))).toHaveLength(1);
   });
 
-  it('asks TikTok once instead of four times', async () => {
-    answer({});
+  it('retries TikTok up to four times on staging when TikTok turns the request away', async () => {
+    answer({ 'tiktok.com/oembed': () => new Response('Forbidden', { status: 403 }) });
     const response = await staged('https://www.tiktok.com/@user/video/123');
     expect(response.status).toBe(200);
-    expect(fetched().filter((url) => url.includes('tiktok.com/oembed'))).toHaveLength(1);
-  });
+    expect(fetched().filter((url) => url.includes('tiktok.com/oembed'))).toHaveLength(4);
+  }, 15000);
 
   it('is refused for anyone who is not a listed test account', async () => {
     mocks.auth.mockResolvedValue({ ok: true, user: { id: '22222222-2222-4222-8222-222222222222' } });

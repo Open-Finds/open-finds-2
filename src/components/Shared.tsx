@@ -1,5 +1,5 @@
 import type { RsvpStatus, Stop } from '../lib/supabase';
-import { MapPin, Clock, Check, X, Clock3, ChevronLeft } from 'lucide-react';
+import { MapPin, Clock, Check, X, Clock3, ChevronLeft, Crown } from 'lucide-react';
 import { navigate } from '../lib/router';
 import { formatTime } from '../lib/time';
 import { CheckItOut } from './CheckItOut';
@@ -59,9 +59,9 @@ export function Timeline({
           <div className="card flex-1 animate-fade-in">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-heading text-foreground">{stop.name}</h3>
-              <span className="inline-flex items-center gap-1 text-foreground text-sm font-medium">
+              {stop.time_set !== false && <span className="inline-flex items-center gap-1 text-foreground text-sm font-medium">
                 <Clock size={14} /> {formatTime(stop.time)}
-              </span>
+              </span>}
             </div>
             <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
               <MapPin size={14} className="text-muted-foreground" /> {stop.address}
@@ -78,7 +78,7 @@ export function Timeline({
 export function HostBadge() {
   return (
     <span className="ml-2 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary-soft-foreground">
-      <span aria-hidden="true">👑</span> Host
+      <Crown size={13} strokeWidth={2.5} className="text-info" aria-hidden="true" /> Host
     </span>
   );
 }

@@ -6,7 +6,7 @@ import {
   type FriendWithProfile,
 } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { X, User, Check, Send, Lock } from 'lucide-react';
+import { X, User, Check, Send, Lock, Link2 } from 'lucide-react';
 
 /** The tick box on each row: visible before it's ticked, so it reads as a choice. */
 function Checkbox({ checked }: { checked: boolean }) {
@@ -26,10 +26,13 @@ export function InviteFriendsModal({
   open,
   onClose,
   planId,
+  onShareLink,
 }: {
   open: boolean;
   onClose: () => void;
   planId: string;
+  /** Adds an orange "Share link" button at the bottom (the event page, founder 8 Dec). */
+  onShareLink?: () => void;
 }) {
   const { session } = useAuth();
   const [friends, setFriends] = useState<FriendWithProfile[]>([]);
@@ -111,11 +114,15 @@ export function InviteFriendsModal({
   return (
     <div
       // Above the bottom tab bar (z-50), which otherwise covers the Send button on phones.
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-scrim/60 sm:items-center"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-4"
       onClick={onClose}
     >
       <div
-        className="flex h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-card pb-[env(safe-area-inset-bottom,0px)] sm:h-[85vh] sm:max-h-[85vh] sm:w-[480px] sm:max-w-[90vw] sm:rounded-3xl sm:pb-0"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Invite Friends"
+        // A centred pop-up window, not a sheet from the bottom (founder, 8 Dec).
+        className="flex max-h-[80dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-3"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -234,12 +241,12 @@ export function InviteFriendsModal({
         </div>
 
         {/* Footer */}
-        {session && !loading && (
-          <div className="border-t border-border p-5">
-            <button
+        {((session && !loading) || onShareLink) && (
+          <div className="space-y-2 border-t border-border p-5">
+            {session && !loading && <button
               onClick={handleSend}
               disabled={!hasSelection || sending}
-              className="btn-primary w-full"
+              className={`${onShareLink ? 'btn-outline' : 'btn-primary'} w-full`}
             >
               <Send size={18} />
               {sending
@@ -247,7 +254,8 @@ export function InviteFriendsModal({
                 : hasSelection
                   ? `Send Invitations (${selectedFriends.size})`
                   : 'Send Invitations'}
-            </button>
+            </button>}
+            {onShareLink && <button type="button" className="btn-primary w-full" onClick={onShareLink}><Link2 size={18} />Share link</button>}
           </div>
         )}
       </div>

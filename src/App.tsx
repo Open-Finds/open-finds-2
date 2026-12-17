@@ -1,34 +1,39 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
-import { clearPlanDraft } from './lib/draft';
+import { useBackHandler, useLastBack } from './lib/back';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
-import { UnifiedPlanner } from './pages/UnifiedPlanner';
+import { SimplePlanner } from './pages/SimplePlanner';
 import { EventsPage } from './pages/Events';
 import { DashboardPage } from './pages/Dashboard';
+import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
 import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
-import { RsvpPage } from './pages/Rsvp';
-import { ConfirmedPage } from './pages/Confirmed';
-import { DeclinedPage } from './pages/Declined';
 import { FriendsPage } from './pages/Friends';
+import { ActivityNotice } from './components/ActivityNotice';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
+import { QuickFind } from './components/QuickFind';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './components/ui/dialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
+import type { PlanVenues } from './components/PlanVenuesDialog';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
 import { Capacitor } from '@capacitor/core';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
-import { PendingVenuePlan, PublicVenuePage } from './pages/PublicVenue';
+import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
-import type { SharedVenue } from './lib/aiSave';
-import { GuidedTour } from './components/GuidedTour';
+import { QuokkaTips } from './components/QuokkaTips';
+import type { TipPage } from './lib/tips';
 import { CreditPrompt } from './components/CreditPrompt';
-import { fetchUnreadNotificationCount, subscribeToPush, completeOnboarding, updateDietaryPreferences, isSigningUp } from './lib/supabase';
-import { Bell, Settings } from 'lucide-react';
+import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp } from './lib/supabase';
+import { ProfileButton } from './components/ProfileButton';
+import { CORNER_TOP, NotificationBell } from './components/NotificationBell';
+import { pendingVenueAction } from './lib/pendingVenue';
+import { placeToRestore, rememberPlace } from './lib/lastPlace';
+import { QuokkaLoading } from './components/Quokka';
 
 /*
   Pages most people rarely open (admin, venue portal, subscription and its
@@ -44,6 +49,7 @@ const TripRsvpPage = lazy(() => import('./pages/TripRsvp').then((m) => ({ defaul
 const TripDayPage = lazy(() => import('./pages/TripDay').then((m) => ({ default: m.TripDayPage })));
 const VenuePortalPage = lazy(() => import('./pages/VenuePortal').then((m) => ({ default: m.VenuePortalPage })));
 const AdminPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminPage })));
+const VenuePage = lazy(() => import('./pages/VenuePage').then((m) => ({ default: m.VenuePage })));
 const SubscriptionPage = lazy(() => import('./pages/Subscription').then((m) => ({ default: m.SubscriptionPage })));
 
 type View = AppView;
@@ -57,43 +63,41 @@ function Shell({
   children,
   view,
   onChangeView,
+  onMenu,
   unreadCount,
   onOpenNotifications,
   isEditingItinerary = false,
   guard,
-  inlineNotifications = false,
+  isHome = false,
+  onQuickFind,
+  quickFindOpen,
 }: {
   children: React.ReactNode;
   view: View;
   onChangeView: (v: View) => void;
+  onMenu: (v: View) => void;
   unreadCount: number;
   onOpenNotifications: () => void;
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
-  inlineNotifications?: boolean;
+  isHome?: boolean;
+  onQuickFind: () => void;
+  quickFindOpen: boolean;
 }) {
   return (
     <>
-      <div className="app-main">
+      {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
+      <div className="app-main" data-floating-actions={!isEditingItinerary && !isHome}>
         <div className="app-canvas">{children}</div>
       </div>
 
+      {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[39] h-[env(safe-area-inset-top,0px)] bg-background" />
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
-      {!isEditingItinerary && !inlineNotifications && <button
-        onClick={onOpenNotifications}
-        className="fixed right-4 top-4 z-50 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-5 sm:top-5"
-        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-      >
-        <Bell size={20} />
-        {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
-      </button>}
-
-      {view !== 'home' && view !== 'planner' && view !== 'discover' && !isEditingItinerary && <button aria-label="Settings" onClick={() => onChangeView('settings')} className="ux-icon fixed right-16 top-4 z-40"><Settings size={19} /></button>}
-      <MainNavigation view={view} onChange={onChangeView} />
+      {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
+      {/* Home only, to the left of the bell; it scrolls away with the page's heading (founder, 16 Dec). */}
+      {isHome && <ProfileButton onSettings={() => onChangeView('settings')} className={`absolute right-[4.25rem] z-40 sm:right-[4.5rem] ${CORNER_TOP}`} />}
+      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} />
       {guard}
     </>
   );
@@ -102,23 +106,41 @@ function Shell({
 function AppInner() {
   const { route } = useRouter();
   const { session, loading: authLoading } = useAuth();
-  const [view, setView] = useState<View>('home');
-  const [dashboardId, setDashboardId] = useState<string | null>(null);
+  // Back from another app after Android cleared this one from memory: reopen the tab the user was on,
+  // unless the app was opened on a link to somewhere in particular.
+  const [restored] = useState(() => (route.name === 'home' ? placeToRestore() : null));
+  const firstRoute = useRef(restored ? route : null);
+  const [view, setView] = useState<View>(restored?.view ?? 'home');
+  const [dashboardId, setDashboardId] = useState<string | null>(restored?.dashboardId ?? null);
   const [editPlanId, setEditPlanId] = useState<string | null>(null);
   const [slideDir, setSlideDir] = useState<'left' | 'right'>('right');
   const [showNotifications, setShowNotifications] = useState(false);
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
+  // The calendar day a plan was started from.
+  const [plannerDate, setPlannerDate] = useState<string | undefined>();
   const [plannerSeed, setPlannerSeed] = useState<PlannerVenue[]>([]);
   const [plannerCollection, setPlannerCollection] = useState('');
   const [plannerDirty, setPlannerDirty] = useState(false);
   const [pendingView, setPendingView] = useState<View | null>(null);
-  const [pendingPlannerVenue, setPendingPlannerVenue] = useState<PlannerVenue>();
+  const [pendingPlannerVenues, setPendingPlannerVenues] = useState<PlannerVenue[]>();
   const [openSave, setOpenSave] = useState(false);
+  const [quickFind, setQuickFind] = useState(false);
+  /** Rises when the menu is tapped for the page they're already on: that page goes back to its first screen. */
+  const [startOver, setStartOver] = useState(0);
+  /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
+  const [leaveAiSave, setLeaveAiSave] = useState(0);
+  // Quick Find's See more: Saved opens with this search filled in, once.
+  const [savedSearch, setSavedSearch] = useState<string | null>(null);
+  useEffect(() => { if (view !== 'venues') setSavedSearch(null); }, [view]);
   const [venueSaveVersion, setVenueSaveVersion] = useState(0);
   const [incomingShare, setIncomingShare] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
-  const { onboardingCompleted, setOnboardingCompleted, profileLoaded, passwordRecovery, username, dietaryPreferences, refreshProfile, premiumUnlocked } = useAuth();
+  /** An AI Save result opened from Notifications. */
+  const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
+  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished).length;
+  const bellCount = unreadCount + aiSaveWaiting;
+  const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
     const consume = () => {
@@ -131,19 +153,35 @@ function AppInner() {
   }, [session, incomingShare]);
   useEffect(() => { if (view !== 'venues') setOpenSave(false); }, [view]);
 
-  // The walkthrough runs over the app until it's finished or skipped, and
-  // again after Settings → Replay Walkthrough. It points at Home's buttons,
-  // so it starts from the Home start screen wherever the app was.
-  const tourActive = !!session && profileLoaded && !onboardingCompleted && !passwordRecovery;
-  useEffect(() => {
-    if (!tourActive) return;
+  /** Settings → How the app works → Show me: the page whose tips play again. */
+  const [replayTips, setReplayTips] = useState<TipPage | null>(null);
+
+  // Fetch unread notification count
+  const refreshUnread = useCallback(async () => {
+    if (!session) return;
+    try {
+      setUnreadCount(await fetchUnreadNotificationCount());
+    } catch { /* ignore */ }
+  }, [session]);
+
+  // The phone's Back button, where there's no page to go back to (see lib/back).
+  useBackHandler(showNotifications && !editPlanId, () => { setShowNotifications(false); void refreshUnread(); });
+  useLastBack(!!session && !showNotifications && (view !== 'home' || !!dashboardId || route.name !== 'home'), () => {
     setEditPlanId(null);
     setDashboardId(null);
-    setShowNotifications(false);
     setView('home');
-    clearPlanDraft();
-    setHomeResetKey((k) => k + 1);
-  }, [tourActive]);
+    // Replaced, not added: a later Back from Home leaves the app instead of coming back here.
+    window.location.replace('#/');
+  });
+
+  // Keep the current tab, and refresh the time as the user leaves, so coming back soon reopens it.
+  useEffect(() => {
+    const keep = () => rememberPlace({ view, dashboardId });
+    keep();
+    const onHide = () => { if (document.visibilityState === 'hidden') keep(); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [view, dashboardId]);
 
   useEffect(() => {
     // Any navigation (including a notification tap) leaves the notifications list.
@@ -152,6 +190,8 @@ function AppInner() {
       setDashboardId(route.id);
       setView('events');
     } else if (route.name === 'home') {
+      // The first run would undo the tab just reopened from memory.
+      if (route === firstRoute.current) return;
       setDashboardId(null);
       setView('home');
     } else if (route.name === 'events' || route.name === 'friends' || route.name === 'settings' || route.name === 'planner' || route.name === 'discover') {
@@ -170,13 +210,13 @@ function AppInner() {
     }
   }, [route]);
 
-  // Fetch unread notification count
-  const refreshUnread = useCallback(async () => {
-    if (!session) return;
-    try {
-      setUnreadCount(await fetchUnreadNotificationCount());
-    } catch { /* ignore */ }
-  }, [session]);
+  // Back from Google or Facebook sign-in (which returns to "/"), carry on
+  // with the venue page they were on when asked to log in.
+  useEffect(() => {
+    if (!session || !profileLoaded || !username || route.name === 'venue-page') return;
+    const pending = pendingVenueAction();
+    if (pending) navigate(pending.path ?? `/place/${pending.id}`);
+  }, [session, profileLoaded, username, route.name]);
 
   useEffect(() => {
     refreshUnread();
@@ -200,10 +240,12 @@ function AppInner() {
   // An event's invitation and RSVP pages. Someone without the app gets them on
   // their own; someone signed in (opening an invite from Events or a
   // notification) gets them inside the app, with the menu, further down.
+  // One event page for everyone (founder, 7 Dec): an invite link opens the same
+  // Event summary the host sees, and guests RSVP on it. Old "confirmed" and
+  // "declined" links land there too.
+  const isEventLink = route.name === 'rsvp' || route.name === 'confirmed' || route.name === 'declined';
   const planPage =
-    route.name === 'rsvp' ? <RsvpPage id={route.id} />
-    : route.name === 'confirmed' ? <ConfirmedPage id={route.id} />
-    : route.name === 'declined' ? <DeclinedPage id={route.id} />
+    isEventLink ? <DashboardPage key={route.id} id={route.id} />
     : route.name === 'share' ? <SharePage id={route.id} />
     : null;
   if (planPage && !authLoading && !session) return planPage;
@@ -213,7 +255,6 @@ function AppInner() {
   if (route.name === 'trip') return <TripOverviewPage tripId={route.id} />;
   if (route.name === 'trip-day') return <TripDayPage tripId={route.tripId} dayId={route.dayId} />;
   if (route.name === 'trip-setup') return <TripSetupPage />;
-  if (route.name === 'public-venue') return <PublicVenuePage key={route.id} id={route.id} />;
 
   // Venue partner portal + subscription — require auth
   if (route.name === 'venue-portal') {
@@ -227,9 +268,14 @@ function AppInner() {
     }
     return <SubscriptionPage onBack={() => navigate('/')} />;
   }
-  // Blank screen while session loads — avoids flash of login page for returning users
+  // While the session loads — avoids flash of login page for returning users
   if (authLoading) {
-    return <div className="min-h-screen bg-background" />;
+    return <QuokkaLoading page />;
+  }
+
+  // A venue's page from a shared link: open to everyone.
+  if (route.name === 'venue-page' && !session) {
+    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn={false} onClose={() => navigate('/')} />;
   }
 
   // Not authenticated — show landing / login screen
@@ -242,9 +288,9 @@ function AppInner() {
     return <ResetPasswordPage />;
   }
 
-  // Wait for profile to load before deciding whether to show onboarding
+  // Wait for the profile, so nobody who has a username is asked to pick one.
   if (!profileLoaded) {
-    return <div className="min-h-screen bg-background" />;
+    return <QuokkaLoading page />;
   }
 
   // Anyone without a username (a first Google sign-in, or an older email
@@ -253,27 +299,20 @@ function AppInner() {
     return <ChooseUsernamePage />;
   }
 
-  // Done or skipped: off for good (until replayed). Dietary picks from the
-  // last step are saved with it.
-  const finishTour = async (dietary: string[] | null) => {
-    setOnboardingCompleted(true);
-    try {
-      await completeOnboarding();
-      if (dietary) {
-        await updateDietaryPreferences(dietary);
-        await refreshProfile();
-      }
-    } catch { /* ignore */ }
-  };
-
   const applyView = (v: View) => {
     setEditPlanId(null);
     setDashboardId(null);
     setShowNotifications(false);
     setSlideDir(v === 'home' ? 'right' : 'left');
     setView(v);
+    if (v === view) {
+      setStartOver((n) => n + 1);
+      setOpenSave(false);
+      setSavedSearch(null);
+    }
     if (v === 'planner' && view !== 'planner') {
       setPlannerMode(undefined);
+      setPlannerDate(undefined);
       setPlannerSeed([]);
       setPlannerCollection('');
     }
@@ -287,27 +326,28 @@ function AppInner() {
     if (editPlanId || (plannerDirty && (view === 'planner' || view === 'discover') && v !== view)) { setPendingView(v); return; }
     applyView(v);
   };
-  const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue, collection = '') => {
+  const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue | PlannerVenue[], collection = '', date?: string) => {
     applyView('planner');
-    setPlannerMode(mode); setPlannerSeed(seed ? [seed] : []); setPlannerCollection(collection);
+    setPlannerDate(date);
+    setPlannerMode(mode); setPlannerSeed(Array.isArray(seed) ? seed : seed ? [seed] : []); setPlannerCollection(collection);
     setHomeResetKey((k) => k + 1);
   };
-  const planFromShare = (venue: SharedVenue) => {
-    const stop: PlannerVenue = {
-      id: `shared:${venueKey(venue)}`,
-      name: venue.name, address: venue.address, link: venue.link, category: categoryOf(venue),
-      lat: venue.lat ?? null, lon: venue.lon ?? null, tags: venue.tags ?? [],
+  const planFromShare: PlanVenues = (venue, more = []) => {
+    const stops = [venue, ...more].map((v): PlannerVenue => ({
+      id: `shared:${venueKey(v)}`,
+      name: v.name, address: v.address, link: v.link, category: categoryOf(v),
+      lat: v.lat ?? null, lon: v.lon ?? null, tags: v.tags ?? [],
       source: 'external', entityKind: 'venue',
-    };
+    }));
     setIncomingShare(null);
     if (editPlanId || plannerDirty) {
-      setPendingPlannerVenue(stop);
+      setPendingPlannerVenues(stops);
       setPendingView('planner');
       return;
     }
-    startPlanner('saved', stop);
+    startPlanner('saved', stops);
   };
-  const closePlannerGuard = () => { setPendingView(null); setPendingPlannerVenue(undefined); };
+  const closePlannerGuard = () => { setPendingView(null); setPendingPlannerVenues(undefined); };
 
   const openDashboard = (planId: string) => {
     setDashboardId(planId);
@@ -331,26 +371,46 @@ function AppInner() {
     openDashboard(planId);
   };
 
+  // Whose quokka tips can show: the page on screen.
+  const tipPage: TipPage | null = quickFind ? 'quickfind'
+    : editPlanId ? 'planner'
+    : showNotifications || route.name === 'venue-page' || route.name === 'admin' || (planPage && !isEventLink) ? null
+    : isEventLink || dashboardId ? 'event'
+    : view === 'discover' ? 'planner' : view;
+
   const shellProps = {
     view,
     onChangeView: switchView,
-    unreadCount,
+    // The menu works over pop-ups, so changing page with it closes the ones that aren't part of a page.
+    onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
+    unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
+    onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
+    quickFindOpen: quickFind,
     guard: <>
+      <QuokkaTips user={session.user} page={tipPage} paused={!!incomingShare || !!openAiSave || pendingView !== null}
+        replayPage={replayTips} onReplayed={() => setReplayTips(null)} />
+      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
+        onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
+        unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
           <button className="btn-primary" onClick={() => {
             closePlannerGuard();
             setPlannerDirty(false);
-            if (pendingPlannerVenue) startPlanner('saved', pendingPlannerVenue);
+            if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
             else if (pendingView) applyView(pendingView);
           }}>Leave planner</button>
           <button className="btn-outline" onClick={closePlannerGuard}>Keep planning</button>
         </DialogContent>
       </Dialog>
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
-        onClose={() => setIncomingShare(null)} onPlan={planFromShare}
+        closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
+        onSaved={() => setVenueSaveVersion(version => version + 1)} />}
+      {openAiSave && <AiSaveDialog key={openAiSave.link} link={openAiSave.link} sharedText={openAiSave.sharedText} stored={openAiSave}
+        closeRequest={leaveAiSave} onClose={() => setOpenAiSave(null)}
+        onPlan={(venue, more) => { setOpenAiSave(null); setShowNotifications(false); planFromShare(venue, more); }}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
     </>,
   };
@@ -358,7 +418,8 @@ function AppInner() {
   if (editPlanId) {
     return (
       <Shell {...shellProps} isEditingItinerary>
-        <UnifiedPlanner key={editPlanId}
+        {/* Founder (7 Dec): the pencil on a plan opens the new Create plan with its stops in. */}
+        <SimplePlanner key={editPlanId}
           editPlanId={editPlanId}
           onDone={finishEditing}
           onDirty={setPlannerDirty}
@@ -378,14 +439,28 @@ function AppInner() {
         <NotificationsPage
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
           onOpenFriends={() => { switchView('friends'); refreshUnread(); }}
+          onOpenAiSave={setOpenAiSave}
         />
+      </Shell>
+    );
+  }
+
+  if (route.name === 'venue-page') {
+    return (
+      <Shell {...shellProps}>
+        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn onClose={() => navigate('/')}
+          // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
+          onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
+          unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
       </Shell>
     );
   }
 
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
-    return <Shell {...shellProps}>{planPage}</Shell>;
+    return <Shell {...shellProps}>{isEventLink
+      ? <DashboardPage key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
+      : planPage}</Shell>;
   }
 
   // The admin dashboard (managers and the super admin; the page and the
@@ -407,27 +482,33 @@ function AppInner() {
   }
 
   return (
-    <Shell {...shellProps} inlineNotifications={view === 'home'}>
-      {tourActive && !incomingShare && <GuidedTour initialDietary={dietaryPreferences} onFinish={finishTour} />}
-      {!tourActive && <PendingVenuePlan onPlan={planFromShare} />}
-      {!tourActive && Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
-      <div key={view === 'home' ? `home-${homeResetKey}` : view} className={`animate-slide-${slideDir}`}>
+    <Shell {...shellProps} isHome={view === 'home'}>
+      {!incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
+      <PendingVenuePlan onPlan={planFromShare} />
+      {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
+      {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
+      <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
-            onEvents={() => switchView('events')} onSettings={() => switchView('settings')}
-            unreadCount={unreadCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
+            onEvents={() => switchView('events')}
+            unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
-          <UnifiedPlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? 'ai' : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
-            onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
+          // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
+          <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
+            date={view === 'discover' ? undefined : plannerDate} startOver={startOver} onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
-          <EventsPage onOpenPlan={openDashboard} onPlan={() => startPlanner()} />
+          <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' ? (
-          <FriendsPage />
+          <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
-          <SettingsPage onBack={() => switchView('home')} onFriends={() => switchView('friends')} />
+          <SettingsPage onBack={() => switchView('home')}
+            onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />
         ) : (
-          <VenuesPage saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
-            onPlanCollection={(id) => startPlanner('saved', undefined, id)} />
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+            onPlanSaved={planFromShare}
+            onPlanMany={(venues) => startPlanner('saved', venues.map(savedCandidate))}
+            onPlanCollection={(id) => startPlanner('saved', undefined, id)}
+            unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}
       </div>
     </Shell>
@@ -462,7 +543,7 @@ function App() {
     <div className="app-shell">
       <AuthProvider>
         {/* Shown for the moment a page that loads on demand is downloading. */}
-        <Suspense fallback={<div className="min-h-screen bg-background" />}>
+        <Suspense fallback={<QuokkaLoading page />}>
           <AppInner />
         </Suspense>
         {/* Offers a credit for one more AI use once today's free ones are gone. */}

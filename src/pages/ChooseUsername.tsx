@@ -1,4 +1,5 @@
 import { BrandLogo } from '../components/BrandLogo';
+import { PageTitle } from '../components/PageTitle';
 import { useState } from 'react';
 import { AtSign, Check, Loader2, User, X } from 'lucide-react';
 import { checkUsernameAvailable, upsertProfile } from '../lib/supabase';
@@ -64,7 +65,7 @@ export function ChooseUsernamePage() {
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center text-center">
           <BrandLogo size={72} withName={false} />
-          <h1 className="mt-3 text-title text-foreground">One last thing</h1>
+          <PageTitle className="mt-3">One last thing</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">Pick a username so friends can find you.</p>
         </div>
 

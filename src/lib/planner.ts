@@ -1,9 +1,10 @@
 import type { TravelMode } from './apiKeys';
 import type { SavedVenue, SponsoredVenue, Stop } from './supabase';
+import { validDays, type DayPlan } from './trip';
 import { CATEGORIES, categoryOf, normalizeTags, type Category } from './taxonomy';
 export { CATEGORIES, CATEGORY_LABELS, categoryOf } from './taxonomy';
 export type { Category } from './taxonomy';
-export type PlannerMode = 'random' | 'saved' | 'picks' | 'ai';
+export type PlannerMode = 'random' | 'saved' | 'own' | 'picks' | 'ai';
 export const MODES: { id: PlannerMode; label: string; description: string }[] = [
   { id: 'random', label: 'Random Night', description: 'A little spontaneity, from your saved spots.' },
   { id: 'saved', label: 'Saved Venues', description: 'Your favourites. Your kind of plan.' },
@@ -17,14 +18,29 @@ export type PlannerVenue = {
   // Future dated experiences remain distinct from permanent venues.
   entityKind: 'venue' | 'experience'; startsAt?: string; endsAt?: string; ticketUrl?: string;
 };
-export type DraftStop = PlannerVenue & { time: string; addedFrom: PlannerMode; existingStopId?: string };
+/** `timeSet` false: no time was chosen for this stop, so none is shown (founder, 17 Dec). */
+export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; /** Which day, from 1; set when a plan is saved. */ day?: number; addedFrom: PlannerMode; existingStopId?: string };
 export type PlannerDraft = {
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
   mode: PlannerMode; step: number; counts: Record<Category, number>; stops: DraftStop[];
   collectionId: string; pendingPlanId?: string; editPlanId?: string; originalType?: string; savedAt: number;
   endTime: string; endNextDay: boolean; vibes: string[];
+  /** Optional finish date; blank ends the same day (or next morning). */
+  endDate?: string;
+  /** A plan over several days: see trip.ts. `stops` and `counts` are then the open day's. */
+  days?: DayPlan[]; day?: number; want?: number;
+  /** The name, date and times typed for a new plan; blank means the default. */
+  details?: PlanDetails;
+  /** What guests should know (founder, 10 Dec). */
+  eventInfo?: string;
+  /** Whether a new event starts public; left out, the database's default. */
+  isPublic?: boolean;
+  /** Friends see in Discover that it was made. Left out on a database without it. */
+  showToFriends?: boolean;
 };
+export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
+export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
 export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -42,6 +58,15 @@ export function partnerCandidate(v: SponsoredVenue): PlannerVenue {
   return { id: `partner:${v.id}`, partnerId: v.id, name: v.business_name, address: v.address,
     category: categoryOf({ type: v.type, tags: null, name: v.business_name }), link: v.instagram_link || v.website, source: 'partner', lat: v.lat, lon: v.lon,
     tags: [], entityKind: 'venue' };
+}
+/** Stands in for a place until the host adds one; it holds the event's start time (founder, 10 Dec). */
+export const NO_PLACE = 'Place to be confirmed';
+/** A place typed in by hand: a house, a park, a beach. Null when both boxes are blank. */
+export function ownPlace(p: { name: string; address: string }): PlannerVenue | null {
+  const name = p.name.trim(); const address = p.address.trim();
+  if (!name && !address) return null;
+  return { id: `own:${name}|${address}`, name: name || address, address, category: 'activity', source: 'external',
+    link: null, lat: null, lon: null, tags: [], entityKind: 'venue' };
 }
 export function venueKey(v: Pick<PlannerVenue, 'name' | 'address'>): string {
   return `${v.name}|${v.address}`.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -141,7 +166,7 @@ export function draftFromStops(d: PlannerDraft, stops: Stop[], known: PlannerVen
   return { ...d, stops: stops.map((s) => ({ id: s.id, name: s.name, address: s.address,
     category: 'activity', source: s.venue_partner_id ? 'partner' : 'event', partnerId: s.venue_partner_id ?? undefined,
     link: s.vibe_link, lat: null, lon: null, tags: [], entityKind: 'venue',
-    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), addedFrom: 'saved' })) };
+    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), timeSet: s.time_set !== false, addedFrom: 'saved' })) };
 }
 export function readPlannerDraft(owner: string): PlannerDraft {
   try {
@@ -152,10 +177,16 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       d.travelMode = ['driving', 'walking', 'transit'].includes(d.travelMode) ? d.travelMode : 'driving';
       d.maxTravelMinutes = (Number.isInteger(d.maxTravelMinutes) && d.maxTravelMinutes >= 1 && d.maxTravelMinutes <= 60) ? d.maxTravelMinutes : 20;
       d.endTime ??= ''; d.endNextDay ??= false; d.vibes ??= [];
+      const det = d.details as Partial<PlanDetails> | undefined;
+      if (det !== undefined && !(det && typeof det === 'object' && (['name', 'date', 'endDate', 'startTime', 'endTime'] as const).every((k) => typeof det[k] === 'string'))) delete d.details;
+      if (d.eventInfo !== undefined && typeof d.eventInfo !== 'string') delete d.eventInfo;
+      if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
+      if (d.days !== undefined && !validDays(d.days, d.day)) { delete d.days; delete d.day; }
+      if (d.want !== undefined && !(Number.isInteger(d.want) && d.want >= 1 && d.want <= 6)) delete d.want;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'
-      && MODES.some((m) => m.id === d.mode) && Number.isInteger(d.step) && d.step >= 0 && d.step <= 3
+      && (d.mode === 'own' || MODES.some((m) => m.id === d.mode)) && Number.isInteger(d.step) && d.step >= 0 && d.step <= 3
       && d.counts && CATEGORIES.every((c) => Number.isInteger(d.counts[c]) && d.counts[c] >= 0)
       && Object.values(d.counts).reduce((sum, n) => sum + n, 0) <= 6
       && Array.isArray(d.stops) && d.stops.length <= 6 && d.stops.every((s) => typeof s.name === 'string' && typeof s.address === 'string' && typeof s.time === 'string')

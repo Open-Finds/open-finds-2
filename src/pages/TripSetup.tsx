@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import {
@@ -35,6 +36,9 @@ import {
   Crown,
 } from 'lucide-react';
 
+import { CategoryIcon } from '../components/CategoryChips';
+import { categoryOf } from '../lib/taxonomy';
+
 type Step = 'details' | 'days' | 'generating';
 
 type StopTemplate = {
@@ -55,11 +59,11 @@ const DEFAULT_TEMPLATE: StopTemplate[] = [
   { id: 'drinks', label: 'Drinks', vibe: 'bar', time: '21:30' },
 ];
 
-const VIBE_OPTIONS: { value: VenueType; label: string; icon: string }[] = [
-  { value: 'food', label: 'Food', icon: '🍔' },
-  { value: 'activity', label: 'Activity', icon: '🎯' },
-  { value: 'dessert', label: 'Dessert', icon: '🍰' },
-  { value: 'bar', label: 'Bar', icon: '🍸' },
+const VIBE_OPTIONS: { value: VenueType; label: string }[] = [
+  { value: 'food', label: 'Food' },
+  { value: 'activity', label: 'Activity' },
+  { value: 'dessert', label: 'Dessert' },
+  { value: 'bar', label: 'Bar' },
 ];
 
 function addDays(dateStr: string, days: number): string {
@@ -476,7 +480,7 @@ export function TripSetupPage() {
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border-2 border-primary bg-background">
               <Compass size={28} className="text-muted-foreground" />
             </div>
-            <h1 className="text-title text-foreground">Plan a Trip</h1>
+            <PageTitle>Plan a Trip</PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">Build a multi-day itinerary with real venues</p>
           </div>
 
@@ -608,7 +612,7 @@ export function TripSetupPage() {
       {step === 'days' && (
         <div className="animate-fade-in">
           <div className="mb-4 text-center">
-            <h1 className="text-title text-foreground">Customize Your Days</h1>
+            <PageTitle>Customize Your Days</PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">Edit one day at a time. Add stops, AI suggestions, or your saved venues.</p>
           </div>
 
@@ -724,7 +728,7 @@ export function TripSetupPage() {
                                     stop.vibe === v.value ? 'bg-primary-soft text-primary-soft-foreground' : 'border border-border bg-muted text-foreground'
                                   }`}
                                 >
-                                  <span>{v.icon}</span>
+                                  <CategoryIcon category={categoryOf({ type: v.value })} />
                                 </button>
                               ))}
                             </div>
