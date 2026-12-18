@@ -51,11 +51,11 @@ export function FriendsPage({ memory = null, onPlan, unreadCount, onNotification
     </div>
     <button type="button" className="mt-5 flex w-full items-center gap-4 rounded-lg bg-primary-gradient p-4 text-left text-primary-foreground shadow-1 hover:bg-primary-gradient-hover" onClick={() => { setStatus(''); setMaking(true); }}>
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary-foreground text-primary"><Camera size={24} aria-hidden /></span>
-      <span className="min-w-0"><span className="look-heading block text-heading">Make a memory</span><span className="block text-small">An album you fill with friends</span></span>
+      <span className="min-w-0"><span className="look-heading block text-heading">Save a memory</span><span className="block text-small">An album you fill with friends</span></span>
     </button>
     {status && <p role="status" className="mt-3 text-small text-primary-text">{status}</p>}
     <SegmentedControl ariaLabel="What to show" tone="brand" className="mt-5 w-full auto-cols-fr" value={tab} onChange={(next) => { setTab(next); setOpenId(null); setStatus(''); }}
-      options={[{ value: 'friends', label: 'Friends' }, { value: 'mine', label: 'My memories' }]} />
+      options={[{ value: 'friends', label: 'Discover' }, { value: 'mine', label: 'My memories' }]} />
     {tab === 'mine' && <MyProfile />}
     {userId && <DiscoverFeed key={tab} mine={tab === 'mine'} userId={userId} friends={accepted} friendIds={accepted.map((f) => f.user_id).sort().join()} hasFriends={accepted.length > 0} refresh={made}
       openId={openId} onOpen={setOpenId} onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />}

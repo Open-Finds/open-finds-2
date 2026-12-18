@@ -1401,7 +1401,7 @@ export type FriendActivity = {
   /** Who is in it, besides whoever made it. */
   people?: { id: string; name: string }[];
   /** Its photos with who added each, in the same order as `photos`. */
-  album?: { id: string; photo: string; by: string; can_remove: boolean }[];
+  album?: { id: string; photo: string; by: string; can_remove: boolean; comments?: number }[];
 };
 export type MemoryStop = {
   id: string; can_remove: boolean;
@@ -1519,13 +1519,14 @@ export async function setPostLiked(postId: string, liked: boolean): Promise<void
 
 export const COMMENT_MAX = 300;
 export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean };
-export async function fetchPostComments(postId: string): Promise<PostComment[]> {
-  const { data, error } = await supabase.rpc('post_comments', { p_post_id: postId });
+/** The whole post's comments, or with `photoId` one photo's (20261226120000). */
+export async function fetchPostComments(postId: string, photoId?: string): Promise<PostComment[]> {
+  const { data, error } = photoId ? await supabase.rpc('photo_comments', { p_photo_id: photoId }) : await supabase.rpc('post_comments', { p_post_id: postId });
   if (error) throw error;
   return (data ?? []) as PostComment[];
 }
-export async function addPostComment(postId: string, body: string): Promise<void> {
-  const { error } = await supabase.from('friend_post_comments').insert({ post_id: postId, body: body.trim() });
+export async function addPostComment(postId: string, body: string, photoId?: string): Promise<void> {
+  const { error } = await supabase.from('friend_post_comments').insert({ post_id: postId, body: body.trim(), ...(photoId ? { photo_id: photoId } : {}) });
   if (error) throw error;
 }
 export async function deletePostComment(id: string): Promise<void> {
