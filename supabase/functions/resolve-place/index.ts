@@ -494,8 +494,9 @@ async function verifyPlace(
   diagnostics?: VerifyDiagnostics,
   outcome?: VerifyOutcome,
 ): Promise<(PlaceResult & { verified: true }) | null> {
-  let { name } = input;
-  const { address } = input;
+  let { name, address } = input;
+  // The address came from the source itself (the post, or Google's own Maps link): a stricter, exact check applies.
+  let addressFromSource = input.addressFromSource === true;
   let pin: Coord | null = null;
   let placeId: string | null = null;
   if (input.url) {
@@ -508,8 +509,19 @@ async function verifyPlace(
       pin = { lat: Number(exactPin[1]), lng: Number(exactPin[2]) };
       if (Math.abs(pin.lat) > 90 || Math.abs(pin.lng) > 180) return null;
     }
-    if (!placeId && !pin) return null;
-    name = extractPlaceName(fullUrl) ?? undefined;
+    if (!placeId && !pin) {
+      // Some Maps shares carry no pin and no place id, only "Name, address" in the path (Dorrigo National Park,
+      // Dec 2026). That name and address are checked like a venue's own, so the user still gets a match or choices.
+      const written = url.pathname.startsWith("/maps/place/") ? extractPlaceName(fullUrl) : null;
+      const [first = "", ...rest] = (written ?? "").split(",").map((part) => part.trim());
+      const writtenAddress = rest.filter(Boolean).join(", ");
+      if (!first || !writtenAddress) return null;
+      name = first;
+      address = writtenAddress;
+      addressFromSource = true;
+    } else {
+      name = extractPlaceName(fullUrl) ?? undefined;
+    }
   }
   if (!name || (!placeId && !pin && !address)) return null;
   const expectedName = nameKey(name);
@@ -538,8 +550,8 @@ async function verifyPlace(
     return [expectedName, baseName ?? "", coreKey].some((key) => !!key && (placeCore === key || sameWords(placeKey, key) || sameWords(placeCore, key)));
   };
   const streetMatches = (found: string): boolean => !!address && (australianStreetAddress(address)
-    ? matchesStreetAddress(address, found, input.addressFromSource === true) : looseStreetMatch(address, found));
-  const ambiguousName = !placeId && !pin && !input.addressFromSource &&
+    ? matchesStreetAddress(address, found, addressFromSource) : looseStreetMatch(address, found));
+  const ambiguousName = !placeId && !pin && !addressFromSource &&
     places.filter((place) => nameFits(place)).length > 1;
   const compare = (place: Place): string => {
     if (!validCoords(place)) return "missing_or_invalid_place_data";
@@ -811,7 +823,10 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
           : json(req, body);
       };
       if (typeof url === "string" && url.length <= 2048 && isMapsUrl(url)) {
-        return verificationResponse(await verifyPlace({ url }, await resolverMapsKey(), diagnostics), {}, "maps_link");
+        // Choices only come back for a link with no pin or place id (see verifyPlace); a pinned link is exact or nothing.
+        const linkOutcome: VerifyOutcome = {};
+        const linked = await verifyPlace({ url }, await resolverMapsKey(), diagnostics, linkOutcome);
+        return verificationResponse(linked, linkOutcome, "maps_link");
       }
       if (typeof name !== "string" || typeof address !== "string" || !name.trim() || name.length > 200 || !address.trim() || address.length > 500) {
         return json(req, { error: "A Maps link or venue name and address are required" }, 400);
