@@ -88,7 +88,8 @@ DO $$ DECLARE p uuid; BEGIN
 EXCEPTION WHEN no_data_found THEN PERFORM rep('D17 a stranger who knows the id cannot report it', true); END $$;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '38380000-0000-4000-8000-000000000004', true);
-SELECT rep('D18 the admin sees the report with the words', (SELECT body FROM friend_post_reports) = 'Best broth in town');
+-- Since 20261227120000 a post is a memory, and a report keeps its place too.
+SELECT rep('D18 the admin sees the report with the words', (SELECT body LIKE 'Best broth in town%' FROM friend_post_reports));
 SELECT admin_resolve_post_report((SELECT post_id FROM friend_post_reports), true);
 SELECT rep('D19 and it is marked as done', (SELECT resolved_at IS NOT NULL FROM friend_post_reports));
 SELECT set_config('request.jwt.claim.sub', '38380000-0000-4000-8000-000000000002', true);

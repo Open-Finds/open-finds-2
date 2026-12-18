@@ -13,7 +13,7 @@ import { ShowToFriends } from './ShowToFriends';
 const chip = 'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-ai-soft pl-3 pr-1 text-small font-semibold text-ai-soft-foreground';
 const opener = 'inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info';
 
-/** Save a memory (founder, 17 Dec): photos, a name, a little bio, who was there and where. One page, no windows. */
+/** Save a memory (founder, 17 Dec): photos, a name, a caption, who was there and where. One page, no windows. */
 export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMade }: {
   userId: string; friends: FriendWithProfile[]; onBack: () => void; onAddFriends: () => void;
   /** Go and add to one I already have. */
@@ -107,7 +107,7 @@ export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMa
     </div>
     <label className="mt-5 block text-label" htmlFor="memory-title">Name of the album</label>
     <input id="memory-title" className="ux-field mt-2 w-full" maxLength={MEMORY_TITLE_MAX} value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} placeholder={name} />
-    <label className="mt-5 block text-label" htmlFor="memory-body">A little bio <span className="text-small font-normal text-muted-foreground">· optional</span></label>
+    <label className="mt-5 block text-label" htmlFor="memory-body">Caption <span className="text-small font-normal text-muted-foreground">· optional</span></label>
     <textarea id="memory-body" className="ux-field mt-2 min-h-24 w-full py-3" maxLength={POST_MAX} value={body} disabled={busy} onChange={(e) => setBody(e.target.value)} placeholder="We only meant to get dinner…" />
 
     <section className="mt-5" aria-labelledby="memory-people">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, Bookmark, Check, Loader2, Lock, MapPin, Users } from 'lucide-react';
 import type { FriendActivity, MemoryStop } from '../lib/supabase';
 import { memoryContents, memoryCover, memoryPlacePhoto } from '../lib/friendActivity';
@@ -13,13 +13,28 @@ export function People({ people }: { people: { id: string; name: string }[] }) {
     {people.length > 4 && <span className="grid size-11 place-items-center rounded-full border-2 border-card bg-muted text-small font-bold">+{people.length - 4}</span>}</span>;
 }
 
-/** An album on My memories. */
-export function MemoryTile({ item, onOpen }: { item: FriendActivity; onOpen: () => void }) {
+/** An album on My memories. Press and hold it (or right-click, or the menu key) for `onHold`: hide, delete or leave (founder, 18 Dec). */
+export function MemoryTile({ item, onOpen, onHold }: { item: FriendActivity; onOpen: () => void; onHold?: () => void }) {
   const own = memoryCover(item);
   const { links } = usePostPhotos(own);
   const url = links?.[0] ?? (own.length ? null : memoryPlacePhoto(item) ?? item.photo_url);
   const others = item.people?.length ?? 0;
-  return <button type="button" className="relative block aspect-[4/5] w-full overflow-hidden rounded-lg bg-primary-soft text-left shadow-1" aria-label={`Open ${item.title ?? item.name}`} onClick={onOpen}>
+  const timer = useRef<number>();
+  const from = useRef<{ x: number; y: number } | null>(null);
+  /** The hold opened the menu, so the tap that ends it must not open the album too. */
+  const held = useRef(false);
+  const stop = () => { window.clearTimeout(timer.current); from.current = null; };
+  // A phone's long press can bring both the timer and a context menu: opening the same menu twice is harmless.
+  const hold = () => { if (!onHold) return; if (!held.current) navigator.vibrate?.(15); held.current = true; stop(); onHold(); };
+  return <button type="button" className="relative block aspect-[4/5] w-full select-none overflow-hidden rounded-lg bg-primary-soft text-left shadow-1 [-webkit-touch-callout:none]"
+    aria-label={`Open ${item.title ?? item.name}`} aria-keyshortcuts={onHold ? 'Shift+F10' : undefined}
+    onPointerDown={(e) => { if (!onHold) return; held.current = false; from.current = { x: e.clientX, y: e.clientY }; window.clearTimeout(timer.current); timer.current = window.setTimeout(hold, 500); }}
+    // Scrolling the list is not holding.
+    onPointerMove={(e) => { if (from.current && Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > 10) stop(); }}
+    onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+    onContextMenu={(e) => { if (!onHold) return; e.preventDefault(); if (!from.current) held.current = false; hold(); }}
+    onKeyDown={(e) => { if (onHold && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); held.current = false; hold(); } }}
+    onClick={() => { if (held.current) { held.current = false; return; } onOpen(); }}>
     {url && <Media name={own[0] ?? ''} url={url} className="absolute inset-0 size-full object-cover" />}
     <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-card px-2 py-1 text-xs font-semibold text-foreground">
       {others ? <><Users size={13} aria-hidden /><span className="sr-only">People: </span>{others + 1}</> : item.shared ? <><Users size={13} aria-hidden />Friends</> : <><Lock size={13} aria-hidden />Only you</>}</span>
@@ -50,34 +65,34 @@ export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivit
   </div>;
 }
 
-/** A memory on the Discover page: one photo large with its name over it, or with more, a collage of three with the name
- * under it (founder, 18 Dec); then the bio and the places. Tapping the pictures opens the album. The caller draws who and the buttons. */
+/**
+ * A memory on the Discover page, the same for every post (founder, 18 Dec): its pictures first (one large, two side by
+ * side, or a collage of three with how many more), then its name and the caption under them, then the places.
+ * Tapping the pictures opens the album. The caller draws who and the buttons.
+ */
 export function MemoryCard({ item, onOpen, onPlace }: { item: FriendActivity; onOpen: () => void; onPlace: (stop: MemoryStop) => void }) {
   const album = item.album ?? [], stops = item.stops ?? [];
   const own = memoryCover(item);
   // Photos first: a video's first picture is a black square more often than not.
-  const shown = album.length > 1 ? [...album.filter((p) => !isVideo(p.photo)), ...album.filter((p) => isVideo(p.photo))].slice(0, 3).map((p) => p.photo) : own;
+  const shown = album.length ? [...album.filter((p) => !isVideo(p.photo)), ...album.filter((p) => isVideo(p.photo))].slice(0, 3).map((p) => p.photo) : own;
   const { links, failed, retry } = usePostPhotos(shown);
-  const cover = links?.[0] ?? (own.length ? null : memoryPlacePhoto(item));
-  const words = <><span className="look-heading block text-title [overflow-wrap:anywhere]">{item.title}</span><span className="block text-small">{memoryContents(item)}</span></>;
+  const placePhoto = shown.length ? null : memoryPlacePhoto(item);
   const more = album.length - shown.length;
   return <>
     <button type="button" className="-mx-4 mt-3 block w-[calc(100%+2rem)] text-left" aria-label={`Open ${item.title}`} onClick={onOpen}>
-      {shown.length > 1 ? <>
-        <span className={`grid aspect-[5/4] gap-0.5 overflow-hidden bg-muted ${shown.length > 2 ? 'grid-cols-[2fr_1fr] grid-rows-2' : 'grid-cols-2'}`}>
+      {shown.length > 1 ? <span className={`grid aspect-[5/4] gap-0.5 overflow-hidden bg-muted ${shown.length > 2 ? 'grid-cols-[2fr_1fr] grid-rows-2' : 'grid-cols-2'}`}>
           {shown.map((name, i) => <span key={name} className={`relative block overflow-hidden bg-muted ${i === 0 && shown.length > 2 ? 'row-span-2' : ''}`}>
             {links?.[i] && <Media name={name} url={links[i]!} className="absolute inset-0 size-full object-cover" />}
-            {i === shown.length - 1 && more > 0 && <span className="absolute inset-0 grid place-items-center photo-more text-title font-extrabold">+{more}</span>}
+            {i === shown.length - 1 && more > 0 && <span className="photo-more absolute inset-0 grid place-items-center text-title font-extrabold">+{more}</span>}
           </span>)}
         </span>
-        <span className="block px-4 pt-3">{words}</span>
-      </> : own.length || cover ? <span className="relative block aspect-[5/4] overflow-hidden bg-muted">
-        {cover && <Media name={own[0] ?? ''} url={cover} className="size-full object-cover" />}
-        <span className="photo-words absolute inset-x-0 bottom-0 block px-4 pb-4 pt-16">{words}</span>
-      </span> : <span className="block bg-primary-soft px-4 py-6 text-primary-soft-foreground">{words}</span>}
+        : shown.length || placePhoto ? <span className="relative block aspect-[5/4] overflow-hidden bg-muted">
+          {(links?.[0] ?? placePhoto) && <Media name={shown[0] ?? ''} url={(links?.[0] ?? placePhoto)!} className="size-full object-cover" />}
+        </span> : null}
+      <span className="block px-4 pt-3"><span className="look-heading block text-title [overflow-wrap:anywhere]">{item.title}</span><span className="block text-small text-muted-foreground">{memoryContents(item)}</span></span>
     </button>
     {failed && <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>}
-    {item.body && <p className="mt-3 line-clamp-3 whitespace-pre-line">{item.body}</p>}
+    {item.body && <p className="mt-2 line-clamp-4 whitespace-pre-line">{item.body}</p>}
     {stops.length > 0 && <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Places in ${item.title}`}>{stops.slice(0, 3).map((stop) => <li key={stop.id} className="max-w-full">
       <button type="button" className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-ai-soft px-3 text-left text-small font-semibold text-ai-soft-foreground" onClick={() => onPlace(stop)}>
         <MapPin size={15} className="shrink-0" aria-hidden /><span className="min-w-0 truncate">{stop.name}</span>

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FriendActivity } from '../lib/supabase';
 
@@ -252,11 +252,11 @@ it('tags a place I haven’t saved: places we know first, Google only when asked
 it('asks before leaving a memory that was started', async () => {
   open();
   await form();
-  await userEvent.type(screen.getByLabelText(/A little bio/), 'A long story');
+  await userEvent.type(screen.getByLabelText(/Caption/), 'A long story');
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   const ask = await screen.findByRole('dialog', { name: 'Leave without saving?' });
   await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByLabelText(/A little bio/)).toHaveValue('A long story');
+  expect(screen.getByLabelText(/Caption/)).toHaveValue('A long story');
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -478,4 +478,35 @@ it('an album with several photos shows a collage, and opens with them 2 or 3 acr
   await userEvent.click(two);
   expect(two).toHaveAttribute('aria-pressed', 'true');
   expect(within(page).getAllByRole('button', { name: /^Open photo/ })[0].closest('ul')).toHaveClass('grid-cols-2');
+});
+
+it('pressing and holding an album hides it from friends, or deletes it (founder, 18 Dec)', async () => {
+  const own = outing({ is_own: true, user_id: 'me', shared: true, album: [{ id: 'a', photo: 'me/a.jpg', by: 'You', can_remove: true }], photos: ['me/a.jpg'], people: [] });
+  api.fetchMyMemories.mockResolvedValue([own]);
+  open();
+  await userEvent.click(await screen.findByRole('radio', { name: 'My memories' }));
+  const tile = await screen.findByRole('button', { name: 'Open Saturday in Newtown' });
+  // A phone's long press arrives as a context menu.
+  fireEvent.contextMenu(tile);
+  const menu = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
+  expect(screen.queryByRole('dialog', { name: /Saturday in Newtown/, hidden: false })).toBe(menu);
+  await userEvent.click(within(menu).getByRole('button', { name: 'Hide from friends' }));
+  await waitFor(() => expect(api.updateMemory).toHaveBeenCalledWith('o1', { title: 'Saturday in Newtown', body: 'We only meant to get dinner.', shared: false }));
+  expect(await screen.findByText('Only you')).toBeInTheDocument();
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Open Saturday in Newtown' }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Saturday in Newtown' })).getByRole('button', { name: 'Delete album' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete album' }));
+  await waitFor(() => expect(api.deleteFriendPost).toHaveBeenCalledWith('o1'));
+  expect(photos.removePostPhotos).toHaveBeenCalledWith(['me/a.jpg']);
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Open Saturday in Newtown' })).toBeNull());
+});
+
+it('every shared memory shows its photo first, then its name and caption under it (founder, 18 Dec)', async () => {
+  api.fetchDiscoverFeed.mockResolvedValue([outing({ album: [{ id: 'a', photo: 'mia/a.jpg', by: 'Mia Chen', can_remove: false }], photos: ['mia/a.jpg'] })]);
+  open();
+  const card = await screen.findByRole('button', { name: 'Open Saturday in Newtown' });
+  expect(card.querySelector('.photo-words')).toBeNull();
+  expect(card).toHaveTextContent('Saturday in Newtown');
+  expect(card.nextElementSibling?.textContent ?? '').not.toBe('');
+  expect(screen.getByText('We only meant to get dinner.')).toBeInTheDocument();
 });

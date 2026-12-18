@@ -89,6 +89,7 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['Save a memory', 'An album of photos, short videos and places you went.'],
     ['Who was there?', 'Add friends to an album, and they can add to it too.'],
     ['My memories', 'Every album you made or were added to.'],
+    ['Press and hold an album', 'Hide it from friends, delete it, or leave it.'],
     ['Squares in an album', 'Show its photos 2 or 3 across.'],
     ['An open photo', 'Swipe for the next one, and comment on that photo.'],
     ['Show to all my friends', 'Off, only the people in the album see it.'],

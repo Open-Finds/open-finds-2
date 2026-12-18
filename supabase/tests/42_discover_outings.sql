@@ -24,7 +24,7 @@ SELECT set_config('request.jwt.claim.sub', '42420000-0000-4000-8000-000000000001
 INSERT INTO friend_posts (title, body, name, address, type, stops, needs_sharing) VALUES ('Saturday in Newtown', 'We only meant to get dinner.', 'Ramen', '1 King St', 'food',
   jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"note":"Get the spicy one","tags":["specialty:ramen","my private tag"],"venue_id":"42420000-0000-4000-8000-0000000000aa"}'), pg_temp.stop('Book Shop', '2 King St')), false);
 SELECT rep('O1 seven places are refused', pg_temp.refused('T', 'b', (SELECT jsonb_agg(pg_temp.stop('Ramen', '1 King St')) FROM generate_series(1, 7))));
-SELECT rep('O3 places need a title', pg_temp.refused(NULL, 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St'))));
+-- O3 (places need a title) went in 20261227120000: a post without one is named after its place.
 SELECT rep('O5 unknown fields are refused', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"link":"https://x.example"}'))));
 SELECT rep('O6 only Google photos', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', '{"photo_url":"https://x.example/a.jpg"}'))));
 SELECT rep('O7 a long tip is refused', pg_temp.refused('T', 'b', jsonb_build_array(pg_temp.stop('Ramen', '1 King St', jsonb_build_object('note', repeat('x', 141))))));
@@ -33,7 +33,7 @@ SELECT rep('O10 a list that is not a list is refused', pg_temp.refused('T', 'b',
 INSERT INTO friend_posts (title, body, name, address, type, stops, needs_sharing, photos) VALUES ('Photos only', '', 'Ramen', '1 King St', 'food', jsonb_build_array(pg_temp.stop('Ramen', '1 King St')), false,
   ARRAY['42420000-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000001.jpg']);
 INSERT INTO friend_posts (body, name, address, type) VALUES ('about one place, from an older app', 'Solo', '', 'bar');
-SELECT rep('O11 my own outings and older posts all show', (SELECT count(*) = 3 AND count(title) = 2 AND count(*) FILTER (WHERE stops = '[]') = 1 FROM discover_feed()));
+SELECT rep('O11 my own outings and older posts all show, the older post as a memory of its place', (SELECT count(*) = 3 AND count(title) = 3 AND count(*) FILTER (WHERE title = 'Solo' AND stops->0->>'name' = 'Solo') = 1 FROM discover_feed()));
 
 SELECT set_config('request.jwt.claim.sub', '42420000-0000-4000-8000-000000000002', true);
 SELECT rep('O12 a friend sees the places in order, with the tip and which ones they have',
