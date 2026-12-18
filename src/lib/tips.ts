@@ -86,9 +86,11 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
   ] },
   { title: 'Discover', page: 'friends', lines: [
     ['Person with a plus', 'Add friends and answer requests.'],
-    ['Make a memory', 'An album of photos, short videos and places you went.'],
+    ['Save a memory', 'An album of photos, short videos and places you went.'],
     ['Who was there?', 'Add friends to an album, and they can add to it too.'],
     ['My memories', 'Every album you made or were added to.'],
+    ['Squares in an album', 'Show its photos 2 or 3 across.'],
+    ['An open photo', 'Swipe for the next one, and comment on that photo.'],
     ['Show to all my friends', 'Off, only the people in the album see it.'],
     ['Save all and Plan this', 'Keep the places in an album, or plan the same day out.'],
     ["A friend's plan", 'Open it to see where they are going, and ask to join.'],

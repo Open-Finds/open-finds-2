@@ -7,8 +7,11 @@ import { LoadError } from './LoadError';
 import { QuokkaLoading } from './Quokka';
 
 /** The comments on one post, oldest first, and a place to add one. Opens in place, under the post (founder, 17 Dec: no window). */
-export function PostComments({ postId, seenBy, onCount }: {
+export function PostComments({ postId, photoId, seenBy, onCount, label = 'Comments' }: {
   postId: string;
+  /** One photo's comments instead of the whole post's. */
+  photoId?: string;
+  label?: string;
   /** Who can read them. */
   seenBy: string;
   /** How many there are now, for the number on the card. */
@@ -27,15 +30,15 @@ export function PostComments({ postId, seenBy, onCount }: {
   const show = useCallback((rows: PostComment[]) => { setComments(rows); onCount(rows.length); }, [onCount]);
   const load = useCallback(async () => {
     setFailed(false);
-    try { show(await fetchPostComments(postId)); } catch { setFailed(true); }
-  }, [postId, show]);
+    try { show(await fetchPostComments(postId, photoId)); } catch { setFailed(true); }
+  }, [postId, photoId, show]);
   useEffect(() => { void load(); }, [load]);
 
   const send = async () => {
     if (!body.trim() || busy) return;
     setBusy(true); setError(''); setStatus('');
     try {
-      await addPostComment(postId, body);
+      await addPostComment(postId, body, photoId);
       setBody('');
       await load();
     } catch (e) {
@@ -47,7 +50,7 @@ export function PostComments({ postId, seenBy, onCount }: {
   };
   const drop = (comment: PostComment) => show((comments ?? []).filter((c) => c.id !== comment.id));
 
-  return <section aria-label="Comments" className="mt-1 border-t border-border pt-2">
+  return <section aria-label={label} className="mt-1 border-t border-border pt-2">
       {failed && !comments ? <LoadError onRetry={() => void load()} /> : !comments ? <QuokkaLoading label="Loading comments…" />
         : !comments.length ? <p className="text-small text-muted-foreground">No comments yet. Say something nice.</p>
         : <ul className="divide-y divide-border">{comments.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">

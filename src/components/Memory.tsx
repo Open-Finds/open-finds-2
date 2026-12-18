@@ -3,6 +3,7 @@ import { ArrowRight, Bookmark, Check, Loader2, Lock, MapPin, Users } from 'lucid
 import type { FriendActivity, MemoryStop } from '../lib/supabase';
 import { memoryContents, memoryCover, memoryPlacePhoto } from '../lib/friendActivity';
 import { usePostPhotos } from '../lib/usePostPhotos';
+import { isVideo } from '../lib/postPhotos';
 import { Media } from './Media';
 import { PersonInitial } from './PersonInitial';
 
@@ -49,15 +50,28 @@ export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivit
   </div>;
 }
 
-/** A memory on the Discover page: one large photo with its name, the bio and the places. The caller draws who and the buttons. */
+/** A memory on the Discover page: one photo large with its name over it, or with more, a collage of three with the name
+ * under it (founder, 18 Dec); then the bio and the places. Tapping the pictures opens the album. The caller draws who and the buttons. */
 export function MemoryCard({ item, onOpen, onPlace }: { item: FriendActivity; onOpen: () => void; onPlace: (stop: MemoryStop) => void }) {
-  const own = memoryCover(item), stops = item.stops ?? [];
-  const { links, failed, retry } = usePostPhotos(own);
+  const album = item.album ?? [], stops = item.stops ?? [];
+  const own = memoryCover(item);
+  // Photos first: a video's first picture is a black square more often than not.
+  const shown = album.length > 1 ? [...album.filter((p) => !isVideo(p.photo)), ...album.filter((p) => isVideo(p.photo))].slice(0, 3).map((p) => p.photo) : own;
+  const { links, failed, retry } = usePostPhotos(shown);
   const cover = links?.[0] ?? (own.length ? null : memoryPlacePhoto(item));
   const words = <><span className="look-heading block text-title [overflow-wrap:anywhere]">{item.title}</span><span className="block text-small">{memoryContents(item)}</span></>;
+  const more = album.length - shown.length;
   return <>
     <button type="button" className="-mx-4 mt-3 block w-[calc(100%+2rem)] text-left" aria-label={`Open ${item.title}`} onClick={onOpen}>
-      {own.length || cover ? <span className="relative block aspect-[5/4] overflow-hidden bg-muted">
+      {shown.length > 1 ? <>
+        <span className={`grid aspect-[5/4] gap-0.5 overflow-hidden bg-muted ${shown.length > 2 ? 'grid-cols-[2fr_1fr] grid-rows-2' : 'grid-cols-2'}`}>
+          {shown.map((name, i) => <span key={name} className={`relative block overflow-hidden bg-muted ${i === 0 && shown.length > 2 ? 'row-span-2' : ''}`}>
+            {links?.[i] && <Media name={name} url={links[i]!} className="absolute inset-0 size-full object-cover" />}
+            {i === shown.length - 1 && more > 0 && <span className="absolute inset-0 grid place-items-center photo-more text-title font-extrabold">+{more}</span>}
+          </span>)}
+        </span>
+        <span className="block px-4 pt-3">{words}</span>
+      </> : own.length || cover ? <span className="relative block aspect-[5/4] overflow-hidden bg-muted">
         {cover && <Media name={own[0] ?? ''} url={cover} className="size-full object-cover" />}
         <span className="photo-words absolute inset-x-0 bottom-0 block px-4 pb-4 pt-16">{words}</span>
       </span> : <span className="block bg-primary-soft px-4 py-6 text-primary-soft-foreground">{words}</span>}

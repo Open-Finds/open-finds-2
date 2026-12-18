@@ -186,8 +186,8 @@ const saved = (over = {}) => ({ id: 'v1', name: 'Tide Pool', address: '1 King St
 const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 
 const form = async () => {
-  await userEvent.click(await screen.findByRole('button', { name: /^Make a memory/ }));
-  return screen.findByRole('dialog', { name: 'Make a memory' });
+  await userEvent.click(await screen.findByRole('button', { name: /^Save a memory/ }));
+  return screen.findByRole('dialog', { name: 'Save a memory' });
 };
 
 it('makes a memory: photos and videos, who was there, places, and a name of its own when left empty (founder, 17 Dec)', async () => {
@@ -270,14 +270,15 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   photos.readyMedia.mockResolvedValue(new Blob(['x'])); photos.uploadPostPhotos.mockResolvedValue(['me/b.jpg']);
   api.fetchMemory.mockResolvedValue({ ...theirs, album: [shot('a'), shot('b', { photo: 'me/b.jpg', by: 'You', can_remove: true })], photos: ['mia/a.jpg', 'me/b.jpg'] });
   open();
-  // From Make a memory, straight to one I have.
+  // From Save a memory, straight to one I have.
   const box = await form();
   await userEvent.click(await within(box).findByRole('button', { name: 'Saturday in Newtown' }));
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  expect(within(page).getByText('Mia Chen and you')).toBeInTheDocument();
+  expect(within(page).getByText('Mia Chen', { selector: 'strong' })).toBeInTheDocument();
+  expect(within(page).getByText(/with you/)).toBeInTheDocument();
   expect(within(page).getByText('Only the people in it can see this.')).toBeInTheDocument();
   // Only its maker changes who is in it, its name, and who sees it.
-  expect(within(page).queryByRole('button', { name: 'Add' })).toBeNull();
+  expect(within(page).queryByRole('button', { name: 'Edit album' })).toBeNull();
   expect(within(page).queryByRole('button', { name: /Change name/ })).toBeNull();
   // Back from choosing photos the list loads again, without it: the page stays.
   api.fetchMyMemories.mockResolvedValue([]);
@@ -288,7 +289,16 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   // Mine can come out again; Mia's can't.
   await userEvent.click(within(page).getByRole('button', { name: /^Open photo 1/ }));
   expect(screen.queryByRole('button', { name: 'Remove this photo' })).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+  // No Next button: swipe, or the arrow keys; the dots and "Swipe for more" say there are more (founder, 18 Dec).
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  expect(screen.getByText('Swipe for more')).toBeInTheDocument();
+  // Each photo has its own comments.
+  expect(screen.getByRole('region', { name: 'Comments on this photo' })).toBeInTheDocument();
+  expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'a');
+  screen.getByRole('region', { name: /Swipe or use the arrow keys/ }).focus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(screen.getByText(/2 of 2/)).toBeInTheDocument();
+  await waitFor(() => expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'b'));
   await userEvent.click(screen.getByRole('button', { name: 'Remove this photo' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
   await waitFor(() => expect(api.removeMemoryItem).toHaveBeenCalledWith('b'));
@@ -315,15 +325,18 @@ it('its maker adds friends and shows it to everyone; a member can leave', async 
   expect(await screen.findByText('Only you')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Open Saturday in Newtown' }));
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  await userEvent.click(within(page).getByRole('button', { name: 'Add' }));
-  await userEvent.click(within(page).getByRole('checkbox', { name: /Mia Chen/ }));
-  await waitFor(() => expect(within(page).getByRole('checkbox', { name: /Mia Chen/ })).toBeChecked());
-  expect(api.setMemoryPeople).toHaveBeenCalledWith('o1', ['mia']);
-  await userEvent.click(within(page).getByRole('button', { name: /Change name/ }));
-  await userEvent.click(within(page).getByRole('switch', { name: 'Show to all my friends' }));
-  expect(within(page).getByText(/Check with them first/)).toBeInTheDocument();
-  await userEvent.click(within(page).getByRole('button', { name: 'Save changes' }));
+  // Everything its maker changes is in one small window (founder, 18 Dec).
+  await userEvent.click(within(page).getByRole('button', { name: 'Edit album' }));
+  const edit = await screen.findByRole('dialog', { name: 'Edit album' });
+  await userEvent.click(within(edit).getByRole('checkbox', { name: /Mia Chen/ }));
+  expect(within(edit).getByRole('checkbox', { name: /Mia Chen/ })).toBeChecked();
+  expect(api.setMemoryPeople).not.toHaveBeenCalled();
+  await userEvent.click(within(edit).getByRole('switch', { name: 'Show to all my friends' }));
+  expect(within(edit).getByText(/Check with them first/)).toBeInTheDocument();
+  await userEvent.click(within(edit).getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(api.updateMemory).toHaveBeenCalledWith('o1', { title: 'Saturday in Newtown', body: 'We only meant to get dinner.', shared: true }));
+  expect(api.setMemoryPeople).toHaveBeenCalledWith('o1', ['mia']);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit album' })).toBeNull());
 });
 
 it('leaving a memory takes it off my list, and my files with it', async () => {
@@ -449,4 +462,20 @@ it('shows my own plan while friends can see it (founder, 17 Dec)', async () => {
   api.fetchDiscoverFeed.mockResolvedValue([item({ item_id: 'e', kind: 'event', name: 'Rooftop drinks', address: '', event_date: '2027-01-01', rating: null, is_own: true, user_id: 'me' })]);
   open();
   expect((await screen.findByText('Rooftop drinks')).closest('li')).toHaveTextContent('You made a plan');
+});
+
+it('an album with several photos shows a collage, and opens with them 2 or 3 across (founder, 18 Dec)', async () => {
+  const album = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, photo: `mia/${id}.jpg`, by: 'Mia Chen', can_remove: false }));
+  const memory = outing({ album, photos: album.map((p) => p.photo), people: [{ id: 'me', name: 'Me' }] });
+  api.fetchDiscoverFeed.mockResolvedValue([memory]); api.fetchMemory.mockResolvedValue(memory);
+  open();
+  // Three pictures, and how many more there are.
+  expect(await screen.findByText('+2')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Open Saturday in Newtown' }));
+  const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
+  const three = within(page).getByRole('button', { name: '3 across' }), two = within(page).getByRole('button', { name: '2 across' });
+  expect(three).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(two);
+  expect(two).toHaveAttribute('aria-pressed', 'true');
+  expect(within(page).getAllByRole('button', { name: /^Open photo/ })[0].closest('ul')).toHaveClass('grid-cols-2');
 });

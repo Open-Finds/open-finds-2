@@ -13,7 +13,7 @@ import { ShowToFriends } from './ShowToFriends';
 const chip = 'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-ai-soft pl-3 pr-1 text-small font-semibold text-ai-soft-foreground';
 const opener = 'inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info';
 
-/** Make a memory (founder, 17 Dec): photos, a name, a little bio, who was there and where. One page, no windows. */
+/** Save a memory (founder, 17 Dec): photos, a name, a little bio, who was there and where. One page, no windows. */
 export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMade }: {
   userId: string; friends: FriendWithProfile[]; onBack: () => void; onAddFriends: () => void;
   /** Go and add to one I already have. */
@@ -80,7 +80,7 @@ export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMa
     onMade(id, await keepPlaces(places));
   };
 
-  return <FullPage title="Make a memory" onBack={() => { if (busy) return; if (started) setLeaving(true); else onBack(); }}
+  return <FullPage title="Save a memory" onBack={() => { if (busy) return; if (started) setLeaving(true); else onBack(); }}
     footer={<>
       {error && <p role="alert" className="mb-2 text-small text-destructive-text">{error}</p>}
       <button type="button" className="btn-primary btn-lg w-full" disabled={busy || adding || !started} onClick={() => void save()}>{busy && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy ? 'Saving…' : 'Save memory'}</button>
