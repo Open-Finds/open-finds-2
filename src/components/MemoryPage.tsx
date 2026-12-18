@@ -26,7 +26,7 @@ const GRID_KEY = 'unsaved:memory-grid';
 const savedGrid = (): 2 | 3 => { try { return localStorage.getItem(GRID_KEY) === '2' ? 2 : 3; } catch { return 3; } };
 
 /**
- * A whole memory (founder, 18 Dec): its cover, the bio, who made it and who is in it, then the photos and videos two or
+ * A whole memory (founder, 18 Dec): its cover, the caption, who made it and who is in it, then the photos and videos two or
  * three across, then the places. Everyone in it adds photos and places; whoever made it changes the rest in Edit album.
  */
 export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onChanged, onGone, onAddFriends, talk, actions }: {
@@ -169,7 +169,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
         <form onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
           <label className="text-label" htmlFor="edit-title">Name</label>
           <input id="edit-title" className="ux-field mt-2 w-full" maxLength={MEMORY_TITLE_MAX} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-          <label className="mt-4 block text-label" htmlFor="edit-body">Bio</label>
+          <label className="mt-4 block text-label" htmlFor="edit-body">Caption</label>
           <textarea id="edit-body" className="ux-field mt-2 min-h-24 w-full py-3" maxLength={POST_MAX} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
           <h3 className="mt-4 text-label">Who's in it</h3><p className="text-small text-muted-foreground">They can add their own photos and places.</p>
           <FriendPicker friends={friends} chosen={draft.people} disabled={!!busy} onAddFriends={onAddFriends} onChange={(people) => setDraft({ ...draft, people })} />

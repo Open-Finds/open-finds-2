@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronUp, Flag, Heart, Loader2, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
-import { ACTIVITY_PAGE, copyVenueToLibrary, deleteFriendPost, fetchDiscoverFeed, fetchMemory, fetchMyMemories, reportFriendPost, setPostLiked, type FriendActivity, type FriendWithProfile, type MemoryStop, type SavedVenue } from '../lib/supabase';
+import { ArrowRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronUp, EyeOff, Flag, Heart, Loader2, LogOut, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
+import { ACTIVITY_PAGE, copyVenueToLibrary, deleteFriendPost, fetchDiscoverFeed, fetchMemory, fetchMyMemories, leaveMemory, reportFriendPost, setPostLiked, updateMemory, type FriendActivity, type FriendWithProfile, type MemoryStop, type SavedVenue } from '../lib/supabase';
 import { activityDay, activityVenue, everyoneIn, groupFeed, isMemory, nameList, samePlace, stopVenue, withoutRepeats } from '../lib/friendActivity';
 import { removePostPhotos } from '../lib/postPhotos';
 import { hasCached, useCachedState, useRefreshOnReturn } from '../lib/cache';
@@ -24,6 +24,7 @@ import { VenueSavedDialog } from './VenueSavedDialog';
 import { VenueDetails } from './VenueDetails';
 import { VenueThumb } from './VenueThumb';
 import { QuokkaLoading } from './Quokka';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 const mapsLink = (v: SavedVenue) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${v.name}, ${v.address}` })}`;
 /** An old visit has no date of its own, only when the place was saved. */
@@ -77,6 +78,11 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   const [saving, setSaving] = useState<SavedVenue | null>(null);
   const [deleting, setDeleting] = useState<FriendActivity | null>(null);
+  /** The album held down on My memories, and what was asked of it. */
+  const [holding, setHolding] = useState<FriendActivity | null>(null);
+  const [leaving, setLeaving] = useState<FriendActivity | null>(null);
+  const [holdBusy, setHoldBusy] = useState(false);
+  const [holdError, setHoldError] = useState('');
   const [reporting, setReporting] = useState<FriendActivity | null>(null);
   const [reported, setReported] = useState(false);
   /** Whose comments are open, on the list or on the memory's own page. */
@@ -130,6 +136,17 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   /** Changes what the list shows, and the memory on screen. */
   const everywhere = useCallback((next: (item: FriendActivity) => FriendActivity) => { setItems((now) => now.map(next)); setKept((now) => now && next(now)); }, [setItems]);
   const drop = (item: FriendActivity) => setItems((now) => now.filter((i) => i.item_id !== item.item_id));
+  /** My own files in it: only those can be deleted with it, videos too. */
+  const myFiles = (item: FriendActivity) => [...new Set([...(item.photos ?? []), ...(item.album ?? []).map((p) => p.photo)])].filter((name) => name.startsWith(`${userId}/`));
+  /** Off Discover for friends, still in My memories; or back again. */
+  const hideOrShow = async (item: FriendActivity) => {
+    setHoldBusy(true); setHoldError('');
+    try {
+      await updateMemory(item.item_id, { title: item.title ?? item.name, body: item.body ?? '', shared: !item.shared });
+      setItems((now) => now.map((i) => i.item_id === item.item_id ? { ...i, shared: !item.shared } : i));
+      setHolding(null);
+    } catch { setHoldError('That could not be changed. Check your connection and try again.'); } finally { setHoldBusy(false); }
+  };
   const markSaved = (place: { name: string; address: string }) => everywhere((i) => i.kind === 'event' ? i : {
     ...i, is_mine: i.is_mine || samePlace(i, place), ...(i.stops ? { stops: i.stops.map((s) => samePlace(s, place) ? { ...s, is_mine: true } : s) } : {}),
   });
@@ -293,7 +310,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
             {!hasFriends && <button type="button" className="btn-outline mt-4" onClick={onFriends}>Add friends</button>}
           </div>
         ) : <>
-          {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item))} /></li>)}</ul>
+          {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item))} onHold={isMemory(item) && (item.is_own || item.is_member) ? () => { setHoldError(''); setHolding(item); } : undefined} /></li>)}</ul>
           : <ul className="listing-grid mt-5 items-start" aria-label="From your friends">{groupFeed(withoutRepeats(items)).map((group) => {
             const [item] = group;
             return <li key={item.item_id} className="adventure-card flow-box min-w-0 border border-border bg-card p-4 [overflow-wrap:anywhere]">
@@ -309,8 +326,21 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
         talk={talk(onScreen, 'page')} actions={actions(onScreen)} />}
       {eventOpen && <FriendEventPage itemId={eventOpen.item_id} title={eventOpen.name} isOwn={eventOpen.is_own} onBack={() => setEventOpen(null)} />}
       {choosing && <PlanVenuesDialog venues={choosing} onClose={() => setChoosing(null)} onPlan={leaveFor} />}
-      <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title="Delete this post?" body="Friends will no longer see it. This can't be undone." confirm="Delete post"
-        onConfirm={async () => { if (deleting) { await deleteFriendPost(deleting.item_id); void removePostPhotos(deleting.photos ?? []); drop(deleting); } }} />
+      <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title={deleting?.title ? 'Delete this album?' : 'Delete this post?'} body={deleting?.title ? "It goes for everyone, photos and comments included. This can't be undone." : "Friends will no longer see it. This can't be undone."} confirm={deleting?.title ? 'Delete album' : 'Delete post'}
+        onConfirm={async () => { if (deleting) { await deleteFriendPost(deleting.item_id); void removePostPhotos(myFiles(deleting)); drop(deleting); } }} />
+      <Dialog open={!!holding} onOpenChange={(o) => { if (!o && !holdBusy) setHolding(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{holding?.title ?? holding?.name}</DialogTitle>
+            <DialogDescription>{holding?.is_own ? (holding.shared ? 'All your friends can see it in Discover.' : 'Only the people in it can see it.') : `${holding?.display_name} made this album.`}</DialogDescription></DialogHeader>
+          {holding?.is_own && <button type="button" className="btn-outline w-full" disabled={holdBusy} onClick={() => void hideOrShow(holding)}>
+            {holdBusy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : holding.shared ? <EyeOff size={17} aria-hidden /> : <Users size={17} aria-hidden />}{holding.shared ? 'Hide from friends' : 'Show to all my friends'}</button>}
+          {holding?.is_own && <button type="button" className="btn-ghost w-full text-destructive-text" disabled={holdBusy} onClick={() => { setDeleting(holding); setHolding(null); }}><Trash2 size={17} aria-hidden />Delete album</button>}
+          {holding && !holding.is_own && holding.is_member && <button type="button" className="btn-ghost w-full text-destructive-text" onClick={() => { setLeaving(holding); setHolding(null); }}><LogOut size={17} aria-hidden />Leave album</button>}
+          {holdError && <p role="alert" className="text-small text-destructive-text">{holdError}</p>}
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog open={!!leaving} onOpenChange={(o) => { if (!o) setLeaving(null); }} title="Leave this album?" body="The photos and videos you added go with you. The places stay." confirm="Leave"
+        onConfirm={async () => { if (leaving) { void removePostPhotos(await leaveMemory(leaving.item_id)); drop(leaving); } }} />
       <ConfirmDialog open={!!reporting} onOpenChange={(o) => { if (!o) setReporting(null); }} title="Report this post?" body="The Unsaved team will look at it, and you won't see it again. Your friend isn't told." confirm="Report post"
         onConfirm={async () => { if (reporting) { await reportFriendPost(reporting.item_id); drop(reporting); setReported(true); } }} />
       {saving && <SaveVenueSheet venue={saving} onClose={() => setSaving(null)} onSaved={() => { markSaved(saving); setJustSaved(saving); setSaving(null); }} />}
