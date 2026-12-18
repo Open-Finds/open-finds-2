@@ -140,6 +140,10 @@ button.adventure-card:active { transform:scale(.99); }
 /* Event page (founder, 8 Dec): the cover sits flush at the top and stays put while the page scrolls under it. */
 .event-summary-page.ux-page, .app-main[data-floating-actions="true"] .event-summary-page.ux-page { padding-top:0; }
 .app-shell:has(.event-summary-page) { overflow-x:clip; overflow-y:visible; }
+/* Words over a photo stay light in every theme, on a dark fade. */
+.photo-words { color:hsl(38 54% 96%); background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .88)); }
+/* "+6 more" over the last photo of a collage: the same light words, on an even shade. */
+.photo-more { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
 .event-cover { margin-left:-18px; margin-right:-18px; }
 .event-cover-error { margin-left:18px; margin-right:18px; }
 @media(max-width:360px) { .event-cover { margin-left:-12px; margin-right:-12px; } .event-cover-error { margin-left:12px; margin-right:12px; } }

@@ -15,7 +15,7 @@ import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '
 import { QuokkaLoading } from '../components/Quokka';
 
 export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUpdate }: {
-  onBack: () => void; onOpenFriends: () => void; onOpenAiSave: (item: AiSaveItem) => void;
+  onBack: () => void; onOpenFriends: (memory?: string) => void; onOpenAiSave: (item: AiSaveItem) => void;
   /** MD's Settings, tracker 18. */
   onTryUpdate?: (update: MdUpdate) => void;
 }) {
@@ -60,6 +60,10 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUp
       case 'post_like':
       case 'post_comment':
         onOpenFriends();
+        return;
+      case 'memory_added':
+      case 'memory_photos':
+        onOpenFriends(typeof data.post_id === 'string' ? data.post_id : undefined);
         return;
       case 'collection_shared':
         if (typeof data.collection_id === 'string') navigate(`/venues?collection=${data.collection_id}`);

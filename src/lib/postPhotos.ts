@@ -1,8 +1,10 @@
 import { supabase } from './supabase';
+import { readyVideo } from './video';
 
-/** Photos on friends' posts: a private bucket, readable only by people who can see the post (20261222120000). */
+/** Photos and videos on friends' posts and memories: a private bucket, readable only by people who can see the post (20261222120000). */
 const BUCKET = 'post-photos';
-export const MAX_POST_PHOTOS = 4;
+/** How many can be chosen at once. */
+export const PHOTOS_AT_ONCE = 20;
 const LONG_SIDE = 1600;
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -30,11 +32,24 @@ export async function smallerPhoto(file: File): Promise<Blob> {
   throw new Error('That photo could not be opened. Try a different one.');
 }
 
+const VIDEO_KINDS: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+const KIND = (blob: Blob) => VIDEO_KINDS[blob.type.split(';')[0]];
+export const isVideo = (name: string) => /\.(mp4|mov|webm)$/.test(name);
+
+/** A photo made smaller, or a short video. Throws what to tell the person. */
+export async function readyMedia(file: File): Promise<Blob> {
+  return file.type.startsWith('video/') ? readyVideo(file) : smallerPhoto(file);
+}
+
 /** Uploads them all to the person's own folder, or none. Returns their names, for the post. */
 export async function uploadPostPhotos(userId: string, photos: Blob[]): Promise<string[]> {
-  const names = photos.map(() => `${userId}/${crypto.randomUUID()}.jpg`);
-  const results = await Promise.all(photos.map((photo, i) => supabase.storage.from(BUCKET)
-    .upload(names[i], photo, { contentType: 'image/jpeg', upsert: false }).then(({ error }) => !error, () => false)));
+  const names = photos.map((photo) => `${userId}/${crypto.randomUUID()}.${KIND(photo) ?? 'jpg'}`);
+  const results: boolean[] = [];
+  // A few at a time: twenty at once is too much for a phone connection.
+  for (let i = 0; i < photos.length && !results.includes(false); i += 4) {
+    results.push(...await Promise.all(photos.slice(i, i + 4).map((photo, n) => supabase.storage.from(BUCKET)
+      .upload(names[i + n], photo, { contentType: KIND(photo) ? photo.type.split(';')[0] : 'image/jpeg', upsert: false }).then(({ error }) => !error, () => false))));
+  }
   if (results.includes(false)) {
     await removePostPhotos(names.filter((_, i) => results[i]));
     throw new Error('The photos could not be sent. Check your connection and try again.');

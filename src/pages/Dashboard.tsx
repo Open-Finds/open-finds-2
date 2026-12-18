@@ -33,6 +33,7 @@ import { PrivateEvent } from '../components/PrivateEvent';
 import { SavePlanButton } from '../components/SavePlanButton';
 import { takePasswordPrompt } from '../lib/passwordPrompt';
 import { EventPasswordDialog } from '../components/EventPassword';
+import { JoinRequests } from '../components/JoinRequests';
 import { RemovedGuests } from '../components/RemovedGuests';
 import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
@@ -197,8 +198,9 @@ export function DashboardPage({
   const setShown = async (value: boolean) => {
     setPrivacyError('');
     const before = plan;
-    setPlan({ ...plan, show_to_friends: value });
-    try { setPlan(await updatePlan(plan.id, { show_to_friends: value })); }
+    const shown = { show_to_friends: value, ...(plan.open_to_friends !== undefined ? { open_to_friends: value } : {}) };
+    setPlan({ ...plan, ...shown });
+    try { setPlan(await updatePlan(plan.id, shown)); }
     catch { setPlan(before); setPrivacyError('Could not change what friends see. Please try again.'); }
   };
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
@@ -260,7 +262,7 @@ export function DashboardPage({
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
-        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} onChange={(v) => void setShown(v)} /></div>}
+        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
@@ -339,6 +341,7 @@ export function DashboardPage({
               ))}
             </ul>
           )}
+          {canEdit && <JoinRequests planId={plan.id} />}
           {canRemoveGuests && <RemovedGuests planId={plan.id} refreshKey={removedCount} />}
           <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
