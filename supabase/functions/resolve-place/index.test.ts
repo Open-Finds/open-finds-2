@@ -172,6 +172,36 @@ describe('resolve-place verification', () => {
     expect(await (await request(input)).json()).toMatchObject(EMPTY);
   });
 
+  // A real share (Dec 2026): Google's link names the place and its address but has no pin and no place id.
+  const pinlessLink = 'https://www.google.com/maps/place/Dorrigo+National+Park,+Lyrebird+Link,+Dorrigo+Mountain+NSW+2453/data=!4m2!3m1!1s0x6b9ea0ae4f70f409:0xf0609b573fef9d0!18m1!1e1?utm_source=mstt_1&entry=gps&g_st=afm';
+  const dorrigo = (over: Record<string, unknown> = {}) => place({
+    id: 'ChIJdorrigo0001', displayName: { text: 'Dorrigo National Park' }, formattedAddress: 'Lyrebird Link, Dorrigo Mountain NSW 2453, Australia',
+    location: { latitude: -30.37, longitude: 152.73 }, types: ['national_park'], primaryType: 'national_park', ...over,
+  });
+
+  it('verifies a Maps link with no pin by the name and address written in the link', async () => {
+    places(dorrigo());
+    expect(await (await request({ verify: true, url: pinlessLink })).json()).toMatchObject({
+      verified: true, name: 'Dorrigo National Park', type: 'activity', placeId: 'ChIJdorrigo0001',
+    });
+    const sent = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(sent.textQuery).toBe('Dorrigo National Park, Lyrebird Link, Dorrigo Mountain NSW 2453');
+  });
+
+  it('offers choices, never a verified place, when a pinless link matches nothing exactly', async () => {
+    places(dorrigo({ formattedAddress: 'Dorrigo Mountain VIC 3000, Australia' }));
+    const body = await (await request({ verify: true, url: pinlessLink })).json();
+    expect(body).not.toHaveProperty('verified');
+    expect(body.reason).toBe('no_match');
+    expect(body.candidates[0]).toMatchObject({ name: 'Dorrigo National Park' });
+  });
+
+  it('still refuses a pinless link that names no address', async () => {
+    const bare = 'https://www.google.com/maps/place/Dorrigo+National+Park/data=!4m2!3m1!1s0x6b9ea0ae4f70f409:0xf0609b573fef9d0';
+    expect(await (await request({ verify: true, url: bare })).json()).toEqual(EMPTY);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('answers a missing or malformed request with 400, and refuses to guess from a non-Maps link', async () => {
     for (const bad of [{ verify: true }, { verify: true, name: 'Cafe' }, { verify: true, name: ' ', address: 'x' },
       { verify: true, name: 'a'.repeat(201), address: '1 Test St' }]) {
