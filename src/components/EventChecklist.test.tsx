@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Plan, Stop } from '../lib/supabase';
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), save: vi.fn() }));
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'host' } }, displayName: 'Sam', subscriptionTier: 'free', premiumUnlocked: true }) }));
-vi.mock('../lib/eventChecklist', async original => ({ ...(await original<object>()), fetchChecklist: mocks.fetch, saveChecklist: mocks.save }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), save: vi.fn(), shared: vi.fn(), user: 'host' }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: mocks.user } }, displayName: 'Sam', subscriptionTier: 'free', premiumUnlocked: true }) }));
+vi.mock('../lib/eventChecklist', async original => ({ ...(await original<object>()), fetchChecklist: mocks.fetch, saveChecklist: mocks.save, fetchSharedChecklist: mocks.shared }));
 vi.mock('./InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('./EventShareSheet', () => ({ EventShareSheet: () => null }));
 vi.mock('./AddToCalendar', () => ({ AddToCalendar: () => null }));
@@ -19,12 +19,15 @@ vi.mock('../lib/supabase', async original => ({ ...(await original<object>()),
 import { DashboardPage } from '../pages/Dashboard';
 import { EventChecklist } from './EventChecklist';
 import { ChecklistSetting } from './ChecklistSetting';
-import { checklistOn, cleanChecklist, setChecklistOn, type ChecklistItem } from '../lib/eventChecklist';
+import { SharedChecklist } from './SharedChecklist';
+import { checklistOn, cleanChecklist, cleanSharedItems, setChecklistOn, type ChecklistItem } from '../lib/eventChecklist';
 
 beforeEach(() => {
   localStorage.clear();
   mocks.fetch.mockReset().mockResolvedValue(null);
   mocks.save.mockReset().mockResolvedValue(undefined);
+  mocks.shared.mockReset().mockResolvedValue(null);
+  mocks.user = 'host';
 });
 
 describe('Settings > Advanced settings > Event checklist', () => {
@@ -87,5 +90,41 @@ describe('the checklist', () => {
     expect(screen.getByLabelText('Tickets, done')).toBeDisabled();
     expect(screen.queryByLabelText('New checklist item')).not.toBeInTheDocument();
     expect(cleanChecklist([{ id: 1 }, null, { id: 'a', text: 'Ok' }])).toEqual([{ id: 'a', text: 'Ok', done: false }]);
+  });
+});
+
+describe('shared checklists (tracker 41)', () => {
+  const shared = cleanSharedItems([
+    { id: 'h', text: 'Essential', kind: 'heading' },
+    { id: 'a', text: 'Water', done: false, takers: [] },
+    { id: 'c', text: 'Esky', done: true, contribute: true, takers: [{ name: 'Robert', contributed: true, note: 'A big one', mine: false }] },
+  ])!;
+
+  it('a guest sees the shared items on the event page without the setting, and the host never asks for them', async () => {
+    mocks.user = 'guest';
+    mocks.shared.mockResolvedValue({ items: shared, stopDays: {} });
+    render(<DashboardPage id="p1" />);
+    expect(await screen.findByText('Esky')).toBeInTheDocument();
+    expect(screen.getByText('Essential')).toBeInTheDocument();
+    expect(screen.getByText('Got it: Robert')).toBeInTheDocument();
+    expect(screen.getByText('Robert: A big one')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 done')).toBeInTheDocument();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('the host and an empty list show no shared view', async () => {
+    render(<DashboardPage id="p1" />);
+    expect(await screen.findByText('Cafe')).toBeInTheDocument();
+    expect(mocks.shared).not.toHaveBeenCalled();
+    const { container } = render(<SharedChecklist items={cleanSharedItems([{ id: 'h', text: 'Essential', kind: 'heading' }])!} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps headings, hidden items and 'anyone can tick it' when the host edits in this app", () => {
+    expect(cleanChecklist([{ id: 'h', text: 'Optional', done: true, kind: 'heading', contribute: true }, { id: 'b', text: 'Secret', done: false, shared: false }, { id: 'c', text: 'Esky', done: false, contribute: true }]))
+      .toEqual([{ id: 'h', text: 'Optional', done: false, kind: 'heading' }, { id: 'b', text: 'Secret', done: false, shared: false }, { id: 'c', text: 'Esky', done: false, contribute: true }]);
+    render(<EventChecklist items={[{ id: 'h', text: 'Optional', done: false, kind: 'heading' }, { id: 'a', text: 'Hat', done: false }]} canEdit onSave={async () => undefined} />);
+    expect(screen.queryByLabelText('Optional, done')).not.toBeInTheDocument();
+    expect(screen.getByText('0 of 1 done')).toBeInTheDocument();
   });
 });

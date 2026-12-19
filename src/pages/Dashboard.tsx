@@ -50,7 +50,8 @@ import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { QuokkaLoading } from '../components/Quokka';
 import { EventChecklist } from '../components/EventChecklist';
-import { fetchChecklist, saveChecklist, useChecklistOn, type ChecklistItem } from '../lib/eventChecklist';
+import { fetchChecklist, fetchSharedChecklist, saveChecklist, useChecklistOn, type ChecklistItem, type SharedChecklistItem } from '../lib/eventChecklist';
+import { SharedChecklist } from '../components/SharedChecklist';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -129,10 +130,21 @@ export function DashboardPage({
     };
   }, [id, reload]);
 
-  // Settings > Advanced settings > Event checklist (founder, 20 Dec). Not shown until read, so one that couldn't be read is
-  // never overwritten. Signed-in people only: the table's rules need an account.
+  // Settings > Advanced settings > Event checklist (founder, 20 Dec): the host and co-hosts make and change the list. Not
+  // shown until read, so one that couldn't be read is never overwritten.
   const checklistSetting = useChecklistOn();
-  const wantsChecklist = checklistSetting && !!session;
+  const editsChecklist = !!session && !!plan && (plan.owner_id === session.user.id || cohosts.some((c) => c.user_id === session.user.id));
+  const wantsChecklist = checklistSetting && editsChecklist;
+  // Everyone else who can open the event sees its shared items, setting or not (tracker 41, founder OK 20 Dec).
+  const [sharedChecklist, setSharedChecklist] = useState<SharedChecklistItem[] | null>(null);
+  const showsShared = !loading && !!plan && !editsChecklist;
+  useEffect(() => {
+    setSharedChecklist(null);
+    if (!showsShared) return;
+    let active = true;
+    fetchSharedChecklist(id).then((shared) => { if (active) setSharedChecklist(shared?.items ?? null); }, () => {});
+    return () => { active = false; };
+  }, [id, reload, showsShared]);
   const [checklist, setChecklist] = useState<ChecklistItem[] | null>(null);
   const [checklistState, setChecklistState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const checklistSaves = useRef(Promise.resolve());
@@ -272,6 +284,7 @@ export function DashboardPage({
         </section>}
 
         {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
+        {!editsChecklist && sharedChecklist && <SharedChecklist items={sharedChecklist} />}
         {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
