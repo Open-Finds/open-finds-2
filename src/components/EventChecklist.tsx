@@ -32,7 +32,8 @@ export function EventChecklist({ items, view = 'page', canEdit, onSave }: {
     {error && <p role="alert" className="mt-2 text-small text-destructive-text">{error}</p>}
   </div> : null;
 
-  const done = items.filter(item => item.done).length;
+  const tasks = items.filter(item => item.kind !== 'heading');
+  const done = tasks.filter(item => item.done).length;
   const body = <>
     <ChecklistItems items={items} canEdit={canEdit} onChange={next => void save(next)} />
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
@@ -40,12 +41,12 @@ export function EventChecklist({ items, view = 'page', canEdit, onSave }: {
   </>;
   return <>
     {view === 'page' ? <section className="mt-4 grid gap-3 rounded-lg border border-border bg-card p-5" aria-labelledby="checklist-heading">
-      <h2 id="checklist-heading" className="flex items-baseline justify-between gap-3 text-subheading text-foreground">Checklist <span className="text-small font-normal tabular-nums text-muted-foreground">{done} of {items.length} done</span></h2>
+      <h2 id="checklist-heading" className="flex items-baseline justify-between gap-3 text-subheading text-foreground">Checklist <span className="text-small font-normal tabular-nums text-muted-foreground">{done} of {tasks.length} done</span></h2>
       {body}
     </section> : <>
-      <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => setOpen(true)}><ListChecks aria-hidden="true" />View checklist <span className="tabular-nums text-muted-foreground">{done}/{items.length}</span></Button>
+      <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => setOpen(true)}><ListChecks aria-hidden="true" />View checklist <span className="tabular-nums text-muted-foreground">{done}/{tasks.length}</span></Button>
       <Dialog open={open} onOpenChange={setOpen}><DialogContent>
-        <DialogHeader><DialogTitle>Checklist</DialogTitle><DialogDescription className="tabular-nums">{done} of {items.length} done</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Checklist</DialogTitle><DialogDescription className="tabular-nums">{done} of {tasks.length} done</DialogDescription></DialogHeader>
         <div className="grid min-w-0 gap-3">{body}</div>
       </DialogContent></Dialog>
     </>}
@@ -96,13 +97,14 @@ function ChecklistRow({ item, index, total, canEdit, onChange, onMove, onRemove,
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.text);
   return <Reorder.Item value={item.id} dragListener={false} dragControls={controls} onDragEnd={onDrop} className="relative flex min-w-0 list-none items-center gap-2 bg-card">
-    <Checkbox aria-label={`${item.text}, done`} checked={item.done} disabled={!canEdit} onCheckedChange={on => onChange({ done: on === true })} className="shrink-0" />
+    {item.kind === 'heading' ? <span className="w-4 shrink-0" aria-hidden="true" />
+      : <Checkbox aria-label={`${item.text}, done`} checked={item.done} disabled={!canEdit} onCheckedChange={on => onChange({ done: on === true })} className="shrink-0" />}
     {editing ? <Input autoFocus aria-label={`Edit ${item.text}`} className="min-w-0 flex-1" maxLength={CHECKLIST_TEXT_MAX} value={text} enterKeyHint="done"
       onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
       onBlur={() => { setEditing(false); const value = text.trim(); if (value && value !== item.text) onChange({ text: value }); }} />
       : canEdit ? <button type="button" aria-label={`Edit ${item.text}`} onClick={() => { setText(item.text); setEditing(true); }}
-        className={`min-h-11 min-w-0 flex-1 break-words rounded-sm py-2 text-left text-body ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.text}</button>
-      : <span className={`min-w-0 flex-1 break-words py-2 text-body ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.text}</span>}
+        className={`min-h-11 min-w-0 flex-1 break-words rounded-sm py-2 text-left ${item.kind === 'heading' ? 'text-label text-muted-foreground' : 'text-body'} ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.text}</button>
+      : <span className={`min-w-0 flex-1 break-words py-2 ${item.kind === 'heading' ? 'text-label text-muted-foreground' : 'text-body'} ${item.done ? 'text-muted-foreground line-through' : ''}`}>{item.text}</span>}
     {canEdit && <span className="flex shrink-0">
       <button type="button" className="btn-ghost h-11 w-8 touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={event => controls.start(event)}
         onKeyDown={event => { const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0; if (by) { event.preventDefault(); onMove(by); } }}

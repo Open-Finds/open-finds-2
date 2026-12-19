@@ -23,6 +23,10 @@ export const MD_UPDATES: readonly MdUpdate[] = [
   { id: '39-nav-motion', feature: 'navMotion', title: 'How the bottom menu moves', page: 'settings', steps: [
     "In MD's Settings, pick Spins, Middle stays or Still.",
     'Try the bottom menu on a few pages.'] },
+  { id: '41-shared-checklist', feature: 'eventChecklist', title: 'Shared checklists, headings and templates', page: 'events', steps: [
+    'Open a plan and add a checklist with a heading (type it, then tap the H button).',
+    "Tap ⋯ on an item: turn on Anyone can tick it, or turn off Guests can see it.",
+    'Tap Share checklist, then Save as template, and add a checklist to another plan from it.'] },
   { id: '40-home-layout', feature: 'homeLayout', title: 'Choose your Home page', page: 'settings', steps: [
     "In MD's Settings, tick Upcoming plans (tiles) and move it to the top.",
     'Go to Home and tap a plan tile.'] },

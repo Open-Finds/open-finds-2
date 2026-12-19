@@ -26,6 +26,7 @@ vi.mock('../lib/supabase', async original => ({ ...(await original<object>()),
 import { DashboardPage } from '../pages/Dashboard';
 import { SimplePlanner } from '../pages/SimplePlanner';
 import { cleanChecklist, type ChecklistItem } from '../lib/mdPlanExtras';
+import { cleanSharedItems } from '../lib/eventChecklist';
 import { cleanSettings, EMPTY_SETTINGS } from '../lib/mdSettings';
 import { MD_UPDATES, unseenUpdates } from '../lib/mdUpdates';
 import { matchesMulti, NO_FILTER } from '../lib/mdVenueFilter';
@@ -70,7 +71,8 @@ it('tracker 20: any or all of several types, collections and needs', () => {
 describe('tracker 21: checklist', () => {
   const Host = ({ view = 'page', first = null, canEdit = true }: { view?: 'page' | 'popup'; first?: ChecklistItem[] | null; canEdit?: boolean }) => {
     const [items, setItems] = useState(first);
-    return <MdChecklist items={items} view={view} canEdit={canEdit} onSave={async next => { mocks.saveList(next); setItems(next); }} />;
+    // Tracker 41: guests see the shared items (from md_guest_checklist), not the host's list.
+    return <MdChecklist items={items} shared={canEdit ? null : cleanSharedItems(items)} view={view} canEdit={canEdit} onSave={async next => { mocks.saveList(next); setItems(next); }} />;
   };
   const two = [{ id: 'a', text: 'Tickets', done: false }, { id: 'b', text: 'Water', done: false }];
   it('is only a button until added, then adds, edits, ticks and sorts', async () => {

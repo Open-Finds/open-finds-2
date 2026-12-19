@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { parseLocalDate } from '../lib/time';
 import {
   fetchPlan,
@@ -54,7 +54,8 @@ import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { MdChecklist } from '../components/MdChecklist';
-import { fetchPlanExtras, saveChecklist, type ChecklistItem } from '../lib/mdPlanExtras';
+import { fetchPlanExtras, fetchSharedExtras, markChecklistItem, saveChecklist, type ChecklistItem, type ChecklistMark, type SharedChecklistItem } from '../lib/mdPlanExtras';
+import { SharedChecklist } from '../components/SharedChecklist';
 import { QuokkaLoading } from '../components/Quokka';
 import { MdShowPassword } from '../components/MdShowPassword';
 import { keepCached, peekCached } from '../lib/cache';
@@ -142,19 +143,44 @@ export function DashboardPage({
   // when MD's own checklist switch is off. Either way it shows once.
   const checklistSetting = useChecklistOn();
   const checklistView = mdChecklistView ?? (checklistSetting ? 'page' : undefined);
-  const wantsExtras = !!session && (!!checklistView || wantsEnds);
+  // Tracker 41: the host and co-hosts read the whole list; everyone else gets the shared items (and the stops' finish
+  // times) from md_guest_checklist, signed in or not.
+  const editsChecklist = !!session && !!plan && (plan.owner_id === session.user.id || cohosts.some((c) => c.user_id === session.user.id));
+  const ready = !loading && !!plan;
+  const wantsExtras = ready && editsChecklist && (!!checklistView || wantsEnds);
+  const wantsShared = ready && (!editsChecklist || !!checklistView);
+  const [sharedItems, setSharedItems] = useState<SharedChecklistItem[] | null>(null);
+  const loadShared = useCallback(() => fetchSharedExtras(id).then((extras) => {
+    setSharedItems(extras?.items ?? null);
+    return extras;
+  }), [id]);
+  const markItem = async (itemId: string, mark: ChecklistMark) => {
+    setSharedItems((items) => items?.map((item) => item.id !== itemId ? item : { ...item, mine: mark, done: item.contribute ? item.done || mark.done : mark.done }) ?? items);
+    try { await markChecklistItem(id, itemId, mark); } finally { await loadShared().catch(() => undefined); }
+  };
   const distances = useStopDistances(stops);
   const saveEnd = async (stopId: string, end: StopEnd) => {
     const next = { ...(ends ?? {}), [stopId]: end };
     setEnds(await saveStopEnds(id, next, stops.map((s) => s.id)));
   };
   useEffect(() => {
-    setChecklist(null); setChecklistState('loading'); setEnds(null);
+    setChecklist(null); setChecklistState('loading');
     if (!wantsExtras) return;
     let active = true;
     fetchPlanExtras(id).then((extras) => { if (active) { setChecklist(extras.checklist); setEnds(extras.stopEnds); setChecklistState('ready'); } }, () => { if (active) setChecklistState('failed'); });
     return () => { active = false; };
   }, [id, wantsExtras, reload]);
+  useEffect(() => {
+    setSharedItems(null);
+    if (!wantsShared) return;
+    let active = true;
+    fetchSharedExtras(id).then((extras) => {
+      if (!active || !extras) return;
+      setSharedItems(extras.items);
+      if (!editsChecklist) setEnds(extras.stopEnds);
+    }, () => {});
+    return () => { active = false; };
+  }, [id, wantsShared, editsChecklist, reload]);
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
@@ -327,9 +353,12 @@ export function DashboardPage({
           <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
         </section>}
 
-        {checklistView && checklistState === 'ready' && <MdChecklist items={checklist} view={checklistView} canEdit={canEdit}
-          onSave={changeChecklist} />}
-        {!!session && !!checklistView && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
+        {checklistView && editsChecklist && checklistState === 'ready' && <MdChecklist items={checklist} view={checklistView} canEdit
+          onSave={changeChecklist} shared={sharedItems} onMark={markItem} title={plan.title} link={getShareUrl(plan.id)} owner={session?.user.id} />}
+        {checklistView && !editsChecklist && !!session && <MdChecklist items={null} view={checklistView} canEdit={false} onSave={changeChecklist}
+          shared={sharedItems} onMark={markItem} title={plan.title} link={getShareUrl(plan.id)} owner={session.user.id} />}
+        {(!checklistView || !session) && !editsChecklist && sharedItems && <SharedChecklist items={sharedItems} />}
+        {editsChecklist && !!checklistView && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
         {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">

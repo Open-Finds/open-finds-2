@@ -1,10 +1,15 @@
 import { supabase } from './supabase';
+import { existingPlanKey } from './myRsvp';
+import { cleanChecklist, fetchSharedChecklist, type ChecklistItem, type SharedChecklistItem } from './eventChecklist';
+
+// One checklist for both apps: the item shape and its clean-up live in eventChecklist.ts (main app, 20 Dec).
+export { CHECKLIST_MAX, CHECKLIST_TEXT_MAX, cleanChecklist } from './eventChecklist';
+export type { ChecklistItem, SharedChecklistItem, ChecklistMark, ChecklistTaker } from './eventChecklist';
 
 /**
  * MD's Settings, tracker 21: the event's checklist, in its own table (supabase/staging-only/md_plan_extras.sql). Tracker 19's
  * dates for stops were kept here too, until the main app got days and blank times of its own (17 Dec 2026).
  */
-export type ChecklistItem = { id: string; text: string; done: boolean };
 /** Tracker 36: when you leave a stop. Kept in the table's stop_days column, one entry per stop. */
 export type StopEnd = { endDate?: string; endTime?: string };
 export type StopEnds = Record<string, StopEnd>;
@@ -27,15 +32,6 @@ export function cleanStopEnds(value: unknown): StopEnds {
   return out;
 }
 
-export const CHECKLIST_MAX = 100;
-export const CHECKLIST_TEXT_MAX = 200;
-
-export function cleanChecklist(value: unknown): ChecklistItem[] | null {
-  if (!Array.isArray(value)) return null;
-  return (value as Partial<ChecklistItem>[]).filter(item => typeof item?.id === 'string' && typeof item.text === 'string')
-    .slice(0, CHECKLIST_MAX).map(item => ({ id: item.id!, text: item.text!.slice(0, CHECKLIST_TEXT_MAX), done: item.done === true }));
-}
-
 export async function fetchPlanExtras(planId: string): Promise<PlanExtras> {
   const { data, error } = await supabase.from('md_plan_extras').select('checklist, stop_days').eq('plan_id', planId).maybeSingle();
   if (error) throw error;
@@ -52,5 +48,19 @@ export async function saveStopEnds(planId: string, ends: StopEnds, stopIds: stri
 
 export async function saveChecklist(planId: string, checklist: ChecklistItem[] | null): Promise<void> {
   const { error } = await supabase.from('md_plan_extras').upsert({ plan_id: planId, checklist: cleanChecklist(checklist), updated_at: new Date().toISOString() }, { onConflict: 'plan_id' });
+  if (error) throw error;
+}
+
+/** Tracker 41: what a guest sees (shared items only, with who has got each), and the stops' finish times. */
+export async function fetchSharedExtras(planId: string): Promise<{ items: SharedChecklistItem[] | null; stopEnds: StopEnds } | null> {
+  const shared = await fetchSharedChecklist(planId);
+  return shared ? { items: shared.items, stopEnds: cleanStopEnds(shared.stopDays) } : null;
+}
+
+/** Tracker 41: your own tick and note on a shared item. Ticking an "anyone can tick it" item tells everyone you've got it. */
+export async function markChecklistItem(planId: string, itemId: string, mark: { done: boolean; note: string | null; noteShared: boolean }): Promise<void> {
+  const key = existingPlanKey(planId);
+  const { error } = await supabase.rpc('md_mark_checklist_item', { p_plan: planId, p_item: itemId, p_done: mark.done,
+    p_note: mark.note ?? null, p_note_shared: mark.noteShared, ...(key ? { p_guest_key: key } : {}) });
   if (error) throw error;
 }

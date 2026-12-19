@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { cleanChecklist, type ChecklistItem } from './eventChecklist';
 import { supabase } from './supabase';
 import { resolveMessage } from './shareMessage';
 
@@ -230,7 +231,21 @@ export type MdSettings = {
   navMotion: NavMotion;
   /** Tracker 40: Home's sections, in order. */
   home: HomeItem[];
+  /** Tracker 41: saved checklists to start a new one from. */
+  checklistTemplates: ChecklistTemplate[];
+  /** Tracker 41: whether new checklist items are shared with guests. */
+  checklistNewShared: boolean;
 };
+
+/** Tracker 41: a saved checklist. */
+export type ChecklistTemplate = { id: string; name: string; items: ChecklistItem[] };
+export const TEMPLATES_MAX = 20;
+
+function cleanTemplates(value: unknown): ChecklistTemplate[] {
+  return (Array.isArray(value) ? value : []).filter((t): t is ChecklistTemplate => !!t && typeof t.id === 'string' && typeof t.name === 'string')
+    .slice(0, TEMPLATES_MAX).map(t => ({ id: t.id.slice(0, 64), name: t.name.trim().slice(0, 40) || 'Checklist',
+      items: (cleanChecklist(t.items) ?? []).map(item => ({ ...item, done: false })) }));
+}
 
 export type PlanPrivacy = 'public' | 'private' | 'ask';
 
@@ -265,7 +280,7 @@ export const MESSAGES_MAX = 50;
 export const MESSAGE_MAX = 500;
 
 export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [], planPrivacy: 'public', popupSeen: [],
-  messages: [], calendar: DEFAULT_CALENDAR, units: 'metric', navMotion: 'moving', home: DEFAULT_HOME };
+  messages: [], calendar: DEFAULT_CALENDAR, units: 'metric', navMotion: 'moving', home: DEFAULT_HOME, checklistTemplates: [], checklistNewShared: true };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -295,7 +310,8 @@ export function cleanSettings(value: unknown): MdSettings {
     calendar: cleanCalendar(input.calendar),
     units: input.units === 'imperial' ? 'imperial' : 'metric',
     navMotion: input.navMotion === 'middle' || input.navMotion === 'static' ? input.navMotion : 'moving',
-    home: cleanHome(input.home) };
+    home: cleanHome(input.home),
+    checklistTemplates: cleanTemplates(input.checklistTemplates), checklistNewShared: input.checklistNewShared !== false };
 }
 
 function cleanCalendar(value: unknown): CalendarFormat {

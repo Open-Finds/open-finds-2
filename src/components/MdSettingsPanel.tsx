@@ -135,6 +135,9 @@ export function MdSettingsPanel() {
             <SegmentedControl ariaLabel="Show the checklist" className="w-full [&>button]:px-2" value={settings.checklistView} onChange={checklistView => void update({ ...settings, checklistView })}
               options={[{ value: 'popup', label: 'In a pop-up' }, { value: 'page', label: 'On the event' }]} />
             <ChecklistPreview view={settings.checklistView} />
+            <label className="flex min-h-11 items-center gap-2 text-small"><Checkbox checked={settings.checklistNewShared}
+              onCheckedChange={on => void update({ ...settings, checklistNewShared: on === true })} />Guests can see new items (change any item with its ⋯ button)</label>
+            <ChecklistTemplates settings={settings} update={update} />
           </div>}
           {feature.key === 'planPrivacy' && settings.features.planPrivacy && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
             <p className="text-label">New plans start</p>
@@ -370,5 +373,30 @@ function ChecklistSwitch() {
       <p id="setting-checklist-help" className="text-small text-muted-foreground">Hosts can add a checklist to an event. Invited guests can see it. Saved on this phone. MD's own checklist switch, with its pop-up choice, wins when it's on.</p>
     </div>
     <Switch id="setting-checklist" aria-describedby="setting-checklist-help" className="shrink-0" checked={on} onCheckedChange={setChecklistOn} />
+  </div>;
+}
+
+/** Tracker 41: your checklist templates. Made with Save as template on a checklist; deleted here. */
+function ChecklistTemplates({ settings, update }: { settings: MdSettings; update: (next: MdSettings) => Promise<void> }) {
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const templates = settings.checklistTemplates;
+  const gone = templates.find(t => t.id === deleting);
+  return <div className="grid gap-2">
+    <p className="text-label">Checklist templates</p>
+    {!templates.length && <p className="text-small text-muted-foreground">None yet. On a checklist, tap Save as template.</p>}
+    <ul className="grid gap-1">
+      {templates.map(t => <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <span className="min-w-0 truncate text-small">{t.name} <span className="tabular-nums text-muted-foreground">({t.items.filter(i => i.kind !== 'heading').length} items)</span></span>
+        <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Delete the template ${t.name}`} onClick={() => setDeleting(t.id)}><Trash2 size={16} aria-hidden="true" /></button>
+      </li>)}
+    </ul>
+    <Dialog open={!!gone} onOpenChange={open => { if (!open) setDeleting(null); }}><DialogContent>
+      <DialogTitle>Delete the template {gone?.name}?</DialogTitle>
+      <DialogDescription>Checklists already made from it stay as they are.</DialogDescription>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
+        <Button variant="destructive" onClick={() => { setDeleting(null); void update({ ...settings, checklistTemplates: templates.filter(t => t.id !== gone?.id) }); }}>Delete template</Button>
+      </div>
+    </DialogContent></Dialog>
   </div>;
 }
