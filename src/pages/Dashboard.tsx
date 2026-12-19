@@ -59,6 +59,7 @@ import { QuokkaLoading } from '../components/Quokka';
 import { MdShowPassword } from '../components/MdShowPassword';
 import { keepCached, peekCached } from '../lib/cache';
 import { passwordIdeas } from '../lib/mdPassword';
+import { useChecklistOn } from '../lib/eventChecklist';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -69,7 +70,7 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan, checklistView, offlineCopy = false, passwordHelp = false, noInviteMessage = false, shareLayouts, calendarItems = false, keepStopTimes = false, stopDate = false,
+  onBack, onEditPlan, checklistView: mdChecklistView, offlineCopy = false, passwordHelp = false, noInviteMessage = false, shareLayouts, calendarItems = false, keepStopTimes = false, stopDate = false,
   stopEnds: wantsEnds = false, distanceUnits, calendarFormat, savedMessages = false,
 }: {
   /** MD's Settings, tracker 29: open from this phone's copy when there's no internet. */
@@ -137,6 +138,10 @@ export function DashboardPage({
   };
   // Tracker 36: when you leave each stop, from the same row as the checklist.
   const [ends, setEnds] = useState<StopEnds | null>(null);
+  // The main app's Settings > Advanced settings > Event checklist (founder, 20 Dec) shows the same checklist, on the page,
+  // when MD's own checklist switch is off. Either way it shows once.
+  const checklistSetting = useChecklistOn();
+  const checklistView = mdChecklistView ?? (checklistSetting ? 'page' : undefined);
   const wantsExtras = !!session && (!!checklistView || wantsEnds);
   const distances = useStopDistances(stops);
   const saveEnd = async (stopId: string, end: StopEnd) => {

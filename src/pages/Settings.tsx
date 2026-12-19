@@ -379,6 +379,7 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
 
         <ShareIntoApp />
 
+        {/* The main app's Event checklist switch is inside this Advanced settings section (MdSettingsPanel). */}
         <AdvancedSettings goTo={mdGoTo} onWent={mdWent} />
 
         {/* Logout */}

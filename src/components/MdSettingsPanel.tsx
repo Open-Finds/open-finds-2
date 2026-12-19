@@ -8,6 +8,7 @@ import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 import { ChecklistPreview } from './MdChecklist';
+import { setChecklistOn, useChecklistOn } from '../lib/eventChecklist';
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
@@ -38,6 +39,7 @@ export function AdvancedSettings({ goTo, onWent }: {
   }, [goTo, onWent]);
   return <section className="mb-6 rounded-lg border border-border bg-card p-5">
     <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground"><Code2 size={13} /> Advanced settings</h2>
+    <ChecklistSwitch />
     <details>
       <summary className="min-h-11 cursor-pointer py-2 text-label"><span className="look-heading">Developer options</span></summary>
       <button type="button" onClick={() => setOpen(true)}
@@ -359,3 +361,14 @@ function HomeEditor({ items, onChange }: { items: HomeItem[]; onChange: (items: 
   </div>;
 }
 
+/** The main app's Event checklist switch (founder, 20 Dec), here inside Michael's Advanced settings so there is one section. */
+function ChecklistSwitch() {
+  const on = useChecklistOn();
+  return <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+    <div className="min-w-0">
+      <label htmlFor="setting-checklist" className="text-label">Event checklist</label>
+      <p id="setting-checklist-help" className="text-small text-muted-foreground">Hosts can add a checklist to an event. Invited guests can see it. Saved on this phone. MD's own checklist switch, with its pop-up choice, wins when it's on.</p>
+    </div>
+    <Switch id="setting-checklist" aria-describedby="setting-checklist-help" className="shrink-0" checked={on} onCheckedChange={setChecklistOn} />
+  </div>;
+}
