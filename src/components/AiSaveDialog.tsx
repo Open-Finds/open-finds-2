@@ -873,7 +873,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   </p>;
 
   if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
-    onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest} onPlan={onPlan} initialCollections={collectionIds}
+    onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest} onPlan={onPlan} onOpenPlan={onOpenPlan} initialCollections={collectionIds}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
   return <Dialog open onOpenChange={open => { if (!open) void close(); }}>
@@ -947,7 +947,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="outline" size="sm" onClick={() => startSharing(row.venue)}>Quick Share</Button>
-                <MdPlanButton existing={isOn(md, 'planAfterSave')} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>
+                <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link }} onNewPlan={() => onPlan(row.venue)} />}
@@ -959,7 +959,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                {hasAddress && <MdPlanButton existing={isOn(md, 'planAfterSave')} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>}
+                {hasAddress && <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>}
                 <Button variant="outline" size="sm" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}
@@ -1086,7 +1086,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             {saving ? 'Saving…' : detailsMatchSaved ? 'Saved' : 'Save Venue'}
           </Button>
           <Button variant="outline" onClick={() => startSharing()}>Quick Share</Button>
-          <MdPlanButton existing={isOn(md, 'planAfterSave')} venue={venue} onPlan={onPlan} variant="outline" className={saved ? undefined : 'col-span-2'}>Create Plan</MdPlanButton>
+          <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={venue} onPlan={onPlan} variant="outline" className={saved ? undefined : 'col-span-2'}>Create Plan</MdPlanButton>
           {saved && <AddToCollection venueId={saved.id} />}
         </div>
         {isOn(md, 'addToPlan') && <MdAddToPlan venue={{ ...venue, link: venue.link ?? link }} onNewPlan={() => onPlan(venue)} />}

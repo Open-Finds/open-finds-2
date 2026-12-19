@@ -18,6 +18,7 @@ import {
   type Rsvp,
   type SponsoredVenue,
 } from '../lib/supabase';
+import type { MdSettings } from '../lib/mdSettings';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
@@ -64,10 +65,20 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan, checklistView, offlineCopy = false, passwordHelp = false,
+  onBack, onEditPlan, checklistView, offlineCopy = false, passwordHelp = false, noInviteMessage = false, shareLayouts, calendarItems = false, keepStopTimes = false, stopDate = false,
 }: {
   /** MD's Settings, tracker 29: open from this phone's copy when there's no internet. */
   offlineCopy?: boolean;
+  /** MD's Settings, tracker 33: share the link without the invite message. */
+  noInviteMessage?: boolean;
+  /** MD's Settings, tracker 34: Quick Share with these layouts. */
+  shareLayouts?: MdSettings;
+  /** MD's Settings, tracker 35: the plan and each stop as calendar items. */
+  calendarItems?: boolean;
+  /** MD's Settings, tracker 36: changing the plan's times leaves the stop times alone. */
+  keepStopTimes?: boolean;
+  /** MD's Settings, tracker 37: a date for each stop. */
+  stopDate?: boolean;
   /** MD's Settings, tracker 26: Show password, and password ideas. */
   passwordHelp?: boolean;
   /** MD's Settings, tracker 21: where the checklist shows; left out, there isn't one. */
@@ -222,7 +233,7 @@ export function DashboardPage({
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
     setInviteOpen(false);
-    void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
+    void linkShare.start({ title: plan.title, text: noInviteMessage ? '' : buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
   };
   const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
@@ -267,7 +278,7 @@ export function DashboardPage({
           <button type="button" className="btn-outline btn-sm shrink-0" onClick={() => setReload((n) => n + 1)}>Retry</button>
         </div>}
         {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
-        {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
+        {editingDetails ? <EventDetailsEditor keepStopTimes={keepStopTimes} plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
           onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
         <div className="relative rounded-lg border border-border bg-card p-5">
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
@@ -387,7 +398,8 @@ export function DashboardPage({
                     <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, stop.day ?? 1)}</h3>
                     {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
                   </div>}
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
+                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)}
+                    dateEdit={stopDate && canEdit ? { plan, stops, onChanged: (r) => { setPlan(r.plan); void saveOrder(r.stops); } } : undefined} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
@@ -421,7 +433,7 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
+          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" items={calendarItems} />}
           {canShare && !plan.canceled && <button
             data-tip="share"
             onClick={() => setShareOpen(true)}
@@ -435,7 +447,8 @@ export function DashboardPage({
       {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id}
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
       {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} ideas={passwordHelp ? passwordIdeas(plan) : undefined} />}
-      {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
+      {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp}
+        noMessage={noInviteMessage} layouts={shareLayouts} />}
     </div>
   );
 }

@@ -22,6 +22,7 @@ import type { PlanVenues } from './components/PlanVenuesDialog';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
 import { MdUpdateGuide } from './components/MdUpdates';
 import { unseenUpdates, type MdUpdate } from './lib/mdUpdates';
+import { MdNewSettings } from './components/MdNewSettings';
 import { isOn, menuPages, quickActions, takePendingShares, useMdSettings } from './lib/mdSettings';
 import { MdAskCollection } from './components/MdAskCollection';
 import { MdSideMenu } from './components/MdSideMenu';
@@ -126,6 +127,8 @@ function AppInner() {
   const firstRoute = useRef(restored ? route : null);
   const [view, setView] = useState<View>(restored?.view ?? 'home');
   const [dashboardId, setDashboardId] = useState<string | null>(restored?.dashboardId ?? null);
+  /** MD's Settings, tracker 32: the page (and how far down it) a plan was opened from. */
+  const backTo = useRef<{ view: View; scroll: number } | null>(null);
   const [editPlanId, setEditPlanId] = useState<string | null>(null);
   const [slideDir, setSlideDir] = useState<'left' | 'right'>('right');
   const [showNotifications, setShowNotifications] = useState(false);
@@ -148,7 +151,9 @@ function AppInner() {
   const sidePages = menuPages(mdSettings, 'side');
   // Trackers 21 and 22.
   const mdEvent = { checklistView: isOn(mdSettings, 'eventChecklist') ? mdSettings.checklistView : undefined,
-    offlineCopy: isOn(mdSettings, 'offlinePlans'), passwordHelp: isOn(mdSettings, 'planPrivacy') };
+    offlineCopy: isOn(mdSettings, 'offlinePlans'), passwordHelp: isOn(mdSettings, 'planPrivacy'),
+    noInviteMessage: isOn(mdSettings, 'noInviteMessage'), shareLayouts: isOn(mdSettings, 'planLayouts') ? mdSettings : undefined,
+    calendarItems: isOn(mdSettings, 'calendarItems'), keepStopTimes: isOn(mdSettings, 'keepStopTimes'), stopDate: isOn(mdSettings, 'stopDate') };
   const mdPlanner = { distances: isOn(mdSettings, 'placeDistances'), ownStopTime: isOn(mdSettings, 'ownStopTime'),
     startPrivacy: isOn(mdSettings, 'planPrivacy') ? mdSettings.planPrivacy : undefined };
   // Tracker 18: the update being tested.
@@ -224,8 +229,19 @@ function AppInner() {
     setShowNotifications(false);
     if (route.name === 'dashboard' && route.id) {
       setDashboardId(route.id);
-      setView('events');
-    } else if (route.name === 'home') {
+      if (!backTo.current) setView('events');
+      return;
+    }
+    // MD's Settings, tracker 32: back from a plan to the page and spot it was opened from.
+    const back = backTo.current;
+    backTo.current = null;
+    if (back && route.name === 'home') {
+      setDashboardId(null);
+      setView(back.view);
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, back.scroll)));
+      return;
+    }
+    if (route.name === 'home') {
       // The first run would undo the tab just reopened from memory.
       if (route === firstRoute.current) return;
       setDashboardId(null);
@@ -336,6 +352,7 @@ function AppInner() {
   }
 
   const applyView = (v: View) => {
+    backTo.current = null;
     setOpenMemory(null);
     setEditPlanId(null);
     setDashboardId(null);
@@ -387,8 +404,13 @@ function AppInner() {
   const closePlannerGuard = () => { setPendingView(null); setPendingPlannerVenues(undefined); };
 
   const openDashboard = (planId: string) => {
+    // MD's Settings, tracker 32: remember the page and spot it was opened from, and keep that page underneath.
+    if (isOn(mdSettings, 'backWhereIWas') && !backTo.current && !showNotifications) {
+      backTo.current = { view, scroll: window.scrollY };
+      requestAnimationFrame(() => window.scrollTo(0, 0));
+    }
     setDashboardId(planId);
-    setView('events');
+    if (!backTo.current) setView('events');
     navigate(`/plan/${planId}/dashboard`);
   };
   const closeDashboard = () => {
@@ -405,6 +427,8 @@ function AppInner() {
 
   const finishEditing = (planId: string) => {
     setEditPlanId(null);
+    // Tracker 32: the page the plan was first opened from goes back underneath it.
+    if (backTo.current) setView(backTo.current.view);
     openDashboard(planId);
   };
 
@@ -428,6 +452,7 @@ function AppInner() {
     menuItems: menuPages(mdSettings, 'bottom'),
     guard: <>
       {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
+      {!incomingShare && !openAiSave && <MdNewSettings owner={session.user.id} />}
       <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} plan={isOn(mdSettings, 'planAfterSave')} onPlan={venue => { setQuickFind(false); planFromShare(venue); }} />
       <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
         onSaveLink={() => { switchView('venues'); setOpenSave(true); }} onCreatePlan={() => startPlanner()} onPlan={planFromShare}
@@ -520,7 +545,9 @@ function AppInner() {
     );
   }
 
-  if (dashboardId) {
+  // Tracker 32: the plan shows over the page it was opened from, which stays as it was underneath.
+  const layered = !!dashboardId && !!backTo.current;
+  if (dashboardId && !layered) {
     return (
       <Shell {...shellProps}>
         <DashboardPage {...mdEvent} id={dashboardId} onBack={closeDashboard} onEditPlan={handleEditPlan} />
@@ -529,14 +556,15 @@ function AppInner() {
   }
 
   return (
-    <Shell {...shellProps} isHome={view === 'home'} roomForMenu={!!sidePages}>
-      {sidePages && <MdSideMenu pages={sidePages} current={view === 'discover' ? 'planner' : view}
+    <Shell {...shellProps} isHome={view === 'home' && !layered} roomForMenu={!!sidePages && !layered}>
+      {layered && dashboardId && <DashboardPage {...mdEvent} id={dashboardId} onBack={closeDashboard} onEditPlan={handleEditPlan} />}
+      {sidePages && !layered && <MdSideMenu pages={sidePages} current={view === 'discover' ? 'planner' : view}
         onChoose={id => id === 'quickfind' ? shellProps.onQuickFind() : shellProps.onMenu(id)} />}
-      {!incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
+      {!layered && !incomingShare && !openAiSave && (view === 'home' || view === 'friends') && <ActivityNotice userId={session.user.id} />}
       <PendingVenuePlan onPlan={planFromShare} />
       {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} onOpenPlan={openDashboard} />}
       {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
-      <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
+      <div hidden={layered} key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
             onEvents={() => switchView('events')}

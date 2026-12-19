@@ -78,6 +78,10 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     {planError}
     <ScreenshotSaveDialog key={share.id + ':' + owner} count={share.images}
     loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} onPlan={openPlan} closeRequest={closeRequest}
+    onOpenPlan={planId => {
+      void nativeShare.openPlan({ id: share.id, value: JSON.stringify({ owner, planId }) })
+        .catch(() => setError('Could not open the plan. Find it under Events.'));
+    }}
     onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
     onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
     onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }} />

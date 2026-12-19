@@ -15,7 +15,7 @@ import { eventStart, isUntimed } from './allDay';
 const DEFAULT_START = '19:00';
 const DEFAULT_DURATION_HOURS = 3;
 
-type CalendarEvent = {
+export type CalendarEvent = {
   title: string;
   start: Date;
   end: Date;
@@ -58,7 +58,7 @@ export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
 }
 
 /** UTC timestamp in the compact form both Google and iCalendar accept. */
-function stamp(d: Date): string {
+export function stamp(d: Date): string {
   return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
@@ -88,12 +88,12 @@ export function buildOutlookCalendarUrl(ev: CalendarEvent): string {
 }
 
 /** Escapes the characters iCalendar treats as structural (RFC 5545 §3.3.11). */
-function icsText(s: string): string {
+export function icsText(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 }
 
 /** Folds lines at 75 octets as the spec requires; long descriptions otherwise break some parsers. */
-function fold(line: string): string {
+export function fold(line: string): string {
   const out: string[] = [];
   let rest = line;
   while (rest.length > 75) {

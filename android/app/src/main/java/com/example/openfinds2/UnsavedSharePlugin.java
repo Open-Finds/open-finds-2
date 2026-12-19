@@ -2,6 +2,7 @@ package com.example.openfinds2;
 
 import android.app.ActivityManager;
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -10,7 +11,12 @@ import android.net.Uri;
 import android.util.Base64;
 import android.os.Build;
 import android.widget.Toast;
+import androidx.core.content.FileProvider;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -314,6 +320,49 @@ public class UnsavedSharePlugin extends Plugin {
                 call.resolve();
             } catch (RuntimeException error) {
                 call.reject("Could not open Android sharing", error);
+            }
+        });
+    }
+
+    /** MD's Settings, tracker 35: a download link does nothing in the app, so the calendar file is written here and opened. */
+    @PluginMethod
+    public void openCalendarFile(PluginCall call) {
+        String ics = call.getString("ics");
+        String name = call.getString("name", "plan.ics");
+        if (ics == null || ics.isEmpty() || ics.length() > 500_000) {
+            call.reject("No calendar file");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "calendar");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("No folder for the calendar file");
+                String safe = name == null ? "" : name.replaceAll("[^A-Za-z0-9 ._-]", "").trim();
+                if (safe.isEmpty() || !safe.endsWith(".ics")) safe = "plan.ics";
+                File file = new File(dir, safe);
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(ics.getBytes(StandardCharsets.UTF_8));
+                }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+                keepInRecents();
+                JSObject result = new JSObject();
+                Intent view = new Intent(Intent.ACTION_VIEW);
+                view.setDataAndType(uri, "text/calendar");
+                view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    getActivity().startActivity(view);
+                    result.put("opened", "calendar");
+                } catch (ActivityNotFoundException none) {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("text/calendar");
+                    share.putExtra(Intent.EXTRA_STREAM, uri);
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    getActivity().startActivity(Intent.createChooser(share, null));
+                    result.put("opened", "share");
+                }
+                call.resolve(result);
+            } catch (IOException | RuntimeException error) {
+                call.reject("Could not open the calendar file", error);
             }
         });
     }

@@ -37,7 +37,14 @@ export type MdFeatureKey =
   | 'ownStopTime'
   | 'offlinePlans'
   | 'multiActions'
-  | 'venueLayouts';
+  | 'venueLayouts'
+  | 'backWhereIWas'
+  | 'noInviteMessage'
+  | 'planLayouts'
+  | 'calendarItems'
+  | 'keepStopTimes'
+  | 'stopDate'
+  | 'updatePopup';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -93,6 +100,20 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: 'After tapping Select on Saved venues: Quick Share them in one message, add them to a collection, change their type, add a tag, or delete them.' },
   { key: 'venueLayouts', category: 'Quick Share', tracker: '31', label: 'Your layouts when sharing a venue',
     description: "Share on a venue's page lets you send the usual link, or one of your Quick Share layouts. Use {page} in a layout for the venue's link in the app." },
+  { key: 'noInviteMessage', category: 'Events', tracker: '33', label: 'No invite message when sharing a plan',
+    description: 'Share link on a plan sends just the link, without the "you in? RSVP here" message the app adds.' },
+  { key: 'planLayouts', category: 'Quick Share', tracker: '34', label: 'Your layouts when sharing a plan',
+    description: "Share on a plan lets you send the usual invite, or your own message in one of your Quick Share layouts. Use {stops} in a layout for the list of stops." },
+  { key: 'calendarItems', category: 'Events', tracker: '35', label: 'Calendar: the plan and each stop',
+    description: 'Add to Calendar puts in the whole plan and each stop as its own item, or just one of them. The calendar file opens on Android too.' },
+  { key: 'keepStopTimes', category: 'Events', tracker: '36', label: "Keep stop times when the plan's time changes",
+    description: "Changing a plan's start time, or making it all day, leaves the stop times as they are." },
+  { key: 'stopDate', category: 'Events', tracker: '37', label: 'Pick a date for a stop',
+    description: "The pencil on a stop lets you pick its date as well as its time. A date outside the plan makes the plan longer so it fits." },
+  { key: 'updatePopup', category: 'Settings', tracker: '38', label: 'New settings pop-up',
+    description: "When an update brings new MD features, a pop-up shows them the first time you open the app, to turn them on there." },
+  { key: 'backWhereIWas', category: 'Menu', tracker: '32', label: 'Back to where I was',
+    description: 'Closing a plan, with its back arrow or the phone\'s Back button, returns to the page you opened it from, at the same spot.' },
   { key: 'customNav', category: 'Menu', tracker: '15', label: 'Choose the bottom menu',
     description: 'Tick the pages to show in the phone menu, put them in your own order and give them your own names.' },
   { key: 'sideMenu', category: 'Menu', tracker: '15', label: 'Side menu',
@@ -154,7 +175,7 @@ export function quickActions(settings: MdSettings): QuickAction[] {
 export type QuickShareLayout = { id: string; name: string; template: string };
 
 /** The tokens a layout can use. {message} is what you type; the rest are filled once the venue is found. */
-export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}', '{date}', '{time}', '{page}'] as const;
+export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}', '{date}', '{time}', '{page}', '{stops}'] as const;
 
 /** Always first, and cannot be changed or removed. */
 export const DEFAULT_LAYOUT: QuickShareLayout = {
@@ -179,11 +200,13 @@ export type MdSettings = {
   seenUpdates: string[];
   /** Tracker 26: how a new plan starts. */
   planPrivacy: PlanPrivacy;
+  /** Tracker 38: updates the new-settings pop-up was told not to show again. */
+  popupSeen: string[];
 };
 
 export type PlanPrivacy = 'public' | 'private' | 'ask';
 
-export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [], planPrivacy: 'public' };
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [], planPrivacy: 'public', popupSeen: [] };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -207,7 +230,12 @@ export function cleanSettings(value: unknown): MdSettings {
   return { features, layouts, quickButton: [...new Set(quickButton)], nav: cleanNav(input.nav), paused: input.paused === true,
     checklistView: input.checklistView === 'page' ? 'page' : 'popup',
     planPrivacy: input.planPrivacy === 'private' || input.planPrivacy === 'ask' ? input.planPrivacy : 'public',
-    seenUpdates: [...new Set((Array.isArray(input.seenUpdates) ? input.seenUpdates : []).filter((id): id is string => typeof id === 'string'))].slice(-200).map(id => id.slice(0, 64)) };
+    seenUpdates: idList(input.seenUpdates), popupSeen: idList(input.popupSeen) };
+}
+
+/** A list of update ids, as stored: no repeats, at most 200. */
+function idList(value: unknown): string[] {
+  return [...new Set((Array.isArray(value) ? value : []).filter((id): id is string => typeof id === 'string'))].slice(-200).map(id => id.slice(0, 64));
 }
 
 /** Every layout in order: the default first, then your own. */
@@ -304,7 +332,7 @@ export function importSettings(text: string): MdSettings {
  * A layout filled in. Tokens with nothing to fill them are dropped with their bullet, and the blank lines left behind are
  * tidied, so an empty message never leaves a gap at the top.
  */
-export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string; date?: string; time?: string; page?: string }): string {
+export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string; date?: string; time?: string; page?: string; stops?: string }): string {
   const venue = { name: values.name, address: values.address };
   const fill: Record<string, string> = {
     '{message}': resolveMessage(values.message ?? '', venue),
@@ -314,6 +342,7 @@ export function renderLayout(template: string, values: { message?: string; name?
     '{date}': (values.date ?? '').trim(),
     '{time}': (values.time ?? '').trim(),
     '{page}': (values.page ?? '').trim(),
+    '{stops}': (values.stops ?? '').trim(),
   };
   return template
     .split('\n')

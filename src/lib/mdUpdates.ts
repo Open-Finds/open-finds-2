@@ -5,6 +5,33 @@ export type MdUpdatePage = 'planner' | 'venues' | 'events' | 'settings' | 'home'
 export type MdUpdate = { id: string; feature: MdFeatureKey; title: string; page: MdUpdatePage; steps: string[] };
 
 export const MD_UPDATES: readonly MdUpdate[] = [
+  { id: '32-back-where-i-was', feature: 'backWhereIWas', title: 'Back to where I was', page: 'venues', steps: [
+    'Scroll down your saved venues or the Calendar, then open a plan.',
+    "Tap the back arrow, or the phone's Back button.",
+    'You are back on the same page, at the same spot.'] },
+  { id: '33-no-invite-message', feature: 'noInviteMessage', title: 'No invite message when sharing a plan', page: 'events', steps: [
+    'Open one of your plans and tap Share your plan.',
+    'Tap Quick Share: only the link is sent, without "you in? RSVP here".'] },
+  { id: '34-plan-layouts', feature: 'planLayouts', title: 'Your layouts when sharing a plan', page: 'events', steps: [
+    'Open one of your plans, tap Share your plan, then Quick Share.',
+    'Share the usual invite, or pick a layout, type a message and tap Send message.',
+    "Add {stops} to a layout in MD's Settings for the list of stops."] },
+  { id: '35-calendar-items', feature: 'calendarItems', title: 'Calendar: the plan and each stop', page: 'events', steps: [
+    'Open a plan with a few stops and tap Add to Calendar.',
+    'Pick Both, Plan or Stops.',
+    'Tap Calendar file to add them all, or Google or Outlook beside each one.'] },
+  { id: '36-keep-stop-times', feature: 'keepStopTimes', title: "Keep stop times when the plan's time changes", page: 'events', steps: [
+    'Open one of your plans and tap the pencil on the date.',
+    'Change the start time, or clear both times for all day, and save.',
+    'The stop times stay as they were.'] },
+  { id: '37-stop-date', feature: 'stopDate', title: 'Pick a date for a stop', page: 'events', steps: [
+    'Open one of your plans and tap the pencil on a stop.',
+    'Pick a date (and a time, or leave the time blank), then Save.',
+    'Pick a date after the plan ends: the plan gets longer to fit it.'] },
+  { id: '38-update-popup', feature: 'updatePopup', title: 'New settings pop-up', page: 'settings', steps: [
+    "Turn it on in MD's Settings, then close the app fully and open it again.",
+    'A pop-up lists the new features with their switches.',
+    "Try See all MD's Settings, Remind me later, and Close, don't show again."] },
   { id: '24-plan-after-save', feature: 'planAfterSave', title: 'Plan it after every save', page: 'venues', steps: [
     'Save a place from a screenshot, pasted text, Quick Find or by typing it in.',
     'Tap Add to plan in the window that shows.',
@@ -59,3 +86,9 @@ export const unseenUpdates = (settings: MdSettings): MdUpdate[] =>
   isOn(settings, 'updateNotices') ? MD_UPDATES.filter(update => !settings.seenUpdates.includes(update.id)) : [];
 
 export const seen = (settings: MdSettings, ids: string[]): MdSettings => ({ ...settings, seenUpdates: [...new Set([...settings.seenUpdates, ...ids])] });
+
+/** Tracker 38: new MD features that still need turning on, and that the pop-up wasn't told to stop showing. */
+export function newSettings(settings: MdSettings): MdUpdate[] {
+  if (!isOn(settings, 'updatePopup')) return [];
+  return MD_UPDATES.filter(update => !settings.popupSeen.includes(update.id) && !settings.features[update.feature]);
+}

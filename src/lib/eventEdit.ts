@@ -22,7 +22,9 @@ export function detailsOf(plan: Plan, stops: Stop[]): EventDetails {
  * the same amount, keeping the gaps. Blank stop times stay blank (founder,
  * 17 Dec); underneath they hold the event's start, for older apps.
  */
-export async function saveEventDetails(plan: Plan, stops: Stop[], details: EventDetails): Promise<{ plan: Plan; stops: Stop[] }> {
+export async function saveEventDetails(plan: Plan, stops: Stop[], details: EventDetails,
+  /** MD's Settings, tracker 36: the plan's times change, the stops' stay as they are. */
+  opts: { keepStops?: boolean } = {}): Promise<{ plan: Plan; stops: Stop[] }> {
   if (!details.date && details.endDate) throw new Error('Choose the date first, or clear the finish date.');
   const v = { ...details, date: details.date || NO_DATE };
   // A plan over several days keeps all of them: moving its start moves its finish, and it can't finish before its last stop.
@@ -47,7 +49,7 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], details: Event
   if (allDay) {
     if (v.endDate && v.endDate < v.date) throw new Error('The finish date must be on or after the start date.');
     const saved = await updatePlan(plan.id, { title, date: v.date, location: v.location.trim() || null, ...info, start_time: ALL_DAY_START, end_time: ALL_DAY_END, end_date: v.endDate || v.date });
-    const moved = isAllDay(plan, stops) ? ordered : await Promise.all(ordered.map((s) => updateStop(s.id, { time: ALL_DAY_START, time_set: false })));
+    const moved = opts.keepStops || isAllDay(plan, stops) ? ordered : await Promise.all(ordered.map((s) => updateStop(s.id, { time: ALL_DAY_START, time_set: false })));
     return { plan: saved, stops: moved };
   }
   // An all-day event has no start to move from, so stop times already chosen stay as they are.
@@ -57,6 +59,7 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], details: Event
   const end = v.endTime || v.endDate ? endFields({ date: v.date, startTime: v.startTime, endTime: v.endTime, endDate: v.endDate, endNextDay: !v.endDate && v.endTime <= v.startTime })
     : plan.end_time || plan.end_date ? { end_time: null, end_date: null } : {};
   const saved = await updatePlan(plan.id, { title, date: v.date, location: v.location.trim() || null, ...info, start_time: v.startTime, ...end });
+  if (opts.keepStops) return { plan: saved, stops: ordered };
   const moved = await Promise.all(ordered.map((s) => {
     const blank = isUntimed(plan, s);
     const time = blank ? v.startTime : minutesAfter(s.time.slice(0, 5), shift);

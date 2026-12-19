@@ -10,7 +10,9 @@ import { copyToClipboard } from '../lib/invite';
  * name is renamed on the cover. For the host of a private event it also holds
  * the event password, so it doesn't sit on the page (founder, 8 Dec).
  */
-export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPlanId }: {
+export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPlanId, keepStopTimes = false }: {
+  /** MD's Settings, tracker 36: changing the plan's times leaves the stop times alone. */
+  keepStopTimes?: boolean;
   plan: Plan; stops: Stop[];
   onSaved: (result: { plan: Plan; stops: Stop[] }) => void;
   onCancel: () => void;
@@ -44,7 +46,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
         await setPlanPassword(passwordPlanId, password.trim());
         setSavedPassword(password.trim());
       }
-      onSaved(await saveEventDetails(plan, stops, v));
+      onSaved(await saveEventDetails(plan, stops, v, { keepStops: keepStopTimes }));
     }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not save these changes.'); setBusy(false); }
   };
@@ -68,7 +70,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
     </div>
     <label className="block text-label">Finish date <span className="text-small font-normal text-muted-foreground">· optional, for events over more than one day</span>
       <input type="date" className="ux-field mt-2 w-full" value={v.endDate} min={v.date} onChange={(e) => set({ endDate: e.target.value })} /></label>
-    <p className="text-small text-muted-foreground">Leave both times blank for all day. A new start time moves any stop times you've set by the same amount.</p>
+    <p className="text-small text-muted-foreground">Leave both times blank for all day. {keepStopTimes ? "Stop times stay as they are, so they can be different from the plan's." : "A new start time moves any stop times you've set by the same amount."}</p>
     <label className="block text-label">Meet up <span className="text-small font-normal text-muted-foreground">· optional</span>
       <input className="ux-field mt-2 w-full" value={v.location} placeholder="Where everyone meets" onChange={(e) => set({ location: e.target.value })} /></label>
     {plan.event_info !== undefined && <EventInfoField id="event-info-edit" value={v.info} onChange={(info) => set({ info })} />}

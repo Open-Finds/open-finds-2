@@ -14,13 +14,15 @@ const dayLabel = (date: string) => parseLocalDate(date).toLocaleDateString('en-A
  * "Add to plan" (founder, 17 Dec): a new plan, or one of your upcoming ones.
  * With no upcoming plans it goes straight on to a new plan, as it always did.
  */
-export function AddToPlanDialog({ venues: chosen, onClose, onNewPlan, onAdded, onViewPlan }: {
+export function AddToPlanDialog({ venues: chosen, onClose, onNewPlan, onAdded, onViewPlan, onOpenPlan }: {
   venues: PlanVenue[];
   onClose: () => void;
   onNewPlan: () => void;
   onAdded?: () => void;
   /** Before going to the plan's page: close what's open over it. */
   onViewPlan?: () => void;
+  /** Opens the plan somewhere else instead (the phone's share screen hands it to the app). */
+  onOpenPlan?: (planId: string) => void;
 }) {
   // As they were when this opened: the list behind it may clear its ticks once they're added.
   const [venues] = useState(chosen);
@@ -65,7 +67,10 @@ export function AddToPlanDialog({ venues: chosen, onClose, onNewPlan, onAdded, o
           <DialogTitle className="pr-8">Added</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">{done.count === 1 && venues.length === 1 ? what : `${done.count} ${done.count === 1 ? 'venue' : 'venues'}`} added to {done.title}{done.days > 1 ? `, day ${done.day}` : ''}.</DialogDescription>
         </DialogHeader>
-        <button type="button" className="btn-primary" onClick={() => { onViewPlan?.(); onClose(); navigate(`/plan/${done.id}/dashboard`); }}>View plan<ArrowRight size={17} aria-hidden /></button>
+        <button type="button" className="btn-primary" onClick={() => {
+          if (onOpenPlan) { onClose(); onOpenPlan(done.id); return; }
+          onViewPlan?.(); onClose(); navigate(`/plan/${done.id}/dashboard`);
+        }}>View plan<ArrowRight size={17} aria-hidden /></button>
         <button type="button" className="btn-outline" onClick={onClose}><Check size={17} aria-hidden />Done</button>
       </> : <>
         <DialogHeader>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MapPin, Pencil, Save, Trash2 } from 'lucide-react';
-import { updateStop, type Stop } from '../lib/supabase';
+import { updateStop, type Plan, type Stop } from '../lib/supabase';
+import { moveStopToDate, stopDateOf } from '../lib/mdStopDate';
 import { formatTime } from '../lib/time';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { CheckItOut } from './CheckItOut';
@@ -12,7 +13,10 @@ export function StopCard({
   onRemove,
   canEdit = true,
   untimed = false,
+  dateEdit,
 }: {
+  /** MD's Settings, tracker 37: a date box too. Saving can change the plan, so the page gets both back. */
+  dateEdit?: { plan: Plan; stops: Stop[]; onChanged: (result: { plan: Plan; stops: Stop[] }) => void };
   stop: Stop;
   index: number;
   onSaved: (updated: Stop) => void;
@@ -24,12 +28,15 @@ export function StopCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [time, setTime] = useState('');
+  const [date, setDate] = useState('');
+  const datable = !!dateEdit && !!stopDateOf(dateEdit.plan, stop);
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const startEdit = () => {
     setTime(untimed ? '' : stop.time.slice(0, 5));
+    setDate(dateEdit ? stopDateOf(dateEdit.plan, stop) : '');
     setError(null);
     setConfirmRemove(false);
     setEditing(true);
@@ -38,12 +45,15 @@ export function StopCard({
   // Only the time changes here; venues are changed with Edit plan (founder, 7 Dec).
   const save = async () => {
     // A blank time keeps the old one underneath, hidden, so older apps still have something to read.
-    if (untimed ? !time : time === stop.time.slice(0, 5)) { setEditing(false); return; }
+    const sameTime = untimed ? !time : time === stop.time.slice(0, 5);
+    const sameDate = !datable || !date || date === stopDateOf(dateEdit!.plan, stop);
+    if (sameTime && sameDate) { setEditing(false); return; }
     setSaving(true);
     setError(null);
     try {
-      const updated = await updateStop(stop.id, time ? { time, time_set: true } : { time_set: false });
-      onSaved(updated);
+      const updated = sameTime ? stop : await updateStop(stop.id, time ? { time, time_set: true } : { time_set: false });
+      if (sameDate || !dateEdit) onSaved(updated);
+      else dateEdit.onChanged(await moveStopToDate(dateEdit.plan, dateEdit.stops.map(s => s.id === updated.id ? updated : s), stop.id, date));
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save.');
@@ -91,6 +101,11 @@ export function StopCard({
             <DialogDescription>{stop.address ? <span className="inline-flex items-start gap-1"><MapPin size={14} className="mt-0.5 shrink-0" aria-hidden />{stop.address}</span> : 'Edit this stop.'}</DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            {datable && <div>
+              <label className="block text-label" htmlFor={`stop-date-${stop.id}`}>Date</label>
+              <input id={`stop-date-${stop.id}`} type="date" className="ux-field mt-2 w-full" value={date} onChange={(e) => setDate(e.target.value)} />
+              <p className="mt-1 text-small text-muted-foreground">A date before or after the plan makes the plan longer to fit it.</p>
+            </div>}
             <div>
               <label className="block text-label" htmlFor={`stop-time-${stop.id}`}>Time <span className="text-small font-normal text-muted-foreground">· optional</span></label>
               <div className="mt-2 flex items-center gap-2">
