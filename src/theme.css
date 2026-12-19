@@ -113,6 +113,15 @@ html.android-share-window body {
 .ux-calendar button { min-height:44px; border-radius:12px; display:flex; flex-direction:column; justify-content:center; align-items:center; }
 .ux-calendar button[aria-pressed=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
 .ux-calendar .event-dot { width:4px; height:4px; margin-top:3px; border-radius:50%; background:currentColor; }
+/* A multi-day event's line under its dates, joined across the 5px gap (founder, 20 Dec). */
+.ux-calendar .trip-line { position:absolute; left:-3px; right:-3px; height:3px; background:hsl(var(--primary)); pointer-events:none; }
+.ux-calendar .trip-line-start { left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
+.ux-calendar .trip-line-end { right:8px; border-top-right-radius:999px; border-bottom-right-radius:999px; }
+.ux-calendar button[aria-pressed=true] .trip-line { left:8px; right:8px; border-radius:999px; background:hsl(var(--primary-foreground)); }
+/* The chosen day's events slide up under the calendar. */
+.event-chosen-in { animation:event-chosen-in 220ms ease-out; }
+@keyframes event-chosen-in { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .event-chosen-in { animation:none; } }
 .ux-sheet { position:fixed; bottom:0; left:0; right:0; width:100%; max-height:85dvh; overflow:auto; padding:24px 20px max(24px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; }
 @media(min-width:1024px) { .ux-bottom { display:none; } .ux-sidebar { position:fixed; top:0; bottom:0; left:0; display:flex; flex-direction:column; width:256px; padding:32px 16px; background:hsl(var(--card)); border-right:1px solid hsl(var(--border)); z-index:50; } .ux-page { padding:36px 32px 64px; } .ux-sheet { left:50%; right:auto; width:600px; transform:translateX(-50%); } }
 
