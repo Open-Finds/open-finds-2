@@ -12,8 +12,10 @@ export const nativeShare = registerPlugin<{
   dismiss(options: { id: string }): Promise<void>;
   openPlan(options: { id: string; value: string }): Promise<void>;
   takePlan(): Promise<{ value?: string }>;
+  /** An event link that opened the app (theunsaved://e/<id>), taken once. Live app only. */
+  takeLink(): Promise<{ value?: string }>;
   working(options: { id: string; working: boolean }): Promise<void>;
   background(options: { id: string }): Promise<{ moved: boolean }>;
   ready(options: { id: string; found: boolean }): Promise<void>;
-  addListener(event: 'incoming' | 'plan' | 'close', listener: () => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'incoming' | 'plan' | 'close' | 'link', listener: () => void): Promise<{ remove(): Promise<void> }>;
 }>('UnsavedShare');
