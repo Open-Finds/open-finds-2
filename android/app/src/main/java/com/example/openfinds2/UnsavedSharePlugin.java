@@ -38,7 +38,8 @@ public class UnsavedSharePlugin extends Plugin {
     @Override
     public void load() {
         // The app was closed while the browser was open: it starts on the sign-in's own address.
-        rememberAuth(getActivity().getIntent());
+        // Or it was opened from an event link's "Open in app".
+        if (!rememberAuth(getActivity().getIntent())) rememberLink(getActivity().getIntent());
     }
 
     private boolean rememberAuth(Intent intent) {
@@ -52,6 +53,27 @@ public class UnsavedSharePlugin extends Plugin {
         return true;
     }
 
+    /** An event link that opened the app (<scheme>://e/<id>), until the app takes it. */
+    private static final AtomicReference<String> pendingLink = new AtomicReference<>();
+
+    private boolean rememberLink(Intent intent) {
+        if (getActivity() instanceof ShareActivity || intent == null || intent.getData() == null
+                || !Intent.ACTION_VIEW.equals(intent.getAction()) || !"e".equals(intent.getData().getHost())) return false;
+        String value = intent.getData().toString();
+        // Taken once: a restarted screen must not open the same event again.
+        intent.setData(null);
+        if (value.length() > 200) return false;
+        pendingLink.set(value);
+        return true;
+    }
+
+    @PluginMethod
+    public void takeLink(PluginCall call) {
+        JSObject result = new JSObject();
+        if (!(getActivity() instanceof ShareActivity)) result.put("value", pendingLink.getAndSet(null));
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void takeAuth(PluginCall call) {
         JSObject result = new JSObject();
@@ -63,6 +85,10 @@ public class UnsavedSharePlugin extends Plugin {
     protected void handleOnNewIntent(Intent intent) {
         if (rememberAuth(intent)) {
             notifyListeners("auth", new JSObject());
+            return;
+        }
+        if (rememberLink(intent)) {
+            notifyListeners("link", new JSObject());
             return;
         }
         if (getActivity() instanceof ShareActivity) {
