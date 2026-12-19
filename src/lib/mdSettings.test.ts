@@ -24,7 +24,7 @@ describe('MD settings', () => {
 
   it('exports and restores the same settings', () => {
     const settings = { features: { advancedQuickShare: true }, layouts: [{ id: 'a', name: 'Short', template: '{name} {link}' }], quickButton: ['pasteText' as const],
-      nav: [...DEFAULT_NAV].reverse(), paused: true, checklistView: 'page' as const, seenUpdates: ['19-stop-dates'] };
+      nav: [...DEFAULT_NAV].reverse(), paused: true, checklistView: 'page' as const, seenUpdates: ['19-stop-dates'], planPrivacy: 'ask' as const };
     expect(importSettings(exportSettings(settings))).toEqual(settings);
     expect(() => importSettings('{"kind":"other"}')).toThrow();
     expect(() => importSettings('not json')).toThrow();

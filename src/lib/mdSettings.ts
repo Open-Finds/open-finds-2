@@ -31,7 +31,13 @@ export type MdFeatureKey =
   | 'multiFilter'
   | 'eventChecklist'
   | 'placeDistances'
-  | 'settingsSearch';
+  | 'settingsSearch'
+  | 'planAfterSave'
+  | 'planPrivacy'
+  | 'ownStopTime'
+  | 'offlinePlans'
+  | 'multiActions'
+  | 'venueLayouts';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -75,6 +81,18 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: "A search button on the Settings page. It finds MD's Settings too." },
   { key: 'updateNotices', category: 'Settings', tracker: '18', label: 'Show new updates in Notifications',
     description: "Each new MD feature shows under Notifications. Tap one to turn it on and follow the steps to test it." },
+  { key: 'planAfterSave', category: 'Save and plan', tracker: '24, 25', label: 'Plan it after every save',
+    description: 'However a place is saved (a link, screenshots, pasted text, Quick Find or typed in), you can start a new plan with it or add it to one you already have.' },
+  { key: 'ownStopTime', category: 'Events', tracker: '27', label: 'Time for your own places',
+    description: "When you add your own place as a stop, set its time there and then. It goes on the day that's open." },
+  { key: 'planPrivacy', category: 'Events', tracker: '26', label: 'Choose how new plans start',
+    description: 'Pick whether new plans start public, private or ask you every time. Hosts can show a private plan\'s password, and get a few ideas for one.' },
+  { key: 'offlinePlans', category: 'Events', tracker: '29', label: 'Open plans with no internet',
+    description: "A plan you've opened before opens from this phone with no internet, with a note that it couldn't refresh. It's cleared when you sign out." },
+  { key: 'multiActions', category: 'Saved venues', tracker: '30', label: 'More for several venues',
+    description: 'After tapping Select on Saved venues: Quick Share them in one message, add them to a collection, change their type, add a tag, or delete them.' },
+  { key: 'venueLayouts', category: 'Quick Share', tracker: '31', label: 'Your layouts when sharing a venue',
+    description: "Share on a venue's page lets you send the usual link, or one of your Quick Share layouts. Use {page} in a layout for the venue's link in the app." },
   { key: 'customNav', category: 'Menu', tracker: '15', label: 'Choose the bottom menu',
     description: 'Tick the pages to show in the phone menu, put them in your own order and give them your own names.' },
   { key: 'sideMenu', category: 'Menu', tracker: '15', label: 'Side menu',
@@ -136,7 +154,7 @@ export function quickActions(settings: MdSettings): QuickAction[] {
 export type QuickShareLayout = { id: string; name: string; template: string };
 
 /** The tokens a layout can use. {message} is what you type; the rest are filled once the venue is found. */
-export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}', '{date}', '{time}'] as const;
+export const LAYOUT_TOKENS = ['{message}', '{name}', '{address}', '{link}', '{date}', '{time}', '{page}'] as const;
 
 /** Always first, and cannot be changed or removed. */
 export const DEFAULT_LAYOUT: QuickShareLayout = {
@@ -159,9 +177,13 @@ export type MdSettings = {
   checklistView: 'popup' | 'page';
   /** Tracker 18: updates already opened or cleared. */
   seenUpdates: string[];
+  /** Tracker 26: how a new plan starts. */
+  planPrivacy: PlanPrivacy;
 };
 
-export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [] };
+export type PlanPrivacy = 'public' | 'private' | 'ask';
+
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [], planPrivacy: 'public' };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -184,6 +206,7 @@ export function cleanSettings(value: unknown): MdSettings {
   const quickButton = (Array.isArray(input.quickButton) ? input.quickButton : []).filter((id): id is QuickAction => ids.includes(id as string));
   return { features, layouts, quickButton: [...new Set(quickButton)], nav: cleanNav(input.nav), paused: input.paused === true,
     checklistView: input.checklistView === 'page' ? 'page' : 'popup',
+    planPrivacy: input.planPrivacy === 'private' || input.planPrivacy === 'ask' ? input.planPrivacy : 'public',
     seenUpdates: [...new Set((Array.isArray(input.seenUpdates) ? input.seenUpdates : []).filter((id): id is string => typeof id === 'string'))].slice(-200).map(id => id.slice(0, 64)) };
 }
 
@@ -281,7 +304,7 @@ export function importSettings(text: string): MdSettings {
  * A layout filled in. Tokens with nothing to fill them are dropped with their bullet, and the blank lines left behind are
  * tidied, so an empty message never leaves a gap at the top.
  */
-export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string; date?: string; time?: string }): string {
+export function renderLayout(template: string, values: { message?: string; name?: string; address?: string; link?: string; date?: string; time?: string; page?: string }): string {
   const venue = { name: values.name, address: values.address };
   const fill: Record<string, string> = {
     '{message}': resolveMessage(values.message ?? '', venue),
@@ -290,6 +313,7 @@ export function renderLayout(template: string, values: { message?: string; name?
     '{link}': (values.link ?? '').trim(),
     '{date}': (values.date ?? '').trim(),
     '{time}': (values.time ?? '').trim(),
+    '{page}': (values.page ?? '').trim(),
   };
   return template
     .split('\n')

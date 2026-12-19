@@ -23,6 +23,9 @@ import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { AddToPlanDialog } from './AddToPlanDialog';
+import { MdVenueShare } from './MdVenueShare';
+import { useAuth } from '../context/AuthContext';
+import { isOn, useMdSettings } from '../lib/mdSettings';
 import type { VenueAction } from '../lib/pendingVenue';
 import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
@@ -82,6 +85,11 @@ export function VenueDetails({
   const [copied, setCopied] = useState<{ venue: SavedVenue; existed: boolean } | null>(null);
   const [error, setError] = useState('');
   const [shared, setShared] = useState(false);
+  // MD's Settings, tracker 31: Share offers your layouts too. Only when signed in: the settings are the account's.
+  const { session } = useAuth();
+  const { settings: md } = useMdSettings(signedIn ? session?.user.id : undefined);
+  const layoutShare = !!session && signedIn && isOn(md, 'venueLayouts');
+  const [choosingShare, setChoosingShare] = useState(false);
   const [showDock, setShowDock] = useState(false);
   const [editing, setEditing] = useState(false);
   // Remove asks in the same window as everywhere else (founder, 14 Dec).
@@ -126,12 +134,18 @@ export function VenueDetails({
   };
 
   const share = async () => {
+    if (layoutShare && !choosingShare) { setChoosingShare(true); return; }
     setError('');
     try {
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       // The link alone, so chat apps show just the preview card.
       if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
+  };
+  const linkShare = async () => {
+    setError('');
+    try { if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true); }
+    catch { setError('Could not share this venue. Try again.'); }
   };
   const saveRating = async (updates: { rating?: number | null; rating_shared: boolean }) => {
     setRating(true); setRateError(false);
@@ -299,6 +313,8 @@ export function VenueDetails({
             </div></DialogContent>
           </Dialog>}
           {owned && onDeleted && <RemoveVenueDialog venue={removing ? venue : null} onOpenChange={setRemoving} onRemoved={(id) => { setRemoving(false); onDeleted(id); }} />}
+          {choosingShare && <MdVenueShare venue={venue} page={shareUrl ?? venuePageUrl(venue.id)} settings={md}
+            onShareLink={() => void linkShare()} onClose={() => setChoosingShare(false)} />}
           {planning && <AddToPlanDialog venues={[venue]} onClose={() => setPlanning(false)} onNewPlan={() => { setPlanning(false); onPlan(); }} onViewPlan={onClose} />}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}

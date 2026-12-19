@@ -62,16 +62,19 @@ import { VenueDetails } from '../components/VenueDetails';
 import { AddToPlanDialog } from '../components/AddToPlanDialog';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { VenueSavedDialog } from '../components/VenueSavedDialog';
+import { MdManyVenues } from '../components/MdManyVenues';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, pickCollections = false, multiFilter = false, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, pickCollections = false, multiFilter = false, multiActions = false, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
   initialAdd?: boolean;
   /** MD's Settings, tracker 13: pick collections while saving a venue by hand. */
   pickCollections?: boolean;
   /** Tracker 20: several types and collections at once, any or all. */
   multiFilter?: boolean;
+  /** MD's Settings, tracker 30: More, for the ticked venues. */
+  multiActions?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void;
@@ -110,6 +113,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   // Choosing several venues for a plan (founder, 17 Dec); null when not choosing. Kept while searching and filtering.
   const [selected, setSelected] = useState<string[] | null>(null);
   const [planningSelected, setPlanningSelected] = useState(false);
+  // MD's Settings, tracker 30.
+  const [moreSelected, setMoreSelected] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
   const sharedHandled = useRef(false);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -555,11 +560,15 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         <p className="min-w-0 truncate text-label tabular-nums" aria-live="polite">{chosen.length} selected</p>
         <div className="flex shrink-0 gap-2">
           <button type="button" className="btn-outline" onClick={() => setSelected(null)}>Cancel</button>
+          {multiActions && <button type="button" className="btn-outline" disabled={!chosen.length} onClick={() => setMoreSelected(true)}>More</button>}
           <button type="button" data-tip="add-to-plan" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
         </div>
       </div>}
       {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlanSaved(v); }}
         venue={{ name: justSaved.name, address: justSaved.address, type: justSaved.type, link: justSaved.link, lat: justSaved.lat, lon: justSaved.lon, tags: justSaved.tags ?? [] }} />}
+      {moreSelected && <MdManyVenues venues={chosen} myId={myId ?? undefined} onClose={() => setMoreSelected(false)}
+        onChanged={(updated) => setVenues((prev) => prev.map((v) => updated.find((u) => u.id === v.id) ?? v))}
+        onDeleted={(ids) => ids.forEach(removedVenue)} onDone={() => { setSelected(null); loadAll(); }} />}
       {planningSelected && <AddToPlanDialog venues={chosen} onClose={() => setPlanningSelected(false)} onAdded={() => setSelected(null)}
         onNewPlan={() => { setPlanningSelected(false); setSelected(null); onPlanMany?.(chosen); }} />}
       <DuplicateVenueDialog

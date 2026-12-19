@@ -14,6 +14,7 @@ import { getShareUrl } from '../lib/invite';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { localDate } from '../lib/planner';
 import { sendRecommendationMessage, saveSharedVenue, type SharedVenue } from '../lib/aiSave';
+import { announceSaved } from '../lib/askCollection';
 import { searchGooglePlaces, type GooglePlaceChoice } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
 import { attemptIdFor } from '../lib/attemptId';
@@ -260,6 +261,7 @@ export function PasteTextDialog({ onClose, onSaved, onPlan }: {
       const row = await saveSharedVenue({ ...venue, link, tags: [] }, link);
       setSaved(true);
       onSaved();
+      announceSaved(row);
       if (pickCollections) {
         // The venue stays saved even when a collection could not take it.
         const added = await Promise.allSettled(collectionIds.map(id => addVenueToCollection(id, row.id)));

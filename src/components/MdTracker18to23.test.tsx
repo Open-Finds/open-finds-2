@@ -154,8 +154,9 @@ describe('tracker 18: new updates in notifications', () => {
     render(<MdUpdateNotices owner="host" onTry={onTry} />);
     await user.click(screen.getByRole('button', { name: /^Filter by several/ }));
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ features: { updateNotices: true, multiFilter: true }, seenUpdates: ['20-multi-filter'] }));
-    expect(onTry).toHaveBeenCalledWith(MD_UPDATES[0]);
-    const close = vi.fn(); render(<MdUpdateGuide update={MD_UPDATES[0]} onClose={close} />);
+    const filter = MD_UPDATES.find(update => update.id === '20-multi-filter')!;
+    expect(onTry).toHaveBeenCalledWith(filter);
+    const close = vi.fn(); render(<MdUpdateGuide update={filter} onClose={close} />);
     expect(screen.getByText(/Step 1 of 3/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next step' })); await user.click(screen.getByRole('button', { name: 'Next step' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));

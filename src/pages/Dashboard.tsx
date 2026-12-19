@@ -51,6 +51,9 @@ import { planToCalendarEvent } from '../lib/calendar';
 import { MdChecklist } from '../components/MdChecklist';
 import { fetchPlanExtras, saveChecklist, type ChecklistItem } from '../lib/mdPlanExtras';
 import { QuokkaLoading } from '../components/Quokka';
+import { MdShowPassword } from '../components/MdShowPassword';
+import { keepCached, peekCached } from '../lib/cache';
+import { passwordIdeas } from '../lib/mdPassword';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -61,8 +64,12 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan, checklistView,
+  onBack, onEditPlan, checklistView, offlineCopy = false, passwordHelp = false,
 }: {
+  /** MD's Settings, tracker 29: open from this phone's copy when there's no internet. */
+  offlineCopy?: boolean;
+  /** MD's Settings, tracker 26: Show password, and password ideas. */
+  passwordHelp?: boolean;
   /** MD's Settings, tracker 21: where the checklist shows; left out, there isn't one. */
   checklistView?: 'popup' | 'page';
   id: string;
@@ -72,6 +79,8 @@ export function DashboardPage({
   const { session, displayName } = useAuth();
   const [privacyError, setPrivacyError] = useState('');
   const [loadError, setLoadError] = useState(false);
+  // Tracker 29: showing the phone's copy because the fresh one couldn't load.
+  const [offline, setOffline] = useState(false);
   // Locked private event: null, or whether a password would open it.
   const [privateEvent, setPrivateEvent] = useState<{ hasPassword: boolean } | null>(null);
   const [reload, setReload] = useState(0);
@@ -125,6 +134,10 @@ export function DashboardPage({
 
   useEffect(() => {
     let active = true;
+    // Tracker 29: the copy from last time, at once. Only for someone signed in: the copy belongs to their account.
+    const copyKey = `md-plan:${id}`;
+    const copy = offlineCopy && session ? peekCached<{ plan: Plan; stops: Stop[]; rsvps: Rsvp[] }>(copyKey) : undefined;
+    if (copy?.plan) { setPlan(copy.plan); setStops(copy.stops); setRsvps(copy.rsvps); setLoading(false); }
     (async () => {
       setPrivateEvent(null);
       try {
@@ -139,15 +152,18 @@ export function DashboardPage({
         if (p && takePasswordPrompt(p.id)) setAskPassword(true);
         setStops(sortStopsForNight(s));
         setRsvps(r);
+        setOffline(false); setLoadError(false);
+        if (offlineCopy && session && p) keepCached(copyKey, { plan: p, stops: sortStopsForNight(s), rsvps: r });
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
-      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else setLoadError(true); } } finally {
+      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else if (copy?.plan) setOffline(true); else setLoadError(true); } } finally {
         if (active) setLoading(false);
       }
     })();
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the copy is read once per load; signing in or out reloads the page.
   }, [id, reload]);
 
   if (loading) {
@@ -246,6 +262,10 @@ export function DashboardPage({
       <div className="mx-auto w-full">
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
         <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
+        {offline && <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-md bg-warning-soft px-4 py-3 text-small text-foreground">
+          <span className="min-w-0">Couldn't refresh. This is the copy saved on your phone. Check your internet.</span>
+          <button type="button" className="btn-outline btn-sm shrink-0" onClick={() => setReload((n) => n + 1)}>Retry</button>
+        </div>}
         {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
         {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
           onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
@@ -263,6 +283,7 @@ export function DashboardPage({
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
         {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
+        {passwordHelp && isHost && !isPublic && !plan.canceled && <MdShowPassword planId={plan.id} onSetOne={() => setAskPassword(true)} />}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
@@ -413,7 +434,7 @@ export function DashboardPage({
 
       {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id}
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
-      {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} />}
+      {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} ideas={passwordHelp ? passwordIdeas(plan) : undefined} />}
       {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>
   );

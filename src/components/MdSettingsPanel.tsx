@@ -133,6 +133,12 @@ export function MdSettingsPanel() {
               options={[{ value: 'popup', label: 'In a pop-up' }, { value: 'page', label: 'On the event' }]} />
             <ChecklistPreview view={settings.checklistView} />
           </div>}
+          {feature.key === 'planPrivacy' && settings.features.planPrivacy && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+            <p className="text-label">New plans start</p>
+            <SegmentedControl ariaLabel="New plans start" className="w-full [&>button]:px-2" value={settings.planPrivacy} onChange={planPrivacy => void update({ ...settings, planPrivacy })}
+              options={[{ value: 'public', label: 'Public' }, { value: 'private', label: 'Private' }, { value: 'ask', label: 'Ask me' }]} />
+            <p className="text-small text-muted-foreground">{settings.planPrivacy === 'ask' ? 'Create plan asks public or private each time.' : settings.planPrivacy === 'private' ? 'Only people you invite, or give the password to, can see new plans.' : 'Anyone with the link can see new plans. Plans at your own place still start private.'}</p>
+          </div>}
           {feature.key === 'updateNotices' && settings.features.updateNotices && settings.seenUpdates.length > 0 &&
             <Button variant="outline" size="sm" className="col-span-2" onClick={() => void update({ ...settings, seenUpdates: [] })}>Show them all again</Button>}
         </div>;

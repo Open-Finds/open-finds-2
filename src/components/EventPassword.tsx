@@ -9,7 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  * on the page afterwards: the host changes it with the date card's pencil.
  * In-app invites never need it.
  */
-export function EventPasswordDialog({ planId, open, onClose }: { planId: string; open: boolean; onClose: () => void }) {
+export function EventPasswordDialog({ planId, open, onClose, ideas }: { planId: string; open: boolean; onClose: () => void;
+  /** MD's Settings, tracker 26: a few passwords to tap. */
+  ideas?: string[] }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +33,10 @@ export function EventPasswordDialog({ planId, open, onClose }: { planId: string;
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label className="sr-only" htmlFor="event-password-new">Event password</label>
         <input id="event-password-new" className="ux-field w-full" value={draft} maxLength={64} autoComplete="off" placeholder="e.g. tacos2026" onChange={(e) => setDraft(e.target.value)} />
+        {!!ideas?.length && <div className="mt-3">
+          <p className="text-small text-muted-foreground">Ideas</p>
+          <div className="mt-1 flex flex-wrap gap-2">{ideas.map(idea => <button key={idea} type="button" className="min-h-11 rounded-full border border-border bg-card px-3.5 text-small hover:bg-muted" onClick={() => { setDraft(idea); setError(''); }}>{idea}</button>)}</div>
+        </div>}
         {error && <p role="alert" className="mt-2 text-small text-destructive-text">{error}</p>}
         <div className="mt-4 flex gap-2">
           <button type="submit" className="btn-primary flex-1" disabled={busy}>{busy ? 'Saving…' : 'Save password'}</button>

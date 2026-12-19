@@ -126,6 +126,19 @@ export function useCachedState<T>(key: string, initial: T) {
   return [value, set] as const;
 }
 
+/** The copy kept for this key, if any (MD's Settings, tracker 29). */
+export function peekCached<T>(key: string): T | undefined {
+  load();
+  return store.has(key) ? store.get(key) as T : undefined;
+}
+
+/** Keeps a copy for next time, like useCachedState does, outside a screen's state (MD's Settings, tracker 29). */
+export function keepCached<T>(key: string, value: T) {
+  load();
+  store.set(key, value);
+  persist(key);
+}
+
 /** Whether the phone has a connection right now. */
 export function useOnline(): boolean {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);

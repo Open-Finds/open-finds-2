@@ -592,3 +592,49 @@ it('a database without days offers one day only', async () => {
   await waitFor(() => expect(mocks.days).toHaveBeenCalled());
   expect(screen.queryByLabelText('How many days?')).toBeNull();
 });
+
+it("MD's Settings tracker 27: a time typed for your own place is kept, out of order too, and shown on the stop", async () => {
+  renderPlanner({ ownStopTime: true }); const user = userEvent.setup();
+  await begin(user, 'Own place');
+  await user.type(screen.getByLabelText(/Event name/), 'Day out');
+  await user.click(screen.getByRole('button', { name: /Date and time/ }));
+  await user.type(screen.getByLabelText('Start time'), '12:00');
+  await user.type(screen.getByLabelText(/^Place/), "Sister's house");
+  await user.type(screen.getByLabelText(/^Time/), '18:30');
+  await user.click(screen.getByRole('button', { name: 'Add stop' }));
+  expect(itinerary().getByText('6:30 PM')).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Time/)).toHaveValue('');
+  await user.type(screen.getByLabelText(/^Place/), 'The park');
+  await user.type(screen.getByLabelText(/^Time/), '09:00');
+  await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent().stops.map((s) => [s.name, s.time, s.timeSet])).toEqual([["Sister's house", '18:30', true], ['The park', '09:00', true]]);
+});
+
+it('without tracker 27 there is no time box on Own place', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'Own place');
+  expect(screen.queryByLabelText(/^Time/)).not.toBeInTheDocument();
+});
+
+it("MD's Settings tracker 26: new plans start private when chosen, and Ask me asks", async () => {
+  const { unmount } = renderPlanner({ startPrivacy: 'private' }); const user = userEvent.setup();
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  expect(screen.getByRole('switch', { name: /Private event/ })).toBeChecked();
+  await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent().isPublic).toBe(false);
+  unmount(); mocks.confirm.mockClear(); done.mockReset(); localStorage.clear();
+
+  renderPlanner({ startPrivacy: 'ask' });
+  await begin(user, 'Saved venues');
+  await user.click(await screen.findByRole('button', { name: 'Add Cafe One' }));
+  expect(screen.queryByRole('switch', { name: /Private event/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await user.click(within(screen.getByRole('dialog', { name: 'Public or private?' })).getByRole('button', { name: /^Public/ }));
+  const today = await screen.findByRole('button', { name: 'Today, all day' });
+  await user.click(today);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent().isPublic).toBe(true);
+});

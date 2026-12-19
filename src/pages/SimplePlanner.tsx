@@ -37,6 +37,8 @@ import { ALL_DAY_END, ALL_DAY_START, eventStart, isUntimed } from '../lib/allDay
 import { QuokkaLoading } from '../components/Quokka';
 import { MdDistanceBar, type DistanceFrom } from '../components/MdDistanceBar';
 import { formatKm } from '../lib/venueSort';
+import { formatTime } from '../lib/time';
+import type { PlanPrivacy } from '../lib/mdSettings';
 
 /**
  * Create plan, simplified (founder, 6 Dec): only two ways to pick venues.
@@ -83,9 +85,13 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string, m
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, onDone, onCancel, onDirty, distances = false }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, onDone, onCancel, onDirty, distances = false, ownStopTime = false, startPrivacy }: {
   /** MD's Settings, tracker 22. */
   distances?: boolean;
+  /** MD's Settings, tracker 27: a time box when adding your own place. */
+  ownStopTime?: boolean;
+  /** MD's Settings, tracker 26: how a new plan starts. Left out, as usual: public, or private with your own place. */
+  startPrivacy?: PlanPrivacy;
   /** Rises when Create plans is tapped in the menu while already here: back to the first screen. */
   startOver?: number;
   /** The calendar day the plan was started from. */
@@ -100,6 +106,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [own, setOwn] = useState({ name: '', address: '' });
   // A home address shouldn't be open to anyone with the link, so a plan with an own place starts private.
   const [ownPublic, setOwnPublic] = useState(false);
+  // Tracker 26: plans without your own place, and the answer to "Ask me".
+  const [planPublic, setPlanPublic] = useState(startPrivacy !== 'private');
+  const [askingPrivacy, setAskingPrivacy] = useState(false);
+  const askedPublic = useRef<boolean | null>(null);
+  // Tracker 27: the time typed for an own place, and the times given to own places already added (by place).
+  const [ownTime, setOwnTime] = useState('');
+  const ownTimes = useRef(new Map<string, string>());
   // Off until chosen, so a plan's name never spoils a surprise (founder, 17 Dec).
   const [infoSupported, setInfoSupported] = useState(false);
   useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
@@ -258,8 +271,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const withTimes = (list: DraftStop[], start: string) => {
     let last = '';
     return list.map((s) => {
-      const chosen = chosenTimes.current.get(s.existingStopId ?? '');
-      const keep = !!chosen && nightKey(chosen) >= last;
+      const typed = ownStopTime && s.addedFrom === 'own' ? ownTimes.current.get(venueKey(s)) : undefined;
+      const chosen = chosenTimes.current.get(s.existingStopId ?? '') ?? typed;
+      // A time typed for your own place is kept as typed; the itinerary is shown in time order.
+      const keep = !!chosen && (!!typed || nightKey(chosen) >= last);
       if (keep) last = nightKey(chosen);
       return { ...s, time: keep ? chosen : start, timeSet: keep };
     });
@@ -272,7 +287,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     const place = ownPlace(own);
     if (!place) return;
     if (isPicked(place)) { setNotice('That place is already in your itinerary.'); return; }
-    setNotice(''); dispatch({ type: 'add', venue: place }); setOwn({ name: '', address: '' });
+    if (ownStopTime && ownTime) ownTimes.current.set(venueKey(place), ownTime);
+    setNotice(''); dispatch({ type: 'add', venue: place }); setOwn({ name: '', address: '' }); setOwnTime('');
   };
   // What gets saved: a place typed but not added yet counts, and the "to be
   // confirmed" stand-in is only there while there's no real place.
@@ -347,7 +363,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     finally { setFinding(false); }
   };
 
-  const create = () => { if (dateKnown) void finalise(); else setAskingWhen(true); };
+  const create = () => {
+    if (startPrivacy === 'ask' && !editPlanId && askedPublic.current === null) { setAskingPrivacy(true); return; }
+    if (dateKnown) void finalise(); else setAskingWhen(true);
+  };
+  const choosePrivacy = (isPublic: boolean) => { askedPublic.current = isPublic; setAskingPrivacy(false); create(); };
   const chooseWhen = (when: When) => {
     const next = { ...details, ...when };
     setAskingWhen(false); setDetails(next); setDateKnown(true);
@@ -370,9 +390,14 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const allDay = wantsAllDay && timing;
       const start = wantsAllDay && !allDay ? DEFAULT_START : settled.startTime || DEFAULT_START;
       const end = wantsAllDay && !allDay ? '' : settled.endTime;
+      const typedPlace = ownPlace(own);
+      if (ownStopTime && ownTime && typedPlace) ownTimes.current.set(venueKey(typedPlace), ownTime);
       const byDay = finalStops();
       const list = byDay.flat();
-      const isPublic = editPlanId || !(way === 'own' || list.some((s) => s.addedFrom === 'own')) ? undefined : ownPublic;
+      const withOwn = way === 'own' || list.some((s) => s.addedFrom === 'own');
+      const isPublic = editPlanId ? undefined
+        : startPrivacy === 'ask' && askedPublic.current !== null ? askedPublic.current
+        : withOwn ? ownPublic : startPrivacy ? planPublic : undefined;
       const final: PlannerDraft = {
         ...draft, name: d.name.trim() || suggestedName, date: d.date || localDate(), startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
@@ -414,6 +439,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !stops.length ? <p className="rounded-lg border border-dashed border-border p-5 text-small text-muted-foreground">{multi ? 'Nothing on this day yet. You can leave it free.' : way === 'own' ? 'Add a place above, or create the plan now and add it later.' : way === 'random' ? 'Choose a mix, then tap Randomise.' : 'Tap your saved venues above to add them.'}</p>
       : <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-1.5" aria-label="Itinerary stops">
         {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
+          time={ownStopTime && s.addedFrom === 'own' ? ownTimes.current.get(venueKey(s)) : undefined}
           onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })} onMoveDay={multi ? () => setMoving(s) : undefined} />)}
       </Reorder.Group>}
     {way !== 'own' && !loadingPlan && stops.length < MAX_STOPS && <button type="button" className="btn-outline mt-3 w-full text-info" onClick={() => setSearchingGoogle(true)}><Search size={17} aria-hidden />Find more places</button>}
@@ -445,9 +471,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
 
     {way === 'own' ? <section className="mt-6 space-y-6" aria-label="Own place">
       {!editPlanId && <PlanDetailsFields value={details} onChange={changeDetails} />}
-      <OwnPlaceForm value={own} onChange={setOwn} onAdd={addOwn} full={stops.length >= MAX_STOPS} hasStops={stops.length > 0} />
+      <OwnPlaceForm value={own} onChange={setOwn} onAdd={addOwn} full={stops.length >= MAX_STOPS} hasStops={stops.length > 0}
+        time={ownStopTime ? { value: ownTime, onChange: setOwnTime, day: multi ? `${dayHeading(tripDate, day + 1)}` : undefined } : undefined} />
       {!editPlanId && infoSupported && <EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} />}
-      {!editPlanId && <div className="flex items-center justify-between gap-3">
+      {!editPlanId && startPrivacy !== 'ask' && <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 text-small text-muted-foreground">{ownPublic ? 'Anyone with the link can see this plan.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
         <div className="shrink-0"><PrivacySwitch isPublic={ownPublic} onChange={setOwnPublic} /></div>
       </div>}
@@ -516,6 +543,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         </>}
     </section>}
     {itinerary}
+    {startPrivacy && startPrivacy !== 'ask' && !editPlanId && way !== 'own' && <div className="mt-6 flex items-center justify-between gap-3">
+      <p className="min-w-0 text-small text-muted-foreground">{planPublic ? 'Anyone with the link can see this plan.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
+      <div className="shrink-0"><PrivacySwitch isPublic={planPublic} onChange={setPlanPublic} /></div>
+    </div>}
     {showBar && <div className="ux-action-bar shadow-2" role="region" aria-label="Create this plan">
       <p className="min-w-0 truncate text-label tabular-nums">{total ? `${total} ${total === 1 ? 'stop' : 'stops'}${multi ? ` · ${days.length} days` : ''}` : 'No stops yet'}</p>
       {editPlanId
@@ -530,6 +561,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {moving && <MoveDayDialog name={moving.name} days={days} open={day} date={tripDate} has={(i) => days[i].stops.some((s) => venueKey(s) === venueKey(moving))} onClose={() => setMoving(null)}
       onMove={(to) => { dispatch({ type: 'reset', draft: moveToDay(draft, venueKey(moving), to) }); setNotice(`${moving.name} moved to day ${to + 1}.`); setMoving(null); }} />}
     {searchingGoogle && <FindPlacesDialog near={near} isIn={isPicked} full={stops.length >= MAX_STOPS} onAdd={(v) => { setNotice(''); dispatch({ type: 'add', venue: v }); }} onClose={() => setSearchingGoogle(false)} />}
+    <Dialog open={askingPrivacy} onOpenChange={setAskingPrivacy}><DialogContent className="sm:max-w-sm">
+      <DialogHeader><DialogTitle>Public or private?</DialogTitle>
+      <DialogDescription>You can change this on the event page later.</DialogDescription></DialogHeader>
+      <button type="button" className="btn-outline" onClick={() => choosePrivacy(true)}>Public: anyone with the link can see it</button>
+      <button type="button" className="btn-outline" onClick={() => choosePrivacy(false)}>Private: only people you invite</button>
+    </DialogContent></Dialog>
     <WhenDialog open={askingWhen} days={days.length} onClose={() => setAskingWhen(false)} onChoose={chooseWhen} />
     <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
@@ -559,13 +596,14 @@ function StopPhoto({ stop, raw, number }: { stop: PlannerVenue; raw?: SavedVenue
 }
 
 /** One itinerary stop: drag the grip to reorder (arrow keys on the grip with a keyboard), bin to remove. */
-function StopRow({ stop, raw, index, total, onMove, onRemove, onMoveDay }: { stop: DraftStop; raw?: SavedVenue; index: number; total: number; onMove: (delta: number) => void; onRemove: () => void; onMoveDay?: () => void }) {
+function StopRow({ stop, raw, index, total, time, onMove, onRemove, onMoveDay }: { stop: DraftStop; raw?: SavedVenue; index: number; total: number; time?: string; onMove: (delta: number) => void; onRemove: () => void; onMoveDay?: () => void }) {
   const controls = useDragControls();
   const reduced = useReducedMotion();
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
     className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} number={index + 1} />
     <div className="min-w-0">
+      {time && <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(time)}</p>}
       <p className="look-heading truncate text-label">{stop.name}</p>
       <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
     </div>

@@ -5,6 +5,29 @@ export type MdUpdatePage = 'planner' | 'venues' | 'events' | 'settings' | 'home'
 export type MdUpdate = { id: string; feature: MdFeatureKey; title: string; page: MdUpdatePage; steps: string[] };
 
 export const MD_UPDATES: readonly MdUpdate[] = [
+  { id: '24-plan-after-save', feature: 'planAfterSave', title: 'Plan it after every save', page: 'venues', steps: [
+    'Save a place from a screenshot, pasted text, Quick Find or by typing it in.',
+    'Tap Add to plan in the window that shows.',
+    'Pick New plan (it asks when), or one of your plans.'] },
+  { id: '26-plan-privacy', feature: 'planPrivacy', title: 'Choose how new plans start', page: 'settings', steps: [
+    "In MD's Settings, pick Public, Private or Ask me under Choose how new plans start.",
+    'Create a plan and check it starts that way.',
+    'On a private plan you host, tap Show password. Password ideas show when you set one.'] },
+  { id: '27-own-stop-time', feature: 'ownStopTime', title: 'Time for your own places', page: 'planner', steps: [
+    'Start a plan and pick Own place.',
+    'Type a place and a time, then tap Add stop.',
+    'The time shows on the stop, and on the plan once it is made.'] },
+  { id: '29-offline-plans', feature: 'offlinePlans', title: 'Open plans with no internet', page: 'events', steps: [
+    'Open one of your plans while online.',
+    'Turn on flight mode and open it again.',
+    "It opens with a note that it couldn't refresh."] },
+  { id: '30-many-venues', feature: 'multiActions', title: 'More for several venues', page: 'venues', steps: [
+    'Tap Select and tick a few venues.',
+    'Tap More: Quick Share them as one message, add them to a collection, change their type, add a tag or delete them.'] },
+  { id: '31-venue-layouts', feature: 'venueLayouts', title: 'Your layouts when sharing a venue', page: 'venues', steps: [
+    'Open a saved venue and tap Share.',
+    'Share the usual link, or pick a layout, type a message and tap Send message.',
+    "Add {page} to a layout in MD's Settings for the venue's link in the app."] },
   { id: '20-multi-filter', feature: 'multiFilter', title: 'Filter by several things at once', page: 'venues', steps: [
     'Tap the filter button beside the search box.',
     'Pick two types, or a type and a collection.',

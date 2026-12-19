@@ -147,8 +147,10 @@ function AppInner() {
   const middle = quickActions(mdSettings);
   const sidePages = menuPages(mdSettings, 'side');
   // Trackers 21 and 22.
-  const mdEvent = { checklistView: isOn(mdSettings, 'eventChecklist') ? mdSettings.checklistView : undefined };
-  const mdPlanner = { distances: isOn(mdSettings, 'placeDistances') };
+  const mdEvent = { checklistView: isOn(mdSettings, 'eventChecklist') ? mdSettings.checklistView : undefined,
+    offlineCopy: isOn(mdSettings, 'offlinePlans'), passwordHelp: isOn(mdSettings, 'planPrivacy') };
+  const mdPlanner = { distances: isOn(mdSettings, 'placeDistances'), ownStopTime: isOn(mdSettings, 'ownStopTime'),
+    startPrivacy: isOn(mdSettings, 'planPrivacy') ? mdSettings.planPrivacy : undefined };
   // Tracker 18: the update being tested.
   const [testing, setTesting] = useState<MdUpdate | null>(null);
   const customMiddle = middle.length > 1 || middle[0] !== 'quickFind';
@@ -426,7 +428,7 @@ function AppInner() {
     menuItems: menuPages(mdSettings, 'bottom'),
     guard: <>
       {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
-      <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} />
+      <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} plan={isOn(mdSettings, 'planAfterSave')} onPlan={venue => { setQuickFind(false); planFromShare(venue); }} />
       <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
         onSaveLink={() => { switchView('venues'); setOpenSave(true); }} onCreatePlan={() => startPlanner()} onPlan={planFromShare}
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
@@ -551,7 +553,7 @@ function AppInner() {
           <SettingsPage onBack={() => switchView('home')}
             onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />
         ) : (
-          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} multiActions={isOn(mdSettings, 'multiActions')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}
             onPlanMany={(venues) => startPlanner('saved', venues.map(savedCandidate))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
