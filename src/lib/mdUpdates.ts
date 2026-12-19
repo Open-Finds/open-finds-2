@@ -5,6 +5,27 @@ export type MdUpdatePage = 'planner' | 'venues' | 'events' | 'settings' | 'home'
 export type MdUpdate = { id: string; feature: MdFeatureKey; title: string; page: MdUpdatePage; steps: string[] };
 
 export const MD_UPDATES: readonly MdUpdate[] = [
+  { id: '34-saved-messages', feature: 'savedMessages', title: 'Saved messages when sharing a plan', page: 'events', steps: [
+    'Open one of your plans, tap Share your plan, then Quick Share.',
+    'Type a message above the link and tap Save message.',
+    'Open Saved messages to use one, or tap the bin to delete it. On a private plan the password goes in too.'] },
+  { id: '35-calendar-format', feature: 'calendarFormat', title: 'Your calendar format', page: 'settings', steps: [
+    "In MD's Settings, change what the plan's and each stop's calendar items say.",
+    'Open a plan, tap Add to Calendar and check the names and notes.'] },
+  { id: '36-stop-ends', feature: 'stopEnds', title: 'Finish date and time for stops', page: 'events', steps: [
+    'Open one of your plans and tap the pencil on a stop.',
+    'Set a finish date or time under Leave at, then Save.',
+    'The stop shows both times, and Add to Calendar uses them.'] },
+  { id: '36-stop-distances', feature: 'stopDistances', title: 'Distances between stops', page: 'events', steps: [
+    'Open a plan with a few stops and tap Show distances.',
+    'Each stop shows how far it is from the one before.',
+    'Tap a distance to measure from where you are instead.'] },
+  { id: '39-nav-motion', feature: 'navMotion', title: 'How the bottom menu moves', page: 'settings', steps: [
+    "In MD's Settings, pick Spins, Middle stays or Still.",
+    'Try the bottom menu on a few pages.'] },
+  { id: '40-home-layout', feature: 'homeLayout', title: 'Choose your Home page', page: 'settings', steps: [
+    "In MD's Settings, tick Upcoming plans (tiles) and move it to the top.",
+    'Go to Home and tap a plan tile.'] },
   { id: '32-back-where-i-was', feature: 'backWhereIWas', title: 'Back to where I was', page: 'venues', steps: [
     'Scroll down your saved venues or the Calendar, then open a plan.',
     "Tap the back arrow, or the phone's Back button.",

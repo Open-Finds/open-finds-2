@@ -11,8 +11,9 @@ import { ChecklistPreview } from './MdChecklist';
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
-  DEFAULT_LAYOUT, LAYOUT_TOKENS, MD_FEATURES, NAV_NAME_MAX, NAV_PAGES, QUICK_ACTIONS, exportSettings, importSettings, renderLayout, useMdSettings,
-  type MdFeatureKey, type MdSettings, type NavItem, type QuickShareLayout,
+  CALENDAR_TOKENS, DEFAULT_CALENDAR, DEFAULT_LAYOUT, HOME_SECTIONS, LAYOUT_TOKENS, MD_FEATURES, MESSAGES_MAX, MESSAGE_MAX, NAV_NAME_MAX, NAV_PAGES, QUICK_ACTIONS,
+  exportSettings, importSettings, renderLayout, useMdSettings,
+  type CalendarFormat, type HomeItem, type MdFeatureKey, type MdSettings, type NavItem, type QuickShareLayout,
 } from '../lib/mdSettings';
 
 const sample = { message: 'anyone want to go?', name: 'Sydney Camera Market', address: '200 Stanmore Rd, Stanmore NSW 2048', link: 'https://www.instagram.com/p/example/' };
@@ -139,6 +140,25 @@ export function MdSettingsPanel() {
               options={[{ value: 'public', label: 'Public' }, { value: 'private', label: 'Private' }, { value: 'ask', label: 'Ask me' }]} />
             <p className="text-small text-muted-foreground">{settings.planPrivacy === 'ask' ? 'Create plan asks public or private each time.' : settings.planPrivacy === 'private' ? 'Only people you invite, or give the password to, can see new plans.' : 'Anyone with the link can see new plans. Plans at your own place still start private.'}</p>
           </div>}
+          {feature.key === 'navMotion' && settings.features.navMotion && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+            <p className="text-label">The bottom menu</p>
+            <SegmentedControl ariaLabel="How the bottom menu moves" className="w-full [&>button]:px-2" value={settings.navMotion} onChange={navMotion => void update({ ...settings, navMotion })}
+              options={[{ value: 'moving', label: 'Spins' }, { value: 'middle', label: 'Middle stays' }, { value: 'static', label: 'Still' }]} />
+            <p className="text-small text-muted-foreground">{settings.navMotion === 'static' ? 'Every button stays where it is. The page you are on is coloured.'
+              : settings.navMotion === 'middle' ? 'The middle button (the middle page in your menu order) always stays. The others turn round it.'
+              : 'The usual menu: the page you are on turns into the middle.'}</p>
+          </div>}
+          {feature.key === 'stopDistances' && settings.features.stopDistances && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+            <p className="text-label">Show distances in</p>
+            <SegmentedControl ariaLabel="Distance units" className="w-full [&>button]:px-2" value={settings.units} onChange={units => void update({ ...settings, units })}
+              options={[{ value: 'metric', label: 'km and metres' }, { value: 'imperial', label: 'Miles and feet' }]} />
+          </div>}
+          {feature.key === 'calendarFormat' && settings.features.calendarFormat &&
+            <CalendarEditor format={settings.calendar} onChange={calendar => void update({ ...settings, calendar })} />}
+          {feature.key === 'savedMessages' && settings.features.savedMessages &&
+            <MessagesEditor messages={settings.messages} onChange={messages => void update({ ...settings, messages })} />}
+          {feature.key === 'homeLayout' && settings.features.homeLayout &&
+            <HomeEditor items={settings.home} onChange={home => void update({ ...settings, home })} />}
           {feature.key === 'updateNotices' && settings.features.updateNotices && settings.seenUpdates.length > 0 &&
             <Button variant="outline" size="sm" className="col-span-2" onClick={() => void update({ ...settings, seenUpdates: [] })}>Show them all again</Button>}
         </div>;
@@ -248,3 +268,94 @@ function LayoutEditor({ layouts, onChange }: { layouts: QuickShareLayout[]; onCh
     </Button>}
   </fieldset>;
 }
+
+/** Tracker 35: what the calendar items say. Saved when you leave a box. */
+function CalendarEditor({ format, onChange }: { format: CalendarFormat; onChange: (format: CalendarFormat) => void }) {
+  const fields: { key: keyof CalendarFormat; label: string; rows: number }[] = [
+    { key: 'planTitle', label: "The plan's name", rows: 1 },
+    { key: 'planNotes', label: "The plan's notes", rows: 4 },
+    { key: 'stopTitle', label: "Each stop's name", rows: 1 },
+    { key: 'stopNotes', label: "Each stop's notes", rows: 3 },
+  ];
+  return <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+    {fields.map(field => <label key={field.key} className="grid gap-1 text-label" htmlFor={`md-cal-${field.key}`}>{field.label}
+      <CalendarField key={format[field.key]} id={`md-cal-${field.key}`} rows={field.rows} value={format[field.key]} onSave={value => onChange({ ...format, [field.key]: value })} />
+    </label>)}
+    <p className="text-small text-muted-foreground">Tokens: {CALENDAR_TOKENS.join(' ')}. {'{name}'} is the plan, {'{stop}'} and {'{address}'} the stop, {'{info}'} the event info, {'{place}'} the meet-up place.
+      {' {stops}'} lists the stops when you add only the plan, and is left out when the stops go in as their own items. Each stop's address goes in its calendar item's location.</p>
+    <Button variant="ghost" size="sm" onClick={() => onChange(DEFAULT_CALENDAR)}>Back to the usual format</Button>
+  </div>;
+}
+
+function CalendarField({ id, rows, value, onSave }: { id: string; rows: number; value: string; onSave: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  return <Textarea id={id} rows={rows} maxLength={1000} value={text} onChange={event => setText(event.target.value)} onBlur={() => { if (text !== value) onSave(text); }} />;
+}
+
+/** Tracker 34: saved messages for sharing a plan. Add, reorder, and tick several to delete them together. */
+function MessagesEditor({ messages, onChange }: { messages: string[]; onChange: (messages: string[]) => void }) {
+  const [text, setText] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState(false);
+  const move = (index: number, by: number) => {
+    const next = [...messages];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    onChange(next);
+  };
+  const add = () => {
+    const typed = text.trim();
+    if (!typed || messages.includes(typed)) return;
+    onChange([...messages, typed]);
+    setText('');
+  };
+  return <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+    <p className="text-label">Saved messages</p>
+    {!messages.length && <p className="text-small text-muted-foreground">None yet. Add one here, or tap Save message when you share a plan.</p>}
+    {messages.map((message, index) => <div key={message} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+      <Checkbox aria-label={`Select: ${message}`} checked={picked.includes(message)}
+        onCheckedChange={on => setPicked(on === true ? [...picked, message] : picked.filter(m => m !== message))} />
+      <span className="min-w-0 text-small [overflow-wrap:anywhere]">{message}</span>
+      <span className="flex shrink-0">
+        <Button size="icon" variant="ghost" aria-label={`Move up: ${message}`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+        <Button size="icon" variant="ghost" aria-label={`Move down: ${message}`} disabled={index === messages.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+      </span>
+    </div>)}
+    {picked.length > 0 && (confirm ? <div className="grid gap-2 rounded-md bg-destructive-soft p-3">
+      <p className="text-small text-destructive-text">Delete {picked.length === 1 ? 'this message' : `these ${picked.length} messages`}?</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Keep</Button>
+        <Button variant="destructive" size="sm" onClick={() => { onChange(messages.filter(m => !picked.includes(m))); setPicked([]); setConfirm(false); }}>Delete</Button>
+      </div>
+    </div> : <Button variant="outline" size="sm" onClick={() => setConfirm(true)}><Trash2 aria-hidden="true" />Delete {picked.length} selected</Button>)}
+    <label htmlFor="md-new-message" className="text-label">New message</label>
+    <Textarea id="md-new-message" rows={2} maxLength={MESSAGE_MAX} value={text} onChange={event => setText(event.target.value)} />
+    <Button variant="outline" size="sm" disabled={!text.trim() || messages.length >= MESSAGES_MAX || messages.includes(text.trim())} onClick={add}><Plus aria-hidden="true" />Add message</Button>
+  </div>;
+}
+
+/** Tracker 40: Home's sections, shown or not, in order. */
+function HomeEditor({ items, onChange }: { items: HomeItem[]; onChange: (items: HomeItem[]) => void }) {
+  const move = (index: number, by: number) => {
+    const next = [...items];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    onChange(next);
+  };
+  return <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
+    <p className="text-label">Home shows, top to bottom</p>
+    {items.map((item, index) => {
+      const label = HOME_SECTIONS.find(section => section.id === item.id)!.label;
+      return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <label className="flex min-h-11 min-w-0 items-center gap-3 text-body">
+          <Checkbox aria-label={`Show ${label}`} checked={item.show} onCheckedChange={on => onChange(items.map(i => i.id === item.id ? { ...i, show: on === true } : i))} />
+          <span className="min-w-0">{label}</span>
+        </label>
+        <span className="flex shrink-0">
+          <Button size="icon" variant="ghost" aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+          <Button size="icon" variant="ghost" aria-label={`Move ${label} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+        </span>
+      </div>;
+    })}
+    {!items.some(item => item.show) && <p className="text-small text-muted-foreground">Nothing ticked: Home shows only the greeting.</p>}
+  </div>;
+}
+

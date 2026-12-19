@@ -6,10 +6,12 @@ import { nativeShare } from './nativeShare';
 import { addDays, lastDay } from './planDays';
 import { sortStopsForNight, type Plan, type Stop } from './supabase';
 import { formatTime } from './time';
+import { DEFAULT_CALENDAR, fillFormat, type CalendarFormat } from './mdSettings';
+import type { StopEnds } from './mdPlanExtras';
 
 /**
  * MD's Settings, tracker 35: a plan in the calendar as the whole plan, and each stop as its own item for as long as
- * that stop lasts (until the next stop starts). Stops with no time are all-day items over their days.
+ * that stop lasts. Stops with no time are all-day items over their days. What each item says follows Michael's format.
  */
 
 export type CalendarChoice = 'both' | 'plan' | 'stops';
@@ -24,11 +26,26 @@ export type CalendarItem = {
 const at = (date: string, time: string) => new Date(`${date}T${time.slice(0, 5)}:00`);
 const HOUR = 60 * 60 * 1000;
 
-function planItem(plan: Plan, stops: Stop[]): CalendarItem {
-  const ev = planToCalendarEvent(plan, stops);
-  const base = { uid: ev.uid, title: ev.title, location: ev.location, description: ev.description };
+/** The stops, one a line, for the plan's notes. */
+function stopList(plan: Plan, ordered: Stop[]): string {
+  const trip = ordered.some(s => (s.day ?? 1) > 1);
+  return ordered.map((s, i) => {
+    const when = [trip ? `Day ${s.day ?? 1}` : '', isUntimed(plan, s) ? '' : formatTime(s.time)].filter(Boolean).join(' ');
+    return `${i + 1}. ${when ? `${when}: ` : ''}${[s.name, s.address].filter(Boolean).join(', ')}`;
+  }).join('\n');
+}
+
+/**
+ * The whole plan (Michael, 19 Dec): its name, its start and finish, and in the notes the event info, plus the stops
+ * when they aren't going in as their own items.
+ */
+function planItem(plan: Plan, ordered: Stop[], withStops: boolean, format: CalendarFormat): CalendarItem {
+  const ev = planToCalendarEvent(plan, ordered);
+  const values = { '{name}': plan.title, '{info}': plan.event_info ?? '', '{stops}': withStops ? stopList(plan, ordered) : '',
+    '{link}': getShareUrl(plan.id), '{place}': plan.location ?? '' };
+  const base = { uid: ev.uid, title: fillFormat(format.planTitle, values) || plan.title, location: ev.location, description: fillFormat(format.planNotes, values) };
   // An all-day plan is all day in the calendar too, over every day it's on.
-  if (isAllDay(plan, stops)) return { ...base, allDay: true, startDate: plan.date, endDate: addDays(lastDay(plan), 1) };
+  if (isAllDay(plan, ordered)) return { ...base, allDay: true, startDate: plan.date, endDate: addDays(lastDay(plan), 1) };
   return { ...base, allDay: false, start: ev.start, end: ev.end };
 }
 
@@ -39,7 +56,11 @@ function planEnd(plan: Plan): Date | null {
   return null;
 }
 
-export function stopItems(plan: Plan, stops: Stop[]): CalendarItem[] {
+/**
+ * Each stop on its own (Michael, 19 Dec): the stop's name, not the plan's, and its address. It lasts until you said you'd
+ * leave (tracker 36), or else until the next stop starts.
+ */
+export function stopItems(plan: Plan, stops: Stop[], format: CalendarFormat = DEFAULT_CALENDAR, ends: StopEnds = {}): CalendarItem[] {
   const ordered = sortStopsForNight(stops);
   const link = getShareUrl(plan.id);
   const lastDate = lastDay(plan);
@@ -48,20 +69,29 @@ export function stopItems(plan: Plan, stops: Stop[]): CalendarItem[] {
     const date = addDays(plan.date, (stop.day ?? 1) - 1);
     const next = ordered[i + 1];
     const nextDate = next ? addDays(plan.date, (next.day ?? 1) - 1) : undefined;
+    const values = { '{name}': plan.title, '{info}': plan.event_info ?? '', '{link}': link, '{place}': plan.location ?? '',
+      '{stop}': stop.name, '{address}': stop.address ?? '' };
     const base = {
       uid: `stop-${stop.id}@openfinds`,
-      title: `${plan.title}: ${stop.name}`,
+      title: fillFormat(format.stopTitle, values) || stop.name,
       location: stop.address ?? '',
-      description: [`Stop ${i + 1} of ${ordered.length} on ${plan.title}.`, link].filter(Boolean).join('\n'),
+      description: fillFormat(format.stopNotes, values),
     };
+    const own = ends[stop.id] ?? {};
     if (isUntimed(plan, stop)) {
-      // Until the day the next stop starts (both days, as a move from one place to the next), or the plan's last day.
-      const until = nextDate && nextDate > date ? nextDate : !next && lastDate > date ? lastDate : date;
-      return { ...base, allDay: true, startDate: date, endDate: addDays(until, 1) };
+      if (own.endTime) {
+        // A finish time but no start: it starts at the start of its day.
+        return { ...base, allDay: false, start: at(date, '00:00'), end: at(own.endDate ?? date, own.endTime) };
+      }
+      // Until the day you leave, or the day the next stop starts (both days, as a move), or the plan's last day.
+      const until = own.endDate ?? (nextDate && nextDate > date ? nextDate : !next && lastDate > date ? lastDate : date);
+      return { ...base, allDay: true, startDate: date, endDate: addDays(until < date ? date : until, 1) };
     }
     const start = at(date, stop.time);
+    const chosen = own.endTime ? at(own.endDate ?? date, own.endTime) : own.endDate ? at(own.endDate, '10:00') : null;
     const nextStart = next && nextDate && !isUntimed(plan, next) ? at(nextDate, next.time) : null;
-    const finish = nextStart && nextStart > start ? nextStart
+    const finish = chosen && chosen > start ? chosen
+      : nextStart && nextStart > start ? nextStart
       : !next && end && end > start ? end
       : nextDate && nextDate > date ? at(nextDate, '10:00')
       : new Date(start.getTime() + 2 * HOUR);
@@ -69,10 +99,11 @@ export function stopItems(plan: Plan, stops: Stop[]): CalendarItem[] {
   });
 }
 
-export function calendarItems(plan: Plan, stops: Stop[], choice: CalendarChoice): CalendarItem[] {
+export function calendarItems(plan: Plan, stops: Stop[], choice: CalendarChoice, format: CalendarFormat = DEFAULT_CALENDAR, ends: StopEnds = {}): CalendarItem[] {
+  const ordered = sortStopsForNight(stops);
   const items: CalendarItem[] = [];
-  if (choice !== 'stops') items.push(planItem(plan, stops));
-  if (choice !== 'plan') items.push(...stopItems(plan, stops));
+  if (choice !== 'stops') items.push(planItem(plan, ordered, choice === 'plan', format));
+  if (choice !== 'plan') items.push(...stopItems(plan, ordered, format, ends));
   return items;
 }
 

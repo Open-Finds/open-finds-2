@@ -18,7 +18,11 @@ import {
   type Rsvp,
   type SponsoredVenue,
 } from '../lib/supabase';
-import type { MdSettings } from '../lib/mdSettings';
+import type { CalendarFormat, DistanceUnit, MdSettings } from '../lib/mdSettings';
+import { saveStopEnds, type StopEnd, type StopEnds } from '../lib/mdPlanExtras';
+import { useStopDistances } from '../lib/mdStopDistances';
+import { StopDistance, StopDistanceButton } from '../components/MdStopDistances';
+import { stopDateOf } from '../lib/mdStopDate';
 import { mapsDirectionsUrl } from '../lib/maps';
 import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
@@ -66,6 +70,7 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
 export function DashboardPage({
   id,
   onBack, onEditPlan, checklistView, offlineCopy = false, passwordHelp = false, noInviteMessage = false, shareLayouts, calendarItems = false, keepStopTimes = false, stopDate = false,
+  stopEnds: wantsEnds = false, distanceUnits, calendarFormat, savedMessages = false,
 }: {
   /** MD's Settings, tracker 29: open from this phone's copy when there's no internet. */
   offlineCopy?: boolean;
@@ -79,6 +84,14 @@ export function DashboardPage({
   keepStopTimes?: boolean;
   /** MD's Settings, tracker 37: a date for each stop. */
   stopDate?: boolean;
+  /** MD's Settings, tracker 36: when you leave each stop. */
+  stopEnds?: boolean;
+  /** MD's Settings, tracker 36: Show distances, in these units; left out, there isn't one. */
+  distanceUnits?: DistanceUnit;
+  /** MD's Settings, tracker 35: what the calendar items say. */
+  calendarFormat?: CalendarFormat;
+  /** MD's Settings, tracker 34: sharing shows the link, a message box and your saved messages. */
+  savedMessages?: boolean;
   /** MD's Settings, tracker 26: Show password, and password ideas. */
   passwordHelp?: boolean;
   /** MD's Settings, tracker 21: where the checklist shows; left out, there isn't one. */
@@ -122,14 +135,21 @@ export function DashboardPage({
     checklistSaves.current = saving.catch(() => undefined);
     return saving.catch(async (cause) => { await fetchPlanExtras(id).then((extras) => setChecklist(extras.checklist), () => {}); throw cause; });
   };
-  const wantsChecklist = !!session && !!checklistView;
+  // Tracker 36: when you leave each stop, from the same row as the checklist.
+  const [ends, setEnds] = useState<StopEnds | null>(null);
+  const wantsExtras = !!session && (!!checklistView || wantsEnds);
+  const distances = useStopDistances(stops);
+  const saveEnd = async (stopId: string, end: StopEnd) => {
+    const next = { ...(ends ?? {}), [stopId]: end };
+    setEnds(await saveStopEnds(id, next, stops.map((s) => s.id)));
+  };
   useEffect(() => {
-    setChecklist(null); setChecklistState('loading');
-    if (!wantsChecklist) return;
+    setChecklist(null); setChecklistState('loading'); setEnds(null);
+    if (!wantsExtras) return;
     let active = true;
-    fetchPlanExtras(id).then((extras) => { if (active) { setChecklist(extras.checklist); setChecklistState('ready'); } }, () => { if (active) setChecklistState('failed'); });
+    fetchPlanExtras(id).then((extras) => { if (active) { setChecklist(extras.checklist); setEnds(extras.stopEnds); setChecklistState('ready'); } }, () => { if (active) setChecklistState('failed'); });
     return () => { active = false; };
-  }, [id, wantsChecklist, reload]);
+  }, [id, wantsExtras, reload]);
 
 
   // Counts down to the first stop (or 7pm when there are no times), the same
@@ -304,7 +324,7 @@ export function DashboardPage({
 
         {checklistView && checklistState === 'ready' && <MdChecklist items={checklist} view={checklistView} canEdit={canEdit}
           onSave={changeChecklist} />}
-        {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
+        {!!session && !!checklistView && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
         {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -385,6 +405,7 @@ export function DashboardPage({
         {/* Itinerary */}
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
+          {distanceUnits && stops.length > 0 && <StopDistanceButton state={distances.state} onShow={() => void distances.show()} onHide={distances.hide} />}
           <div className="space-y-3">
             {stops.map((stop, n) => {
               // Several days: a heading over each day's first stop, and its own numbers and directions.
@@ -399,7 +420,10 @@ export function DashboardPage({
                     {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
                   </div>}
                   <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)}
-                    dateEdit={stopDate && canEdit ? { plan, stops, onChanged: (r) => { setPlan(r.plan); void saveOrder(r.stops); } } : undefined} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
+                    end={wantsEnds && ends ? { value: ends[stop.id] ?? {}, date: undecided ? '' : stopDateOf(plan, stop), onSave: (end: StopEnd) => saveEnd(stop.id, end) } : undefined}
+                    dateEdit={stopDate && canEdit ? { plan, stops, onChanged: (r) => { setPlan(r.plan); void saveOrder(r.stops); } } : undefined} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined}>
+                    {distanceUnits && <StopDistance stops={stops} index={n} state={distances.state} units={distanceUnits} onToggle={() => void distances.toggle()} />}
+                  </StopCard>
                   {venue?.can_review && (
                     <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
                       <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
@@ -433,7 +457,7 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" items={calendarItems} />}
+          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" items={calendarItems} format={calendarFormat} ends={ends ?? undefined} />}
           {canShare && !plan.canceled && <button
             data-tip="share"
             onClick={() => setShareOpen(true)}
@@ -448,7 +472,7 @@ export function DashboardPage({
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
       {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} ideas={passwordHelp ? passwordIdeas(plan) : undefined} />}
       {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp}
-        noMessage={noInviteMessage} layouts={shareLayouts} />}
+        noMessage={noInviteMessage} layouts={shareLayouts} savedMessages={savedMessages} passwordPlanId={isHost && !isPublic ? plan.id : undefined} />}
     </div>
   );
 }

@@ -33,3 +33,7 @@ export function planLayoutValues(plan: Plan, stops: Stop[], url: string) {
   };
 }
 
+/** The message sent: yours, then the password on a private plan, then the link. */
+export function savedMessageText(message: string, password: string | null, url: string): string {
+  return [message.trim(), password ? `Password: ${password}` : '', url].filter(Boolean).join('\n\n');
+}

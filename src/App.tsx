@@ -82,7 +82,10 @@ function Shell({
   quickFindOpen,
   menuItems,
   roomForMenu = false,
+  navMotion,
 }: {
+  /** MD's Settings, tracker 39. */
+  navMotion?: React.ComponentProps<typeof MainNavigation>['motion'];
   children: React.ReactNode;
   view: View;
   onChangeView: (v: View) => void;
@@ -112,7 +115,7 @@ function Shell({
       {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
       {/* Home only, to the left of the bell; it scrolls away with the page's heading (founder, 16 Dec). */}
       {isHome && <ProfileButton onSettings={() => onChangeView('settings')} className={`absolute right-[4.25rem] z-40 sm:right-[4.5rem] ${CORNER_TOP}`} />}
-      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} pages={menuItems} />
+      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} centre={quickCentre} pages={menuItems} motion={navMotion} />
       {guard}
     </>
   );
@@ -153,7 +156,9 @@ function AppInner() {
   const mdEvent = { checklistView: isOn(mdSettings, 'eventChecklist') ? mdSettings.checklistView : undefined,
     offlineCopy: isOn(mdSettings, 'offlinePlans'), passwordHelp: isOn(mdSettings, 'planPrivacy'),
     noInviteMessage: isOn(mdSettings, 'noInviteMessage'), shareLayouts: isOn(mdSettings, 'planLayouts') ? mdSettings : undefined,
-    calendarItems: isOn(mdSettings, 'calendarItems'), keepStopTimes: isOn(mdSettings, 'keepStopTimes'), stopDate: isOn(mdSettings, 'stopDate') };
+    calendarItems: isOn(mdSettings, 'calendarItems') || isOn(mdSettings, 'calendarFormat'), keepStopTimes: isOn(mdSettings, 'keepStopTimes'), stopDate: isOn(mdSettings, 'stopDate'),
+    stopEnds: isOn(mdSettings, 'stopEnds'), distanceUnits: isOn(mdSettings, 'stopDistances') ? mdSettings.units : undefined,
+    calendarFormat: isOn(mdSettings, 'calendarFormat') ? mdSettings.calendar : undefined, savedMessages: isOn(mdSettings, 'savedMessages') };
   const mdPlanner = { distances: isOn(mdSettings, 'placeDistances'), ownStopTime: isOn(mdSettings, 'ownStopTime'),
     startPrivacy: isOn(mdSettings, 'planPrivacy') ? mdSettings.planPrivacy : undefined };
   // Tracker 18: the update being tested.
@@ -450,6 +455,7 @@ function AppInner() {
     quickCentre: customMiddle ? quickButtonFace(middle) : undefined,
     quickFindOpen: quickFind,
     menuItems: menuPages(mdSettings, 'bottom'),
+    navMotion: isOn(mdSettings, 'navMotion') ? mdSettings.navMotion : undefined,
     guard: <>
       {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
       {!incomingShare && !openAiSave && <MdNewSettings owner={session.user.id} />}
@@ -566,7 +572,7 @@ function AppInner() {
       {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
       <div hidden={layered} key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
-          <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
+          <HomeDashboard layout={isOn(mdSettings, 'homeLayout') ? mdSettings.home : undefined} onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
             onEvents={() => switchView('events')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (

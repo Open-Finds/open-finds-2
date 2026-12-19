@@ -5,6 +5,8 @@ import { planToCalendarEvent, buildGoogleCalendarUrl, buildOutlookCalendarUrl, d
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { cn } from '@/lib/utils';
 import { SegmentedControl } from './ui/segmented-control';
+import type { CalendarFormat } from '../lib/mdSettings';
+import type { StopEnds } from '../lib/mdPlanExtras';
 import { calendarItems, googleItemUrl, itemWhen, openCalendarFile, outlookItemUrl, type CalendarChoice } from '../lib/mdCalendar';
 
 const TILE =
@@ -30,7 +32,13 @@ export function AddToCalendar({
   className,
   tone = 'outline',
   items = false,
+  format,
+  ends,
 }: {
+  /** MD's Settings, tracker 35: what each calendar item says. */
+  format?: CalendarFormat;
+  /** MD's Settings, tracker 36: when you leave each stop. */
+  ends?: StopEnds;
   /** MD's Settings, tracker 35: the whole plan and each stop as their own items, and a calendar file that works on Android. */
   items?: boolean;
   plan: Plan;
@@ -59,7 +67,7 @@ export function AddToCalendar({
       >
         <CalendarPlus size={18} /> Add to Calendar
       </button>
-      {items && open && <MdCalendarDialog plan={plan} stops={stops} fileName={plan.title} choice={choice} onChoice={setChoice}
+      {items && open && <MdCalendarDialog plan={plan} stops={stops} fileName={plan.title} format={format} ends={ends} choice={choice} onChoice={setChoice}
         error={fileError} onError={setFileError} onClose={close} />}
       <Dialog open={open && !items} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm">
@@ -91,11 +99,11 @@ export function AddToCalendar({
 }
 
 /** MD's Settings, tracker 35: pick the plan, its stops or both; one calendar file with all of them, or each one in Google or Outlook. */
-function MdCalendarDialog({ plan, stops, fileName, choice, onChoice, error, onError, onClose }: {
-  plan: Plan; stops: Stop[]; fileName: string; choice: CalendarChoice; onChoice: (choice: CalendarChoice) => void;
+function MdCalendarDialog({ plan, stops, fileName, format, ends, choice, onChoice, error, onError, onClose }: {
+  plan: Plan; stops: Stop[]; fileName: string; format?: CalendarFormat; ends?: StopEnds; choice: CalendarChoice; onChoice: (choice: CalendarChoice) => void;
   error: string; onError: (error: string) => void; onClose: () => void;
 }) {
-  const list = calendarItems(plan, stops, choice);
+  const list = calendarItems(plan, stops, choice, format, ends);
   const saveFile = async () => {
     onError('');
     try { await openCalendarFile(list, fileName); onClose(); }

@@ -80,7 +80,9 @@ type Centre = { label: string; Icon: Tab['Icon'] };
 const face = (tab: Tab, centre?: Centre): Tab => centre && tab.id === 'quickfind' ? { ...tab, short: undefined, ...centre } : tab;
 
 /** `active` is -1 when the page you're on isn't in the menu (only with MD's Settings, tracker 15): the wheel stays where it is. */
-function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: number; onChoose: (id: TabId) => void; custom?: Centre }) {
+function ArcWheel({ wheel, active, onChoose, custom, even = false }: { wheel: Tab[]; active: number; onChoose: (id: TabId) => void; custom?: Centre;
+  /** MD's Settings, tracker 15: Michael's own menu, spaced evenly however many pages it has. */
+  even?: boolean }) {
   const count = wheel.length;
   const mod = useCallback((n: number) => modOf(n, count), [count]);
   /** The short way round the wheel: from -3.5 to 3.5 with all seven pages. */
@@ -174,9 +176,11 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
 
   // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
   const reach = Math.min(half, 240);
-  const near = reach * 0.36;
+  const side = Math.max(1, Math.floor(count / 2));
+  // Even spacing for Michael's own menu: every page the same step apart, out to the same edges.
+  const near = even ? (reach - 26) / side : reach * 0.36;
   // Three either side with all seven; fewer spread out to the same edges.
-  const step = (reach - 26 - near) / Math.max(1, Math.floor(count / 2) - 1);
+  const step = even ? near : (reach - 26 - near) / Math.max(1, side - 1);
   const place = (d: number) => {
     const far = Math.abs(d);
     const x = Math.sign(d) * (far <= 1 ? far * near : near + (far - 1) * step);
@@ -209,8 +213,87 @@ function ArcWheel({ wheel, active, onChoose, custom }: { wheel: Tab[]; active: n
   </nav>;
 }
 
-export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = false, centre, pages }: {
+/**
+ * MD's Settings, tracker 39: the menu without the spin. 'static': every page stays where it is and the page you're on is
+ * coloured. 'middle': the middle page stays in the orange circle while the rest turn round it, with the page you're on
+ * just right of the circle. Same arc and spacing as the usual wheel.
+ */
+function MdArcWheel({ wheel, active, onChoose, custom, motion }: { wheel: Tab[]; active: number; onChoose: (id: TabId) => void; custom?: Centre; motion: 'static' | 'middle' }) {
+  const half = useHalfWidth();
+  const count = wheel.length;
+  const centre = Math.floor(count / 2);
+  const ring = wheel.map((_, i) => i).filter(i => i !== centre);
+  const left = Math.ceil(ring.length / 2);
+  const [offset, setOffset] = useState(0);
+  const drag = useRef<{ x: number } | null>(null);
+  const skipClick = useRef(false);
+  // The page you're on turns to just right of the circle ('middle'), unless it's the circle's own page.
+  useEffect(() => {
+    if (motion !== 'middle' || active < 0 || active === centre) return;
+    setOffset(modOf(ring.indexOf(active) - left, ring.length));
+  }, [motion, active, centre, left, ring.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reach = Math.min(half, 240);
+  const side = Math.max(1, Math.max(left, ring.length - left));
+  const stepPx = (reach - 26) / side;
+  /** Slot -side…-1, 1…side, or 0 for the circle. */
+  const slotOf = (index: number): number => {
+    if (motion === 'static') return index - centre;
+    if (index === centre) return 0;
+    const at = modOf(ring.indexOf(index) - offset, ring.length);
+    return at < left ? at - left : at - left + 1;
+  };
+  const place = (d: number) => {
+    const x = d * stepPx;
+    return { x, y: TOP + 20 + SAG * (x / half) ** 2, tilt: Math.atan((2 * SAG * x) / half ** 2) };
+  };
+  const turn = (by: number) => {
+    if (motion !== 'middle' || !by) return;
+    const next = modOf(offset + by, ring.length);
+    setOffset(next);
+    onChoose(wheel[ring[modOf(next + left, ring.length)]].id);
+  };
+  const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
+  return <nav className="arc-nav" aria-label="Primary" data-tip="swipe-menu" data-motion={motion}
+    onPointerDown={(event) => { skipClick.current = false; if (motion === 'middle' && event.button === 0) drag.current = { x: event.clientX }; }}
+    onPointerUp={(event) => {
+      const held = drag.current;
+      drag.current = null;
+      if (!held) return;
+      const dx = event.clientX - held.x;
+      if (Math.abs(dx) < STEP_PX / 2) return;
+      skipClick.current = true;
+      turn(dx < 0 ? 1 : -1);
+    }}
+    onPointerCancel={() => { drag.current = null; }}
+    onMouseDown={(event) => event.preventDefault()}
+    onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
+    <svg className="arc-band" aria-hidden="true">
+      <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
+    </svg>
+    <span className="arc-circle" aria-hidden="true" />
+    {wheel.map((tab) => face(tab, custom)).map(({ id, label, short, Icon, named }, index) => {
+      const d = slotOf(index);
+      const { x, y, tilt } = place(d);
+      const inCircle = d === 0;
+      return <button key={id} type="button" aria-label={label} aria-current={index === active ? 'page' : undefined}
+        data-centre={inCircle || undefined} data-current={index === active || undefined} className="arc-item md-arc-item"
+        onClick={() => {
+          const by = d > 0 ? d - 1 : d;
+          if (motion === 'middle' && !inCircle && index !== active && by) turn(by);
+          else onChoose(id);
+        }}
+        style={{ left: half + x, top: y, transform: `rotate(${tilt}rad)`, '--arc-centre': inCircle ? 1 : 0 } as CSSProperties}>
+        <Icon size={21} /><span className={named && !inCircle ? 'truncate' : undefined} style={named && !inCircle ? { maxWidth: stepPx - 4 } : undefined}>{inCircle ? label : short ?? label}</span>
+      </button>;
+    })}
+  </nav>;
+}
+
+export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = false, centre, pages, motion = 'moving' }: {
   view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void; quickFindOpen?: boolean; centre?: Centre;
+  /** MD's Settings, tracker 39: how the phone menu moves. */
+  motion?: 'moving' | 'middle' | 'static';
   /** MD's Settings, tracker 15: the phone menu's pages, in order, with their names. Undefined: the usual seven. */
   pages?: { id: TabId; label?: string }[];
 }) {
@@ -225,8 +308,11 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
   // Michael's own name for the middle button's page wins over the one it gets from what it opens.
   const named = pages?.find(({ id }) => id === 'quickfind')?.label;
   const wheelCentre = centre && named ? { ...centre, label: named } : centre;
+  const activeIndex = wheel.findIndex(({ id }) => quickFindOpen ? id === 'quickfind' : isCurrent(id));
   return <>
-    <ArcWheel key={key} wheel={wheel} active={wheel.findIndex(({ id }) => quickFindOpen ? id === 'quickfind' : isCurrent(id))} onChoose={press} custom={wheelCentre} />
+    {motion === 'moving'
+      ? <ArcWheel key={key} wheel={wheel} active={activeIndex} onChoose={press} custom={wheelCentre} even={!!pages} />
+      : <MdArcWheel key={key + motion} wheel={wheel} active={activeIndex} onChoose={press} custom={wheelCentre} motion={motion} />}
     <aside className="ux-sidebar">
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />

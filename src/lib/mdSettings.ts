@@ -44,7 +44,13 @@ export type MdFeatureKey =
   | 'calendarItems'
   | 'keepStopTimes'
   | 'stopDate'
-  | 'updatePopup';
+  | 'updatePopup'
+  | 'savedMessages'
+  | 'calendarFormat'
+  | 'stopEnds'
+  | 'stopDistances'
+  | 'navMotion'
+  | 'homeLayout';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -112,6 +118,18 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: "The pencil on a stop lets you pick its date as well as its time. A date outside the plan makes the plan longer so it fits." },
   { key: 'updatePopup', category: 'Settings', tracker: '38', label: 'New settings pop-up',
     description: "When an update brings new MD features, a pop-up shows them the first time you open the app, to turn them on there." },
+  { key: 'savedMessages', category: 'Quick Share', tracker: '34', label: 'Saved messages when sharing a plan',
+    description: "Sharing a plan shows its link with an empty message box above and your saved messages below. Save a message with one tap, delete it, or manage them here. Private plans always include the password." },
+  { key: 'calendarFormat', category: 'Events', tracker: '35', label: 'Your calendar format',
+    description: 'Choose what Add to Calendar puts in the name and notes of the plan and of each stop.' },
+  { key: 'stopEnds', category: 'Events', tracker: '36', label: 'Finish date and time for stops',
+    description: "The pencil on a stop lets you set when you leave it. It doesn't have to be when the next stop starts." },
+  { key: 'stopDistances', category: 'Events', tracker: '36', label: 'Distances between stops',
+    description: 'Tap Show distances on a plan to see how far each stop is from the one before, or tap a distance to measure from where you are.' },
+  { key: 'homeLayout', category: 'Home', tracker: '40', label: 'Choose your Home page',
+    description: 'Pick what Home shows and in what order, including tiles for your upcoming plans.' },
+  { key: 'navMotion', category: 'Menu', tracker: '39', label: 'How the bottom menu moves',
+    description: 'Keep it spinning, keep the middle button the same while the rest spin, or keep every button still.' },
   { key: 'backWhereIWas', category: 'Menu', tracker: '32', label: 'Back to where I was',
     description: 'Closing a plan, with its back arrow or the phone\'s Back button, returns to the page you opened it from, at the same spot.' },
   { key: 'customNav', category: 'Menu', tracker: '15', label: 'Choose the bottom menu',
@@ -202,11 +220,52 @@ export type MdSettings = {
   planPrivacy: PlanPrivacy;
   /** Tracker 38: updates the new-settings pop-up was told not to show again. */
   popupSeen: string[];
+  /** Tracker 34: saved messages for sharing a plan, in your order. */
+  messages: string[];
+  /** Tracker 35: the calendar items' names and notes. */
+  calendar: CalendarFormat;
+  /** Tracker 36: kilometres and metres, or miles and feet. */
+  units: DistanceUnit;
+  /** Tracker 39. */
+  navMotion: NavMotion;
+  /** Tracker 40: Home's sections, in order. */
+  home: HomeItem[];
 };
 
 export type PlanPrivacy = 'public' | 'private' | 'ask';
 
-export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [], planPrivacy: 'public', popupSeen: [] };
+/** Tracker 39: the bottom menu spins, spins around a middle button that stays, or stays still. */
+export type NavMotion = 'moving' | 'middle' | 'static';
+/** Tracker 36: how distances are written. */
+export type DistanceUnit = 'metric' | 'imperial';
+/** Tracker 40: what Home can show. */
+export const HOME_SECTIONS = [
+  { id: 'next', label: 'Next plan' },
+  { id: 'upcoming', label: 'Upcoming plans (tiles)' },
+  { id: 'stats', label: 'Saved and upcoming counts' },
+  { id: 'progress', label: 'Turned real' },
+  { id: 'ready', label: 'Ready when you are (saved places)' },
+] as const;
+export type HomeSection = (typeof HOME_SECTIONS)[number]['id'];
+export type HomeItem = { id: HomeSection; show: boolean };
+export const DEFAULT_HOME: HomeItem[] = [
+  { id: 'next', show: true }, { id: 'upcoming', show: false }, { id: 'stats', show: true }, { id: 'progress', show: true }, { id: 'ready', show: true },
+];
+/** Tracker 35: what goes in each calendar item. Tokens are filled from the plan or the stop. */
+export type CalendarFormat = { planTitle: string; planNotes: string; stopTitle: string; stopNotes: string };
+export const CALENDAR_TOKENS = ['{name}', '{info}', '{stops}', '{link}', '{place}', '{stop}', '{address}'] as const;
+export const DEFAULT_CALENDAR: CalendarFormat = {
+  planTitle: '{name}',
+  // {stops} is left out when the stops go in as their own items.
+  planNotes: '{info}\n\n{stops}\n\n{link}',
+  stopTitle: '{stop}',
+  stopNotes: 'Part of {name}\n{link}',
+};
+export const MESSAGES_MAX = 50;
+export const MESSAGE_MAX = 500;
+
+export const EMPTY_SETTINGS: MdSettings = { features: {}, layouts: [], quickButton: [], nav: DEFAULT_NAV, paused: false, checklistView: 'popup', seenUpdates: [], planPrivacy: 'public', popupSeen: [],
+  messages: [], calendar: DEFAULT_CALENDAR, units: 'metric', navMotion: 'moving', home: DEFAULT_HOME };
 
 const CACHE = 'unsaved:md-settings:';
 /** The last signed-in account's settings on this phone: what the share screen uses before anyone has signed in. */
@@ -230,7 +289,38 @@ export function cleanSettings(value: unknown): MdSettings {
   return { features, layouts, quickButton: [...new Set(quickButton)], nav: cleanNav(input.nav), paused: input.paused === true,
     checklistView: input.checklistView === 'page' ? 'page' : 'popup',
     planPrivacy: input.planPrivacy === 'private' || input.planPrivacy === 'ask' ? input.planPrivacy : 'public',
-    seenUpdates: idList(input.seenUpdates), popupSeen: idList(input.popupSeen) };
+    seenUpdates: idList(input.seenUpdates), popupSeen: idList(input.popupSeen),
+    messages: [...new Set((Array.isArray(input.messages) ? input.messages : []).filter((m): m is string => typeof m === 'string')
+      .map(m => m.trim().slice(0, MESSAGE_MAX)).filter(Boolean))].slice(0, MESSAGES_MAX),
+    calendar: cleanCalendar(input.calendar),
+    units: input.units === 'imperial' ? 'imperial' : 'metric',
+    navMotion: input.navMotion === 'middle' || input.navMotion === 'static' ? input.navMotion : 'moving',
+    home: cleanHome(input.home) };
+}
+
+function cleanCalendar(value: unknown): CalendarFormat {
+  const given = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof CalendarFormat, unknown>>;
+  const pick = (key: keyof CalendarFormat) => typeof given[key] === 'string' ? (given[key] as string).slice(0, 1000) : DEFAULT_CALENDAR[key];
+  return { planTitle: pick('planTitle'), planNotes: pick('planNotes'), stopTitle: pick('stopTitle'), stopNotes: pick('stopNotes') };
+}
+
+/** Every section once, in the stored order; new ones join at the end, hidden. */
+function cleanHome(value: unknown): HomeItem[] {
+  const items: HomeItem[] = [];
+  for (const raw of Array.isArray(value) ? value as Partial<HomeItem>[] : []) {
+    const known = HOME_SECTIONS.find(({ id }) => id === raw?.id);
+    if (known && !items.some(item => item.id === known.id)) items.push({ id: known.id, show: raw.show === true });
+  }
+  return items.length ? [...items, ...DEFAULT_HOME.filter(({ id }) => !items.some(item => item.id === id)).map(item => ({ ...item, show: false }))] : DEFAULT_HOME;
+}
+
+/** Tracker 35: a calendar format filled in. Lines whose tokens are all empty are dropped, as in Quick Share layouts. */
+export function fillFormat(template: string, values: Partial<Record<(typeof CALENDAR_TOKENS)[number], string>>): string {
+  return template.split('\n').map(line => {
+    const tokens = CALENDAR_TOKENS.filter(token => line.includes(token));
+    if (tokens.length && tokens.every(token => !values[token]?.trim())) return null;
+    return tokens.reduce((text, token) => text.split(token).join((values[token] ?? '').trim()), line).trimEnd();
+  }).filter((line): line is string => line !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** A list of update ids, as stored: no repeats, at most 200. */

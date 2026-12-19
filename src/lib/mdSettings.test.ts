@@ -24,7 +24,9 @@ describe('MD settings', () => {
 
   it('exports and restores the same settings', () => {
     const settings = { features: { advancedQuickShare: true }, layouts: [{ id: 'a', name: 'Short', template: '{name} {link}' }], quickButton: ['pasteText' as const],
-      nav: [...DEFAULT_NAV].reverse(), paused: true, checklistView: 'page' as const, seenUpdates: ['19-stop-dates'], planPrivacy: 'ask' as const, popupSeen: ['24-plan-after-save'] };
+      nav: [...DEFAULT_NAV].reverse(), paused: true, checklistView: 'page' as const, seenUpdates: ['19-stop-dates'], planPrivacy: 'ask' as const, popupSeen: ['24-plan-after-save'],
+      messages: ['Keen?'], calendar: { planTitle: '{name}!', planNotes: '{info}', stopTitle: '{stop}', stopNotes: '' }, units: 'imperial' as const, navMotion: 'static' as const,
+      home: [{ id: 'upcoming' as const, show: true }, { id: 'next' as const, show: false }, { id: 'stats' as const, show: true }, { id: 'progress' as const, show: true }, { id: 'ready' as const, show: true }] };
     expect(importSettings(exportSettings(settings))).toEqual(settings);
     expect(() => importSettings('{"kind":"other"}')).toThrow();
     expect(() => importSettings('not json')).toThrow();

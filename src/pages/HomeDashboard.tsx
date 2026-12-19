@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
 import {
@@ -21,13 +21,19 @@ import { addressUnchecked } from '../lib/venuePage';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka } from '../components/Quokka';
+import type { HomeItem, HomeSection } from '../lib/mdSettings';
+
+const USUAL: HomeSection[] = ['next', 'stats', 'progress', 'ready'];
+const tileDay = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
 
 export function HomeDashboard({
-  onPlan, onVenues, onEvent, onEvents, onSave, onNotifications, unreadCount,
+  onPlan, onVenues, onEvent, onEvents, onSave, onNotifications, unreadCount, layout,
 }: {
+  /** MD's Settings, tracker 40: what Home shows, in order. Left out: the usual page. */
+  layout?: HomeItem[];
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
   onVenues: () => void;
   onEvent: (id: string) => void;
@@ -146,7 +152,8 @@ export function HomeDashboard({
       {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}
       {state === 'loading' ? <div role="status" className="reference-panel reference-loading flow-box">Getting your next good plan ready…</div>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
-          {next ? (
+          {(layout ? layout.filter(item => item.show).map(item => item.id) : USUAL).map(section => <Fragment key={section}>{{
+          next: next ? (
             <EventCard badge={isUndecided(next) ? eventDay(next.date) : `Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
               meta={[isUndecided(next) && nextTime === 'All day' ? '' : nextTime, next.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
               going={going?.map(person => person.name)} onClick={() => onEvent(next.id)} />
@@ -156,25 +163,43 @@ export function HomeDashboard({
               <span><span className="reference-event-title">Make a plan</span><span className="reference-event-meta">No upcoming events yet.</span></span>
               <ChevronRight size={22} aria-hidden />
             </button>
-          )}
+          ),
 
-          <div className="reference-stats">
+          upcoming: <section className="reference-recommendations" aria-labelledby="upcoming-title">
+            <div className="reference-section-heading">
+              <h2 id="upcoming-title"><span className="reference-stroke">Coming</span> up</h2>
+              <button type="button" onClick={onEvents}>All plans ({upcoming.length}) <ChevronRight size={15} aria-hidden /></button>
+            </div>
+            {upcoming.length ? <div className="grid grid-cols-2 gap-3">
+              {upcoming.slice(0, 6).map(plan => <button key={plan.id} type="button" onClick={() => onEvent(plan.id)}
+                className="reference-panel min-h-24 min-w-0 p-3 text-left">
+                <span className="block text-small text-muted-foreground tabular-nums">{isUndecided(plan) ? 'Date to be decided' : tileDay(plan.date)}</span>
+                <span className="mt-1 block text-label text-foreground [overflow-wrap:anywhere] line-clamp-2">{plan.title}</span>
+                {plan.location && <span className="mt-0.5 block truncate text-small text-muted-foreground">{plan.location}</span>}
+              </button>)}
+            </div> : <div className="reference-panel p-4">
+              <p className="text-small text-muted-foreground">No upcoming plans yet.</p>
+              <button type="button" onClick={() => onPlan()} className="btn-primary mt-2"><Plus size={17} />Make a plan</button>
+            </div>}
+          </section>,
+
+          stats: <div className="reference-stats">
             <button type="button" className="reference-panel reference-stat" onClick={onVenues}>
               <strong className="reference-stroke">{venues.length}</strong><Bookmark aria-hidden /><span>Saved venues</span>
             </button>
             <button type="button" className="reference-panel reference-stat" onClick={onEvents}>
               <strong>{upcoming.length}</strong><CalendarDays aria-hidden /><span>Upcoming events</span>
             </button>
-          </div>
+          </div>,
 
-          {/* Tap to turn more saves real: opens Create plan (founder, 8 Dec). */}
-          <button type="button" className="reference-panel reference-progress w-full text-left" onClick={() => onPlan()} aria-label={`Turned real: ${visited} of ${venues.length} saved venues visited. Create a plan`}>
+          /* Tap to turn more saves real: opens Create plan (founder, 8 Dec). */
+          progress: <button type="button" className="reference-panel reference-progress w-full text-left" onClick={() => onPlan()} aria-label={`Turned real: ${visited} of ${venues.length} saved venues visited. Create a plan`}>
             <span><strong>{visited}/{venues.length}</strong><span className="reference-progress-title">Turned real</span></span>
             <span className="reference-progress-note">{percentage}% of saved venues visited<ChevronRight size={16} aria-hidden /></span>
             <progress aria-hidden value={visited} max={venues.length || 1} />
-          </button>
+          </button>,
 
-          <section className="reference-recommendations" aria-labelledby="ready-title">
+          ready: <section className="reference-recommendations" aria-labelledby="ready-title">
             <div className="reference-section-heading">
               <h2 id="ready-title"><span className="reference-stroke">Ready</span> when you are</h2>
               <button type="button" onClick={onVenues}>All venues ({venues.length}) <ChevronRight size={15} aria-hidden /></button>
@@ -211,7 +236,8 @@ export function HomeDashboard({
                 <button type="button" onClick={onSave} className="btn-primary mt-2"><Plus size={17} />Save Venues</button>
               </div>
             )}
-          </section>
+          </section>,
+          }[section]}</Fragment>)}
         </>}
     </main>
   );

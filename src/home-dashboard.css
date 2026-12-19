@@ -89,6 +89,11 @@
 .arc-item[data-centre] > span { font-size:12px; color:hsl(var(--primary-text)); }
 /* The whole orange circle can be tapped, not just the icon. */
 .arc-item[data-centre]::after { content:''; position:absolute; inset:-6px; border-radius:50%; }
+/* MD's Settings, tracker 39: a still menu, or one turning round a middle page that stays. */
+.md-arc-item { transition:left .22s ease-out, top .22s ease-out; }
+.md-arc-item[data-current]:not([data-centre]) { color:hsl(var(--primary-text)); font-weight:700; }
+.md-arc-item[data-current]:not([data-centre])::before { content:''; position:absolute; left:50%; width:6px; height:6px; margin-left:-3px; border-radius:50%; background:hsl(var(--primary)); top:calc(37px + 17px); }
+@media (prefers-reduced-motion: reduce) { .md-arc-item { transition:none; } }
 .arc-nav > canvas { left:0; top:-20px; width:100%; height:110px; }
 .arc-nav button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; border-radius:50%; }
 @media(max-width:359px) { .arc-item:not([data-centre]) > span { display:none; } }
