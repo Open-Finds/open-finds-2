@@ -34,3 +34,26 @@ it('moves a week at a time, names the month most of the week is in, and comes ba
   click(/January 2027/);
   expect(days()).toContain('1');
 });
+
+it('a multi-day event has a thin line under its dates, joined across the week and broken at its ends (founder, 20 Dec)', () => {
+  // Fri 18 to Tue 22 Dec 2026: over a weekend, so the row ends on Sunday and starts again on Monday.
+  const trip = ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'];
+  render(<EventCalendar dates={trip} spans={[trip]} selected={null} onSelect={vi.fn()} />);
+  const line = (day: number) => screen.getByRole('button', { name: new RegExp(`^${day}/12/2026`) }).querySelector('[data-trip-line]');
+  expect(line(17)).toBeNull();
+  expect(line(18)).toHaveClass('trip-line-start');
+  expect(line(18)).not.toHaveClass('trip-line-end');
+  expect(line(19)!.className).toBe('trip-line');
+  expect(line(20)).toHaveClass('trip-line-end');
+  expect(line(21)).toHaveClass('trip-line-start');
+  expect(line(22)).toHaveClass('trip-line-end');
+  expect(screen.getAllByRole('button', { name: /part of a multi-day event/ })).toHaveLength(5);
+  // The line stands in for the dot.
+  expect(screen.getByRole('button', { name: /^19\/12\/2026/ }).querySelector('.event-dot')).toBeNull();
+});
+
+it('shows two lines at most on one day', () => {
+  const a = ['2026-12-14', '2026-12-15'], b = ['2026-12-15', '2026-12-16'], c = ['2026-12-15', '2026-12-17'];
+  render(<EventCalendar dates={[...a, ...b, ...c]} spans={[a, b, c]} selected={null} onSelect={vi.fn()} />);
+  expect(screen.getByRole('button', { name: /^15\/12\/2026/ }).querySelectorAll('[data-trip-line]')).toHaveLength(2);
+});

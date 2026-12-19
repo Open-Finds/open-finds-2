@@ -169,3 +169,23 @@ it('one canceled before a date was decided leaves the list 30 days after it was 
   expect(screen.getByText('New idea')).toBeInTheDocument();
   expect(screen.queryByText('Old idea')).toBeNull();
 });
+
+it('the chosen day’s events move up under the calendar on bigger cards, and leave the list below (founder, 20 Dec)', async () => {
+  api.fetchAllPlans.mockResolvedValue([plan('h1', 'Hosted dinner'), { ...plan('h2', 'Snow trip'), date: '2099-12-18', end_date: '2099-12-21' }]);
+  api.fetchInvitedPlanIds.mockResolvedValue([]);
+  const user = userEvent.setup();
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  await screen.findByText('Snow trip');
+  expect(screen.queryByRole('region', { name: 'Events on the chosen day' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: '2099-12-19' }));
+  const chosen = screen.getByRole('region', { name: 'Events on the chosen day' });
+  expect(chosen).toHaveClass('event-chosen-in');
+  // The Home card, not the compact one.
+  expect(within(chosen).getByText('Snow trip').closest('button')).not.toHaveClass('reference-next-compact');
+  expect(screen.getAllByText('Snow trip')).toHaveLength(1);
+  expect(screen.getByText('Hosted dinner').closest('button')).toHaveClass('reference-next-compact');
+  // Chosen again, it goes back to its place.
+  await user.click(screen.getByRole('button', { name: '2020-01-01' }));
+  expect(screen.queryByRole('region', { name: 'Events on the chosen day' })).toBeNull();
+  expect(screen.getByText('Snow trip')).toBeInTheDocument();
+});

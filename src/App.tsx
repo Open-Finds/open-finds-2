@@ -28,6 +28,8 @@ import { MdAskCollection } from './components/MdAskCollection';
 import { MdSideMenu } from './components/MdSideMenu';
 import { MdQuickActions } from './components/MdQuickActions';
 import { quickButtonFace } from './lib/quickButton';
+import { GuestEventBar, OpenInAppPrompt } from './components/EventLinkExtras';
+import { eventFromAppLink } from './lib/openInApp';
 import { Capacitor } from '@capacitor/core';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
@@ -267,6 +269,18 @@ function AppInner() {
     }
   }, [route]);
 
+  // The app opened from an event link's "Open in app" (theunsaved://e/<id>): show that event.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const open = () => nativeShare.takeLink()
+      .then(({ value }) => { const id = eventFromAppLink(value); if (id) navigate(`/plan/${id}`); })
+      // Apps built before this can't take links.
+      .catch(() => {});
+    void open();
+    const listener = nativeShare.addListener('link', () => { void open(); });
+    return () => { void listener.then((l) => l.remove()).catch(() => {}); };
+  }, []);
+
   // Back from Google or Facebook sign-in (which returns to "/"), carry on
   // with the venue page they were on when asked to log in.
   useEffect(() => {
@@ -305,7 +319,10 @@ function AppInner() {
     isEventLink ? <DashboardPage {...mdEvent} key={route.id} id={route.id} />
     : route.name === 'share' ? <SharePage id={route.id} />
     : null;
-  if (planPage && !authLoading && !session) return planPage;
+  // Signed out (e.g. Messenger's own browser): a bar to sign in or go home, and on Android an offer to open the app.
+  if (planPage && !authLoading && !session) return isEventLink
+    ? <GuestEventBar>{planPage}<OpenInAppPrompt planId={route.id} /></GuestEventBar>
+    : planPage;
   if (route.name === 'trip-rsvp') return <TripRsvpPage tripId={route.id} />;
 
   // Trip routes — accessible without auth (share links)
@@ -537,7 +554,7 @@ function AppInner() {
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
     return <Shell {...shellProps}>{isEventLink
-      ? <DashboardPage {...mdEvent} key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
+      ? <><DashboardPage {...mdEvent} key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} /><OpenInAppPrompt planId={route.id} /></>
       : planPage}</Shell>;
   }
 

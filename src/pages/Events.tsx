@@ -219,15 +219,11 @@ export function EventsPage({
   const past = (currentFirst ? every.filter((p) => p.canceled || eventPhase(p, now) === 'past') : [...canceled]).sort((a, b) => Number(isUndecided(a)) - Number(isUndecided(b)) || b.date.localeCompare(a.date));
   const chooseDay = (date: string | null) => {
     setSelectedDate(date);
-    // A day whose events are all past or canceled opens that list.
-    if (date && past.some((p) => coversDay(p, date)) && ![...happening, ...ahead].some((p) => coversDay(p, date))) setPastOpen(true);
   };
-  useEffect(() => {
-    if (!selectedDate) return;
-    // After the month has folded away and the list is in its final place.
-    const t = window.setTimeout(() => listRef.current?.querySelector('[data-chosen]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 60);
-    return () => window.clearTimeout(t);
-  }, [selectedDate]);
+  // The chosen day's events move up, just under the calendar, on bigger cards (founder, 20 Dec).
+  const chosen = selectedDate ? [...upcoming, ...past].filter((p) => coversDay(p, selectedDate)) : [];
+  const chosenIds = new Set(chosen.map((p) => p.id));
+  const notChosen = (p: PlanWithMeta) => !chosenIds.has(p.id);
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
@@ -242,10 +238,10 @@ export function EventsPage({
 
   // Past and canceled events have nothing left to cancel.
   const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id) && (!currentFirst || eventPhase(p, now) !== 'past');
-  const renderPlanCard = (p: PlanWithMeta) => (
-    <div key={p.id} data-date={p.date} data-chosen={selectedDate && coversDay(p, selectedDate) ? '' : undefined} className={`relative scroll-mt-24 ${selectedDate && coversDay(p, selectedDate) ? 'rounded-lg ring-2 ring-ring' : ''}`}>
+  const renderPlanCard = (p: PlanWithMeta, big = false) => (
+    <div key={p.id} data-date={p.date} data-chosen={big ? '' : undefined} className="relative">
       <EventCard
-        compact
+        compact={!big}
         hasAction={canCancel(p)}
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
@@ -294,7 +290,11 @@ export function EventsPage({
     <div className="ux-page">
       <div className="mx-auto w-full">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
-        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).flatMap(datesOf)} selected={selectedDate} onSelect={chooseDay} />
+        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).flatMap(datesOf)}
+          spans={[...upcoming, ...canceled].filter((p) => !isUndecided(p) && !p.canceled).map(datesOf).filter((d) => d.length > 1)} selected={selectedDate} onSelect={chooseDay} />
+        {chosen.length > 0 && <section key={selectedDate} aria-label="Events on the chosen day" className="event-chosen-in mb-6">
+          <div className="listing-grid">{chosen.map((p) => renderPlanCard(p, true))}</div>
+        </section>}
         {selectedDate && ![...upcoming, ...canceled].some((p) => coversDay(p, selectedDate)) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
@@ -312,16 +312,16 @@ export function EventsPage({
               </div>
             ) : (
               <div ref={listRef} className="space-y-6">
-                {happening.length > 0 && (
+                {happening.some(notChosen) && (
                   <section aria-label="Happening now">
                     <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Happening now</h2>
-                    <div className="listing-grid">{happening.map(renderPlanCard)}</div>
+                    <div className="listing-grid">{happening.filter(notChosen).map((p) => renderPlanCard(p))}</div>
                   </section>
                 )}
-                {groupEvents(ahead).map((group) => (
+                {groupEvents(ahead.filter(notChosen)).map((group) => (
                   <section key={group.label} aria-label={group.label}>
                     <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h2>
-                    <div className="listing-grid">{group.events.map(renderPlanCard)}</div>
+                    <div className="listing-grid">{group.events.map((p) => renderPlanCard(p))}</div>
                   </section>
                 ))}
 
@@ -337,14 +337,14 @@ export function EventsPage({
                 )}
 
                 {/* Folded away until asked for (founder, 10 Dec). */}
-                {past.length > 0 && (
+                {past.some(notChosen) && (
                   <section aria-label="Past and canceled">
                     <h2><button type="button" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}
                       className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Past & canceled ({past.length})
+                      Past & canceled ({past.filter(notChosen).length})
                       <ChevronDown size={16} aria-hidden className={`transition-transform ${pastOpen ? 'rotate-180' : ''}`} />
                     </button></h2>
-                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{past.map(renderPlanCard)}</div>}
+                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{past.filter(notChosen).map((p) => renderPlanCard(p))}</div>}
                   </section>
                 )}
               </div>
