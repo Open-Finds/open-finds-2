@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { parseLocalDate } from '../lib/time';
 import {
   fetchPlan,
@@ -49,6 +49,8 @@ import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { QuokkaLoading } from '../components/Quokka';
+import { EventChecklist } from '../components/EventChecklist';
+import { fetchChecklist, saveChecklist, useChecklistOn, type ChecklistItem } from '../lib/eventChecklist';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -126,6 +128,28 @@ export function DashboardPage({
       active = false;
     };
   }, [id, reload]);
+
+  // Settings > Advanced settings > Event checklist (founder, 20 Dec). Not shown until read, so one that couldn't be read is
+  // never overwritten. Signed-in people only: the table's rules need an account.
+  const checklistSetting = useChecklistOn();
+  const wantsChecklist = checklistSetting && !!session;
+  const [checklist, setChecklist] = useState<ChecklistItem[] | null>(null);
+  const [checklistState, setChecklistState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const checklistSaves = useRef(Promise.resolve());
+  // Shown at once and saved one after another, so quick taps never undo each other. A failure shows what is really saved.
+  const changeChecklist = (next: ChecklistItem[] | null): Promise<void> => {
+    setChecklist(next);
+    const saving = checklistSaves.current.then(() => saveChecklist(id, next));
+    checklistSaves.current = saving.catch(() => undefined);
+    return saving.catch(async (cause) => { await fetchChecklist(id).then(setChecklist, () => {}); throw cause; });
+  };
+  useEffect(() => {
+    setChecklist(null); setChecklistState('loading');
+    if (!wantsChecklist) return;
+    let active = true;
+    fetchChecklist(id).then((list) => { if (active) { setChecklist(list); setChecklistState('ready'); } }, () => { if (active) setChecklistState('failed'); });
+    return () => { active = false; };
+  }, [id, wantsChecklist, reload]);
 
   if (loading) {
     return <QuokkaLoading page />;
@@ -246,6 +270,9 @@ export function DashboardPage({
           <h2 className="text-subheading text-foreground">Event info</h2>
           <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
         </section>}
+
+        {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
+        {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
         {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">

@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
+import { ChecklistSetting } from '../components/ChecklistSetting';
 import { AppGuide } from '../components/AppGuide';
 import { ActivitySharing } from '../components/ActivitySharing';
 import type { TipPage } from '../lib/tips';
@@ -369,6 +370,8 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
         )}
 
         <ShareIntoApp />
+
+        <ChecklistSetting />
 
         {/* Logout */}
         <button
