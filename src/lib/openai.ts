@@ -3,6 +3,7 @@ import type { VenueType, SavedVenue, PlanHistoryEntry } from './supabase';
 import { areaOf, findVenueAddress, hasStreetNumber, isAustralianAddress, isGoogleMapsLink, resolveGoogleMapsLink } from './apiKeys';
 import { findSimilarVenues, type KnownVenue } from './venueMatch';
 import { edgeAuthHeaders } from './edgeAuth';
+import { linkHref } from './links';
 import { asProviderError, providerFailure } from './providerErrors';
 import { areaFromLocationTag, fillAddressEvidence, isWrittenAddress, profileBio, type TagLocation } from './venueEvidence';
 
@@ -640,13 +641,16 @@ export function hasSourceAddress(progress: VenueExtractionProgress | undefined, 
 }
 
 export async function extractVenuesFromLink(
-  link: string,
+  rawLink: string,
   options?: {
     verifySeparately: boolean; progress?: VenueExtractionProgress; attemptId?: string;
     /** false: the cheap plain model, no web search. Otherwise (the default) the model with web search. */
     search?: boolean;
   },
 ): Promise<ExtractedVenueItem[]> {
+  // A pasted link may lack "https://" ("google.com/maps/place/…"). The edge
+  // functions only read full URLs, so add it here, once, for every kind of link.
+  const link = linkHref(rawLink) ?? rawLink.trim();
   // One extraction is one attempt: every request it makes carries the same id, so the staging testing
   // allowance counts it once. AI Save passes the id of its dialog; other callers get one per call.
   const attemptId = options?.attemptId ?? crypto.randomUUID();
