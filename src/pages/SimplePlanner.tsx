@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageTitle } from '../components/PageTitle';
 import { ArrowLeftRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronUp, Clock, GripVertical, LocateFixed, Plane, Search, Shuffle, Sun, Trash2, Users, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
-import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES, CATEGORY_LABELS, plannerReducer, distanceKm, randomSaved, savedCandidate, venueKey,
   readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace,
@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DayTabs, MoveDayDialog } from '../components/TripDays';
 import { FindPlacesDialog } from '../components/FindPlacesDialog';
 import { ViewSwitch, VenueSelectItem } from '../components/SavedVenuesControls';
+import { CategoryIcon } from '../components/CategoryChips';
 import { CategoryList, ChoiceButton, FlowCard, FoundPlace, PlaceSearch, StopTime, type PlaceOption } from '../components/PlanFlow';
 import { addDays, dayHeading, MAX_DAYS, planDays } from '../lib/planDays';
 import { allDays, moveToDay, openDay, openDayOf, randomiseDays, setDayCount, setDays, stopTotal } from '../lib/trip';
@@ -39,6 +40,7 @@ import { cn } from '../lib/utils';
 import { MdDistanceBar, type DistanceFrom } from '../components/MdDistanceBar';
 import { formatKm } from '../lib/venueSort';
 import type { PlanPrivacy } from '../lib/mdSettings';
+import { formatTime } from '../lib/time';
 
 /**
  * Create plan, a page that grows one card at a time (founder, 20 Dec 2026). It is built for people who go with the
@@ -471,6 +473,20 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     : !dayWay ? (multi ? `How should we pick day ${day + 1}?` : 'How should we pick your places?')
     : !dayDone ? { random: 'Where from, and what are you in the mood for?', saved: 'Tap your saved venues. They show up below.', own: 'Where is everyone meeting?', free: '' }[dayWay]
     : showNext ? `Nice! Ready for day ${day + 2}?` : !allDone ? 'Almost! One day still needs planning.' : 'Looking good! Add times if you like, then create it.';
+  // The saved list skips redrawing, so it always calls the latest toggle through this.
+  const toggleRef = useRef(toggle); toggleRef.current = toggle;
+  const pickToggle = useMemo(() => (v: PlannerVenue) => toggleRef.current(v), []);
+  // Times stay in order down the day: a stop can't be earlier than the one above it (founder, 20 Dec).
+  const setTime = (i: number, time: string) => {
+    setNotice('');
+    if (time) {
+      const before = stops.slice(0, i).reverse().find((x) => x.timeSet);
+      const after = stops.slice(i + 1).find((x) => x.timeSet);
+      if (before && nightKey(time) < nightKey(before.time)) { setNotice(`${stops[i].name} comes after ${before.name} (${formatTime(before.time)}). Pick a later time, or drag it up first.`); return; }
+      if (after && nightKey(time) > nightKey(after.time)) { setNotice(`${stops[i].name} comes before ${after.name} (${formatTime(after.time)}). Pick an earlier time, or drag it down first.`); return; }
+    }
+    dispatch({ type: 'time', key: venueKey(stops[i]), time });
+  };
   const hideTip = () => { setTipSeen(true); try { localStorage.setItem(TIP_KEY, '1'); } catch { /* optional */ } };
   const listClass = { list: 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card', grid: 'grid grid-cols-2 gap-3 sm:grid-cols-3',
     photo: 'grid grid-cols-3 gap-1 sm:grid-cols-4', large: 'grid grid-cols-1 gap-3 sm:grid-cols-2' }[view];
@@ -506,12 +522,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           <div className="flex items-center justify-between gap-3">
             <span className="text-label">How many days?</span>
             <span className="flex items-center gap-1">
-              <button type="button" className="btn-outline size-11 p-0 text-primary-text" aria-label="One day fewer" disabled={dayCount <= 2} onClick={() => setDayCountChoice((n) => n - 1)}>−</button>
+              <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One day fewer" disabled={dayCount <= 2} onClick={() => setDayCountChoice((n) => n - 1)}>−</button>
               <output className="w-8 text-center text-heading tabular-nums" aria-label="Days">{dayCount}</output>
-              <button type="button" className="btn-outline size-11 p-0 text-primary-text" aria-label="One more day" disabled={dayCount >= MAX_DAYS} onClick={() => setDayCountChoice((n) => n + 1)}>+</button>
+              <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One more day" disabled={dayCount >= MAX_DAYS} onClick={() => setDayCountChoice((n) => n + 1)}>+</button>
             </span>
           </div>
-          <button type="button" className="btn-outline mt-3 w-full text-primary-text" onClick={() => chooseDays(dayCount)}>Plan {dayCount} days</button>
+          <button type="button" className="btn-ai-soft mt-3 w-full" onClick={() => chooseDays(dayCount)}>Plan {dayCount} days</button>
         </div>}
       </FlowCard>}
 
@@ -611,9 +627,9 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
                 const raw = rawById.get(v.id);
                 if (!raw) return null;
                 const elsewhere = otherDay(v);
-                return <VenueSelectItem key={v.id} view={view} venue={elsewhere >= 0 ? { ...raw, address: `On day ${elsewhere + 1}` } : raw} distance={kmTo(v)} canFetch selected={isPicked(v)} onToggle={() => toggle(v)} />;
+                return <PickItem key={v.id} view={view} venue={elsewhere >= 0 ? { ...raw, address: `On day ${elsewhere + 1}` } : raw} distance={kmTo(v)} selected={isPicked(v)} onToggle={pickToggle} item={v} />;
               })}</ul>
-              {listed.length > shown && <button type="button" className="btn-outline mt-3 w-full" onClick={() => setShown((n) => n + PAGE)}>Show more ({listed.length - shown} left)</button>}
+              {listed.length > shown && <button type="button" className="btn-ghost mt-3 w-full text-info" onClick={() => setShown((n) => n + PAGE)}>Show more ({listed.length - shown} left)</button>}
             </>}
           {!editPlanId && <button type="button" className="btn-brand mt-4 w-full" disabled={!stops.length} onClick={() => finishDay()}>
             {stops.length ? `Done: ${stops.length} ${stops.length === 1 ? 'place' : 'places'}` : 'Tap a place first'}</button>}
@@ -634,31 +650,31 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           <div className="mb-2 flex items-baseline justify-between gap-2"><h3 className="text-label">{dayWay === 'own' ? 'Meeting at' : 'Your stops'}</h3><span className="text-small tabular-nums text-muted-foreground">{stops.length}/{MAX_STOPS}</span></div>
           {stops.length > 1 && !tipSeen && <div className="slide-up mb-2 flex items-center gap-2 rounded-lg bg-ai-soft py-1 pl-3 pr-1 text-small text-ai-soft-foreground">
             <span className="flex-1">Hold <GripVertical size={14} className="inline align-text-bottom" aria-label="the grip" /> and drag to change the order. Tap a time under a photo to set it.</span>
-            <button type="button" className="btn-ghost size-11 shrink-0 p-0" aria-label="Hide tip" onClick={hideTip}><X size={16} /></button>
+            <button type="button" className="btn-ghost size-11 shrink-0 p-0 text-info" aria-label="Hide tip" onClick={hideTip}><X size={16} /></button>
           </div>}
           <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-2" aria-label="Itinerary stops">
             {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
               onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })}
-              onTime={(time) => dispatch({ type: 'time', key: venueKey(s), time })} onMoveDay={multi ? () => setMoving(s) : undefined} />)}
+              onTime={(time) => setTime(i, time)} onMoveDay={multi ? () => setMoving(s) : undefined} />)}
           </Reorder.Group>
         </div>}
         {notice && <div className="mt-3 rounded-lg bg-info-soft p-3 text-small text-info">
           <p role="status">{notice}</p>
-          {dayWay === 'random' && notice === shortNotice && <button type="button" className="btn-outline btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
+          {dayWay === 'random' && notice === shortNotice && <button type="button" className="btn-ai-soft btn-sm mt-2" disabled={finding} onClick={searchAnywhere}>Search anywhere</button>}
         </div>}
-        {dayWay === 'random' && dayDone && <button type="button" className="btn-outline mt-3 w-full text-info" disabled={finding} onClick={() => void randomise()}><Shuffle size={17} aria-hidden />Reshuffle</button>}
+        {dayWay === 'random' && dayDone && <button type="button" className="btn-ai-soft mt-3 w-full" disabled={finding} onClick={() => void randomise()}><Shuffle size={17} aria-hidden />Reshuffle</button>}
         {dayWay && dayWay !== 'own' && dayWay !== 'free' && !loadingPlan && stops.length < MAX_STOPS && (dayDone || dayWay === 'saved') && <button type="button" className="btn-ghost mt-2 w-full text-info" onClick={() => setSearchingGoogle(true)}><Search size={17} aria-hidden />Find more places</button>}
         {dayDone && !stops.length && dayWay !== 'own' && <p className="mt-2 rounded-lg border border-dashed border-border p-4 text-small text-muted-foreground">A free day to explore.</p>}
       </section>}
 
       {showNext && <div className="slide-up space-y-1">
-        <button type="button" className="btn-outline w-full text-primary-text" onClick={() => goToDay(day + 1)}>Plan day {day + 2} →</button>
-        {dayWay === 'random' && doneDays.some((x, i) => i > day && !x) && <button type="button" className="btn-ghost w-full text-info" onClick={surpriseRest}>Surprise me for the other days too</button>}
+        <button type="button" className="btn-ai-soft w-full" onClick={() => goToDay(day + 1)}>Plan day {day + 2} →</button>
+        {dayWay === 'random' && doneDays.some((x, i) => i > day && !x) && <button type="button" className="btn-ai-soft w-full" onClick={surpriseRest}>Surprise me for the other days too</button>}
       </div>}
-      {showPending && firstUndone >= 0 && <button type="button" className="slide-up btn-outline w-full text-primary-text" onClick={() => goToDay(firstUndone)}>Day {firstUndone + 1} still needs planning →</button>}
+      {showPending && firstUndone >= 0 && <button type="button" className="slide-up btn-ai-soft w-full" onClick={() => goToDay(firstUndone)}>Day {firstUndone + 1} still needs planning →</button>}
 
       {showFinish && <section aria-label="Finish" className="slide-up rounded-lg border border-border bg-card p-4">
-        {!multi && daysSupported && <button type="button" className="btn-ghost mb-3 w-full border border-dashed border-border text-info" onClick={() => applyDays(2, 1)}>+ Make it a trip: add another day</button>}
+        {!multi && daysSupported && <button type="button" className="btn-ai-soft mb-3 w-full" onClick={() => applyDays(2, 1)}>+ Make it a trip: add another day</button>}
         <label className="block text-label" htmlFor="plan-name">Name your plan <span className="text-small font-normal text-muted-foreground">· optional</span></label>
         <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={suggestedName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
         {startPrivacy && startPrivacy !== 'ask' && !anyOwn && <div className="mt-4 flex items-center justify-between gap-3">
@@ -690,16 +706,27 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
       <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
       <button className="btn-primary" onClick={() => { finished.current = true; onDirty(false); onCancel(); }}>Leave without saving</button>
-      <button className="btn-outline" onClick={() => setLeaving(false)}>Keep editing</button>
+      <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep editing</button>
     </> : <>
       <DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
       <DialogDescription>Keep it to pick up later, or discard it.</DialogDescription></DialogHeader>
       <button className="btn-primary" onClick={onCancel}>Keep and leave</button>
-      <button className="btn-outline" onClick={() => setLeaving(false)}>Keep planning</button>
+      <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep planning</button>
       <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
     </>}</DialogContent></Dialog>
   </main>;
 }
+
+/**
+ * A saved venue to tap. Kept from drawing again while stops are dragged: only its own props matter, so moving a
+ * stop no longer redraws every photo in the list (founder phone test, 20 Dec: dragging got slower down the list).
+ */
+const PickItem = memo(function PickItem({ item, venue, view, distance, selected, onToggle }: {
+  item: PlannerVenue; venue: SavedVenue; view: VenueView; distance: string | null; selected: boolean; onToggle: (v: PlannerVenue) => void;
+}) {
+  return <VenueSelectItem view={view} venue={venue} distance={distance} canFetch selected={selected} onToggle={() => onToggle(item)} />;
+}, (a, b) => a.item === b.item && a.view === b.view && a.distance === b.distance && a.selected === b.selected
+  && a.venue.id === b.venue.id && a.venue.address === b.venue.address);
 
 /** The stop's photo as a rounded square with its time over the bottom; the blue category icon when there's no photo. */
 function StopPhoto({ stop, raw, onTime }: { stop: DraftStop; raw?: SavedVenue; onTime: (time: string) => void }) {
@@ -716,14 +743,16 @@ function StopRow({ stop, raw, index, total, onMove, onRemove, onTime, onMoveDay 
   const controls = useDragControls();
   const reduced = useReducedMotion();
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
-    className="slide-up relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
+    // No entrance animation here: it fought the drag and made moving a stop jumpy (founder phone test, 20 Dec).
+    className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} onTime={onTime} />
     <div className="min-w-0">
       <p className="look-heading line-clamp-2 text-label">{stop.name}</p>
       <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
     </div>
     <div className="-mr-1 flex shrink-0 items-center">
-      {/* The photo shows the kind of place, so the row keeps its room for the name (founder, 20 Dec). */}
+      {/* The blue category icon between the name and the grip (founder, 20 Dec). */}
+      <span className="mr-0.5 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>
       {onMoveDay && <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label={`Move ${stop.name} to another day`} onClick={onMoveDay}><ArrowLeftRight size={17} /></button>}
       <button type="button" data-tip={index === 0 && total > 1 ? 'reorder' : undefined} className="btn-ghost h-11 w-8 cursor-grab touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
         onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}

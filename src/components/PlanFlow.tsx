@@ -98,19 +98,19 @@ export function CategoryList({ counts, available, onChange }: { counts: Record<C
           <span className="truncate text-label">{CATEGORY_LABELS[c]}</span>
           <span className="text-small tabular-nums text-muted-foreground" aria-label={`${available[c]} saved`}>({available[c]})</span></span>
         <span className="flex shrink-0 items-center">
-          <button type="button" className="flex size-11 items-center justify-center rounded-md text-primary-text disabled:opacity-40" aria-label={`Fewer ${CATEGORY_LABELS[c]} stops`} disabled={!counts[c]} onClick={() => onChange(c, -1)}><Minus size={18} /></button>
+          <button type="button" className="flex size-11 items-center justify-center rounded-md text-info disabled:opacity-40" aria-label={`Fewer ${CATEGORY_LABELS[c]} stops`} disabled={!counts[c]} onClick={() => onChange(c, -1)}><Minus size={18} /></button>
           <output className="w-6 text-center text-label tabular-nums" aria-label={`${CATEGORY_LABELS[c]} stops`}>{counts[c]}</output>
-          <button type="button" className="flex size-11 items-center justify-center rounded-md text-primary-text disabled:opacity-40" aria-label={`More ${CATEGORY_LABELS[c]} stops`} disabled={total >= 6 || counts[c] >= available[c]} onClick={() => onChange(c, 1)}><Plus size={18} /></button>
+          <button type="button" className="flex size-11 items-center justify-center rounded-md text-info disabled:opacity-40" aria-label={`More ${CATEGORY_LABELS[c]} stops`} disabled={total >= 6 || counts[c] >= available[c]} onClick={() => onChange(c, 1)}><Plus size={18} /></button>
         </span>
       </li>;
     })}</ul>
   </fieldset>;
 }
 
-/** The stop's time, over the bottom of its photo: "No time" until one is chosen (founder, 20 Dec). Opens the phone's own clock. */
+/** The stop's time, over the bottom of its photo: "Edit time" until one is chosen (founder, 20 Dec). Opens the phone's own clock. */
 export function StopTime({ name, time, set, onChange }: { name: string; time: string; set: boolean; onChange: (time: string) => void }) {
-  return <label className="absolute inset-x-0 bottom-0 flex h-7 cursor-pointer items-center justify-center bg-foreground/80 text-xs font-semibold tabular-nums text-background">
-    {set && time ? formatTime(time) : 'No time'}
+  return <label className="absolute inset-x-0 bottom-0 flex h-7 cursor-pointer items-center justify-center bg-info text-xs font-semibold tabular-nums text-info-foreground">
+    {set && time ? formatTime(time) : 'Edit time'}
     <input type="time" aria-label={`Time for ${name}`} value={set ? time : ''} onChange={(e) => onChange(e.target.value)}
       onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the phone opens its own */ } }}
       className="absolute inset-0 size-full cursor-pointer opacity-0" />
