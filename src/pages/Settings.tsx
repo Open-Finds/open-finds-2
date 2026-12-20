@@ -17,6 +17,7 @@ import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
+import { appVersionLabel } from '../lib/appVersion';
 
 export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onShowTips: (page: TipPage) => void }) {
   const [privacy, setPrivacy] = useState(false);
@@ -403,6 +404,8 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
             </div>
           </DialogContent>
         </Dialog>
+
+        <p className="text-center text-small tabular-nums text-muted-foreground">{appVersionLabel()}</p>
       </div>
       <ScrollHint />
     </div>

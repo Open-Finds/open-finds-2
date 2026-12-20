@@ -2,6 +2,8 @@ apply plugin: 'com.android.application'
 
 // The GitHub run number, or 1 on a laptop.
 def buildNumber = Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "1")
+// The same version the app shows at the bottom of Settings (package.json).
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file("../package.json")).version
 
 android {
     namespace "com.example.openfinds2"
@@ -12,7 +14,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // The build number rises on every GitHub build (the run number), so a new APK can update the one already installed.
         versionCode buildNumber
-        versionName "1.0." + buildNumber
+        versionName appVersion
         manifestPlaceholders = [appLabel: "The Unsaved", authScheme: "theunsaved"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
