@@ -61,6 +61,8 @@ export type AiSaveResult = {
   used_screenshots: boolean;
   /** One entry per venue rated. Missing on rows written before venues were rated one by one. */
   venue_ratings?: VenueRating[] | null;
+  /** The last error code shown in this attempt (src/lib/aiSaveErrors.ts). Missing on rows from before 20 Dec 2026. */
+  error_code?: string | null;
 };
 
 /** What the app sends. Fields left out are left as they are (so a later write cannot clear an earlier thumbs up). */
@@ -222,6 +224,25 @@ export async function recordAiSaveSearch(input: {
     return true;
   } catch (cause) {
     console.warn('[ai-save] search not recorded', cause);
+    return false;
+  }
+}
+
+/**
+ * Notes on the attempt's row the error code the person was shown (see src/lib/aiSaveErrors.ts), so a report of "it
+ * didn't work" can be looked up. The last code wins. Never throws.
+ */
+export async function recordAiSaveError(input: { attemptId: string; code: string }): Promise<boolean> {
+  try {
+    if (!/^[A-Z][A-Z0-9-]{1,31}$/.test(input.code)) return false;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return false;
+    const { error } = await supabase.from('ai_save_results').update({ error_code: input.code })
+      .eq('user_id', session.user.id).eq('attempt_id', input.attemptId);
+    if (error) { console.warn('[ai-save] error code not recorded', error.code ?? error.message); return false; }
+    return true;
+  } catch (cause) {
+    console.warn('[ai-save] error code not recorded', cause);
     return false;
   }
 }

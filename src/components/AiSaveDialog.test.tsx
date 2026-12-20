@@ -12,7 +12,8 @@ const store = vi.hoisted(() => ({ readProgress: vi.fn(), writeProgress: vi.fn() 
 vi.mock('../lib/progressStore', () => store);
 const places = vi.hoisted(() => ({ search: vi.fn() }));
 vi.mock('../lib/apiKeys', async importOriginal => ({ ...(await importOriginal<typeof import('../lib/apiKeys')>()), searchGooglePlaces: places.search }));
-vi.mock('../lib/supabase', () => ({ updateSavedVenue: vi.fn() }));
+const auth = vi.hoisted(() => ({ signOut: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ updateSavedVenue: vi.fn(), signOut: auth.signOut }));
 vi.mock('../lib/openai', () => ({
   UserFacingError: Error,
   NO_CAPTION_MESSAGE: "We couldn't read this post's caption. TikTok, Instagram and Facebook sometimes block us, so try again, or search for the venue below.",
@@ -21,9 +22,10 @@ const results = vi.hoisted(() => ({
   record: vi.fn<(input: import('../lib/aiSaveResults').AiSaveResultInput) => Promise<boolean>>(async () => true),
   start: vi.fn<(input: { attemptId: string; link: string }) => Promise<boolean>>(async () => true),
   search: vi.fn<(input: Parameters<typeof import('../lib/aiSaveResults').recordAiSaveSearch>[0]) => Promise<boolean>>(async () => true),
+  error: vi.fn<(input: { attemptId: string; code: string }) => Promise<boolean>>(async () => true),
 }));
 vi.mock('../lib/aiSaveResults', async original => ({ ...(await original<typeof import('../lib/aiSaveResults')>()),
-  recordAiSaveResult: results.record, recordAiSaveStart: results.start, recordAiSaveSearch: results.search }));
+  recordAiSaveResult: results.record, recordAiSaveStart: results.start, recordAiSaveSearch: results.search, recordAiSaveError: results.error }));
 const attempts = vi.hoisted(() => ({ attemptIdFor: vi.fn<(link: string) => string | undefined>() }));
 // Always a promise, even after vi.resetAllMocks(): undefined means "no attempt id", as when storage is unavailable.
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: async (link: string) => attempts.attemptIdFor(link) }));
@@ -184,7 +186,7 @@ describe('Shared venue actions', () => {
     ['unavailable', 'temporarily unavailable'],
     ['limit', 'reached its limit'],
     ['busy', 'busy with another request'],
-    ['auth', 'sign in again'],
+    ['auth', 'signed out on this phone'],
   ] as const)('words a %s provider problem as a service problem and keeps manual saving open', async (reason, text) => {
     await start({ candidates: [candidate], issue: { stage: 'verify', retryable: true, reason } });
     const alert = screen.getByRole('alert');
@@ -193,6 +195,22 @@ describe('Shared venue actions', () => {
     expect(screen.getByRole('button', { name: 'Retry verification' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Save without verification' })).toBeEnabled();
     expect(screen.getByLabelText('Address')).toHaveValue(venue.address);
+  });
+
+  it('says why a signed-out phone failed, with its code, records the code and offers Sign in again', async () => {
+    attempts.attemptIdFor.mockReturnValue('attempt-1');
+    auth.signOut.mockResolvedValue(undefined);
+    await start({ candidates: [], issue: { stage: 'verify', retryable: true, reason: 'auth' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/signed out on this phone.*\(Code: SIGNED-OUT\)$/);
+    expect(results.error).toHaveBeenCalledWith({ attemptId: 'attempt-1', code: 'SIGNED-OUT' });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('shows a code with every error, and no Sign in again button for other problems', async () => {
+    await start({ candidates: [candidate], issue: { stage: 'verify', retryable: false, reason: 'no_match' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('(Code: NO-MATCH)');
+    expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument();
   });
 
   it('words a provider problem during identification as a service problem, not a missing venue', async () => {

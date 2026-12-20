@@ -6,8 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dial
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { identifySharedVenue, saveSharedVenue, type ExtractedVenueItem, type SharedVenue, type SharedVenueProgress, type SharedVenueResult, type VenueRow } from '../lib/aiSave';
-import { updateSavedVenue, type SavedVenue } from '../lib/supabase';
-import { UserFacingError } from '../lib/openai';
+import { signOut, updateSavedVenue, type SavedVenue } from '../lib/supabase';
+import { NO_CAPTION_MESSAGE, UserFacingError } from '../lib/openai';
+import { codeForMessage, PROVIDER_CODES, withCode, type AiSaveErrorCode } from '../lib/aiSaveErrors';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
 import { hasStreetNumber, searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
@@ -27,7 +28,7 @@ import { shrinkImages } from '../lib/screenshotImages';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
 import { isNoCaption, NO_CAPTION_SHOTS, NOT_FOUND_SHOTS, screenshotTip } from '../lib/screenshotTips';
 import { captionFromShare } from '../lib/openai';
-import { describeLink, foundByFrom, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, type Outcome, type SearchOutcome, type VenueRating } from '../lib/aiSaveResults';
+import { describeLink, foundByFrom, recordAiSaveError, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, type Outcome, type SearchOutcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
 import { TypeTag } from './CategoryChips';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
@@ -38,7 +39,7 @@ import { cn } from '../lib/utils';
 const SCREENSHOT_SITES = new Set(['instagram', 'tiktok', 'facebook']);
 
 const serviceProblem = {
-  auth: 'Please sign in again to use AI Save. You can also enter the details yourself.',
+  auth: "You've been signed out on this phone, maybe because you signed out on another device. Sign in again to use AI Save, or enter the details yourself.",
   busy: 'AI Save is busy with another request. Try again in a moment, or enter the details yourself.',
   duplicate: 'These exact details were already checked. Change something and verify again, or save them as entered.',
   limit: 'AI Save has reached its limit for now. Try again later, or enter the details yourself.',
@@ -97,6 +98,14 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [type, setType] = useState<SavedVenue['type']>('food');
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState<AiSaveErrorCode>();
+  /** Shows an error with its code and records the code on this attempt, so we can look it up (ai_save_results.error_code). */
+  const fail = (text: string, code: AiSaveErrorCode) => {
+    setError(withCode(text, code));
+    setErrorCode(code);
+    const attemptId = progress.current.attemptId;
+    if (attemptId) void Promise.resolve(recordAiSaveError({ attemptId, code })).catch(() => undefined);
+  };
   const [issue, setIssue] = useState<SharedVenueResult['issue']>();
   /** Coordinates of a Google place the user chose from the list or a search. Cleared as soon as the text is edited by hand. */
   const [position, setPosition] = useState<{ lat: number; lon: number }>();
@@ -313,21 +322,25 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       if (!result.issue) return;
       const { stage, cause, retryable, reason, retryAfterSeconds } = result.issue;
       // A service problem is never worded as a verdict on the venue.
-      if (reason === 'testing_limit') setError(typeof retryAfterSeconds === 'number'
+      if (reason === 'testing_limit') fail(typeof retryAfterSeconds === 'number'
         ? `You've reached the testing limit. Try again in ${waitText(retryAfterSeconds)}.`
-        : "You've reached the testing limit. Try again later.");
-      else if (reason && reason in serviceProblem) setError(serviceProblem[reason as keyof typeof serviceProblem]);
-      else if (areaOnly) setError(result.choices?.length ? '' : `This post doesn't name the place, only the area (${areaOnly.area}). Search for it below, or enter the details yourself.`);
-      else if (reason === 'needs_review') setError('We found this from the link but could not confirm it automatically. Check the details, then tap Verify details.');
+        : "You've reached the testing limit. Try again later.", 'TESTING-LIMIT');
+      else if (reason && reason in serviceProblem) fail(serviceProblem[reason as keyof typeof serviceProblem], PROVIDER_CODES[reason as keyof typeof serviceProblem]);
+      else if (areaOnly) {
+        if (result.choices?.length) setError('');
+        else fail(`This post doesn't name the place, only the area (${areaOnly.area}). Search for it below, or enter the details yourself.`, 'AREA-ONLY');
+      }
+      else if (reason === 'needs_review') fail('We found this from the link but could not confirm it automatically. Check the details, then tap Verify details.', 'NEEDS-REVIEW');
       // With choices to show, the Confirm the venue list says what happened; no error line is needed.
       else if (reason === 'ambiguous' || (reason === 'no_match' && result.choices?.length)) setError('');
-      else if (reason === 'no_match') setError('Google Places could not match this exact venue. Search for it below, or save it as entered.');
-      else if (stage === 'lookup') setError('Could not check your saved venues. Try again or enter the details.');
-      else if (stage === 'verify') setError(retryable
-        ? 'Place verification is temporarily unavailable. Try again or enter the details.'
-        : 'Could not verify one exact venue. Check the name and location before saving.');
-      else setError(cause instanceof UserFacingError
-        ? cause.message : 'Could not identify a venue from this link. Try again or enter the details.');
+      else if (reason === 'no_match') fail('Google Places could not match this exact venue. Search for it below, or save it as entered.', 'NO-MATCH');
+      else if (stage === 'lookup') fail('Could not check your saved venues. Try again or enter the details.', 'LOOKUP-FAILED');
+      else if (stage === 'verify') {
+        if (retryable) fail('Place verification is temporarily unavailable. Try again or enter the details.', 'CHECK-DOWN');
+        else fail('Could not verify one exact venue. Check the name and location before saving.', 'NOT-ONE-VENUE');
+      }
+      else if (cause instanceof UserFacingError) fail(cause.message, codeForMessage(cause.message, NO_CAPTION_MESSAGE));
+      else fail('Could not identify a venue from this link. Try again or enter the details.', 'NOT-IDENTIFIED');
     }).finally(() => { shownMs.current ??= Date.now() - openedAt.current; if (active) setBusy(false); });
     return () => { active = false; };
   }, [attempt, link, sharedText, stored]);
@@ -484,7 +497,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setReadingShots(true);
     void shrinkImages(files, MAX_SCREENSHOTS).then(images => {
       if (images.length) setShots({ images, count: files.length });
-      else setError("We couldn't open those pictures. Try other screenshots.");
+      else fail("We couldn't open those pictures. Try other screenshots.", 'PICTURES-FAILED');
     }).finally(() => setReadingShots(false));
   };
 
@@ -529,11 +542,13 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           setPosition(place.lat != null && place.lon != null ? { lat: place.lat, lon: place.lon } : undefined);
         }
       }
-      if (!found.length && automatic === undefined) setError('Google Places found nothing for that search. Try another name, or save it as entered.');
+      if (!found.length && automatic === undefined) fail('Google Places found nothing for that search. Try another name, or save it as entered.', 'SEARCH-NOTHING');
     } catch (cause) {
-      if (automatic === undefined) setError(cause instanceof ProviderUnavailableError && cause.reason in serviceProblem
-        ? serviceProblem[cause.reason as keyof typeof serviceProblem]
-        : 'Place search is temporarily unavailable. Try again, or enter the details yourself.');
+      if (automatic === undefined) {
+        if (cause instanceof ProviderUnavailableError && cause.reason in serviceProblem) {
+          fail(serviceProblem[cause.reason as keyof typeof serviceProblem], PROVIDER_CODES[cause.reason]);
+        } else fail('Place search is temporarily unavailable. Try again, or enter the details yourself.', 'SEARCH-DOWN');
+      }
     } finally {
       setSearching(false);
     }
@@ -560,7 +575,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setEditing(false);
       setIssue(undefined);
     } catch {
-      setError('Could not save this venue. Try again.');
+      fail('Could not save this venue. Try again.', 'SAVE-FAILED');
     } finally {
       setSaving(false);
     }
@@ -587,7 +602,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       setEditing(false);
       setIssue(undefined);
     } catch {
-      setError('Could not save this venue. Try again.');
+      fail('Could not save this venue. Try again.', 'SAVE-FAILED');
     } finally {
       setSaving(false);
     }
@@ -657,7 +672,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       const first = Object.values(done)[0];
       logResult('multiple', { name: first?.name, address: first?.address, count: Object.keys(done).length, savedId: first?.id });
     }
-    if (failed) setError(failed === 1 ? 'One venue could not be saved. Try again.' : `${failed} venues could not be saved. Try again.`);
+    if (failed) fail(failed === 1 ? 'One venue could not be saved. Try again.' : `${failed} venues could not be saved. Try again.`, 'SAVE-FAILED');
     setSaving(false);
   };
 
@@ -704,7 +719,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       onSaved?.();
       logResult('multiple', { name: saved[0].name, address: saved[0].address, count: saved.length, savedId: saved[0].id });
     }
-    if (failed) setError(failed === 1 ? 'One venue could not be saved. Try again.' : `${failed} venues could not be saved. Try again.`);
+    if (failed) fail(failed === 1 ? 'One venue could not be saved. Try again.' : `${failed} venues could not be saved. Try again.`, 'SAVE-FAILED');
     setSaving(false);
   };
 
@@ -798,6 +813,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && errorCode === 'SIGNED-OUT' && <Button variant="outline" onClick={() => { void signOut().catch(() => undefined); }}>Sign in again</Button>}
       {busy && !sharing && <div className="grid gap-2">
         <p role="note" className="flex items-center gap-2 rounded-md bg-muted p-3 text-small"><Info size={16} aria-hidden="true" className="shrink-0 text-info" />You can close this window. AI Save keeps working in the background.</p>
         <p className="text-small text-muted-foreground">While we check the venue, write a message to send with it.</p>

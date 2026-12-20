@@ -58,6 +58,25 @@ function AttemptsSection({ rows }: { rows: AiSaveResult[] }) {
   </section>;
 }
 
+/** The latest attempts that showed an error code (Code: SIGNED-OUT …), newest first, so a report can be looked up. */
+function ErrorCodesSection({ rows }: { rows: AiSaveResult[] }) {
+  const failed = rows.filter(row => row.error_code).slice(0, 30);
+  if (!failed.length) return null;
+  return <section className="grid gap-2">
+    <h3 className="text-heading text-foreground">Error codes shown</h3>
+    <ul className="grid gap-2" aria-label="Attempts that showed an error code">
+      {failed.map(row => <li key={`${row.user_id}:${row.attempt_id}`} className="rounded-lg border border-border bg-card p-3 text-small">
+        <p className="flex flex-wrap items-center gap-2 text-foreground">
+          <span className="font-medium">{row.error_code}</span>
+          <span className="capitalize text-muted-foreground">· {row.platform}</span>
+          <span className="tabular-nums text-muted-foreground">· {new Date(row.updated_at).toLocaleString()}</span>
+        </p>
+        {row.link && <a className="break-all text-info underline" href={row.link} target="_blank" rel="noopener noreferrer">{row.link}</a>}
+      </li>)}
+    </ul>
+  </section>;
+}
+
 /** The admin "AI Save results" tab: the success rate, by site and by how the venue was found, and the 👎 posts to turn into tests. */
 export function AiSaveResultsPanel() {
   const [rows, setRows] = useState<AiSaveResult[]>();
@@ -98,6 +117,7 @@ export function AiSaveResultsPanel() {
         </div>)}
       </div>
       <AttemptsSection rows={rows} />
+      <ErrorCodesSection rows={rows} />
       <TallyTable title="By site and kind of post" groups={summary.byGroup} />
       <TallyTable title="By how the venue was found" groups={summary.byFoundBy} />
       <section className="grid gap-2">
