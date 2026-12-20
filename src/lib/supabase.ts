@@ -183,7 +183,8 @@ export async function signInWithProvider(provider: OAuthProvider) {
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
+  // Only this device: signing out on the computer must not sign the phone out too (20 Dec 2026).
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) throw error;
 }
 
