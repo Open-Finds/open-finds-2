@@ -185,6 +185,28 @@ function extractPlaceId(url: string): string | null {
   }
 }
 
+/**
+ * Google's own number for the place (its "CID"), which every Maps place link carries in its data part
+ * (!1s0x…:0x<cid in hex>), even the phone's share links that have no pin, no place id and no address.
+ */
+function extractCid(url: string): string | null {
+  const hex = url.match(/!1s0x[0-9a-f]+:0x([0-9a-f]{1,16})(?![0-9a-f])/i)?.[1];
+  if (!hex) return null;
+  const cid = BigInt(`0x${hex}`);
+  return cid > 0n ? cid.toString() : null;
+}
+
+/** The CID in a Places result's googleMapsUri (https://maps.google.com/?cid=…). */
+function cidFromMapsUri(uri: string | undefined): string | null {
+  if (!uri) return null;
+  try {
+    const cid = new URL(uri).searchParams.get("cid");
+    return cid && /^\d{1,20}$/.test(cid) ? cid : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Search links append the area: "Malibu Sydney, Surry Hills, NSW" is "Malibu Sydney". */
 function displayName(query: string): string {
   return query.split(",")[0].trim() || query;
@@ -215,6 +237,8 @@ function venueTypeFrom(types: (string | undefined | null)[]): VenueType | null {
 /** A Places result with its Google place id, for exact matching. */
 type Place = {
   id: string | null;
+  /** Google's own number for the place (see extractCid), when Google sent its Maps link. */
+  cid: string | null;
   name: string | null;
   address: string | null;
   lat: number | null;
@@ -236,6 +260,7 @@ type PlacesApiResult = {
   types?: string[];
   primaryType?: string;
   addressComponents?: unknown;
+  googleMapsUri?: string;
 };
 
 /**
@@ -255,7 +280,7 @@ async function searchPlaces(
     headers: {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
-      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.addressComponents",
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.addressComponents,places.googleMapsUri",
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
@@ -265,6 +290,7 @@ async function searchPlaces(
   const places = Array.isArray(data?.places) ? data.places : [];
   return places.map((p: PlacesApiResult): Place => ({
     id: p.id ?? null,
+    cid: cidFromMapsUri(p.googleMapsUri),
     name: p.displayName?.text ?? null,
     address: p.formattedAddress ?? null,
     lat: typeof p.location?.latitude === "number" ? p.location.latitude : null,
@@ -499,6 +525,7 @@ async function verifyPlace(
   let addressFromSource = input.addressFromSource === true;
   let pin: Coord | null = null;
   let placeId: string | null = null;
+  let cid: string | null = null;
   if (input.url) {
     const fullUrl = await expandShortLink(input.url, true);
     if (!isMapsUrl(fullUrl)) return null;
@@ -510,27 +537,29 @@ async function verifyPlace(
       if (Math.abs(pin.lat) > 90 || Math.abs(pin.lng) > 180) return null;
     }
     if (!placeId && !pin) {
-      // Some Maps shares carry no pin and no place id, only "Name, address" in the path (Dorrigo National Park,
-      // Dec 2026). That name and address are checked like a venue's own, so the user still gets a match or choices.
+      // Some Maps shares carry no pin and no place id, only the name (Wilksch Walk) or "Name, address" (Dorrigo National
+      // Park) in the path, Dec 2026. Google is searched for that name: the place whose CID is the link's is the one;
+      // without a CID match, the address written in the link is checked like a venue's own. Otherwise the user chooses.
+      cid = extractCid(fullUrl);
       const written = url.pathname.startsWith("/maps/place/") ? extractPlaceName(fullUrl) : null;
       const [first = "", ...rest] = (written ?? "").split(",").map((part) => part.trim());
       const writtenAddress = rest.filter(Boolean).join(", ");
-      if (!first || !writtenAddress) return null;
+      if (!first || (!writtenAddress && !cid)) return null;
       name = first;
-      address = writtenAddress;
+      address = writtenAddress || undefined;
       addressFromSource = true;
     } else {
       name = extractPlaceName(fullUrl) ?? undefined;
     }
   }
-  if (!name || (!placeId && !pin && !address)) return null;
+  if (!name || (!placeId && !pin && !cid && !address)) return null;
   const expectedName = nameKey(name);
   if (!expectedName) return null;
   const fullStreet = !!address && (!!australianStreetAddress(address) ||
     /^\s*(?:[^,]{0,30},\s*)?\d+[a-z]?(?:[-/]\d+[a-z]?)?\s+[^,]+,\s*\S/i.test(address));
   // A suburb or city is enough to search Google with the name; the match still needs the name and place words to agree.
   const areaOnly = !fullStreet && !!address && addressWords(address).length > 0;
-  if (!placeId && !pin && !fullStreet && !areaOnly) return null;
+  if (!placeId && !pin && !cid && !fullStreet && !areaOnly) return null;
   const query = address ? `${name}, ${address}` : name;
   if (diagnostics) diagnostics.query = query;
   const places = await searchPlaces(query, pin, apiKey, 5, regionFor(address));
@@ -556,6 +585,8 @@ async function verifyPlace(
   const compare = (place: Place): string => {
     if (!validCoords(place)) return "missing_or_invalid_place_data";
     if (placeId) return place.id === placeId ? "match" : "place_id_mismatch";
+    // Google's own number for the place is exact, like a place id. A result without one falls back to the checks below.
+    if (cid && place.cid) return place.cid === cid ? "match" : "cid_mismatch";
     // The locality part of the name must really be in Google's address, or the short name is not enough.
     if (!looseFits(place)) return "name_mismatch";
     if (locality && nameKey(place.name ?? "") !== expectedName && !hasPlaceWords(place.address, locality)) return "name_mismatch";
