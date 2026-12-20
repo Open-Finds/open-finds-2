@@ -20,6 +20,10 @@ export type PlannerVenue = {
 };
 /** `timeSet` false: no time was chosen for this stop, so none is shown (founder, 17 Dec). */
 export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; /** Which day, from 1; set when a plan is saved. */ day?: number; addedFrom: PlannerMode; existingStopId?: string };
+/** How one day of a plan is picked (founder, 20 Dec): Surprise me, from saved venues, no venues needed, or left free. */
+export type DayWay = 'random' | 'saved' | 'own' | 'free';
+/** The Create plan page that grows one card at a time (founder, 20 Dec): what is answered, and each day's way and whether it is finished. */
+export type PlanFlow = { span?: boolean; when?: boolean; ways?: (DayWay | null)[]; done?: boolean[] };
 export type PlannerDraft = {
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
@@ -36,6 +40,7 @@ export type PlannerDraft = {
   eventInfo?: string;
   /** Whether a new event starts public; left out, the database's default. */
   isPublic?: boolean;
+  flow?: PlanFlow;
 };
 export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
 export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
@@ -100,18 +105,21 @@ export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'time') {
-    const stops = d.stops.map((s) => venueKey(s) === a.key ? { ...s, time: a.time } : s);
+    // A time typed on a stop is that stop's own (founder, 20 Dec); clearing it leaves the stop with no time.
+    const stops = d.stops.map((s) => venueKey(s) === a.key ? { ...s, time: a.time || s.time, timeSet: !!a.time } : s);
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'move') {
     const stops = [...d.stops]; const target = a.index + a.delta;
     if (a.index < 0 || a.index >= stops.length || target < 0 || target >= stops.length) return d;
-    [stops[a.index], stops[target]] = [{ ...stops[target], time: stops[a.index].time }, { ...stops[a.index], time: stops[target].time }];
+    // A stop with its own time keeps it; the others take the time of the place they move to.
+    const own = (s: DraftStop, slot: DraftStop) => (s.timeSet ? s : { ...s, time: slot.time });
+    [stops[a.index], stops[target]] = [own(stops[target], stops[a.index]), own(stops[a.index], stops[target])];
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'reorder') {
     if (a.keys.length !== d.stops.length || new Set(a.keys).size !== d.stops.length || a.keys.some((k) => !d.stops.some((s) => venueKey(s) === k))) return d;
-    const stops = a.keys.map((k, i) => ({ ...d.stops.find((s) => venueKey(s) === k)!, time: d.stops[i].time }));
+    const stops = a.keys.map((k, i) => { const s = d.stops.find((x) => venueKey(x) === k)!; return s.timeSet ? s : { ...s, time: d.stops[i].time }; });
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'proposal') {
@@ -166,6 +174,14 @@ export function draftFromStops(d: PlannerDraft, stops: Stop[], known: PlannerVen
     link: s.vibe_link, lat: null, lon: null, tags: [], entityKind: 'venue',
     ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), timeSet: s.time_set !== false, addedFrom: 'saved' })) };
 }
+const WAYS: (DayWay | null)[] = ['random', 'saved', 'own', 'free', null];
+function validFlow(f: unknown): f is PlanFlow {
+  if (!f || typeof f !== 'object') return false;
+  const { span, when, ways, done } = f as PlanFlow;
+  return (span === undefined || typeof span === 'boolean') && (when === undefined || typeof when === 'boolean')
+    && (ways === undefined || (Array.isArray(ways) && ways.every((w) => WAYS.includes(w))))
+    && (done === undefined || (Array.isArray(done) && done.every((x) => typeof x === 'boolean')));
+}
 export function readPlannerDraft(owner: string): PlannerDraft {
   try {
     const d = JSON.parse(localStorage.getItem(`unsaved:planner:${owner}`) ?? 'null') as PlannerDraft | null;
@@ -181,6 +197,7 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
       if (d.days !== undefined && !validDays(d.days, d.day)) { delete d.days; delete d.day; }
       if (d.want !== undefined && !(Number.isInteger(d.want) && d.want >= 1 && d.want <= 6)) delete d.want;
+      if (d.flow !== undefined && !validFlow(d.flow)) delete d.flow;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'
