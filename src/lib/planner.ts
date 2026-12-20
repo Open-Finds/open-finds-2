@@ -112,14 +112,14 @@ export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
   if (a.type === 'move') {
     const stops = [...d.stops]; const target = a.index + a.delta;
     if (a.index < 0 || a.index >= stops.length || target < 0 || target >= stops.length) return d;
-    // A stop with its own time keeps it; the others take the time of the place they move to.
-    const own = (s: DraftStop, slot: DraftStop) => (s.timeSet ? s : { ...s, time: slot.time });
-    [stops[a.index], stops[target]] = [own(stops[target], stops[a.index]), own(stops[a.index], stops[target])];
+    // The times stay where they are and the places swap: 12 pm never ends up after 1 pm (founder, 20 Dec).
+    const into = (s: DraftStop, slot: DraftStop): DraftStop => ({ ...s, time: slot.time, timeSet: slot.timeSet });
+    [stops[a.index], stops[target]] = [into(stops[target], stops[a.index]), into(stops[a.index], stops[target])];
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'reorder') {
     if (a.keys.length !== d.stops.length || new Set(a.keys).size !== d.stops.length || a.keys.some((k) => !d.stops.some((s) => venueKey(s) === k))) return d;
-    const stops = a.keys.map((k, i) => { const s = d.stops.find((x) => venueKey(x) === k)!; return s.timeSet ? s : { ...s, time: d.stops[i].time }; });
+    const stops = a.keys.map((k, i) => ({ ...d.stops.find((x) => venueKey(x) === k)!, time: d.stops[i].time, timeSet: d.stops[i].timeSet }));
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'proposal') {

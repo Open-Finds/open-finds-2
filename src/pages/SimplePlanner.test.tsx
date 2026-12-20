@@ -83,7 +83,7 @@ it('surprise me: pick the kinds, plan the stops, reshuffle, then create with no 
   expect(itinerary().getAllByRole('listitem')).toHaveLength(2);
   expect(itinerary().getByText('Sweet One')).toBeInTheDocument();
   // Each stop says it has no time yet, over its photo.
-  expect(itinerary().getAllByText('No time')).toHaveLength(2);
+  expect(itinerary().getAllByText('Edit time')).toHaveLength(2);
   // The settings fold away, with Back to choose another way.
   expect(screen.queryByRole('button', { name: 'More Food stops' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Back: pick another way' })).toBeInTheDocument();
@@ -197,7 +197,7 @@ it('saved venues: search, collections and categories with counts, the same views
   expect(screen.getByText(/No saved venues match/)).toBeInTheDocument();
 });
 
-it('saved venues: picked ones show below to reorder, each with a time of its own', async () => {
+it('saved venues: picked ones show below to reorder; the times stay in order while the places swap', async () => {
   renderPlanner(); const user = userEvent.setup();
   await begin(user, "I know where I'm going");
   await pick(user, 'Cafe One');
@@ -206,7 +206,11 @@ it('saved venues: picked ones show below to reorder, each with a time of its own
   expect(screen.getByText(/and drag to change the order/)).toBeInTheDocument();
   fireEvent.change(itinerary().getByLabelText('Time for Cafe One'), { target: { value: '19:30' } });
   expect(itinerary().getByText('7:30 PM')).toBeInTheDocument();
-  // Moving a stop keeps its own time.
+  // A later stop can't be earlier than the one above it.
+  fireEvent.change(itinerary().getByLabelText('Time for Food Two'), { target: { value: '18:00' } });
+  expect(screen.getByText(/Food Two comes after Cafe One \(7:30 PM\)/)).toBeInTheDocument();
+  fireEvent.change(itinerary().getByLabelText('Time for Food Two'), { target: { value: '21:00' } });
+  // The times stay where they are and the places swap (founder, 20 Dec).
   screen.getByRole('button', { name: /^Reorder Food Two, stop 2 of 2/ }).focus();
   await user.keyboard('{ArrowUp}');
   await finishSaved(user);
@@ -214,7 +218,7 @@ it('saved venues: picked ones show below to reorder, each with a time of its own
   await create(user);
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent().name).toBe('Saturday');
-  expect(sent().stops.map((s) => [s.name, s.time, s.timeSet])).toEqual([['Food Two', '00:00', false], ['Cafe One', '19:30', true]]);
+  expect(sent().stops.map((s) => [s.name, s.time, s.timeSet])).toEqual([['Food Two', '19:30', true], ['Cafe One', '21:00', true]]);
 });
 
 it('Back returns to the ways of picking and keeps the stops', async () => {
