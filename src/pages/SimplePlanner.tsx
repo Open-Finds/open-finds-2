@@ -170,6 +170,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [opened, setOpened] = useState<'span' | 'when' | null>(null);
   const [few, setFew] = useState(false);
   const [dayCount, setDayCountChoice] = useState(3);
+  // "Make it a trip" opens a day count here, 2 to 28 (founder, 20 Dec: it stopped at 2).
+  const [tripCount, setTripCount] = useState<number | null>(null);
   const [tipSeen, setTipSeen] = useState(() => { try { return !!localStorage.getItem(TIP_KEY); } catch { return false; } });
   // Details: blank means the default (all day, suggested name). Kept with the draft.
   const [details, setDetails] = useState<PlanDetails>(() => {
@@ -528,7 +530,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       </FlowCard>}
 
       {spanDone && whenDone && <section aria-labelledby="day-heading" className="slide-up rounded-lg border border-border bg-card p-4">
-        {multi && <div className="mb-3"><DayTabs days={days} open={day} date={tripDate} onOpen={goToDay} /></div>}
+        {multi && <div className="mb-3 flex items-center gap-2">
+          <div className="min-w-0 flex-1"><DayTabs days={days} open={day} date={tripDate} onOpen={goToDay} /></div>
+          {!editPlanId && days.length < MAX_DAYS && <button type="button" className="btn-outline btn-sm shrink-0 text-info" onClick={() => applyDays(days.length + 1, days.length)}>+ Add a day</button>}
+        </div>}
         <h2 id="day-heading" className="mb-3 text-heading">{multi ? dayHeading(tripDate, day + 1) : editPlanId ? 'Your stops' : 'Your places'}</h2>
 
         {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !dayWay ? <div className="slide-up space-y-2">
@@ -647,7 +652,22 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       {showPending && firstUndone >= 0 && <button type="button" className="slide-up btn-ai-soft w-full" onClick={() => goToDay(firstUndone)}>Day {firstUndone + 1} still needs planning →</button>}
 
       {showFinish && <section aria-label="Finish" className="slide-up rounded-lg border border-border bg-card p-4">
-        {!multi && daysSupported && <button type="button" className="btn-ai-soft mb-3 w-full" onClick={() => applyDays(2, 1)}>+ Make it a trip: add another day</button>}
+        {!multi && daysSupported && (tripCount == null
+          ? <button type="button" className="btn-ai-soft mb-3 w-full" onClick={() => setTripCount(2)}>+ Make it a trip: add more days</button>
+          : <div className="slide-up mb-4 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-label">How many days?</span>
+              <span className="flex items-center gap-1">
+                <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One day fewer" disabled={tripCount <= 2} onClick={() => setTripCount(tripCount - 1)}>−</button>
+                <output className="w-8 text-center text-heading tabular-nums" aria-label="Days">{tripCount}</output>
+                <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One more day" disabled={tripCount >= MAX_DAYS} onClick={() => setTripCount(tripCount + 1)}>+</button>
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <button type="button" className="btn-ai-soft" onClick={() => { applyDays(tripCount, 1); setTripCount(null); }}>Make it {tripCount} days</button>
+              <button type="button" className="btn-ghost text-info" onClick={() => setTripCount(null)}>Cancel</button>
+            </div>
+          </div>)}
         <label className="block text-label" htmlFor="plan-name">Name your plan <span className="text-small font-normal text-muted-foreground">· optional</span></label>
         <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={suggestedName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
         <button type="button" className="btn-primary mt-4 w-full" disabled={busy} onClick={create}><Check size={17} aria-hidden />{busy ? 'Creating…' : 'Create plan'}</button>
