@@ -113,17 +113,20 @@ describe('tracker 21: checklist', () => {
 it('tracker 22: distances from the place entered, then from the previous stop', async () => {
   const user = userEvent.setup();
   render(<SimplePlanner distances onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
-  await user.click(await screen.findByRole('radio', { name: 'Saved venues' }));
-  await screen.findByRole('button', { name: 'Add Near Cafe' });
+  await user.click(await screen.findByRole('button', { name: /^Just one day/ }));
+  await user.click(screen.getByRole('button', { name: /^Decide later/ }));
+  await user.click(screen.getByRole('button', { name: /^I know where I'm going/ }));
+  await screen.findByRole('checkbox', { name: 'Near Cafe' });
   await user.type(screen.getByLabelText('Show distance from'), 'Bankstown{Enter}');
   expect(await screen.findByText('10 m away')).toBeInTheDocument();
   expect(mocks.geocode).not.toHaveBeenCalled();
   mocks.geocode.mockResolvedValue({ lat: -33.8, lon: 151.28 });
   await user.clear(screen.getByLabelText('Show distance from')); await user.type(screen.getByLabelText('Show distance from'), '2095{Enter}');
-  await waitFor(() => expect(within(screen.getByRole('button', { name: 'Add Far Bar' })).getByText('10 m away')).toBeInTheDocument());
-  await user.click(screen.getByRole('button', { name: 'Add Near Cafe' }));
+  const row = (name: string) => within(screen.getByRole('checkbox', { name }).closest('li')!);
+  await waitFor(() => expect(row('Far Bar').getByText('10 m away')).toBeInTheDocument());
+  await user.click(screen.getByRole('checkbox', { name: 'Near Cafe' }));
   await user.click(screen.getByRole('radio', { name: 'Previous stop' }));
-  expect(within(screen.getByRole('button', { name: 'Add Far Bar' })).getByText('28 km away')).toBeInTheDocument();
+  expect(row('Far Bar').getByText('28 km away')).toBeInTheDocument();
 });
 
 it('tracker 23: finds a setting on the page or in MD\'s Settings, and goes to it', async () => {

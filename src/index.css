@@ -434,3 +434,8 @@ input[type='date']::-webkit-calendar-picker-indicator {
   .scrollbar-visible::-webkit-scrollbar-track { background: transparent; }
   .scrollbar-visible::-webkit-scrollbar-thumb { background: hsl(var(--muted-foreground)); border-radius: 9999px; }
 }
+
+/* Create plan: each new card slides up from the bottom into its place (founder, 20 Dec). */
+.slide-up { animation: slide-up 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes slide-up { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .slide-up { animation: none; } }
