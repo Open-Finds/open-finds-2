@@ -563,9 +563,9 @@ it('Make it a trip picks up to 28 days, and + Add a day adds more (founder, 20 D
   const more = screen.getByRole('button', { name: 'One more day' });
   await user.click(more); await user.click(more);
   expect(screen.getByRole('button', { name: 'Make it 4 days' })).toBeInTheDocument();
-  for (let i = 0; i < 30; i++) if (!(more as HTMLButtonElement).disabled) await user.click(more);
+  for (let i = 0; i < 30; i++) fireEvent.click(more);
   expect(screen.getByLabelText('Days')).toHaveTextContent('28');
-  for (let i = 0; i < 24; i++) await user.click(screen.getByRole('button', { name: 'One day fewer' }));
+  for (let i = 0; i < 24; i++) fireEvent.click(screen.getByRole('button', { name: 'One day fewer' }));
   await user.click(screen.getByRole('button', { name: 'Make it 4 days' }));
   expect(within(screen.getByRole('group', { name: 'Days' })).getAllByRole('button')).toHaveLength(4);
   await user.click(screen.getByRole('button', { name: '+ Add a day' }));
