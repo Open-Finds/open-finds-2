@@ -438,7 +438,8 @@ it('one day can become a trip from the last card', async () => {
   await user.click(screen.getByRole('button', { name: /^I know where I'm going/ }));
   await pick(user, 'Cafe One');
   await finishSaved(user);
-  await user.click(screen.getByRole('button', { name: '+ Make it a trip: add another day' }));
+  await user.click(screen.getByRole('button', { name: /Make it a trip/ }));
+  await user.click(screen.getByRole('button', { name: 'Make it 2 days' }));
   expect(screen.getByRole('heading', { name: 'Day 2 · Tue 5 Jan' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /^Surprise me/ })).toBeInTheDocument();
 });
@@ -516,4 +517,23 @@ it('a database without days skips "a day, or a few?"', async () => {
   renderPlanner();
   expect(await screen.findByLabelText('Pick a date')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^A few days/ })).toBeNull();
+});
+
+it('Make it a trip picks up to 28 days, and + Add a day adds more (founder, 20 Dec: it stopped at 2)', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, "I know where I'm going");
+  await pick(user, 'Cafe One');
+  await finishSaved(user);
+  await user.click(screen.getByRole('button', { name: /Make it a trip/ }));
+  const more = screen.getByRole('button', { name: 'One more day' });
+  await user.click(more); await user.click(more);
+  expect(screen.getByRole('button', { name: 'Make it 4 days' })).toBeInTheDocument();
+  for (let i = 0; i < 30; i++) if (!(more as HTMLButtonElement).disabled) await user.click(more);
+  expect(screen.getByLabelText('Days')).toHaveTextContent('28');
+  for (let i = 0; i < 24; i++) await user.click(screen.getByRole('button', { name: 'One day fewer' }));
+  await user.click(screen.getByRole('button', { name: 'Make it 4 days' }));
+  expect(within(screen.getByRole('group', { name: 'Days' })).getAllByRole('button')).toHaveLength(4);
+  await user.click(screen.getByRole('button', { name: '+ Add a day' }));
+  expect(within(screen.getByRole('group', { name: 'Days' })).getAllByRole('button')).toHaveLength(5);
+  expect(screen.getByRole('heading', { name: /^Day 5/ })).toBeInTheDocument();
 });
