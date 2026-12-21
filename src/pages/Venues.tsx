@@ -7,6 +7,8 @@ import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
+import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
+import { groupBranches, groupCardVenue, isBranchGroup, keepPair, keptPairs, pairKey, possibleDuplicates, splitChain, splitChains, type BranchGroup } from '../lib/venueBranches';
 import {
   AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
   SelectButton, VenueSelectItem,
@@ -95,6 +97,13 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
   // The pencil opens the same edit window as the venue page; the bin, the same remove window (founder, 14 Dec).
   const [editVenue, setEditVenue] = useState<SavedVenue | null>(null);
   const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
+  /* ── Branches and duplicates (21 Dec 2026) ──
+     A chain's branches show as one card that opens a window of them; "Not the same chain" and "Keep both" are
+     remembered on this device. */
+  const [branchGroup, setBranchGroup] = useState<BranchGroup<SavedVenue> | null>(null);
+  const [split, setSplit] = useState<Set<string>>(() => splitChains());
+  const [kept, setKept] = useState<Set<string>>(() => keptPairs());
+  const [showDupes, setShowDupes] = useState(false);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   // Choosing several venues for a plan (founder, 17 Dec); null when not choosing. Kept while searching and filtering.
@@ -423,6 +432,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
   const availableDietary = useMemo(() => usedDietary(venues), [venues]);
+  const duplicates = useMemo(() => possibleDuplicates(venues.filter((v) => v.user_id === myId), kept), [venues, myId, kept]);
   const { placed, unplaced } = useMemo(() => sortVenues(filtered, prefs.sort, origin), [filtered, prefs.sort, origin]);
   const distanceOf = (v: SavedVenue) => {
     if (!needsLocation(prefs.sort)) return null;
@@ -483,15 +493,22 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       return { venue: v, distance: distanceOf(v), onOpen: () => setDetail(v), readOnly: !mine,
         onEdit: mine ? () => setEditVenue(v) : undefined, onRemove: mine ? () => setRemoveVenue(v) : undefined };
     };
+    // Only your own venues group; someone else's in a shared collection stay as they are.
+    const items = groupBranches(list, split, (v) => v.user_id === myId);
+    const group = (g: BranchGroup<SavedVenue>) => ({ venue: groupCardVenue(g), distance: distanceOf(g.venues[0]), onOpen: () => setBranchGroup(g) });
+    const key = (item: SavedVenue | BranchGroup<SavedVenue>) => (isBranchGroup(item) ? `chain:${item.key}` : item.id);
     switch (prefs.view) {
       case 'list':
-        return <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{list.map((v) => <VenueRow key={v.id} {...tile(v)} />)}</ul>;
+        return <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{items.map((v) => <VenueRow key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</ul>;
       case 'grid':
-        return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{list.map((v) => <VenueTile key={v.id} {...tile(v)} />)}</div>;
+        return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{items.map((v) => <VenueTile key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</div>;
       case 'photo':
-        return <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6">{list.map((v) => <VenuePhoto key={v.id} {...tile(v)} />)}</div>;
+        return <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6">{items.map((v) => <VenuePhoto key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</div>;
       default:
-        return <div className="listing-grid">{list.map((v) => <SavedVenueCard key={v.id} {...cardProps(v)} />)}</div>;
+        return <div className="listing-grid">{items.map((v) => isBranchGroup(v)
+          ? <SavedVenueCard key={key(v)} venue={groupCardVenue(v)} readOnly isEditing={false} onEditStart={() => {}} onEditEnd={() => {}} onSaved={() => {}}
+            onOpen={() => setBranchGroup(v)} distanceLabel={distanceOf(v.venues[0])} />
+          : <SavedVenueCard key={v.id} {...cardProps(v)} />)}</div>;
     }
   };
 
@@ -568,6 +585,12 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         </div></DialogContent>
       </Dialog>
       <RemoveVenueDialog venue={removeVenue} onOpenChange={(open) => { if (!open) setRemoveVenue(null); }} onRemoved={removedVenue} />
+      <BranchGroupWindow group={branchGroup} distanceOf={distanceOf} onClose={() => setBranchGroup(null)}
+        onOpen={(v) => { setBranchGroup(null); setDetail(v); }}
+        onSplit={(chain) => { setSplit(new Set(splitChain(chain))); setBranchGroup(null); }} />
+      <DuplicatesWindow open={showDupes} pairs={duplicates} onClose={() => setShowDupes(false)}
+        onOpen={(v) => { setShowDupes(false); setDetail(v); }} onRemove={setRemoveVenue}
+        onKeep={(a, b) => setKept(new Set(keepPair(pairKey(a, b))))} />
       <AllCollectionsDialog
         open={allCollectionsOpen}
         onOpenChange={setAllCollectionsOpen}
@@ -885,6 +908,12 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                 <p className="mb-2 flex items-center justify-between text-sm text-muted-foreground">
                   <span className="tabular-nums">{filtered.length} venue{filtered.length === 1 ? '' : 's'}</span>
                   <button onClick={clearFilters} className="font-medium text-info underline-offset-2 hover:underline">Clear filters</button>
+                </p>
+              )}
+              {duplicates.length > 0 && !openCollection && (
+                <p className="mb-3 flex items-center justify-between gap-3 rounded-md bg-info-soft px-3 py-2 text-small text-foreground">
+                  <span className="min-w-0">{duplicates.length === 1 ? '1 venue looks' : `${duplicates.length} venues look`} saved twice.</span>
+                  <button type="button" className="shrink-0 font-medium text-info underline-offset-2 hover:underline" onClick={() => setShowDupes(true)}>Check duplicates</button>
                 </p>
               )}
               {renderVenues(placed)}

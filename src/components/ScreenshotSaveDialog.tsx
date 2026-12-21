@@ -12,6 +12,7 @@ import { findFromScreenshots, MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
 import { insertSavedVenue, updateSavedVenue, type SavedVenue } from '../lib/supabase';
+import { useSamePlaceCheck } from './SamePlaceCheck';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
@@ -226,6 +227,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   const waiting = (single ? [0] : [...ticked]).filter(index => !isSaved(index));
   /** The venue as Quick Share and the planner take it: with the post's link, when there is one. */
   const withLink = (venue: SharedVenue): SharedVenue => ({ ...venue, link: link ?? null });
+  const samePlace = useSamePlaceCheck();
   const saveSelected = async () => {
     setSaving(true);
     setError('');
@@ -237,8 +239,12 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       const { venue } = rows[index];
       try {
         const details = { name: venue.name, address: venue.address, type: venue.type, lat: venue.lat ?? null, lon: venue.lon ?? null };
-        done[index] = saved[index] ? await updateSavedVenue(saved[index].id, details)
-          : await insertSavedVenue({ ...details, link: link ?? null, tags: [] });
+        // A new save asks first when an old save looks like the same place (21 Dec 2026); closing the window skips it.
+        const row = saved[index] ? await updateSavedVenue(saved[index].id, details)
+          : await samePlace.guard({ ...details, verified: details.lat != null && details.lon != null },
+            () => insertSavedVenue({ ...details, link: link ?? null, tags: [] }));
+        if (!row) continue;
+        done[index] = row;
         edits.delete(index);
         wrote = true;
       } catch {
@@ -382,5 +388,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       </>}
       </>}
     </DialogContent>
+    {samePlace.window}
   </Dialog>;
 }

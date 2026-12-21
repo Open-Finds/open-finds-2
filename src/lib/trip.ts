@@ -1,5 +1,6 @@
 import { CATEGORIES, distanceKm, emptyDraft, venueKey, type Category, type DraftStop, type PlannerDraft, type PlannerVenue } from './planner';
 import { MAX_DAYS } from './planDays';
+import { brandKey } from './venueBranches';
 
 /**
  * A plan over several days (founder, 17 Dec: up to 28 days, six stops each, every day with its own mix).
@@ -67,7 +68,9 @@ const spotOf = (v: { lat: number | null; lon: number | null }): Spot | null => (
 export function randomiseDays(d: PlannerDraft, which: number[], pool: PlannerVenue[], random = Math.random): PlannerDraft {
   const days = allDays(d).map((day, i) => (which.includes(i) ? { ...day, stops: day.stops.filter((s) => s.addedFrom !== 'random') } : day));
   const used = new Set(days.flatMap((day) => day.stops.map(venueKey)));
-  const left = new Map(pool.filter((v) => !used.has(venueKey(v))).map((v) => [venueKey(v), v]));
+  // Never two branches of one chain in a plan (21 Dec 2026): a chain in it already, or picked now, takes its others out.
+  const chains = new Set(days.flatMap((day) => day.stops.map(brandKey)).filter(Boolean));
+  const left = new Map(pool.filter((v) => !used.has(venueKey(v)) && !chains.has(brandKey(v))).map((v) => [venueKey(v), v]));
   for (const i of [...which].sort((a, b) => a - b)) {
     const day = days[i]; if (!day) continue;
     const mix = mixTotal(day.counts);
@@ -87,7 +90,12 @@ export function randomiseDays(d: PlannerDraft, which: number[], pool: PlannerVen
     }
     const far = (v: PlannerVenue) => { const s = spotOf(v); return centre && s ? distanceKm(centre, s) : Infinity; };
     const near = fits.map((v) => ({ v, km: far(v), tie: random() })).sort((a, b) => (a.km === b.km ? 0 : a.km - b.km) || a.tie - b.tie).map((x) => x.v);
-    const take = (v: PlannerVenue) => { day.stops = [...day.stops, { ...v, time: d.startTime, addedFrom: 'random' }]; left.delete(venueKey(v)); near.splice(near.indexOf(v), 1); room--; };
+    const take = (v: PlannerVenue) => {
+      day.stops = [...day.stops, { ...v, time: d.startTime, addedFrom: 'random' }]; left.delete(venueKey(v)); near.splice(near.indexOf(v), 1); room--;
+      // Its other branches go too. `near` is nearest first, so the branch taken was the closest one.
+      const chain = brandKey(v);
+      if (chain) for (const other of [...near]) if (brandKey(other) === chain) { left.delete(venueKey(other)); near.splice(near.indexOf(other), 1); }
+    };
     if (mix) for (const c of CATEGORIES) for (let n = need.get(c)!; n > 0 && room > 0; n--) { const v = near.find((x) => x.category === c); if (!v) break; take(v); }
     else while (room > 0 && near.length) {
       // No mix: different kinds of place, from the closest ones.

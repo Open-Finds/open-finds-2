@@ -21,6 +21,7 @@ import { QuickSharePanel } from './QuickSharePanel';
 
 const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
 import { AddToCollection } from './AddToCollection';
+import { useSamePlaceCheck } from './SamePlaceCheck';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 import { CreatePlanButton, type PlanVenues } from './PlanVenuesDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
@@ -90,6 +91,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
+  // "Already saved?": an old save of the same place is updated, kept or saved again, never copied silently (21 Dec 2026).
+  const samePlace = useSamePlaceCheck();
+  const checkedSave = (venue: SharedVenue, saveLink: string) => samePlace.guard(
+    { name: venue.name, address: venue.address, lat: venue.lat, lon: venue.lon, venue_id: venue.knownVenueId ?? null, verified: isVerified(venue) || !!venue.knownVenueId },
+    () => saveSharedVenue(venue, saveLink),
+  );
   const [saved, setSaved] = useState<SavedVenue>();
   const [venue, setVenue] = useState<SharedVenue>();
   const [candidates, setCandidates] = useState<ExtractedVenueItem[]>([]);
@@ -114,7 +121,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   /** The user chose "None of these match": show the details form and the search box instead of the choices. */
   const [manual, setManual] = useState(false);
   /** Which Google place is selected in the Confirm the venue list. */
-  const [choice, setChoice] = useState<number>();
+  /** The Google places ticked in Confirm the venue: one, or several branches to save together (21 Dec 2026). */
+  const [chosen, setChosen] = useState<number[]>([]);
   /** Google places for the Confirm the venue list. Never what the AI read. */
   const [choices, setChoices] = useState<ExtractedVenueItem[]>([]);
   const [sharing, setSharing] = useState(false);
@@ -280,7 +288,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       // Best match first. Preselect it unless the choices are only Google's closest results.
       setChoices(result.choices ?? []);
       const choosable = (result.choices?.length ?? 0) > 0 && (result.issue?.reason === 'ambiguous' || result.issue?.reason === 'no_match');
-      setChoice(choosable && !result.issue?.weak ? 0 : undefined);
+      setChosen(choosable && !result.issue?.weak ? [0] : []);
       // A search box that starts with the name we read, and is empty when we read none. The creator's handle is
       // who posted it, not what it is about, so it is never used to fill the box.
       // A post that names only an area: the search starts from "<area> walk", never the area itself (see areaResult).
@@ -557,7 +565,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
 
   /** Confirm & Save: save the Google place the user picked, with its coordinates, then show the usual actions. */
   const confirmChoice = async () => {
-    const picked = choice === undefined ? undefined : choices[choice];
+    const picked = chosen.length === 1 ? choices[chosen[0]] : undefined;
     if (!picked || picked.lat == null || picked.lon == null || saving) return;
     setSaving(true);
     setError('');
@@ -566,7 +574,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         name: picked.name, address: picked.address, type: picked.type, link, lat: picked.lat, lon: picked.lon, tags: readTags(picked.name, true),
         venueToken: picked.venueToken,
       };
-      const row = await saveSharedVenue(details, link);
+      const row = await checkedSave(details, link);
+      if (!row) return;
       dropDraft();
       setSaved(row);
       onSaved?.();
@@ -591,7 +600,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           name: details.name, address: details.address, type: details.type,
           lat: details.lat ?? null, lon: details.lon ?? null,
         })
-        : await saveSharedVenue(details, details.link ?? link);
+        : await checkedSave(details, details.link ?? link);
+      if (!row) return;
       dropDraft();
       setSaved(row);
       onSaved?.();
@@ -655,7 +665,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     for (const index of [...ticked].sort((a, b) => a - b)) {
       if (done[index]) continue;
       try {
-        done[index] = await saveSharedVenue(rows[index].venue, link);
+        const row = await checkedSave(rows[index].venue, link);
+        if (!row) continue;
+        done[index] = row;
         last = index;
       } catch {
         failed++;
@@ -680,8 +692,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
    * "Save selected": two or more places from the user's own search, saved together (a post naming two branches, 3 Dec 2026).
    * Each is a Google place, so it is saved linked to the shared venue. The screen then shows them as a saved list.
    */
-  const savePicked = async () => {
-    const picked = pickedPlaces.map(index => googlePlaces[index]).filter((place): place is ExtractedVenueItem => !!place);
+  const savePicked = (places: (ExtractedVenueItem | undefined)[] = pickedPlaces.map(index => googlePlaces[index])) => savePlaces(places);
+  const savePlaces = async (places: (ExtractedVenueItem | undefined)[]) => {
+    const picked = places.filter((place): place is ExtractedVenueItem => !!place);
     if (picked.length < 2 || saving) return;
     setSaving(true);
     setError('');
@@ -694,7 +707,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     let last: number | undefined;
     for (const [index, row] of list.entries()) {
       try {
-        done[index] = await saveSharedVenue(row.venue, link);
+        const savedRow = await checkedSave(row.venue, link);
+        if (!savedRow) continue;
+        done[index] = savedRow;
         last = index;
       } catch {
         failed++;
@@ -743,7 +758,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     setPlaceQuery(issue?.areaOnly?.search ?? '');
     setCandidates([]);
     setChoices([]);
-    setChoice(undefined);
+    setChosen([]);
   };
 
   /** Google found places that might be the venue: let the user pick instead of showing an error. */
@@ -890,10 +905,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         <CreatePlanButton disabled={saving || editingRow !== undefined} onPlan={onPlan}
           venues={rowOrder.filter(index => rows[index].venue.address.trim() && (rows[index].verified || savedRows[index])).map(index => rows[index].venue)} />
       </> : choosing ? <>
-        <div role="radiogroup" aria-label="Possible matches" className="grid gap-2">
+        {choices.length > 1 && <p className="text-small text-muted-foreground">Tap to choose. Pick more than one to save several branches.</p>}
+        <div role="group" aria-label="Possible matches" className="grid gap-2">
           {choices.map((candidate, index) => {
-            const selected = choice === index;
-            return <button key={index} type="button" role="radio" aria-checked={selected} onClick={() => setChoice(index)}
+            const selected = chosen.includes(index);
+            return <button key={index} type="button" role="checkbox" aria-checked={selected}
+              onClick={() => setChosen(now => now.includes(index) ? now.filter(i => i !== index) : [...now, index].sort((a, b) => a - b))}
               className={cn('flex w-full items-center rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 selected ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <span className="grid min-w-0 flex-1 gap-0.5">
@@ -905,7 +922,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           })}
         </div>
         <div className="grid gap-2">
-          <Button disabled={choice === undefined || saving} onClick={() => void confirmChoice()}>{saving ? 'Saving…' : 'Confirm & Save'}</Button>
+          {chosen.length > 1
+            ? <Button disabled={saving} onClick={() => void savePlaces(chosen.map(index => choices[index]))}>{saving ? 'Saving…' : `Save selected (${chosen.length})`}</Button>
+            : <Button disabled={!chosen.length || saving} onClick={() => void confirmChoice()}>{saving ? 'Saving…' : 'Confirm & Save'}</Button>}
           <Button variant="outline" disabled={saving} onClick={() => noneMatch()}>None of these match</Button>
         </div>
       </> : editing ? <form className="grid gap-3" onSubmit={event => {
@@ -1011,5 +1030,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </Button>
       </div>}
     </DialogContent>
+    {samePlace.window}
   </Dialog>;
 }
