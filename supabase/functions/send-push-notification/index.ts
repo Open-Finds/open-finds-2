@@ -3,6 +3,7 @@ import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { sendPush } from "../_shared/webpush.ts";
+import { pushGate } from "../_shared/dispatch.ts";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -113,9 +114,15 @@ export async function handleRequest(req: Request): Promise<Response> {
       if (!claim.allowed) continue;
       const { event: _event, ...record } = note;
       void _event;
-      const { error } = await db.from("notifications").insert(record);
+      // RSVPs wait two minutes so several answers become one buzz; the
+      // dispatcher sends them. Everything else goes now unless the person
+      // switched it off, or it is quiet hours (then the dispatcher sends it at 8am).
+      const gate = note.type === "rsvp" ? "later" : await pushGate(db, note.user_id, note.type);
+      const state = note.type === "rsvp" ? {} : { push_state: gate === "now" ? "sent" : gate === "off" ? "off" : "pending" };
+      const { error } = await db.from("notifications").insert({ ...record, ...state });
       if (error) throw error;
       notified++;
+      if (gate !== "now") continue;
       const result = await sendPush(db, [note.user_id], { title: note.title, body: note.body, data: note.data });
       sent += result.sent;
       failed += result.failed;

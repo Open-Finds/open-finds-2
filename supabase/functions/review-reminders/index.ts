@@ -1,6 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serviceClient } from "../_shared/auth.ts";
-import { sendPush } from "../_shared/webpush.ts";
 
 /**
  * "How was it?" — after an event that included a sponsored venue, reminds
@@ -46,10 +45,10 @@ Deno.serve(async (req: Request) => {
     const data = { type: "review_reminder", plan_id: r.plan_id, url: `/#/plan/${r.plan_id}/dashboard` };
 
     const { error: noteError } = await db.from("notifications").insert({ user_id: r.user_id, type: "review_reminder", title, body: text, data });
+    // The notification is queued for the phone; notification-dispatch sends it
+    // within a minute, following the person's switches.
     if (noteError) console.error("[review-reminders] notification insert failed", noteError.message);
-    else notified++;
-    const result = await sendPush(db, [r.user_id], { title, body: text, data });
-    pushed += result.sent;
+    else { notified++; pushed++; }
   }
 
   return new Response(JSON.stringify({ due: rows.length, notified, pushed }), {
