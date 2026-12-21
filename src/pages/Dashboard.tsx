@@ -359,7 +359,7 @@ export function DashboardPage({
           <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
-          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
+          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
           {!canEdit && !plan.canceled && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
 

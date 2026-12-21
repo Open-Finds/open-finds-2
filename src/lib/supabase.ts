@@ -474,6 +474,8 @@ export type Rsvp = {
   created_at: string;
   /** The host's own RSVP, added automatically when the plan is created. */
   is_host?: boolean;
+  /** The date, time or place changed after this guest said yes: ask "Still in?" (20261230120000). */
+  confirm_needed?: boolean;
 };
 
 export type VenueType = 'food' | 'activity' | 'dessert' | 'bar';

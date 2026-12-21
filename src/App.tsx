@@ -24,6 +24,7 @@ import { GuestEventBar, OpenInAppPrompt } from './components/EventLinkExtras';
 import { eventFromAppLink } from './lib/openInApp';
 import { Capacitor } from '@capacitor/core';
 import { startPhonePush } from './lib/phonePush';
+import { fetchNotificationSettings } from './lib/notificationSettings';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
@@ -248,6 +249,8 @@ function AppInner() {
     (async () => {
       if (Capacitor.isNativePlatform()) {
         try { await startPhonePush(); } catch { /* the bell still works */ }
+        // Keeps this phone's copy of the switches fresh for the AI Save screen.
+        void fetchNotificationSettings(session.user.id).catch(() => {});
         return;
       }
       if ('serviceWorker' in navigator) {

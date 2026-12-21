@@ -207,7 +207,9 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     {who(item, DID.event)}
     <div className="mt-3 flex items-center gap-3 rounded-lg bg-muted p-3">
       <CalendarDays size={22} className="shrink-0 text-info" aria-hidden />
-      <div className="min-w-0"><p className="look-heading font-semibold">{item.name}</p><p className="text-small text-muted-foreground">{eventDay(item.event_date)}</p></div>
+      <div className="min-w-0"><p className="look-heading font-semibold">{item.name}</p><p className="text-small text-muted-foreground">{eventDay(item.event_date)}</p>
+        {/* Back on top because the date was set or moved (bump_changed_plan). */}
+        {item.body && <p className="mt-1 inline-flex rounded-full bg-primary-soft px-2 py-0.5 text-small font-semibold text-primary-text">Updated · {item.body}</p>}</div>
     </div>
     {item.can_open && <button type="button" aria-label={`See ${item.name}`} onClick={() => setEventOpen(item)}
       className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">{item.is_own ? 'See the plan' : 'See the plan and ask to join'} <ArrowRight size={16} aria-hidden /></button>}
