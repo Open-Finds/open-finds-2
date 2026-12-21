@@ -23,6 +23,7 @@ import { AndroidShareSheet, PendingAndroidSharePlan } from './components/Android
 import { GuestEventBar, OpenInAppPrompt } from './components/EventLinkExtras';
 import { eventFromAppLink } from './lib/openInApp';
 import { Capacitor } from '@capacitor/core';
+import { startPhonePush } from './lib/phonePush';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
@@ -240,10 +241,15 @@ function AppInner() {
     return () => clearInterval(interval);
   }, [refreshUnread]);
 
-  // Register service worker and subscribe to push on login
+  // Register service worker and subscribe to push on login. The Android app
+  // uses Firebase instead: browser push does not work inside it.
   useEffect(() => {
     if (!session) return;
     (async () => {
+      if (Capacitor.isNativePlatform()) {
+        try { await startPhonePush(); } catch { /* the bell still works */ }
+        return;
+      }
       if ('serviceWorker' in navigator) {
         try {
           await navigator.serviceWorker.register('/sw.js');

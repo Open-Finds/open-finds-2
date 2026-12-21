@@ -183,6 +183,8 @@ export async function signInWithProvider(provider: OAuthProvider) {
 }
 
 export async function signOut() {
+  // This phone stops getting the account's notifications before the session ends.
+  try { await (await import('./phonePush')).stopPhonePush(); } catch { /* signing out matters more */ }
   // Only this device: signing out on the computer must not sign the phone out too (20 Dec 2026).
   const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) throw error;
