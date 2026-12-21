@@ -18,6 +18,6 @@ export const nativeShare = registerPlugin<{
   takeLink(): Promise<{ value?: string }>;
   working(options: { id: string; working: boolean }): Promise<void>;
   background(options: { id: string }): Promise<{ moved: boolean }>;
-  ready(options: { id: string; found: boolean }): Promise<void>;
+  ready(options: { id: string; found: boolean; notify?: boolean }): Promise<void>;
   addListener(event: 'incoming' | 'plan' | 'close' | 'auth' | 'link', listener: () => void): Promise<{ remove(): Promise<void> }>;
 }>('UnsavedShare');

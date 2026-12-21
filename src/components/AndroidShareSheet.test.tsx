@@ -146,7 +146,7 @@ it('passes background search, readiness and the back button between Android and 
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Go behind' })); });
   fireEvent.click(screen.getByRole('button', { name: 'Ready' }));
   expect(mocks.background).toHaveBeenCalledWith({ id: 'first' });
-  expect(mocks.ready).toHaveBeenCalledWith({ id: 'first', found: true });
+  expect(mocks.ready).toHaveBeenCalledWith({ id: 'first', found: true, notify: true });
   await act(async () => mocks.listeners.get('close')?.());
   expect(screen.getByTestId('close-requests')).toHaveTextContent('1');
 });

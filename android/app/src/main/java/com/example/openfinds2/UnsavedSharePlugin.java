@@ -257,7 +257,10 @@ public class UnsavedSharePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             if (getActivity() instanceof ShareActivity activity
                     && activity.getShareId().equals(call.getString("id"))) {
-                AiSaveNotifications.ready(activity, activity.getTaskId(), Boolean.TRUE.equals(call.getBoolean("found", false)));
+                // The AI Save switch in Settings (founder's plan, 20 Dec 2026).
+                if (!Boolean.FALSE.equals(call.getBoolean("notify", true))) {
+                    AiSaveNotifications.ready(activity, activity.getTaskId(), Boolean.TRUE.equals(call.getBoolean("found", false)));
+                }
                 AiSaveService.stop(activity, activity.getShareId());
             }
             call.resolve();

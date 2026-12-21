@@ -91,3 +91,19 @@ it('a guest the host removed is told so plainly, and the phone forgets their ans
   expect(localStorage.getItem('unsaved:my-rsvp:p1')).toBeNull();
   expect(answered).toHaveBeenCalled();
 });
+
+it('after the host moves the date, a guest who said yes is asked "Still in?" and confirms in one tap (20 Dec plan)', async () => {
+  const user = userEvent.setup(); const answered = vi.fn();
+  localStorage.setItem('unsaved:my-rsvp:p1', JSON.stringify({ id: 'r1', key: 'k', name: 'Sam', status: 'in' }));
+  render(<RsvpForm plan={plan} onAnswered={answered} confirmIds={['r1']} />);
+  expect(screen.getByRole('heading', { name: 'The plan changed. Still in, Sam?' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Yes, still in' }));
+  await waitFor(() => expect(mocks.change).toHaveBeenCalledWith('r1', 'k', 'in', undefined));
+  expect(answered).toHaveBeenCalled();
+});
+
+it('someone else needing to confirm does not ask this guest', () => {
+  localStorage.setItem('unsaved:my-rsvp:p1', JSON.stringify({ id: 'r1', key: 'k', name: 'Sam', status: 'in' }));
+  render(<RsvpForm plan={plan} onAnswered={vi.fn()} confirmIds={['r2']} />);
+  expect(screen.getByText("You're in, Sam!")).toBeInTheDocument();
+});
