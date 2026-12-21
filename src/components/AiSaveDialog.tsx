@@ -21,6 +21,7 @@ import { QuickSharePanel } from './QuickSharePanel';
 
 const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
 import { AddToCollection } from './AddToCollection';
+import { useSamePlaceCheck } from './SamePlaceCheck';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 import { CreatePlanButton, type PlanVenues } from './PlanVenuesDialog';
 import { MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
@@ -90,6 +91,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
+  // "Already saved?": an old save of the same place is updated, kept or saved again, never copied silently (21 Dec 2026).
+  const samePlace = useSamePlaceCheck();
+  const checkedSave = (venue: SharedVenue, saveLink: string) => samePlace.guard(
+    { name: venue.name, address: venue.address, lat: venue.lat, lon: venue.lon, venue_id: venue.knownVenueId ?? null, verified: isVerified(venue) || !!venue.knownVenueId },
+    () => saveSharedVenue(venue, saveLink),
+  );
   const [saved, setSaved] = useState<SavedVenue>();
   const [venue, setVenue] = useState<SharedVenue>();
   const [candidates, setCandidates] = useState<ExtractedVenueItem[]>([]);
@@ -566,7 +573,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         name: picked.name, address: picked.address, type: picked.type, link, lat: picked.lat, lon: picked.lon, tags: readTags(picked.name, true),
         venueToken: picked.venueToken,
       };
-      const row = await saveSharedVenue(details, link);
+      const row = await checkedSave(details, link);
+      if (!row) return;
       dropDraft();
       setSaved(row);
       onSaved?.();
@@ -591,7 +599,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           name: details.name, address: details.address, type: details.type,
           lat: details.lat ?? null, lon: details.lon ?? null,
         })
-        : await saveSharedVenue(details, details.link ?? link);
+        : await checkedSave(details, details.link ?? link);
+      if (!row) return;
       dropDraft();
       setSaved(row);
       onSaved?.();
@@ -655,7 +664,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     for (const index of [...ticked].sort((a, b) => a - b)) {
       if (done[index]) continue;
       try {
-        done[index] = await saveSharedVenue(rows[index].venue, link);
+        const row = await checkedSave(rows[index].venue, link);
+        if (!row) continue;
+        done[index] = row;
         last = index;
       } catch {
         failed++;
@@ -694,7 +705,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     let last: number | undefined;
     for (const [index, row] of list.entries()) {
       try {
-        done[index] = await saveSharedVenue(row.venue, link);
+        const savedRow = await checkedSave(row.venue, link);
+        if (!savedRow) continue;
+        done[index] = savedRow;
         last = index;
       } catch {
         failed++;
@@ -1011,5 +1024,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </Button>
       </div>}
     </DialogContent>
+    {samePlace.window}
   </Dialog>;
 }

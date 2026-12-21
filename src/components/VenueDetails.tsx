@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddressCheck } from './AddressCheck';
 import { AlsoLike } from './AlsoLike';
+import { otherBranches } from '../lib/venueBranches';
 import { FriendsRatings } from './FriendsRatings';
 import { PlanIcon } from './PlanIcon';
 import { useActivitySharing } from '../lib/activitySharing';
@@ -99,6 +100,8 @@ export function VenueDetails({
   const place = venue.lat != null && venue.lon != null ? `${venue.lat},${venue.lon}` : `${venue.name}, ${venue.address}`;
   const mapsLink = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: place })}`;
   const area = suburbOf(venue.address);
+  // Other saved branches of this chain, nearest first (founder, 21 Dec 2026). Your own saves only, for now.
+  const branches = useMemo(() => otherBranches(venue, related), [venue, related]);
   const tags = (venue.tags ?? []).filter((t) => !/^favourite$/i.test(t.trim()) && !t.startsWith('category:'));
 
   // Back from a suggestion returns to the venue it was opened from. (Opened as a page, the address does that.)
@@ -284,6 +287,25 @@ export function VenueDetails({
                 </section>
               )}
 
+              {onOpenVenue && branches.length > 0 && (
+                <section aria-labelledby="other-branches" className={`${panel} mt-4 p-4`}>
+                  <h2 id="other-branches" className="text-subheading text-foreground">Other branches</h2>
+                  <p className="text-small text-muted-foreground">You've saved {branches.length === 1 ? 'another branch' : `${branches.length} other branches`} of {venue.name}.</p>
+                  <ul className="mt-2 divide-y divide-border">
+                    {branches.map((b) => (
+                      <li key={b.id}>
+                        <button type="button" onClick={() => openSuggestion(b)} className="flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-body font-medium text-foreground">{b.name}</span>
+                            <span className="block truncate text-small text-muted-foreground">{suburbOf(b.address) || b.address}</span>
+                          </span>
+                          {b.km != null && <span className="shrink-0 text-small tabular-nums text-muted-foreground">{b.km < 1 ? `${Math.round(b.km * 1000)} m` : `${b.km.toFixed(b.km < 10 ? 1 : 0)} km`}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {onOpenVenue && <AlsoLike key={venue.id} venue={venue} saved={related} onOpen={openSuggestion} />}
             </div>
           </div>
