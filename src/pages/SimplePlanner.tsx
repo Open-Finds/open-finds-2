@@ -352,7 +352,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       // Tapped before the phone answered: wait for it (three seconds at most).
       if (!at && quiet.current) { setFinding(true); at = await Promise.race([quiet.current, new Promise<null>((done) => window.setTimeout(() => done(null), 3000))]); setFinding(false); }
     }
-    const picked = randomSaved(draft, near(pool, at));
+    const picked = randomSaved(draft, near(pool, at), Math.random, at);
     finishDay(plannerReducer({ ...draft, mode: 'random' }, { type: 'random', venues: picked }));
     const kept = stops.filter((s) => s.addedFrom !== 'random');
     const short = CATEGORIES.filter((c) => counts[c] > 0 && picked.filter((v) => v.category === c).length + kept.filter((s) => s.category === c).length < counts[c]);
