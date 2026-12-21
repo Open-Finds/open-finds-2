@@ -2,6 +2,7 @@ import type { TravelMode } from './apiKeys';
 import type { SavedVenue, SponsoredVenue, Stop } from './supabase';
 import { validDays, type DayPlan } from './trip';
 import { CATEGORIES, categoryOf, normalizeTags, type Category } from './taxonomy';
+import { chainTaken, oneBranchEach } from './venueBranches';
 export { CATEGORIES, CATEGORY_LABELS, categoryOf } from './taxonomy';
 export type { Category } from './taxonomy';
 export type PlannerMode = 'random' | 'saved' | 'own' | 'picks' | 'ai';
@@ -151,12 +152,17 @@ export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lo
   const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
-export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Math.random): PlannerVenue[] {
+/**
+ * Surprise me. A chain is one choice however many branches are saved, only its branch nearest `centre` can come up,
+ * and a chain already in the plan doesn't come up again (founder, 21 Dec 2026).
+ */
+export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Math.random, centre?: { lat: number; lon: number } | null): PlannerVenue[] {
   const retained = d.stops.filter((s) => s.addedFrom !== 'random');
   const keys = new Set(retained.map(venueKey));
   const seen = new Set<string>();
-  const pool = saved.filter((v) => v.source === 'saved' && !keys.has(venueKey(v))).filter((v) => { const k = venueKey(v); if (seen.has(k)) return false; seen.add(k); return true; });
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const unique = saved.filter((v) => v.source === 'saved' && !keys.has(venueKey(v))).filter((v) => { const k = venueKey(v); if (seen.has(k)) return false; seen.add(k); return true; });
+  for (let i = unique.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [unique[i], unique[j]] = [unique[j], unique[i]]; }
+  const pool = oneBranchEach(unique, centre).filter((v) => !chainTaken(v, retained));
   const wanted = Object.values(d.counts).reduce((sum, n) => sum + n, 0);
   if (!wanted) {
     const varied = [...CATEGORIES.flatMap((c) => pool.find((v) => v.category === c) ?? [])];

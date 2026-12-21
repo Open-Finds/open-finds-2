@@ -17,6 +17,7 @@ import { isOn, useMdSettings } from '../lib/mdSettings';
 import { CollectionChooser } from './MdShareExtras';
 import { MdAddToPlan } from './MdAddToPlan';
 import { MdPlanButton } from './MdPlanButton';
+import { useSamePlaceCheck } from './SamePlaceCheck';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
@@ -239,6 +240,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, onOpe
   const waiting = (single ? [0] : [...ticked]).filter(index => !isSaved(index));
   /** The venue as Quick Share and the planner take it: with the post's link, when there is one. */
   const withLink = (venue: SharedVenue): SharedVenue => ({ ...venue, link: link ?? null });
+  const samePlace = useSamePlaceCheck();
   const saveSelected = async () => {
     setSaving(true);
     setError('');
@@ -251,10 +253,14 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, onOpe
       const { venue } = rows[index];
       try {
         const details = { name: venue.name, address: venue.address, type: venue.type, lat: venue.lat ?? null, lon: venue.lon ?? null };
-        done[index] = saved[index] ? await updateSavedVenue(saved[index].id, details)
-          : await insertSavedVenue({ ...details, link: link ?? null, tags: [] });
+        // A new save asks first when an old save looks like the same place (21 Dec 2026); closing the window skips it.
+        const row = saved[index] ? await updateSavedVenue(saved[index].id, details)
+          : await samePlace.guard({ ...details, verified: details.lat != null && details.lon != null },
+            () => insertSavedVenue({ ...details, link: link ?? null, tags: [] }));
+        if (!row) continue;
+        done[index] = row;
         if (pickCollections && !saved[index]) {
-          const id = done[index].id;
+          const id = row.id;
           const added = await Promise.allSettled(collectionIds.map(collection => addVenueToCollection(collection, id)));
           if (added.some(result => result.status === 'rejected')) missed = true;
         }
@@ -406,5 +412,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, onOpe
       </>}
       </>}
     </DialogContent>
+    {samePlace.window}
   </Dialog>;
 }

@@ -265,8 +265,8 @@ describe('Confirm the venue choices', () => {
     await start({ candidates: choices, choices, issue: noMatch });
     expect(screen.getByText('Confirm the venue')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Kiddo Coffee\s*84-86 Mary St/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /Kiddo Coffee Redfern\s*1 Lawson St/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Kiddo Coffee\s*84-86 Mary St/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Kiddo Coffee Redfern\s*1 Lawson St/ })).not.toBeChecked();
     expect(screen.getByRole('button', { name: 'Confirm & Save' })).toBeEnabled();
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
   });
@@ -274,19 +274,33 @@ describe('Confirm the venue choices', () => {
   it('selects a choice when any part of its card is tapped, not only the circle', async () => {
     await start({ candidates: choices, choices, issue: noMatch });
     fireEvent.click(screen.getByText('1 Lawson St, Redfern NSW 2016'));
-    expect(screen.getByRole('radio', { name: /Kiddo Coffee Redfern/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Kiddo Coffee Redfern/ })).toBeChecked();
+    // A second tap unticks it.
     fireEvent.click(screen.getByText('84-86 Mary St, Surry Hills NSW 2010'));
-    expect(screen.getByRole('radio', { name: /Kiddo Coffee\s*84-86 Mary St/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Kiddo Coffee\s*84-86 Mary St/ })).not.toBeChecked();
   });
 
   it('saves only the chosen place, with its coordinates, after an explicit Confirm & Save', async () => {
     mocks.saveSharedVenue.mockResolvedValue(saved);
     await start({ candidates: choices, choices, issue: noMatch });
-    fireEvent.click(screen.getByRole('radio', { name: /Kiddo Coffee Redfern/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Kiddo Coffee\s*84-86 Mary St/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Kiddo Coffee Redfern/ }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Confirm & Save' })));
     expect(mocks.saveSharedVenue).toHaveBeenCalledOnce();
     expect(mocks.saveSharedVenue.mock.calls[0][0]).toMatchObject({ name: 'Kiddo Coffee Redfern', lat: -33.89, lon: 151.2 });
     expect(screen.getByRole('button', { name: 'Quick Share' })).toBeEnabled();
+  });
+
+  // 21 Dec 2026: Makkee Dessert came up as three branches; the founder wanted two and could pick only one.
+  it('saves two branches picked from the matches together', async () => {
+    mocks.saveSharedVenue.mockImplementation(async (v: { name: string; address: string }) => ({ ...saved, id: v.name, name: v.name, address: v.address }));
+    await start({ candidates: choices, choices, issue: noMatch });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Kiddo Coffee Redfern/ }));
+    expect(screen.queryByRole('button', { name: 'Confirm & Save' })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
+    expect(mocks.saveSharedVenue).toHaveBeenCalledTimes(2);
+    expect(mocks.saveSharedVenue.mock.calls.map(([v]) => v.name)).toEqual(['Kiddo Coffee', 'Kiddo Coffee Redfern']);
+    expect(mocks.saveSharedVenue.mock.calls[1][0]).toMatchObject({ lat: -33.89, lon: 151.2 });
   });
 
   it('preselects nothing when the choices are only the closest results, and says so', async () => {
@@ -304,7 +318,7 @@ describe('Confirm the venue choices', () => {
       await start({ candidates: [start_], choices: [start_], issue: { ...noMatch, weak: true, areaOnly } });
       expect(screen.getByText('Where the walk starts')).toBeInTheDocument();
       expect(screen.getByText(/doesn't name the place, only the area \(Thornleigh\)/)).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: /Walk from Thornleigh Train Station/ })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /Walk from Thornleigh Train Station/ })).not.toBeChecked();
       expect(screen.getByRole('button', { name: 'Confirm & Save' })).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: 'None of these match' }));
       expect(screen.getByLabelText(/search Google Places/)).toHaveValue('Thornleigh walk');
@@ -467,7 +481,7 @@ describe('No Google choices', () => {
   it('does not present the AI-read venue as a Google choice when Google found nothing', async () => {
     await start({ candidates: [{ ...candidate, lat: 5, lon: 6 }], issue: { stage: 'verify', retryable: false, reason: 'no_match' } });
     expect(screen.queryByText('Confirm the venue')).not.toBeInTheDocument();
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Possible matches' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save without verification' })).toBeEnabled();
   });
 });
@@ -978,7 +992,8 @@ describe('Picking up where it stopped, and keeping tags', () => {
     mocks.identifySharedVenue.mockResolvedValueOnce({ candidates: places, choices: places, issue: { stage: 'verify', retryable: false, reason: 'no_match' } });
     const given = { candidates: [{ ...candidate, tags: ['pizza', 'vegan'] }] };
     await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} initialProgress={given} />));
-    fireEvent.click(screen.getByRole('radio'));
+    // Ticked already when it's the best match; tapping again would untick it.
+    if (screen.getByRole('checkbox').getAttribute('aria-checked') !== 'true') fireEvent.click(screen.getByRole('checkbox'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Confirm & Save' })));
     expect(mocks.saveSharedVenue.mock.calls[0][0]).toMatchObject({ name: 'Real Cafe', tags: ['pizza', 'vegan'] });
   });
@@ -1082,7 +1097,8 @@ describe('Linking saves to the shared venue', () => {
     mocks.saveSharedVenue.mockResolvedValue(saved);
     const choices = [{ ...google, order: 1 }];
     await start({ candidates: choices, choices, issue: { stage: 'verify', retryable: false, reason: 'no_match' } });
-    fireEvent.click(screen.getByRole('radio'));
+    // Ticked already when it's the best match; tapping again would untick it.
+    if (screen.getByRole('checkbox').getAttribute('aria-checked') !== 'true') fireEvent.click(screen.getByRole('checkbox'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Confirm & Save' })));
     expect(mocks.saveSharedVenue.mock.calls[0][0]).toMatchObject({ name: 'Real Cafe', venueToken: 'stamp-real' });
   });
@@ -1201,7 +1217,8 @@ describe('tracking the success rate', () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, id: 'saved-5', name: 'Ocean Royale' });
     const choices = [{ ...found, order: 1, tags: [] }];
     await start({ candidates: choices, choices, issue: { stage: 'verify', retryable: false, reason: 'ambiguous' } });
-    fireEvent.click(screen.getByRole('radio'));
+    // Ticked already when it's the best match; tapping again would untick it.
+    if (screen.getByRole('checkbox').getAttribute('aria-checked') !== 'true') fireEvent.click(screen.getByRole('checkbox'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Confirm & Save' })));
     expect(last()).toMatchObject({ outcome: 'chosen', savedVenueId: 'saved-5', usedNoneOfThese: false });
   });

@@ -5,7 +5,7 @@ import type { Plan, Stop } from '../lib/supabase';
 const data = vi.hoisted(() => ({
   fetchAllPlans: vi.fn(), fetchStops: vi.fn(), insertStop: vi.fn(), updateStop: vi.fn(), deleteStop: vi.fn(),
   createPlan: vi.fn(), createStops: vi.fn(), fetchCollections: vi.fn(), addVenueToCollection: vi.fn(), fetchVenueCollectionIds: vi.fn(),
-  insertSavedVenue: vi.fn(), read: vi.fn(), send: vi.fn(), identify: vi.fn(), saveShared: vi.fn(),
+  insertSavedVenue: vi.fn(), fetchSavedVenues: vi.fn(async () => []), read: vi.fn(), send: vi.fn(), identify: vi.fn(), saveShared: vi.fn(),
 }));
 vi.mock('../lib/supabase', async original => ({ ...(await original<typeof import('../lib/supabase')>()), ...data }));
 vi.mock('../lib/aiSaveScreenshots', async original => ({ ...(await original<object>()), findFromScreenshots: data.read }));
