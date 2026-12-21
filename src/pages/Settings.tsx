@@ -4,6 +4,8 @@ import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Build
 import { stagingSupabase } from '../lib/publicRecommendation.js';
 import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { Capacitor } from '@capacitor/core';
+import { startPhonePush } from '../lib/phonePush';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
@@ -183,7 +185,7 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
 
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
           <button className="ux-next flow-box w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>
-          <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>
+          <button className="ux-next flow-box w-full text-left" onClick={async () => { if (Capacitor.isNativePlatform()) { try { const state = await startPhonePush(); setPermissionStatus(state === 'on' ? 'Phone notifications are on.' : state === 'denied' ? 'Notifications are off for The Unsaved. Turn them on in your phone\'s Settings, under Apps.' : 'Phone notifications are not available on this phone.'); } catch { setPermissionStatus('Phone notifications could not be turned on. Try again later.'); } return; } try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">{Capacitor.isNativePlatform() ? 'Turn on phone notifications' : 'Enable browser notifications'}</span><ChevronRight size={17} /></button>
           <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const permission = await navigator.permissions.query({ name: 'geolocation' }); setPermissionStatus(`Location permission: ${permission.state}. The planner asks only when you choose current location.`); } catch { setPermissionStatus('Location permissions are managed by your browser. The planner can always use a typed postcode.'); } }}><SunMoon size={19} /><span className="flex-1 text-label">Location permissions</span><ChevronRight size={17} /></button>
           {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
         </section>
