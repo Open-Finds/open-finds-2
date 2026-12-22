@@ -469,7 +469,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
 
   /** The venues already known are not what the post is about: ask the AI, as for a post never saved before. */
   const searchWithAi = () => {
-    progress.current = { ...progress.current, known: undefined, skipKnown: true };
+    progress.current = { ...progress.current, known: undefined, skipKnown: true, branchRows: undefined, branchesChecked: undefined };
     setKnown(false);
     setRows(undefined);
     setVenue(undefined);

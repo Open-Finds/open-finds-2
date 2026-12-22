@@ -924,6 +924,27 @@ describe('venues already known are reused before any AI (2 Dec 2026)', () => {
     expect(mocks.extract).not.toHaveBeenCalled();
   });
 
+  // Makkee Dessert Bar (22 Dec 2026): the caption named Burwood and the city, AI Save offered only the Burwood it knew.
+  it('adds the other branch the caption names to a venue known from its @account', async () => {
+    mocks.known.mockResolvedValue({ mine: [], venues: [] });
+    mocks.caption.mockResolvedValue(['makkee.dessertbar']);
+    mocks.byAccount.mockResolvedValue([{ id: 'venue-burwood', name: 'Makkee Dessert Bar Burwood', address: '1 Burwood Rd, Burwood NSW 2134',
+      suburb: 'Burwood', lat: -33.877, lon: 151.104, category: 'dessert', handle: 'makkee.dessertbar' }]);
+    mocks.search.mockResolvedValue([
+      { name: 'Makkee Dessert Bar Burwood', address: '1 Burwood Rd, Burwood NSW 2134', lat: -33.877, lon: 151.104 },
+      { name: 'Makkee Dessert Bar Haymarket', address: '9 Dixon St, Haymarket NSW 2000', lat: -33.879, lon: 151.204, venueToken: 'tok-city' },
+    ]);
+    const progress = { identification: { sharedText: 'Mango sago 🥭\n📍 Burwood & City' } };
+    const result = await identifySharedVenue(link, progress);
+    expect(result.rows?.map(row => row.venue.name)).toEqual(['Makkee Dessert Bar Burwood', 'Makkee Dessert Bar Haymarket']);
+    expect(result.rows?.[0].venue.knownVenueId).toBe('venue-burwood');
+    expect(mocks.extract).not.toHaveBeenCalled();
+    // A reopened screen shows the same list with no new search.
+    mocks.search.mockClear();
+    expect((await identifySharedVenue(link, progress)).rows).toHaveLength(2);
+    expect(mocks.search).not.toHaveBeenCalled();
+  });
+
   it('asks the AI as before for a post and accounts it has never seen', async () => {
     mocks.known.mockResolvedValue({ mine: [], venues: [] });
     mocks.caption.mockResolvedValue(['sydneyfoodie']);
