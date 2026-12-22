@@ -85,6 +85,8 @@ export type DraftAction = { type: 'patch'; patch: Partial<Omit<PlannerDraft, 'st
   | { type: 'time'; key: string; time: string } | { type: 'move'; index: number; delta: number }
   | { type: 'count'; category: Category; delta: number } | { type: 'random'; venues: PlannerVenue[] }
   | { type: 'reorder'; keys: string[] } | { type: 'proposal'; venues: PlannerVenue[]; replace: boolean }
+  /** A place from Google, once its full address and position are known: found by its key, on whichever day it is. */
+  | { type: 'located'; key: string; name: string; address: string; lat: number | null; lon: number | null }
   | { type: 'reset'; draft?: PlannerDraft };
 export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
   if (a.type === 'reset') return a.draft ?? emptyDraft();
@@ -100,6 +102,12 @@ export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
   if (a.type === 'add') {
     if (d.stops.length >= 6 || d.stops.some((v) => venueKey(v) === venueKey(a.venue))) return d;
     return { ...next, stops: [...d.stops, { ...a.venue, time: minutesAfter(d.startTime, d.stops.length * 90), addedFrom: d.mode }] };
+  }
+  if (a.type === 'located') {
+    const place = { name: a.name, address: a.address, lat: a.lat, lon: a.lon };
+    const fill = (list: DraftStop[]) => list.some((s) => venueKey(s) !== a.key && venueKey(s) === venueKey(place)) ? list
+      : list.map((s) => venueKey(s) === a.key ? { ...s, ...place } : s);
+    return { ...next, stops: fill(d.stops), days: d.days?.map((x) => ({ ...x, stops: fill(x.stops) })) };
   }
   if (a.type === 'remove') {
     const stops = d.stops.filter((s) => venueKey(s) !== a.key);

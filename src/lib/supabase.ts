@@ -1867,12 +1867,6 @@ export async function upsertProfile(displayName: string, username?: string): Pro
   if (error) throw error;
 }
 
-/** The quokka tips this person has seen, kept with their sign-in (like the profile photo) so another phone knows too. */
-export async function saveSeenTips(tips: string[]): Promise<void> {
-  const { error } = await supabase.auth.updateUser({ data: { tips_seen: tips } });
-  if (error) throw error;
-}
-
 export async function checkUsernameAvailable(username: string): Promise<boolean> {
   const { data: { session } } = await supabase.auth.getSession();
   const taken = await searchUserByUsername(username);

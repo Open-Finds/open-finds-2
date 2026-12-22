@@ -174,7 +174,7 @@ function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) 
   };
 
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  return <nav className="arc-nav" aria-label="Primary" data-tip="swipe-menu"
+  return <nav className="arc-nav" aria-label="Primary"
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
     onMouseDown={(event) => event.preventDefault()}
@@ -209,7 +209,7 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
-      <nav aria-label="Desktop primary" data-tip="swipe-menu" className="space-y-2">{[...tabs, ...extras].map(({ id, label, Icon }) => {
+      <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, ...extras].map(({ id, label, Icon }) => {
         const current = isCurrent(id);
         return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
           className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;

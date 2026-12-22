@@ -71,7 +71,7 @@ export function StopCard({
       <StopPhoto url={stop.photo_url} number={index + 1} />
       <div className="min-w-0">
         {!untimed && <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(stop.time)}</p>}
-        <h3 className="truncate text-label text-foreground">{stop.name}</h3>
+        <h3 className="line-clamp-2 text-label text-foreground [overflow-wrap:anywhere]">{stop.name}</h3>
         {stop.address && <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>}
         <CheckItOut link={stop.vibe_link} variant="pill" className="mt-1.5" />
       </div>

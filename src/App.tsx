@@ -29,8 +29,6 @@ import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
-import { QuokkaTips } from './components/QuokkaTips';
-import type { TipPage } from './lib/tips';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp } from './lib/supabase';
 import { ProfileButton } from './components/ProfileButton';
@@ -159,8 +157,6 @@ function AppInner() {
   }, [session, incomingShare]);
   useEffect(() => { if (view !== 'venues') setOpenSave(false); }, [view]);
 
-  /** Settings → How the app works → Show me: the page whose tips play again. */
-  const [replayTips, setReplayTips] = useState<TipPage | null>(null);
 
   // Fetch unread notification count
   const refreshUnread = useCallback(async () => {
@@ -400,13 +396,6 @@ function AppInner() {
     openDashboard(planId);
   };
 
-  // Whose quokka tips can show: the page on screen.
-  const tipPage: TipPage | null = quickFind ? 'quickfind'
-    : editPlanId ? 'planner'
-    : showNotifications || route.name === 'venue-page' || route.name === 'admin' || (planPage && !isEventLink) ? null
-    : isEventLink || dashboardId ? 'event'
-    : view === 'discover' ? 'planner' : view;
-
   const shellProps = {
     view,
     onChangeView: switchView,
@@ -417,8 +406,6 @@ function AppInner() {
     onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
     quickFindOpen: quickFind,
     guard: <>
-      <QuokkaTips user={session.user} page={tipPage} paused={!!incomingShare || !!openAiSave || pendingView !== null}
-        replayPage={replayTips} onReplayed={() => setReplayTips(null)} />
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
@@ -531,7 +518,7 @@ function AppInner() {
           <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
-            onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />
+            onOpenPage={(page) => { if (page === 'quickfind') setQuickFind(true); else switchView(page); }} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}
