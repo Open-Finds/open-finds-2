@@ -49,7 +49,7 @@ export function EventCalendar({ dates, spans = [], selected, onSelect }: {
 
   return <section className="mb-5 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
     <div className="mb-1 flex items-center justify-between gap-1">
-      <h2 className="min-w-0"><button type="button" data-tip="month" className="flex min-h-11 items-center gap-1.5 rounded-md px-1 text-subheading" aria-expanded={open} onClick={toggle}>
+      <h2 className="min-w-0"><button type="button" className="flex min-h-11 items-center gap-1.5 rounded-md px-1 text-subheading" aria-expanded={open} onClick={toggle}>
         {month.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
         <ChevronDown size={18} aria-hidden className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
         <span className="sr-only">{open ? ', show one week' : ', show the whole month'}</span>

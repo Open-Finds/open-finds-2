@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
   fetchSavedVenues: vi.fn(), updateSavedVenue: vi.fn(), copyVenueToLibrary: vi.fn(), fetchFriendsRatings: vi.fn(), fetchSuggestedVenues: vi.fn(),
   createMemory: vi.fn(), fetchMyMemories: vi.fn(), fetchMemory: vi.fn(), addMemoryPhotos: vi.fn(), addMemoryPlace: vi.fn(), removeMemoryItem: vi.fn(), setMemoryPeople: vi.fn(), updateMemory: vi.fn(), leaveMemory: vi.fn(), saveBio: vi.fn(),
   fetchFriendEvent: vi.fn(), askToJoin: vi.fn(), insertSavedVenue: vi.fn(), deleteFriendPost: vi.fn(), reportFriendPost: vi.fn(),
-  setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(), saveSeenTips: vi.fn(),
+  setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(),
 }));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
 vi.mock('../lib/postPhotos', () => ({ PHOTOS_AT_ONCE: 20, isVideo: (name: string) => /\.mp4$/.test(name), ...photos }));
@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   localStorage.clear(); resetCacheForTests(); resetActivitySharing();
   [...Object.values(api), ...Object.values(photos), ...Object.values(lookup)].forEach((f) => f.mockReset());
-  api.saveSeenTips.mockResolvedValue(undefined); photos.removePostPhotos.mockResolvedValue(undefined); photos.uploadPostPhotos.mockResolvedValue([]);
+  photos.removePostPhotos.mockResolvedValue(undefined); photos.uploadPostPhotos.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([friend()]);
   api.fetchDiscoverFeed.mockResolvedValue([item()]); api.fetchMyMemories.mockResolvedValue([]); photos.postPhotoLinks.mockImplementation(async (names: string[]) => names.map((n) => `https://x.example/${n}`));
   api.fetchActivitySharing.mockResolvedValue(true);

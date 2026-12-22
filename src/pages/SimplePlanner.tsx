@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageTitle } from '../components/PageTitle';
-import { ArrowLeftRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronUp, Clock, GripVertical, LocateFixed, Plane, Search, Shuffle, Sun, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronUp, Clock, GripVertical, LocateFixed, MapPin, Plane, Search, Shuffle, Sun, Trash2, X } from 'lucide-react';
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion';
 import { fetchSavedVenues, fetchCollectionVenueIds, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -12,7 +12,7 @@ import { CATEGORIES, CATEGORY_LABELS, plannerReducer, randomSaved, savedCandidat
 import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { matchesVenueSearch } from '../lib/venueSearch';
-import { geocodeAddress } from '../lib/apiKeys';
+import { fetchPickedPlace, geocodeAddress, suggestAddresses, type AddressSuggestion } from '../lib/apiKeys';
 import { estimateSeconds } from '../lib/travel';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { locateFromSaves, suburbsOf } from '../lib/suburbs';
@@ -44,7 +44,8 @@ import { formatTime } from '../lib/time';
  * flow: one question at a time, each answer folding into a line with an arrow to open it again.
  *   1. Out for a day, or a few?  2. When? (the phone's own calendar, or decide later)
  *   3. For each day: Surprise me (from where, how far, what kinds) / I know where I'm going (saved venues, with
- *      search, collections, categories and views) / No venues needed (a place name or address), or leave it free.
+ *      search, collections, categories and views) / Search on Maps (any place or address), or leave it free.
+ *      Picking a place is enough: there is no Done button (founder, 22 Dec).
  * Each stop has its own time box over its photo, "No time" until set, and is dragged by its grip to reorder.
  * The quokka says what comes next, and a strip at the top keeps the date, day and stops in sight.
  * Create plan saves straight away and opens the itinerary page (founder, 8 Dec).
@@ -60,7 +61,6 @@ function readStart(owner: string): { place: string; minutes: number; located?: b
   try { const v = JSON.parse(localStorage.getItem(startKey(owner)) ?? 'null'); if (v && typeof v.place === 'string' && Number.isInteger(v.minutes)) return v; } catch { /* none */ }
   return { place: '', minutes: 30 };
 }
-const TIP_KEY = 'unsaved:reorder-tip-seen';
 
 /** A day's way of picking and whether it is finished, kept with the draft so a kept plan reopens where it was. */
 function withDay(d: PlannerDraft, i: number, p: { way?: DayWay | null; done?: boolean }): PlannerDraft {
@@ -172,7 +172,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [dayCount, setDayCountChoice] = useState(3);
   // "Make it a trip" opens a day count here, 2 to 28 (founder, 20 Dec: it stopped at 2).
   const [tripCount, setTripCount] = useState<number | null>(null);
-  const [tipSeen, setTipSeen] = useState(() => { try { return !!localStorage.getItem(TIP_KEY); } catch { return false; } });
   // Details: blank means the default (all day, suggested name). Kept with the draft.
   const [details, setDetails] = useState<PlanDetails>(() => {
     const start = draft.details ?? { ...emptyDetails(), name: draft.name };
@@ -190,7 +189,8 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const total = stopTotal(days);
   const flow: PlanFlow = draft.flow ?? {};
   const ways = days.map((_, i) => flow.ways?.[i] ?? null);
-  const doneDays = days.map((_, i) => !!flow.done?.[i]);
+  // Choosing places yourself needs no Done button: one place is enough to go on (founder, 22 Dec).
+  const doneDays = days.map((x, i) => !!flow.done?.[i] || ((ways[i] === 'saved' || ways[i] === 'own') && x.stops.length > 0));
   const dayWay = ways[day];
   const dayDone = doneDays[day];
   const allDone = doneDays.every(Boolean);
@@ -200,7 +200,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const dateChosen = !!details.date && details.date !== NO_DATE;
   const tripDate = dateChosen ? details.date : null;
   // A day's settings are open until it is finished, then fold into one line.
-  const [panel, setPanel] = useState(() => !editPlanId && !dayDone);
+  const [panel, setPanel] = useState(() => !editPlanId && !flow.done?.[day]);
 
   const resize = (d: PlannerDraft, n: number): PlannerDraft => {
     let next = setDayCount(d, n);
@@ -311,11 +311,20 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     else if (stops.length >= MAX_STOPS) setNotice(`Six stops is the most for one ${multi ? 'day' : 'plan'}. Remove one to add another.`);
     else dispatch({ type: 'add', venue: { ...v } });
   };
-  const addPlace = (v: PlannerVenue) => {
+  const addPlace = (v: PlannerVenue): boolean => {
     setNotice(''); setMeetQuery('');
-    if (isPicked(v)) { setNotice('That place is already in your plan.'); return; }
-    if (stops.length >= MAX_STOPS) { setNotice('Six stops is the most for one day.'); return; }
+    if (isPicked(v)) { setNotice('That place is already in your plan.'); return false; }
+    if (stops.length >= MAX_STOPS) { setNotice('Six stops is the most for one day.'); return false; }
     dispatch({ type: 'add', venue: v });
+    return true;
+  };
+  // A place from Google goes in at once; its full street address and position follow a moment later.
+  const addFromGoogle = (s: AddressSuggestion) => {
+    const quick = ownPlace({ name: s.main, address: s.text.replace(/, Australia$/, '') });
+    if (!quick || !addPlace(quick) || !s.place_id) return;
+    void fetchPickedPlace(s.place_id).then((found) => {
+      if (found) dispatch({ type: 'located', key: venueKey(quick), name: found.name || quick.name, address: found.address || quick.address, lat: found.lat, lon: found.lon });
+    });
   };
   // "Surprise me for the other days too": the same mix for every day still to plan, each day's places close together.
   const surpriseRest = () => {
@@ -383,12 +392,14 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     return [...matches.map((s): PlaceOption => ({ key: `s:${s}`, label: s, sub: 'Where you have saves', pick: () => chooseSuburb(s) })),
       ...(matches.some((s) => s.toLowerCase() === q) ? [] : [{ key: 'look', label: `Search for “${placeQuery.trim()}”`, sub: 'Find this place', kind: 'search' as const, pick: () => void lookUp(placeQuery.trim()) }])];
   };
+  // Your saves first, then Google's matches (they carry a real address), then exactly what was typed.
   const meetOptions = (): PlaceOption[] => {
     const q = meetQuery.trim();
-    const mine = candidates.filter((v) => (rawById.get(v.id) ? matchesVenueSearch(rawById.get(v.id)!, q) : false)).slice(0, 3);
+    const mine = candidates.filter((v) => (rawById.get(v.id) ? matchesVenueSearch(rawById.get(v.id)!, q) : false)).slice(0, 2);
     const typed = /^\d/.test(q) ? ownPlace({ name: '', address: q }) : ownPlace({ name: q, address: '' });
-    return [...(typed ? [{ key: 'typed', label: `Use “${q}”`, sub: /^\d/.test(q) ? 'As an address' : 'As a place name', kind: 'place' as const, pick: () => addPlace(typed) }] : []),
-      ...mine.map((v): PlaceOption => ({ key: v.id, label: v.name, sub: v.address, pick: () => addPlace(v) }))];
+    return [...mine.map((v): PlaceOption => ({ key: v.id, label: v.name, sub: v.address, pick: () => { addPlace(v); } })),
+      ...googlePlaces.slice(0, 4).map((s): PlaceOption => ({ key: `g:${s.place_id ?? s.text}`, label: s.main, sub: s.secondary, pick: () => addFromGoogle(s) })),
+      ...(typed ? [{ key: 'typed', label: `Use “${q}”`, sub: /^\d/.test(q) ? 'As an address' : 'As a place name', kind: 'typed' as const, pick: () => { addPlace(typed); } }] : [])];
   };
 
   const create = () => { void finalise(); };
@@ -434,6 +445,19 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // Google ranks places near this day's stops first; a trip's day can be far from where the phone is.
   const anchor = [...stops, ...days.flatMap((x) => x.stops)].find((s) => s.lat != null && s.lon != null);
   const nearGoogle = anchor ? { lat: anchor.lat!, lon: anchor.lon! } : multi ? null : here;
+  const nearRef = useRef(nearGoogle); nearRef.current = nearGoogle;
+  // Google's matches for the words typed under Search on Maps. Each lookup costs money, so it waits for a pause.
+  const [googlePlaces, setGooglePlaces] = useState<AddressSuggestion[]>([]);
+  useEffect(() => {
+    setGooglePlaces([]);
+    const words = meetQuery.trim();
+    if (words.length < 3) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void suggestAddresses(words, nearRef.current, controller.signal).then((list) => { if (!controller.signal.aborted) setGooglePlaces(list); });
+    }, 400);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [meetQuery]);
   const whenText = !dateChosen ? 'Decide later' : multi ? `${shortDate(details.date)} – ${shortDate(addDays(details.date, days.length - 1))}` : shortDate(details.date);
   const showNext = !editPlanId && dayDone && multi && day < days.length - 1;
   const firstUndone = doneDays.findIndex((x) => !x);
@@ -442,7 +466,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const wayInfo: Record<DayWay, [string, string]> = {
     random: ['Surprise me', anywhere || !origin ? 'From all your saves' : `Within ${minutes} min of ${place.trim() || 'you'}`],
     saved: ["I know where I'm going", 'From your saved venues'],
-    own: ['No venues needed', stops[0] ? stops.map((s) => s.name).join(', ') : 'No place yet'],
+    own: ['Search on Maps', stops[0] ? stops.map((s) => s.name).join(', ') : 'No place yet'],
     free: ['Free day', 'Explore as you go'],
   };
   const quokka = editPlanId ? 'Change the stops, then save.' : !spanDone ? 'Hi! Out for a day, or a few?' : !whenDone ? (multi ? 'When does the trip start?' : 'When are you heading out?')
@@ -463,7 +487,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     }
     dispatch({ type: 'time', key: venueKey(stops[i]), time });
   };
-  const hideTip = () => { setTipSeen(true); try { localStorage.setItem(TIP_KEY, '1'); } catch { /* optional */ } };
   const listClass = { list: 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card', grid: 'grid grid-cols-2 gap-3 sm:grid-cols-3',
     photo: 'grid grid-cols-3 gap-1 sm:grid-cols-4', large: 'grid grid-cols-1 gap-3 sm:grid-cols-2' }[view];
   const categoryCount = (c: Category | 'all') => searched.filter((v) => c === 'all' || v.category === c).length;
@@ -530,16 +553,17 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       </FlowCard>}
 
       {spanDone && whenDone && <section aria-labelledby="day-heading" className="slide-up rounded-lg border border-border bg-card p-4">
-        {multi && <div className="mb-3 flex items-center gap-2">
-          <div className="min-w-0 flex-1"><DayTabs days={days} open={day} date={tripDate} onOpen={goToDay} /></div>
-          {!editPlanId && days.length < MAX_DAYS && <button type="button" className="btn-outline btn-sm shrink-0 text-info" onClick={() => applyDays(days.length + 1, days.length)}>+ Add a day</button>}
-        </div>}
-        <h2 id="day-heading" className="mb-3 text-heading">{multi ? dayHeading(tripDate, day + 1) : editPlanId ? 'Your stops' : 'Your places'}</h2>
+        {/* The days have the whole row: beside them, + Add a day cut Day 2 in half on phones (founder, 22 Dec). */}
+        {multi && <div className="mb-3"><DayTabs days={days} open={day} date={tripDate} onOpen={goToDay} /></div>}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h2 id="day-heading" className="min-w-0 text-heading">{multi ? dayHeading(tripDate, day + 1) : editPlanId ? 'Your stops' : 'Your places'}</h2>
+          {multi && !editPlanId && days.length < MAX_DAYS && <button type="button" className="btn-outline btn-sm shrink-0 text-info" onClick={() => applyDays(days.length + 1, days.length)}>+ Add a day</button>}
+        </div>
 
         {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : !dayWay ? <div className="slide-up space-y-2">
           <ChoiceButton icon={<Shuffle size={20} />} title="Surprise me" hint="We pick from your saved venues" onClick={() => pickWay('random')} />
           <ChoiceButton icon={<Bookmark size={20} />} title="I know where I'm going" hint="Choose from your saved venues" onClick={() => pickWay('saved')} />
-          <ChoiceButton icon={<Users size={20} />} title="No venues needed" hint="A catch-up, party or meet-up" onClick={() => pickWay('own')} />
+          <ChoiceButton icon={<MapPin size={20} />} title="Search on Maps" hint="Any place or home address" onClick={() => pickWay('own')} />
           {multi && <button type="button" className="btn-ghost w-full text-info" onClick={() => pickWay('free')}>Leave this day free</button>}
         </div> : <div className="mb-3 flex items-center gap-1 rounded-lg bg-muted p-1.5">
           <button type="button" className="btn-outline btn-sm shrink-0 gap-0.5 pl-1.5 text-info" aria-label="Back: pick another way" onClick={backToWays}><ChevronLeft size={18} aria-hidden />Back</button>
@@ -609,27 +633,23 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
               })}</ul>
               {listed.length > shown && <button type="button" className="btn-ghost mt-3 w-full text-info" onClick={() => setShown((n) => n + PAGE)}>Show more ({listed.length - shown} left)</button>}
             </>}
-          {!editPlanId && <button type="button" className="btn-brand mt-4 w-full" disabled={!stops.length} onClick={() => finishDay()}>
-            {stops.length ? `Done: ${stops.length} ${stops.length === 1 ? 'place' : 'places'}` : 'Tap a place first'}</button>}
         </div>}
 
         {dayWay === 'own' && panel && <div className="slide-up space-y-4">
           <PlaceSearch id="own-place" label={<>Where are you meeting? <span className="text-small font-normal text-muted-foreground">· optional</span></>}
-            placeholder="A place name or address" value={meetQuery} onChange={setMeetQuery} options={meetOptions()} />
+            placeholder="A place name or address" value={meetQuery} onChange={setMeetQuery} options={meetOptions()}
+            // Enter takes a match only when it starts with the words typed; otherwise the words themselves.
+            enter={(options) => options.find((o) => o.label.toLowerCase().startsWith(meetQuery.trim().toLowerCase())) ?? options[options.length - 1]} />
           {!editPlanId && infoSupported && <EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} />}
           {!editPlanId && <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 text-small text-muted-foreground">{ownPublic ? 'Anyone with the link can see this plan.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
             <div className="shrink-0"><PrivacySwitch isPublic={ownPublic} onChange={setOwnPublic} /></div>
           </div>}
-          {!editPlanId && <button type="button" className="btn-brand w-full" onClick={() => finishDay()}>Done</button>}
+          {!editPlanId && !stops.length && <button type="button" className="btn-ai-soft w-full" onClick={() => finishDay()}>Decide the place later</button>}
         </div>}
 
         {!loadingPlan && stops.length > 0 && <div className="mt-4">
           <div className="mb-2 flex items-baseline justify-between gap-2"><h3 className="text-label">{dayWay === 'own' ? 'Meeting at' : 'Your stops'}</h3><span className="text-small tabular-nums text-muted-foreground">{stops.length}/{MAX_STOPS}</span></div>
-          {stops.length > 1 && !tipSeen && <div className="slide-up mb-2 flex items-center gap-2 rounded-lg bg-ai-soft py-1 pl-3 pr-1 text-small text-ai-soft-foreground">
-            <span className="flex-1">Hold <GripVertical size={14} className="inline align-text-bottom" aria-label="the grip" /> and drag to change the order. Tap a time under a photo to set it.</span>
-            <button type="button" className="btn-ghost size-11 shrink-0 p-0 text-info" aria-label="Hide tip" onClick={hideTip}><X size={16} /></button>
-          </div>}
           <Reorder.Group as="ol" axis="y" values={stops} onReorder={(next) => dispatch({ type: 'reorder', keys: next.map(venueKey) })} className="space-y-2" aria-label="Itinerary stops">
             {stops.map((s, i) => <StopRow key={venueKey(s)} stop={s} raw={rawById.get(s.id)} index={i} total={stops.length}
               onMove={(delta) => dispatch({ type: 'move', index: i, delta })} onRemove={() => dispatch({ type: 'remove', key: venueKey(s) })}
@@ -727,20 +747,21 @@ function StopRow({ stop, raw, index, total, onMove, onRemove, onTime, onMoveDay 
   const reduced = useReducedMotion();
   return <Reorder.Item value={stop} dragListener={false} dragControls={controls} whileDrag={{ scale: reduced ? 1 : 1.02, zIndex: 5 }} transition={{ duration: reduced ? 0 : 0.18 }}
     // No entrance animation here: it fought the drag and made moving a stop jumpy (founder phone test, 20 Dec).
-    className="relative grid list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-2">
+    className="relative grid list-none grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-lg border border-border bg-card p-2">
     <StopPhoto stop={stop} raw={raw} onTime={onTime} />
+    {/* The name has the row to itself, with the buttons under it: beside them it was cut off on phones (founder, 22 Dec). */}
     <div className="min-w-0">
-      <p className="look-heading line-clamp-2 text-label">{stop.name}</p>
-      <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>
-    </div>
-    <div className="-mr-1 flex shrink-0 items-center">
-      {/* The blue category icon between the name and the grip (founder, 20 Dec). */}
-      <span className="mr-0.5 flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>
-      {onMoveDay && <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label={`Move ${stop.name} to another day`} onClick={onMoveDay}><ArrowLeftRight size={17} /></button>}
-      <button type="button" data-tip={index === 0 && total > 1 ? 'reorder' : undefined} className="btn-ghost h-11 w-8 cursor-grab touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
-        onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
-        aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
-      <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>
+      <p className="look-heading line-clamp-2 text-label [overflow-wrap:anywhere]">{stop.name}</p>
+      {stop.address && stop.address !== stop.name && <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>}
+      <div className="-mr-1 flex items-center justify-end">
+        {/* The blue category icon before the buttons (founder, 20 Dec). */}
+        <span className="mr-auto flex size-8 items-center justify-center rounded-full bg-muted"><CategoryIcon category={stop.category} size={16} /></span>
+        {onMoveDay && <button type="button" className="btn-ghost size-11 p-0 text-info" aria-label={`Move ${stop.name} to another day`} onClick={onMoveDay}><ArrowLeftRight size={17} /></button>}
+        <button type="button" className="btn-ghost h-11 w-8 cursor-grab touch-none p-0 text-muted-foreground" style={{ touchAction: 'none' }} onPointerDown={(e) => controls.start(e)}
+          onKeyDown={(e) => { const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (delta && index + delta >= 0 && index + delta < total) { e.preventDefault(); onMove(delta); } }}
+          aria-label={`Reorder ${stop.name}, stop ${index + 1} of ${total}. Drag, or use the arrow keys.`}><GripVertical size={20} /></button>
+        <button type="button" className="btn-ghost size-11 p-0 text-destructive-text" aria-label={`Remove ${stop.name} from the itinerary`} onClick={onRemove}><Trash2 size={16} /></button>
+      </div>
     </div>
   </Reorder.Item>;
 }

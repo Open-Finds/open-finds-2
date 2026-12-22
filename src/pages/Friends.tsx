@@ -44,7 +44,7 @@ export function FriendsPage({ memory = null, onPlan, unreadCount, onNotification
     {/* Friends sits beside the bell, which is fixed in the top right corner: the row leaves it room (founder, 17 Dec). */}
     <div className="-mt-[60px] flex min-h-11 items-center justify-between gap-3 pr-14">
       <PageTitle>Discover</PageTitle>
-      <button type="button" data-tip="friends" className="reference-bell shrink-0 border border-border" onClick={() => setFriendsOpen(true)} aria-label={requests ? `Add friends, ${requests} waiting for an answer` : 'Add friends'}>
+      <button type="button" className="reference-bell shrink-0 border border-border" onClick={() => setFriendsOpen(true)} aria-label={requests ? `Add friends, ${requests} waiting for an answer` : 'Add friends'}>
         <UserPlus size={22} aria-hidden />
         {requests > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{requests}</span>}
       </button>

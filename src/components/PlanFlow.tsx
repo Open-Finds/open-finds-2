@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, LocateFixed, MapPin, Minus, Plus, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, LocateFixed, MapPin, Minus, PenLine, Plus, Search } from 'lucide-react';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { CATEGORIES, CATEGORY_LABELS, type Category } from '../lib/taxonomy';
 import { formatTime } from '../lib/time';
@@ -38,13 +38,15 @@ export function ChoiceButton({ icon, title, hint, on, onClick }: { icon: ReactNo
   </button>;
 }
 
-export type PlaceOption = { key: string; label: string; sub?: string; kind?: 'place' | 'here' | 'search'; pick: () => void };
+export type PlaceOption = { key: string; label: string; sub?: string; kind?: 'place' | 'here' | 'search' | 'typed'; pick: () => void };
 
 /** A search box whose matches drop down under it as you type; tapping one confirms the place (founder, 20 Dec). */
-export function PlaceSearch({ id, label, placeholder, options, value, onChange, hint }: {
+export function PlaceSearch({ id, label, placeholder, options, value, onChange, hint, enter = (list) => list[0] }: {
   id: string; label: ReactNode; placeholder: string; value: string; onChange: (text: string) => void;
   /** What to offer for the words typed so far. */
   options: PlaceOption[]; hint?: ReactNode;
+  /** Which one the Enter key takes: the first, unless said. */
+  enter?: (options: PlaceOption[]) => PlaceOption | undefined;
 }) {
   const [focused, setFocused] = useState(false);
   const listId = `${id}-list`;
@@ -59,10 +61,10 @@ export function PlaceSearch({ id, label, placeholder, options, value, onChange, 
         onChange={(e) => { onChange(e.target.value); setFocused(true); }} onFocus={() => setFocused(true)}
         // Late, so a tap on a match lands before the list goes.
         onBlur={() => window.setTimeout(() => setFocused(false), 150)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && options[0]) { e.preventDefault(); options[0].pick(); } }} />
+        onKeyDown={(e) => { if (e.key === 'Enter' && options[0]) { e.preventDefault(); enter(options)?.pick(); } }} />
       {showing && <ul id={listId} role="listbox" aria-label="Places" className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-border bg-card shadow-2">
         {options.map((o) => {
-          const Icon = o.kind === 'here' ? LocateFixed : o.kind === 'search' ? Search : MapPin;
+          const Icon = o.kind === 'here' ? LocateFixed : o.kind === 'search' ? Search : o.kind === 'typed' ? PenLine : MapPin;
           return <li key={o.key} role="option" aria-selected={false}>
             <button type="button" className="flex min-h-12 w-full items-center gap-3 border-b border-border px-4 py-2 text-left last:border-b-0 hover:bg-muted"
               onMouseDown={(e) => e.preventDefault()} onClick={() => { o.pick(); setFocused(false); }}>

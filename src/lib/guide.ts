@@ -1,0 +1,68 @@
+/**
+ * "How the app works", at the top of Settings: every function, one short sentence each. All the words are here so they
+ * are easy to find and change. The pop-up tips that used to point at buttons are gone (founder, 22 Dec 2026).
+ */
+export type GuidePage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
+
+/** `page`: where its Open button goes. An event page needs an event, so it has none. */
+export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
+  { title: 'Home', page: 'home', lines: [
+    ['Quokka', 'Tap it for a tip.'],
+    ['Menu', 'Swipe or tap to swap pages; tap the page you are on to go back to its start.'],
+    ['Bell', 'Your notifications and finished saves.'],
+    ['Your picture', 'Change your photo.'],
+    ['Turned real', "How many of your saved places you've visited."],
+  ] },
+  { title: 'Saved', page: 'venues', lines: [
+    ['Save Venues', 'Paste a link, pick screenshots, or type a place in.'],
+    ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
+    ['List button beside the filter', 'Choose several places and add them to one plan.'],
+    ['Collections', 'Group places, like date nights or a trip.'],
+    ['Share, in a collection', 'Add friends, and everyone in it can add places.'],
+    ['Plan from this collection', 'Open a collection to plan with only its places.'],
+    ['Mark visited', 'Open a place to tick it off.'],
+  ] },
+  { title: 'Quick Find', page: 'quickfind', lines: [
+    ['Where', 'Use your location, or type a suburb or postcode.'],
+    ['Categories', 'Tap one for a saved spot and a new one nearby.'],
+    ['Another', 'See a different place.'],
+    ['Plan it', 'Start a plan with that place.'],
+  ] },
+  { title: 'Create plans', page: 'planner', lines: [
+    ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
+    ["I know where I'm going", 'Choose from your saved venues.'],
+    ['Search on Maps', "Find any place or address, like a friend's house; no saved venues needed."],
+    ['Find more places', "Search for somewhere you haven't saved."],
+    ['Dots on a stop', 'Drag them to change the order.'],
+    ['Edit time', "Tap it on a stop's photo to set when you'll be there."],
+    ['Decide later', 'Create the plan now and pick the date later.'],
+  ] },
+  { title: 'Calendar', page: 'events', lines: [
+    ['Month name', 'Tap it to switch between one week and the whole month.'],
+    ['A day', "Tap it to see what's on."],
+    ['New', 'Start a plan.'],
+  ] },
+  { title: 'Discover', page: 'friends', lines: [
+    ['Person with a plus', 'Add friends and answer requests.'],
+    ['Save a memory', 'An album of photos, short videos and places you went.'],
+    ['Who was there?', 'Add friends to an album, and they can add to it too.'],
+    ['My memories', 'Every album you made or were added to.'],
+    ['Press and hold an album', 'Hide it from friends, delete it, or leave it.'],
+    ['Squares in an album', 'Show its photos 2 or 3 across.'],
+    ['An open photo', 'Swipe for the next one, and comment on that photo.'],
+    ['Show to all my friends', 'Off, only the people in the album see it.'],
+    ['Save all and Plan this', 'Keep the places in an album, or plan the same day out.'],
+    ["A friend's plan", 'Open it to see where they are going, and ask to join.'],
+    ['Heart and speech bubble', "Like a friend's post, or comment on it."],
+    ['Save and Plan It', "Keep a friend's place, or plan a visit."],
+  ] },
+  { title: 'Event page', lines: [
+    ['Pencil', 'Change the date and time.'],
+    ['Co-host', 'Let up to five friends help run it.'],
+    ['Days of a trip', 'Swipe, or tap a day, to see the next one.'],
+    ['Private event', 'Only people you invite, or give the password to, can see it.'],
+    ['Show friends in Discover', 'Friends see the day and places of a public plan, and can ask to join.'],
+    ['Invite friends', 'Invite people who use the app.'],
+    ['Share your plan', 'Send a link; friends can RSVP without the app.'],
+  ] },
+];
