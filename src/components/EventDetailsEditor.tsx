@@ -4,9 +4,11 @@ import { detailsOf, passwordProblem, saveEventDetails } from '../lib/eventEdit';
 import { getPlanPassword, setPlanPassword, type Plan, type Stop } from '../lib/supabase';
 import { EventInfoField } from './EventInfoField';
 import { copyToClipboard } from '../lib/invite';
+import { addDays } from '../lib/planDays';
+import { dayLabel } from '../lib/planDetails';
 
 /**
- * The date card in edit mode: date, start and end time, meet-up place. The
+ * The date card in edit mode: date, start and end time, meet-up place. No finish date. The
  * name is renamed on the cover. For the host of a private event it also holds
  * the event password, so it doesn't sit on the page (founder, 8 Dec).
  */
@@ -68,8 +70,12 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
       <label className="block text-label">End time <span className="text-small font-normal text-muted-foreground">· optional</span>
         <input type="time" className="ux-field mt-2 w-full" value={v.endTime} onChange={(e) => set({ endTime: e.target.value })} /></label>
     </div>
-    <label className="block text-label">Finish date <span className="text-small font-normal text-muted-foreground">· optional, for events over more than one day</span>
-      <input type="date" className="ux-field mt-2 w-full" value={v.endDate} min={v.date} onChange={(e) => set({ endDate: e.target.value })} /></label>
+    {v.days === 1 && !!v.startTime && !!v.endTime && v.endTime <= v.startTime && <p className="text-small text-muted-foreground">Finishes the next morning.</p>}
+    {/* The number of days is chosen in Create plan, so a trip only says when it finishes (founder, 22 Dec). */}
+    {v.days > 1 && <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-small text-foreground">{v.days} days{v.date && `, finishes ${dayLabel(addDays(v.date, v.days - 1))}`}</p>
+      {!stops.some((s) => (s.day ?? 1) > 1) && <button type="button" className="btn-ghost btn-sm text-info" onClick={() => set({ days: 1 })}>Make it one day</button>}
+    </div>}
     <p className="text-small text-muted-foreground">Leave both times blank for all day. {keepStopTimes ? "Stop times stay as they are, so they can be different from the plan's." : "A new start time moves any stop times you've set by the same amount."}</p>
     <label className="block text-label">Meet up <span className="text-small font-normal text-muted-foreground">· optional</span>
       <input className="ux-field mt-2 w-full" value={v.location} placeholder="Where everyone meets" onChange={(e) => set({ location: e.target.value })} /></label>
