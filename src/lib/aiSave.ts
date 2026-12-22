@@ -1,5 +1,6 @@
 import { isGoogleMapsLink, searchGooglePlaces, verifyVenuePlaceDetailed, type GooglePlaceChoice } from './apiKeys';
 import { findBranches } from './aiSaveBranches';
+import { withOtherBranches } from './aiSaveOtherBranches';
 import { findFromSlides } from './aiSaveSlides';
 import { findByName, onlyExactName, sameName } from './aiSaveNameHint';
 import { quietLocation } from './geolocation';
@@ -124,6 +125,10 @@ export type SharedVenueProgress = {
   nameSearched?: boolean;
   /** Google's places for the post's venue name when there are several (a chain): kept so a reopened screen offers them again. */
   nameChoices?: ExtractedVenueItem[];
+  /** The caption was checked for the chain's other branches (see aiSaveOtherBranches). Runs at most once per attempt. */
+  branchesChecked?: boolean;
+  /** The venue found and the other branches the caption names: kept so a reopened screen offers them again. */
+  branchRows?: VenueRow[];
 };
 
 /** One venue from a post that names several: the details to save, and whether Google confirmed them. */
@@ -299,9 +304,12 @@ async function fromOurVenues(candidates: ExtractedVenueItem[], progress: SharedV
     return [] as Awaited<ReturnType<typeof venuesForNames>>;
   });
   // Several venues: only a sure match is used; a name with no place is checked on Google like any other.
+  // Two branches of one chain can both match the one branch we know: only the first takes it, the rest go to Google.
+  const used = new Set<string>();
   const ours = asked.map((item, index) => {
     const venue = found[index];
-    if (!venue || (asked.length > 1 && !venue.sure)) return null;
+    if (!venue || (asked.length > 1 && !venue.sure) || used.has(venue.id)) return null;
+    used.add(venue.id);
     return { ...asSharedVenue(venue, link), tags: item.tags ?? [] } satisfies SharedVenue;
   });
   const count = ours.filter(Boolean).length;
@@ -394,7 +402,21 @@ async function areaResult(area: string, progress: SharedVenueProgress, type: Ven
 }
 
 export async function identifySharedVenue(input: string, progress: SharedVenueProgress = {}): Promise<SharedVenueResult> {
+  if (progress.branchRows) return { rows: progress.branchRows, candidates: progress.candidates ?? [] };
   const result = await identifyFromPost(input, progress);
+  // One venue found, but the caption may name the chain's other branches (Makkee Burwood and City, 22 Dec 2026).
+  if (result.venue && !result.saved && !result.issue && !progress.branchesChecked) {
+    progress.branchesChecked = true;
+    try {
+      const rows = await withOtherBranches(result.venue, progress.identification, progress.attemptId);
+      if (rows) {
+        progress.branchRows = rows;
+        return { rows, candidates: result.candidates };
+      }
+    } catch (cause) {
+      console.warn('[ai-save] other branches search failed; keeping the one venue', cause);
+    }
+  }
   // Backup for a carousel whose venues are only on its pictures (see aiSaveSlides). Runs at most once per attempt.
   if (!progress.slidesRead && progress.identification?.metadata?.slides?.length && nothingToSave(result)) {
     progress.slidesRead = true;

@@ -146,3 +146,13 @@ describe('Randomise', () => {
     expect(chainTaken(mLiverpool, [{ name: 'Radio Taco', address: 'Chippendale' }])).toBe(false);
   });
 });
+
+describe('Switch branch', () => {
+  it('lists your own branches and other people’s, once each, nearest first, never this venue', async () => {
+    const { switchableBranches } = await import('./venueBranches');
+    const mine = [{ ...mCentral, id: 'm2' }];
+    const shared = [{ ...mCentral, id: 'v2' }, { ...mLiverpool, id: 'v3' }, { ...mBankstown, id: 'v1' }];
+    const list = switchableBranches({ ...mBankstown, id: 'm1' }, mine, shared);
+    expect(list.map((v) => v.id)).toEqual(['m2', 'v3']);
+  });
+});

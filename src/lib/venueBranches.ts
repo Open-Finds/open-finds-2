@@ -217,6 +217,17 @@ export function otherBranches<V extends BranchPlace & { id: string }>(venue: Bra
 }
 
 /**
+ * "Switch branch": your own saved branches first, then other branches people have saved, nearest first. A place that is
+ * this venue, or one already listed, is left out.
+ */
+export function switchableBranches<V extends BranchPlace & { id: string }>(venue: BranchPlace & { id: string }, mine: V[], shared: V[]): (V & { km: number | null })[] {
+  const own = otherBranches(venue, mine);
+  const others = otherBranches(venue, shared).filter((b) => !own.some((o) => o.id === b.id || compareVenues(o, b) === 'same'));
+  return [...own, ...others.filter((b, i) => !others.slice(0, i).some((a) => compareVenues(a, b) === 'same'))]
+    .sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity));
+}
+
+/**
  * Randomise: a chain is one choice, whatever number of branches is saved, and only its nearest branch can be picked
  * (to `centre` when there is one). Keeps the pool's order otherwise. Names that can't group are left alone.
  */

@@ -1311,6 +1311,17 @@ export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> 
   return ((data as PublicVenue[] | null)?.[0]) ?? null;
 }
 
+/**
+ * Other branches of a venue's business that people have saved (venue_branches), for "Switch branch". `words` are the
+ * business's name words (brandTokens). Works signed in or out; the caller still checks each is the same chain.
+ */
+export async function fetchVenueBranches(id: string, words: string[]): Promise<PublicVenue[]> {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !words.length) return [];
+  const { data, error } = await supabase.rpc('venue_branches', { p_id: id, p_words: words.slice(0, 4) });
+  if (error) throw error;
+  return (data ?? []) as PublicVenue[];
+}
+
 /** Similar venues nearby that people have saved (suggested_venues). Works signed in or out. */
 export async function fetchSuggestedVenues(near: { lat: number; lon: number }, category: string): Promise<PublicVenue[]> {
   const { data, error } = await supabase.rpc('suggested_venues', { p_lat: near.lat, p_lon: near.lon, p_category: category });
