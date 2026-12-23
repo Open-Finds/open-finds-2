@@ -19,6 +19,8 @@ const buttonVariants = cva(
         ghost: 'text-foreground hover:bg-muted',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         ai: 'bg-ai text-ai-foreground hover:bg-ai/95',
+        /* Quick Share (founder, 22 Dec 2026): purple outline, never filled. */
+        'ai-outline': 'border-2 border-ai bg-transparent text-ai-soft-foreground hover:bg-ai-soft',
         link: 'text-info underline-offset-4 hover:underline',
       },
       size: {

@@ -7,7 +7,8 @@ import type { SavedVenue } from './supabase';
 
 /**
  * AI Save results waiting for the user to confirm, shown under Notifications. Kept on this phone, per account, with no time
- * limit: an entry goes when its venue is saved (every venue, for a post with several) or the user removes it. The share screen and the app are separate screens of
+ * limit: an entry goes when its venue is saved or the user removes it. A post with several venues stays a day after the
+ * last one is saved, so each can still be shared or planned (founder, 23 Dec 2026). The share screen and the app are separate screens of
  * the same app, so they read the same storage. Nothing is saved to My Venues from here without the user's tap. Every storage
  * failure is silent: AI Save still works without the list.
  */
@@ -30,7 +31,12 @@ export type AiSaveItem = {
   resultId?: string;
   /** MD's Settings (tracker 2): shared while signed out, kept on the phone, added after signing in. */
   pending?: boolean;
+  /** When every venue of a list was saved. It leaves DONE_MS later. */
+  doneAt?: number;
 };
+
+/** How long a list whose venues are all saved stays under Notifications. */
+export const DONE_MS = 24 * 60 * 60 * 1000;
 
 /** Android lets a search run in the background for about three minutes; after that an unfinished one has stopped. */
 export const SEARCH_LIMIT_MS = 3.5 * 60 * 1000;
@@ -40,7 +46,8 @@ const CHANGED = 'ai-save-inbox';
 export function readInbox(owner: string): AiSaveItem[] {
   try {
     const items = JSON.parse(localStorage.getItem(PREFIX + owner) ?? '[]');
-    return Array.isArray(items) ? items.filter(item => typeof item?.link === 'string' && typeof item.at === 'number') : [];
+    return Array.isArray(items) ? items.filter(item => typeof item?.link === 'string' && typeof item.at === 'number'
+      && !(typeof item.doneAt === 'number' && Date.now() - item.doneAt >= DONE_MS)) : [];
   } catch {
     return [];
   }
@@ -108,6 +115,7 @@ export function describeItem(item: AiSaveItem, now = Date.now()): { title: strin
   }
   const { venue, rows, choices } = item.result ?? {};
   const done = Object.keys(item.saved ?? {}).length;
+  if (rows?.length && item.doneAt) return { title: `${rows.length} venues saved`, body: 'Tap to share or plan them.', ready: true };
   if (rows?.length && done) return { title: `${rows.length - done} of ${rows.length} venues still to save`, body: 'Tap to finish saving them.', ready: true };
   if (venue) return { title: venue.name, body: 'Ready to check and save.', ready: true };
   if (rows?.length) return { title: `${rows.length} venues found`, body: 'Ready to choose and save.', ready: true };

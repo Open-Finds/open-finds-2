@@ -190,7 +190,7 @@ function ArcWheel({ wheel, active, onChoose, custom, even = false }: { wheel: Ta
   // Pages fade out where the wheel joins up. An even number has one page right on the join, so it stays in view there.
   const join = count % 2 ? count / 2 : count / 2 + 0.5;
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  return <nav className="arc-nav" aria-label="Primary" data-tip="swipe-menu"
+  return <nav className="arc-nav" aria-label="Primary"
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
     // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
     onMouseDown={(event) => event.preventDefault()}
@@ -254,7 +254,7 @@ function MdArcWheel({ wheel, active, onChoose, custom, motion }: { wheel: Tab[];
     onChoose(wheel[ring[modOf(next + left, ring.length)]].id);
   };
   const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  return <nav className="arc-nav" aria-label="Primary" data-tip="swipe-menu" data-motion={motion}
+  return <nav className="arc-nav" aria-label="Primary" data-motion={motion}
     onPointerDown={(event) => { skipClick.current = false; if (motion === 'middle' && event.button === 0) drag.current = { x: event.clientX }; }}
     onPointerUp={(event) => {
       const held = drag.current;
@@ -317,7 +317,7 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
-      <nav aria-label="Desktop primary" data-tip="swipe-menu" className="space-y-2">{[...tabs, ...extras].map((tab) => face(tab, centre)).map(({ id, label, Icon }) => {
+      <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, ...extras].map((tab) => face(tab, centre)).map(({ id, label, Icon }) => {
         const current = isCurrent(id);
         return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
           className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;

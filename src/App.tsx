@@ -181,7 +181,7 @@ function AppInner() {
   const [unreadCount, setUnreadCount] = useState(0);
   /** An AI Save result opened from Notifications. */
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
-  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished || item.pending).length;
+  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => (item.finished && !item.doneAt) || item.pending).length;
   // MD's Settings, tracker 2: posts shared while signed out wait under Notifications once you sign in.
   useEffect(() => {
     if (!session) return;

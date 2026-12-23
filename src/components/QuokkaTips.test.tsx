@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TipPage } from '../lib/tips';
-import { GUIDE, TIPS } from '../lib/tips';
+import { DID_YOU_KNOW, GUIDE, shuffledTips, TIPS } from '../lib/tips';
+import { MAX_VENUES } from '../lib/aiSave';
 import { handleBack } from '../lib/back';
 import { saveSeenTips } from '../lib/supabase';
 import { AppGuide } from './AppGuide';
@@ -65,7 +66,7 @@ describe('QuokkaTips', () => {
     rerender(<App page="events" buttons={['month']} />); await wait();
     expect(tip()).toBe(TIPS.events[0].text);
     tap('Turn off all tips');
-    rerender(<App page="home" buttons={['swipe-menu']} />); await wait();
+    rerender(<App page="home" buttons={[]} />); await wait();
     expect(tip()).toBeNull();
   });
 
@@ -93,22 +94,8 @@ describe('QuokkaTips', () => {
     const { rerender } = render(<App user={seen} page="events" buttons={['month']} replayPage="events" onReplayed={onReplayed} />);
     await wait(); expect(tip()).toBe(TIPS.events[0].text);
     expect(onReplayed).not.toHaveBeenCalled();
-    rerender(<App user={seen} page="home" buttons={['swipe-menu']} replayPage="events" onReplayed={onReplayed} />);
+    rerender(<App user={seen} page="home" buttons={[]} replayPage="events" onReplayed={onReplayed} />);
     expect(onReplayed).toHaveBeenCalled();
-  });
-
-  it('on a phone the menu tip waits for a swipe or tap, then never returns (founder, 17 Dec)', async () => {
-    vi.stubGlobal('innerWidth', 390);
-    const home = { page: 'home' as const, buttons: ['swipe-menu'] };
-    const { rerender, unmount } = render(<App {...home} />);
-    await wait(10_000);
-    expect(tip()).toBe(TIPS.home[0].text);
-    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
-    expect(saveSeenTips).not.toHaveBeenCalled();
-    rerender(<App page="events" buttons={[]} />);
-    expect(saveSeenTips).toHaveBeenCalledWith(['swipe-menu']);
-    unmount(); render(<App {...home} />); await wait();
-    expect(tip()).toBeNull();
   });
 
   it("the phone's Back button closes the tip and nothing else", async () => {
@@ -136,4 +123,12 @@ it('Settings guide: Show me closes the window and goes to the page', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Show me Calendar', hidden: true }));
   expect(onShow).toHaveBeenCalledWith('events');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('mixes the quokka tips: each one once, no swiping tip, and never the same one twice in a row', () => {
+  const tips = shuffledTips();
+  expect([...tips].sort()).toEqual([...DID_YOU_KNOW].sort());
+  expect(DID_YOU_KNOW.join(' ')).not.toMatch(/swip/i);
+  expect(DID_YOU_KNOW.join(' ')).toContain(`up to ${MAX_VENUES} venues`);
+  for (let i = 0; i < 60; i++) expect(shuffledTips(DID_YOU_KNOW[0])[0]).not.toBe(DID_YOU_KNOW[0]);
 });

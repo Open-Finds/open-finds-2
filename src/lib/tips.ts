@@ -10,16 +10,11 @@ export type TipPage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' | '
 export type Tip = {
   id: string;
   text: string;
-  /** Said instead on a computer, where the menu is a list down the side. */
-  wide?: string;
-  /** On a phone there is no "Got it": it stays until they use the menu themselves (founder, 17 Dec). */
-  tryIt?: boolean;
 };
 
 export const TIPS: Record<TipPage, Tip[]> = {
-  home: [
-    { id: 'swipe-menu', text: 'Swipe or tap the menu to swap pages. Try it now.', wide: 'Every page is in this menu.', tryIt: true },
-  ],
+  // Home's own quokka says "Tap me for tips!" instead (founder, 22 Dec 2026).
+  home: [],
   venues: [
     { id: 'save-venues', text: "Paste a link and I'll help fill in the details." },
     { id: 'select', text: 'Choose several places, then turn them into one plan.' },
@@ -48,9 +43,10 @@ export const TIPS: Record<TipPage, Tip[]> = {
   settings: [],
 };
 
-/** `page`: where Show me goes. An event page needs an event, so it has none. */
+/** `page`: where Show me goes. An event page needs an event, and Home has nothing to point at, so they have none. */
 export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what: string][] }[] = [
-  { title: 'Home', page: 'home', lines: [
+  { title: 'Home', lines: [
+    ['Quokka', 'Tap it for a tip.'],
     ['Menu', 'Swipe or tap to swap pages; tap the page you are on to go back to its start.'],
     ['Bell', 'Your notifications and finished saves.'],
     ['Your picture', 'Change your photo.'],
@@ -107,6 +103,44 @@ export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what:
     ['Share your plan', 'Send a link; friends can RSVP without the app.'],
   ] },
 ];
+
+/** What the quokka says until it is tapped, on Home and while AI Save searches (founder, 22 Dec 2026). */
+export const TAP_ME = 'Tap me for tips!';
+/** Kept with the seen tips once Home's quokka has been tapped: it stops asking. */
+export const TAPPED_QUOKKA = 'tap-quokka';
+
+/** The quokka's speech-bubble tips, all mixed together, on Home and while AI Save searches. */
+export const DID_YOU_KNOW = [
+  'share screenshots from your gallery to AI Save',
+  'type a place in yourself, with no link needed',
+  'save up to 10 venues from one post',
+  'find finished saves waiting under the bell',
+  'group places into collections, like date nights or a trip',
+  'let friends add places to a collection you share',
+  'pick several saved venues and turn them into one plan',
+  'let Randomise pick a night out from your saved places',
+  "add a friend's house to a plan by typing the address",
+  'make a plan now and pick the date later',
+  'share a plan with friends who don\'t have the app',
+  'have up to five friends co-host your event',
+  'tap the page you are on to go back to its start',
+  'tap the month name in Calendar to see the whole month',
+  'use Quick Find for one saved spot and one new place nearby',
+  "save or plan a place straight from a friend's post",
+  "ask to join a friend's public plan",
+  'let friends add their own photos to your album',
+].map((what) => `Did you know you can ${what}?`);
+
+/** A new order each time. `after`: the tip just shown, so it never comes twice in a row. */
+export function shuffledTips(after?: string): string[] {
+  const tips = [...DID_YOU_KNOW];
+  for (let i = tips.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tips[i], tips[j]] = [tips[j], tips[i]];
+  }
+  if (tips[0] === after) tips.push(tips.shift()!);
+  return tips;
+}
 
 /** Kept with the seen tips when someone turns them all off. */
 export const TIPS_OFF = 'off';

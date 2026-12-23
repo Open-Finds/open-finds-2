@@ -1,7 +1,7 @@
 import { QuokkaProgress } from './Quokka';
 import { linkProgress } from '../lib/progressRing';
 import { useEffect, useRef, useState } from 'react';
-import { Info, AlertTriangle, ImagePlus } from 'lucide-react';
+import { AlertTriangle, ImagePlus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -16,7 +16,8 @@ import { readProgress, writeProgress } from '../lib/progressStore';
 import { fallbackImage } from '../lib/publicRecommendation.js';
 import { findInInbox, hasUserWork, putInInbox, removeFromInbox, storedResult, type AiSaveItem } from '../lib/aiSaveInbox';
 import { attemptIdFor } from '../lib/attemptId';
-import { ShareMessageComposer } from './ShareMessageComposer';
+import { AiSavePhoto } from './AiSavePhoto';
+import { AiSaveWaiting } from './AiSaveWaiting';
 import { QuickSharePanel } from './QuickSharePanel';
 
 const isVerified = (venue: { lat?: number | null; lon?: number | null }) => venue.lat != null && venue.lon != null;
@@ -135,7 +136,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   /** Google places for the Confirm the venue list. Never what the AI read. */
   const [choices, setChoices] = useState<ExtractedVenueItem[]>([]);
   const [sharing, setSharing] = useState(false);
-  /** The optional message, as typed (venue chips still show as placeholders). Can be written while the venue is being checked. */
+  /** The venue of the list being shared, and the ones already shared: after each share the list comes back (founder, 23 Dec 2026). */
+  const [sharingRow, setSharingRow] = useState<number>();
+  const [sharedRows, setSharedRows] = useState<ReadonlySet<number>>(new Set());
+  /** The message typed in MD's own Quick Share, kept while its window goes back and forth. */
   const [message, setMessage] = useState('');
   /** A post that names several venues: each one, to tick and save. */
   const [rows, setRows] = useState<VenueRow[]>();
@@ -165,8 +169,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   const openedAt = useRef(Date.now());
   const shownMs = useRef<number>();
   const [savedRows, setSavedRows] = useState<Record<number, SavedVenue>>({});
-  /** The venue saved last from the list: the bottom Quick Share sends this one (founder, 9 Dec 2026). */
-  const [lastSavedRow, setLastSavedRow] = useState<number>();
   /** Venues of the list found through "Search by name", in the order found: shown after the others, where the user searched. */
   const [searchedRows, setSearchedRows] = useState<number[]>([]);
   /** Places found by the user's own search that are ticked to save together (two or more: "Save selected"). */
@@ -177,6 +179,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   const savedRef = useRef<Record<number, SavedVenue>>({});
   /** Everything here is saved, so it no longer waits under Notifications. */
   const finishedWith = useRef(false);
+  /** When every venue of the list was saved: it stays under Notifications for a day after that. */
+  const doneAt = useRef(stored?.doneAt);
   const progress = useRef<SharedVenueProgress>(initialProgress ?? stored?.progress ?? {});
   const startedAt = useRef(stored?.at ?? Date.now());
   /** Progress handed in by the caller wins over progress kept on the phone. Read once, when the dialog opens. */
@@ -237,6 +241,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             if (waiting && hasUserWork(waiting)) {
               draft.current = waiting;
               startedAt.current = waiting.at;
+              doneAt.current = waiting.doneAt;
               progress.current = waiting.progress ?? {};
             }
           }
@@ -289,7 +294,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
         // It waits under Notifications until it is saved or removed.
         void putInInbox({
           link, sharedText, at: startedAt.current, finished: true, result, progress: progress.current,
-          saved: savedRef.current, ratings: ratingsRef.current, resultId: earlier?.resultId,
+          saved: savedRef.current, ratings: ratingsRef.current, resultId: earlier?.resultId, doneAt: doneAt.current,
         });
       }
       // A venue the post names, still to be checked, counts as found: the phone and Notifications should say so.
@@ -494,11 +499,11 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     if (change.rows) shownResult.current = { ...shownResult.current, rows: change.rows };
     void putInInbox({
       link, sharedText, at: startedAt.current, finished: true, result: shownResult.current, progress: progress.current,
-      saved: savedRef.current, ratings: ratingsRef.current, resultId: resultId(),
+      saved: savedRef.current, ratings: ratingsRef.current, resultId: resultId(), doneAt: doneAt.current,
     });
   };
 
-  /** Every venue here is saved: it stops waiting under Notifications. */
+  /** The venue here is saved: it stops waiting under Notifications. */
   const dropDraft = () => {
     finishedWith.current = true;
     void removeFromInbox(link);
@@ -758,7 +763,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     setError('');
     const done: Record<number, SavedVenue> = { ...savedRows };
     let failed = 0;
-    let last: number | undefined;
     for (const index of [...ticked].sort((a, b) => a - b)) {
       if (done[index]) continue;
       try {
@@ -766,17 +770,15 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
         if (!row) continue;
         done[index] = row;
         void afterSaved(row.id);
-        last = index;
       } catch {
         failed++;
       }
     }
     setSavedRows(done);
     savedRef.current = done;
-    if (last !== undefined) setLastSavedRow(last);
-    // Venues still unsaved keep the whole list waiting under Notifications.
-    if (rows.every((_, index) => done[index])) dropDraft();
-    else if (Object.keys(done).length) keepDraft();
+    // The list stays under Notifications: until the rest are saved, or for a day once all are.
+    if (rows.every((_, index) => done[index])) doneAt.current ??= Date.now();
+    if (Object.keys(done).length) keepDraft();
     if (Object.keys(done).length > Object.keys(savedRows).length) {
       onSaved?.();
       const first = Object.values(done)[0];
@@ -802,14 +804,12 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     } }));
     const done: Record<number, SavedVenue> = {};
     let failed = 0;
-    let last: number | undefined;
     for (const [index, row] of list.entries()) {
       try {
         const savedRow = await checkedSave(row.venue, link);
         if (!savedRow) continue;
         done[index] = savedRow;
         void afterSaved(savedRow.id);
-        last = index;
       } catch {
         failed++;
       }
@@ -819,7 +819,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     setTicked(new Set(list.flatMap((_, index) => done[index] ? [] : [index])));
     setSavedRows(done);
     savedRef.current = done;
-    setLastSavedRow(last);
     setPickedPlaces([]);
     setEditing(false);
     setManual(false);
@@ -828,8 +827,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     setOfferShots(false);
     const saved = Object.values(done);
     if (saved.length) {
-      if (saved.length === list.length) dropDraft();
-      else keepDraft({ rows: list });
+      if (saved.length === list.length) doneAt.current ??= Date.now();
+      // The places picked replace what was found, so the list opens again as it looks now.
+      shownResult.current = { rows: list, candidates: [] };
+      keepDraft();
       onSaved?.();
       logResult('multiple', { name: saved[0].name, address: saved[0].address, count: saved.length, savedId: saved[0].id });
     }
@@ -837,8 +838,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     setSaving(false);
   };
 
-  const startSharing = (forVenue?: SharedVenue) => {
-    if (forVenue) setVenue(forVenue);
+  const startSharing = (index?: number) => {
+    setSharingRow(index);
     setSharing(true);
     setError('');
   };
@@ -875,8 +876,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   const unsureRow = unsureIndex >= 0 ? unsureIndex : undefined;
   /** Once anything in the list is saved, "Search by name" is no longer offered (founder, 3 Dec 2026). */
   const anySaved = Object.keys(savedRows).length > 0;
-  const shareLastRow = rows && lastSavedRow !== undefined && savedRows[lastSavedRow] && rows[lastSavedRow] ? lastSavedRow
-    : rows && anySaved ? Math.max(...Object.keys(savedRows).map(Number).filter(index => rows[index])) : undefined;
+  /** The venue Quick Share sends: one of the list, or the only one. */
+  const shareVenue = sharingRow !== undefined ? rows?.[sharingRow]?.venue : venue;
+  /** Ticked and not saved yet. */
+  const toSave = [...ticked].filter(index => !savedRows[index]).length;
   /** The venue being searched for by name, shown in place of the "unsure" line, under the cards. */
   const searchingRow = editingRow !== undefined && rows?.[editingRow] && !hasCard(rows[editingRow], editingRow) ? editingRow : undefined;
   /** Cards in the order found by AI Save, then the ones found through "Search by name", where the user searched. */
@@ -884,6 +887,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   /** Venues shown as cards: those with an address or a Google match to confirm, and any already saved. */
   const listedRows = rows?.filter(hasCard).length ?? 0;
   /** Something here is still unsaved, so say where it waits. */
+  const allSaved = !busy && !sharing && !!rows?.length && rows.every((_, index) => savedRows[index]);
   const unfinished = !busy && !sharing && !saved && (!rows || rows.some((_, index) => !savedRows[index]));
   const validDetails = Boolean(name.trim() && address.trim());
   const detailsMatchSaved = !!saved && saved.name === venue?.name && saved.address === venue?.address;
@@ -902,7 +906,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
     AI Save is still searching. It will open here when it's ready.
   </p>;
 
-  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link} initialMessage={message}
+  if (shots) return <ScreenshotSaveDialog count={shots.count} loadImages={async () => shots.images} onClose={onClose} link={link}
     onWorking={onWorking} onBackground={onBackground} onReady={onReady} closeRequest={closeRequest} onPlan={onPlan} onOpenPlan={onOpenPlan} initialCollections={collectionIds}
     onSaved={() => { usedShots.current = true; sendResult(); onSaved?.(); }} />;
 
@@ -922,30 +926,29 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           : editing ? 'Check the venue details.' : 'Choose what to do with this venue.'}</DialogDescription>
         </div>
       </div>
-      {busy && <QuokkaProgress key={attempt} value={ringStep} />}
+      {busy && <QuokkaProgress key={attempt} value={ringStep} tips />}
       <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => pickShots(event.target)} />
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}
+      {allSaved && <p className="text-sm text-muted-foreground">All saved. This list stays under Notifications for a day.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {error && errorCode === 'SIGNED-OUT' && <Button variant="outline" onClick={() => { void signOut().catch(() => undefined); }}>Sign in again</Button>}
-      {busy && !sharing && <div className="grid gap-2">
-        <p role="note" className="flex items-center gap-2 rounded-md bg-muted p-3 text-small"><Info size={16} aria-hidden="true" className="shrink-0 text-info" />{isOn(md, 'backgroundSave') ? 'You can close this window. The venue will be added to the queue and saved in the background.' : 'You can close this window. AI Save keeps working in the background.'}</p>
-        <p className="text-small text-muted-foreground">While we check the venue, write a message to send with it.</p>
-        <ShareMessageComposer value={message} onChange={setMessage} />
+      {busy ? <>
+        <AiSaveWaiting note={isOn(md, 'backgroundSave') ? 'You can close this. The venue will be added to the queue and saved in the background.' : 'You can close this. AI Save keeps working, and the result waits under Notifications.'} />
         {isOn(md, 'advancedQuickShare') && <>
           <AdvancedQuickShareButton open={showLayouts} onToggle={() => setShowLayouts(open => !open)} />
           {showLayouts && <LayoutPicker settings={md} value={layoutId} onChange={setLayoutId} />}
         </>}
         {isOn(md, 'planWhileReading') && <PlanWhileReading queued={planQueued} onChange={setPlanQueued} />}
         {pickCollections && <CollectionChooser selected={collectionIds} onChange={setCollectionIds} />}
-      </div>}
-      {sharing && venue ? <>
-        {isOn(md, 'quickShareFormat') || isOn(md, 'advancedQuickShare') || isOn(md, 'editPlanBeforeShare')
-          ? <MdQuickSharePanel venue={venue} link={link} message={message} onMessage={setMessage} settings={md} layoutId={layoutId} onLayout={setLayoutId}
-            advanced={isOn(md, 'advancedQuickShare')} onPlan={onPlan}
-            onEditPlan={isOn(md, 'editPlanBeforeShare') ? () => setPlanFirst(venue) : undefined} onBack={() => { setSharing(false); setError(''); }} />
-          : <QuickSharePanel venue={venue} message={message} onMessage={setMessage} onBack={() => { setSharing(false); setError(''); }} />}
-      </> : rows ? <>
+      </>
+      : sharing && shareVenue ? (isOn(md, 'quickShareFormat') || isOn(md, 'advancedQuickShare') || isOn(md, 'editPlanBeforeShare')
+        ? <MdQuickSharePanel venue={shareVenue} link={link} message={message} onMessage={setMessage} settings={md} layoutId={layoutId} onLayout={setLayoutId}
+          advanced={isOn(md, 'advancedQuickShare')} onPlan={onPlan}
+          onEditPlan={isOn(md, 'editPlanBeforeShare') ? () => setPlanFirst(shareVenue) : undefined} onBack={() => { setSharing(false); setError(''); }} />
+        : <QuickSharePanel venue={shareVenue} saved={sharingRow !== undefined ? savedRows[sharingRow] : saved} onBack={() => { setSharing(false); setError(''); }}
+          onShared={sharingRow === undefined ? undefined : () => { setSharedRows(current => new Set(current).add(sharingRow)); setSharing(false); }} />)
+      : rows ? <>
         <div role="group" aria-label="Venues found" className="grid gap-2">
           {rowOrder.map(index => {
             const row = rows[index];
@@ -965,19 +968,22 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggleRow(index)}
-                className="block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
-                <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
-                <span className="flex items-start gap-1 break-words text-sm">{hasAddress && !row.verified && <UnconfirmedAddressMark />}<span>{hasAddress ? row.venue.address : 'No address found'}</span></span>
+                className="flex w-full items-center gap-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
+                <AiSavePhoto venue={row.venue} saved={done} />
+                <span className="min-w-0 flex-1">
+                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
+                  <span className="flex items-start gap-1 break-words text-sm">{hasAddress && !row.verified && <UnconfirmedAddressMark />}<span>{hasAddress ? row.venue.address : 'No address found'}</span></span>
+                </span>
               </button>
               <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
                 {!done && row.mentioned === false ? <span className="flex items-start gap-1 text-xs text-warning">
                   <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
-                </span> : <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
+                </span> : <span className="block text-xs text-muted-foreground">{done ? (sharedRows.has(index) ? 'Saved and shared' : 'Saved to My Venues')
                   : row.verified ? 'Confirmed on Google Maps'
                   : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}</span>}
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" size="sm" onClick={() => startSharing(row.venue)}>Quick Share</Button>
+                <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => startSharing(index)}>Quick Share</Button>
                 <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
@@ -991,7 +997,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
               </div>}
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 {hasAddress && <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>}
-                <Button variant="outline" size="sm" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                <Button variant="outline" size="sm" className="text-info" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}
             </div>;
@@ -1003,12 +1009,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           <p className="min-w-0 text-small text-muted-foreground">We're unsure of the rest of the venues, try searching by name.</p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={() => setEditingRow(unsureRow)}>Search by name</Button>
         </div>}
-        {/* Once everything picked is saved, the bottom button shares the venue saved last (founder, 9 Dec 2026):
-            the Quick Share inside its card is often scrolled out of view. */}
-        {shareLastRow !== undefined && !saving && editingRow === undefined && [...ticked].every(index => savedRows[index])
-          ? <Button onClick={() => startSharing(rows[shareLastRow].venue)}>Quick Share</Button>
-          : <Button disabled={saving || editingRow !== undefined || [...ticked].filter(index => !savedRows[index]).length === 0} onClick={() => void saveSelected()}>
-          {saving ? 'Saving…' : `Save selected (${[...ticked].filter(index => !savedRows[index]).length})`}
+        {/* Quick Share is on each saved card only (founder, 23 Dec 2026), so with nothing left to save there is no button here. */}
+        {(toSave > 0 || !anySaved || saving) && <Button disabled={saving || editingRow !== undefined || !toSave} onClick={() => void saveSelected()}>
+          {saving ? 'Saving…' : `Save selected (${toSave})`}
         </Button>}
         {/* One new plan from the venues Google confirmed, and any saved here (founder, 17 Dec 2026). */}
         <CreatePlanButton disabled={saving || editingRow !== undefined} onPlan={onPlan}
@@ -1105,9 +1108,9 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
       </form> : venue && <>
         <div className="rounded-lg border p-3">
           <div className="flex items-center gap-3">
-            {detailsMatchSaved && saved?.photo_url && <img src={saved.photo_url} alt="" className="size-12 rounded object-cover" />}
+            <AiSavePhoto venue={venue} saved={detailsMatchSaved ? saved : undefined} />
             <p className="look-heading min-w-0 flex-1 break-words font-semibold">{venue.name}</p>
-            <Button variant="ghost" size="sm" disabled={saving} onClick={() => { signals.current.edited = true; setEditing(true); setError(''); }}>Edit</Button>
+            <Button variant="ghost" size="sm" className="text-info" disabled={saving} onClick={() => { signals.current.edited = true; setEditing(true); setError(''); }}>Edit</Button>
           </div>
           <AiSaveFeedback venueName={venue.name} value={ratings[0]} onRate={value => rate(0, venue, value)}>
             <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
@@ -1120,7 +1123,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           <Button disabled={saving || detailsMatchSaved} onClick={() => void save(venue)}>
             {saving ? 'Saving…' : detailsMatchSaved ? 'Saved' : 'Save Venue'}
           </Button>
-          <Button variant="outline" onClick={() => startSharing()}>Quick Share</Button>
+          <Button variant="ai-outline" onClick={() => startSharing()}>Quick Share</Button>
           <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={venue} onPlan={onPlan} variant="outline" className={saved ? undefined : 'col-span-2'}>Create Plan</MdPlanButton>
           {saved && <AddToCollection venueId={saved.id} />}
         </div>

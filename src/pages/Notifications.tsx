@@ -140,7 +140,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUp
                     disabled={!ready}
                     className="flex min-w-0 flex-1 items-start gap-3 rounded-md p-4 text-left"
                   >
-                    <div className={`mt-1 h-2 w-2 shrink-0 rounded-full ${ready ? 'bg-primary' : 'bg-transparent'}`} />
+                    <div className={`mt-1 h-2 w-2 shrink-0 rounded-full ${ready && !item.doneAt ? 'bg-primary' : 'bg-transparent'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-sm font-bold text-foreground">{title}</p>
                       <p className="mt-0.5 text-sm text-muted-foreground">{body}</p>
