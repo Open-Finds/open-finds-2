@@ -8,12 +8,16 @@ export const nativeShare = registerPlugin<{
   getShare(): Promise<Partial<AndroidShare>>;
   /** The shared screenshots, shrunk by the phone, as JPEG data links. */
   getImages(options: { id: string }): Promise<{ images: string[] }>;
+  /** The public page of one Instagram profile, read by the phone (Instagram refuses our server). Rejects when it gets none. */
+  readInstagramProfile(options: { handle: string }): Promise<{ html: string }>;
   remember(options: { id: string; value: string }): Promise<void>;
   dismiss(options: { id: string }): Promise<void>;
   openPlan(options: { id: string; value: string }): Promise<void>;
   takePlan(): Promise<{ value?: string }>;
+  /** An event link that opened the app (theunsaved://e/<id>), taken once. Live app only. */
+  takeLink(): Promise<{ value?: string }>;
   working(options: { id: string; working: boolean }): Promise<void>;
   background(options: { id: string }): Promise<{ moved: boolean }>;
-  ready(options: { id: string; found: boolean }): Promise<void>;
-  addListener(event: 'incoming' | 'plan' | 'close', listener: () => void): Promise<{ remove(): Promise<void> }>;
+  ready(options: { id: string; found: boolean; notify?: boolean }): Promise<void>;
+  addListener(event: 'incoming' | 'plan' | 'close' | 'link', listener: () => void): Promise<{ remove(): Promise<void> }>;
 }>('UnsavedShare');

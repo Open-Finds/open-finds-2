@@ -3,16 +3,16 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { VenuePage } from './VenuePage';
 import { pendingVenueAction, rememberVenueAction } from '../lib/pendingVenue';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), details: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), details: vi.fn(), mine: vi.fn() }));
 vi.mock('../lib/aiSave', () => ({ readPublicVenue: mocks.read, shareRecommendationOrigin: () => 'https://share.example' }));
-vi.mock('../lib/supabase', () => ({ fetchPublicVenue: mocks.place, fetchSavedVenue: vi.fn(), fetchSavedVenues: vi.fn().mockResolvedValue([]) }));
+vi.mock('../lib/supabase', () => ({ fetchPublicVenue: mocks.place, fetchSavedVenue: vi.fn(), fetchMySaveOf: mocks.mine, fetchSavedVenues: vi.fn().mockResolvedValue([]) }));
 vi.mock('./Login', () => ({ LoginPage: () => null }));
 vi.mock('../components/VenueDetails', () => ({
   VenueDetails: (props: { venue: { name: string } }) => { mocks.details(props); return <h1>{props.venue.name}</h1>; },
 }));
 
 const id = '497dfa0b-29bf-446d-a272-f8a9211d53bd';
-beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); });
+beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); mocks.mine.mockResolvedValue(null); });
 
 // Regression: Quick Share links opened an older, basic page.
 it('opens a Quick Share link as the venue page, which shares the same link on', async () => {
@@ -64,4 +64,30 @@ it('opens a suggestion as its own page, and Back returns to the one before', asy
   mocks.details.mock.lastCall![0].onClose();
   expect(onClose).toHaveBeenCalledOnce();
   back.mockRestore();
+});
+
+const shared = { id, name: 'Cafe', address: '1 Main St', type: 'food', link: null, lat: 1, lon: 1, tags: [], photo_url: null, is_mine: false };
+const post = 'https://www.instagram.com/reel/abc';
+
+it('a shared page shows the post its link carries, saves onto the shared venue, and keeps the post through logging in', async () => {
+  mocks.place.mockResolvedValue(shared);
+  render(<VenuePage id={id} post={post} signedIn={false} onClose={() => {}} />);
+  await screen.findByRole('heading', { name: 'Cafe' });
+  const props = mocks.details.mock.lastCall![0];
+  expect(props.venue).toMatchObject({ link: post, venue_id: id });
+  props.onLoginRequired('save');
+  expect(pendingVenueAction()).toEqual({ id, action: 'save', path: `/place/${id}?post=www.instagram.com/reel/abc` });
+});
+
+it('a shared venue I already saved opens as mine, and still opens when that check fails', async () => {
+  mocks.place.mockResolvedValue(shared);
+  mocks.mine.mockResolvedValueOnce({ ...shared, id: 'my-save', name: 'My cafe' });
+  const { unmount } = render(<VenuePage id={id} signedIn onClose={() => {}} />);
+  await screen.findByRole('heading', { name: 'My cafe' });
+  expect(mocks.details.mock.lastCall![0].owned).toBe(true);
+  unmount();
+  mocks.mine.mockRejectedValueOnce(new Error('offline'));
+  render(<VenuePage id={id} signedIn onClose={() => {}} />);
+  await screen.findByRole('heading', { name: 'Cafe' });
+  expect(mocks.details.mock.lastCall![0].owned).toBe(false);
 });

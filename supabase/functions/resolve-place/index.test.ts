@@ -172,6 +172,66 @@ describe('resolve-place verification', () => {
     expect(await (await request(input)).json()).toMatchObject(EMPTY);
   });
 
+  // A real share (Dec 2026): Google's link names the place and its address but has no pin and no place id.
+  const pinlessLink = 'https://www.google.com/maps/place/Dorrigo+National+Park,+Lyrebird+Link,+Dorrigo+Mountain+NSW+2453/data=!4m2!3m1!1s0x6b9ea0ae4f70f409:0xf0609b573fef9d0!18m1!1e1?utm_source=mstt_1&entry=gps&g_st=afm';
+  const dorrigo = (over: Record<string, unknown> = {}) => place({
+    id: 'ChIJdorrigo0001', displayName: { text: 'Dorrigo National Park' }, formattedAddress: 'Lyrebird Link, Dorrigo Mountain NSW 2453, Australia',
+    location: { latitude: -30.37, longitude: 152.73 }, types: ['national_park'], primaryType: 'national_park', ...over,
+  });
+
+  it('verifies a Maps link with no pin by the name and address written in the link', async () => {
+    places(dorrigo());
+    expect(await (await request({ verify: true, url: pinlessLink })).json()).toMatchObject({
+      verified: true, name: 'Dorrigo National Park', type: 'activity', placeId: 'ChIJdorrigo0001',
+    });
+    const sent = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(sent.textQuery).toBe('Dorrigo National Park, Lyrebird Link, Dorrigo Mountain NSW 2453');
+  });
+
+  it('offers choices, never a verified place, when a pinless link matches nothing exactly', async () => {
+    places(dorrigo({ formattedAddress: 'Dorrigo Mountain VIC 3000, Australia' }));
+    const body = await (await request({ verify: true, url: pinlessLink })).json();
+    expect(body).not.toHaveProperty('verified');
+    expect(body.reason).toBe('no_match');
+    expect(body.candidates[0]).toMatchObject({ name: 'Dorrigo National Park' });
+  });
+
+  it('still refuses a pinless link that names no address and carries no Google place number', async () => {
+    const bare = 'https://www.google.com/maps/place/Dorrigo+National+Park/data=!4m2!3m1!18m1!1e1';
+    expect(await (await request({ verify: true, url: bare })).json()).toEqual(EMPTY);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // The phone's share of Wilksch Walk (Dec 2026): only the name and Google's place number (CID, hex 8a3497206230b17f).
+  const nameOnlyLink = 'https://www.google.com/maps/place/Wilksch+Walk/data=!4m2!3m1!1s0x6b12aec940f6906d:0x8a3497206230b17f!18m1!1e1?utm_source=mstt_1&entry=gps';
+  const wilksch = (cid: string, over: Record<string, unknown> = {}) => place({
+    id: 'ChIJwilksch0001', displayName: { text: 'Wilksch Walk' }, formattedAddress: 'Cremorne Point NSW 2090, Australia',
+    location: { latitude: -33.8127548, longitude: 151.2056762 }, types: ['hiking_area'], primaryType: 'hiking_area',
+    googleMapsUri: `https://maps.google.com/?cid=${cid}`, ...over,
+  });
+
+  it('verifies a name-only Maps link by Google\'s place number, asking for it in the search', async () => {
+    places(wilksch('1234'), wilksch('9958750841365115263', { id: 'ChIJwilksch0002' }));
+    expect(await (await request({ verify: true, url: nameOnlyLink })).json()).toMatchObject({
+      verified: true, name: 'Wilksch Walk', placeId: 'ChIJwilksch0002', type: 'activity',
+    });
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    expect(JSON.parse(String(init?.body)).textQuery).toBe('Wilksch Walk');
+    expect(new Headers(init?.headers).get('X-Goog-FieldMask')).toContain('places.googleMapsUri');
+  });
+
+  it('offers the places as choices, never verified, when no place has the link\'s number', async () => {
+    places(wilksch('1234'));
+    const body = await (await request({ verify: true, url: nameOnlyLink })).json();
+    expect(body).not.toHaveProperty('verified');
+    expect(body.candidates[0]).toMatchObject({ name: 'Wilksch Walk' });
+  });
+
+  it('verifies a pinless link by its number even when the written address would not match', async () => {
+    places(dorrigo({ formattedAddress: 'Dorrigo Mountain VIC 3000, Australia', googleMapsUri: 'https://maps.google.com/?cid=1082563435369003472' }));
+    expect(await (await request({ verify: true, url: pinlessLink })).json()).toMatchObject({ verified: true, name: 'Dorrigo National Park' });
+  });
+
   it('answers a missing or malformed request with 400, and refuses to guess from a non-Maps link', async () => {
     for (const bad of [{ verify: true }, { verify: true, name: 'Cafe' }, { verify: true, name: ' ', address: 'x' },
       { verify: true, name: 'a'.repeat(201), address: '1 Test St' }]) {

@@ -113,6 +113,15 @@ html.android-share-window body {
 .ux-calendar button { min-height:44px; border-radius:12px; display:flex; flex-direction:column; justify-content:center; align-items:center; }
 .ux-calendar button[aria-pressed=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
 .ux-calendar .event-dot { width:4px; height:4px; margin-top:3px; border-radius:50%; background:currentColor; }
+/* A multi-day event's line under its dates, joined across the 5px gap (founder, 20 Dec). */
+.ux-calendar .trip-line { position:absolute; left:-3px; right:-3px; height:3px; background:hsl(var(--primary)); pointer-events:none; }
+.ux-calendar .trip-line-start { left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
+.ux-calendar .trip-line-end { right:8px; border-top-right-radius:999px; border-bottom-right-radius:999px; }
+.ux-calendar button[aria-pressed=true] .trip-line { left:8px; right:8px; border-radius:999px; background:hsl(var(--primary-foreground)); }
+/* The chosen day's events slide up under the calendar. */
+.event-chosen-in { animation:event-chosen-in 220ms ease-out; }
+@keyframes event-chosen-in { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .event-chosen-in { animation:none; } }
 .ux-sheet { position:fixed; bottom:0; left:0; right:0; width:100%; max-height:85dvh; overflow:auto; padding:24px 20px max(24px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; }
 @media(min-width:1024px) { .ux-bottom { display:none; } .ux-sidebar { position:fixed; top:0; bottom:0; left:0; display:flex; flex-direction:column; width:256px; padding:32px 16px; background:hsl(var(--card)); border-right:1px solid hsl(var(--border)); z-index:50; } .ux-page { padding:36px 32px 64px; } .ux-sheet { left:50%; right:auto; width:600px; transform:translateX(-50%); } }
 
@@ -140,6 +149,10 @@ button.adventure-card:active { transform:scale(.99); }
 /* Event page (founder, 8 Dec): the cover sits flush at the top and stays put while the page scrolls under it. */
 .event-summary-page.ux-page, .app-main[data-floating-actions="true"] .event-summary-page.ux-page { padding-top:0; }
 .app-shell:has(.event-summary-page) { overflow-x:clip; overflow-y:visible; }
+/* Words over a photo stay light in every theme, on a dark fade. */
+.photo-words { color:hsl(38 54% 96%); background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .88)); }
+/* "+6 more" over the last photo of a collage: the same light words, on an even shade. */
+.photo-more { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
 .event-cover { margin-left:-18px; margin-right:-18px; }
 .event-cover-error { margin-left:18px; margin-right:18px; }
 @media(max-width:360px) { .event-cover { margin-left:-12px; margin-right:-12px; } .event-cover-error { margin-left:12px; margin-right:12px; } }
@@ -201,6 +214,12 @@ button.adventure-card:active { transform:scale(.99); }
 @media(prefers-reduced-motion:reduce) { .planner-disclosure { transition:none; } }
 /* A bar of actions pinned above the bottom navigation (Create plan, Finalise plan). */
 .ux-action-bar { position:fixed; z-index:40; left:12px; right:12px; bottom:calc(100px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:16px; padding:10px 10px 10px 16px; }
+[data-keyboard] .ux-action-bar { bottom:12px; }
+/* Create plans: a page's one orange button (and its short messages), over the menu with no box round it (founder, 22 Dec). */
+.plan-dock { position:fixed; z-index:40; left:18px; right:18px; bottom:calc(104px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; display:grid; gap:8px; }
+[data-keyboard] .plan-dock { bottom:12px; }
+.planner-page[data-bar="true"] .plan-dock { bottom:calc(184px + env(safe-area-inset-bottom)); }
+@media(min-width:1024px) { .plan-dock { left:calc(256px + 32px); right:32px; bottom:24px; } .planner-page[data-bar="true"] .plan-dock { bottom:108px; } }
 .planner-page[data-bar="true"], .ux-page[data-choosing="true"] { padding-bottom:180px; }
 @media(min-width:1024px) { .ux-action-bar { left:calc(256px + 32px); right:32px; bottom:24px; max-width:720px; margin:0 auto; } }
 /* Page headings (founder, 10 Dec): graffiti lettering, with Home's orange two-stroke line below the letters. */

@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddressCheck } from './AddressCheck';
 import { AlsoLike } from './AlsoLike';
+import { brandTokens, otherBranches, switchableBranches } from '../lib/venueBranches';
+import { asVenue } from '../lib/alsoLike';
 import { FriendsRatings } from './FriendsRatings';
 import { PlanIcon } from './PlanIcon';
 import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
+  AlertTriangle, ArrowLeftRight, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
 } from 'lucide-react';
-import { updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
+import { fetchVenueBranches, updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { RemoveVenueDialog } from './ConfirmDialog';
 import { SavedVenueCard } from './SavedVenueCard';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -24,7 +26,7 @@ import { VenueThumb } from './VenueThumb';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import type { VenueAction } from '../lib/pendingVenue';
-import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
+import { sourceOf, suburbOf, venueShareUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
 import { ignoreMenu } from '../lib/menuTouch';
 
@@ -44,7 +46,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications,
   signedIn = true, asPage = false, onLoginRequired, autoSave = false, onCopied,
-  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false,
+  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false, friendsSaid,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
@@ -54,6 +56,8 @@ export function VenueDetails({
   notice?: string;
   /** A saved venue's page: ask "Is this address correct?" when Google has not confirmed it (AddressCheck). */
   checkAddress?: boolean;
+  /** Discover: what friends who went said about it, with their photos. */
+  friendsSaid?: ReactNode;
   /** Edit pop-up: the collection chips, when the caller has them. */
   collections?: Collection[];
   venueCollectionIds?: string[];
@@ -97,6 +101,23 @@ export function VenueDetails({
   const place = venue.lat != null && venue.lon != null ? `${venue.lat},${venue.lon}` : `${venue.name}, ${venue.address}`;
   const mapsLink = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: place })}`;
   const area = suburbOf(venue.address);
+  // Other saved branches of this chain, nearest first (founder, 21 Dec 2026). Your own saves only, for now.
+  const branches = useMemo(() => otherBranches(venue, related), [venue, related]);
+  // "Switch branch" (founder, 22 Dec 2026): any branch people have saved, opened as its own page.
+  const [publicBranches, setPublicBranches] = useState<SavedVenue[]>([]);
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => {
+    setPublicBranches([]); setSwitching(false);
+    if (!onOpenVenue || venue.id.startsWith('quickfind:')) return;
+    let live = true;
+    fetchVenueBranches(venue.id, brandTokens(venue))
+      .then((rows) => { if (live) setPublicBranches(rows.map(asVenue)); })
+      .catch(() => undefined);
+    return () => { live = false; };
+    // Only a new venue needs a new search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venue.id, venue.name, venue.address]);
+  const switchable = useMemo(() => switchableBranches(venue, related, publicBranches), [venue, related, publicBranches]);
   const tags = (venue.tags ?? []).filter((t) => !/^favourite$/i.test(t.trim()) && !t.startsWith('category:'));
 
   // Back from a suggestion returns to the venue it was opened from. (Opened as a page, the address does that.)
@@ -128,7 +149,7 @@ export function VenueDetails({
     try {
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       // The link alone, so chat apps show just the preview card.
-      if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
+      if (await shareOrCopy(venue.name, '', shareUrl ?? await venueShareUrl(venue)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
   const saveRating = async (updates: { rating?: number | null; rating_shared: boolean }) => {
@@ -209,6 +230,12 @@ export function VenueDetails({
                   {onDeleted && <button type="button" aria-label="Remove" title="Remove" onClick={() => setRemoving(true)} className="grid size-11 place-items-center rounded-full text-destructive-text hover:bg-destructive-soft"><Trash2 size={19} aria-hidden /></button>}
                 </div>}
               </div>
+              {onOpenVenue && switchable.length > 0 && (
+                <button type="button" onClick={() => setSwitching(true)}
+                  className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-full px-1 text-small font-semibold text-info hover:underline">
+                  <ArrowLeftRight size={17} aria-hidden />Switch branch ({switchable.length})
+                </button>
+              )}
               {!notice && checkAddress && addressUnchecked(venue) && <AddressCheck key={`${venue.id}-${venue.address}`} venueId={venue.id} owned={owned} signedIn={signedIn} onLoginRequired={() => onLoginRequired?.(null)} />}
               {notice && <p className="mt-3 flex items-start gap-2 rounded-md bg-warning-soft px-4 py-3 text-small"><AlertTriangle size={18} aria-hidden className="shrink-0" />{notice}</p>}
               {owned && venue.personal_note && <p className="mt-3 text-body text-muted-foreground">{venue.personal_note}</p>}
@@ -227,6 +254,8 @@ export function VenueDetails({
                 <span aria-hidden className="h-7 bg-border" />
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
+
+              {friendsSaid}
 
               {owned && (
                 <section aria-labelledby="your-rating" className={`${panel} mt-4 p-4`}>
@@ -280,12 +309,53 @@ export function VenueDetails({
                 </section>
               )}
 
+              {onOpenVenue && branches.length > 0 && (
+                <section aria-labelledby="other-branches" className={`${panel} mt-4 p-4`}>
+                  <h2 id="other-branches" className="text-subheading text-foreground">Other branches</h2>
+                  <p className="text-small text-muted-foreground">You've saved {branches.length === 1 ? 'another branch' : `${branches.length} other branches`} of {venue.name}.</p>
+                  <ul className="mt-2 divide-y divide-border">
+                    {branches.map((b) => (
+                      <li key={b.id}>
+                        <button type="button" onClick={() => openSuggestion(b)} className="flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-body font-medium text-foreground">{b.name}</span>
+                            <span className="block truncate text-small text-muted-foreground">{suburbOf(b.address) || b.address}</span>
+                          </span>
+                          {b.km != null && <span className="shrink-0 text-small tabular-nums text-muted-foreground">{b.km < 1 ? `${Math.round(b.km * 1000)} m` : `${b.km.toFixed(b.km < 10 ? 1 : 0)} km`}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {onOpenVenue && <AlsoLike key={venue.id} venue={venue} saved={related} onOpen={openSuggestion} />}
             </div>
           </div>
 
           {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
           <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-10 h-[env(safe-area-inset-top,0px)] bg-background" />
+          <Dialog open={switching} onOpenChange={setSwitching}>
+            <DialogContent className="sm:max-w-md"><div className="min-w-0">
+              <DialogHeader>
+                <DialogTitle>Switch branch</DialogTitle>
+                <DialogDescription>You're looking at {venue.name}, {displayAddress(venue.name, venue.address)}.</DialogDescription>
+              </DialogHeader>
+              <ul className="mt-2 divide-y divide-border">
+                {switchable.map((b) => (
+                  <li key={b.id}>
+                    <button type="button" onClick={() => { setSwitching(false); openSuggestion(b); }}
+                      className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-left hover:bg-muted">
+                      <span className="min-w-0">
+                        <span className="block text-body font-medium text-foreground">{b.name}</span>
+                        <span className="block text-small text-muted-foreground">{displayAddress(b.name, b.address)}</span>
+                      </span>
+                      {b.km != null && <span className="shrink-0 text-small tabular-nums text-muted-foreground">{b.km < 1 ? `${Math.round(b.km * 1000)} m` : `${b.km.toFixed(b.km < 10 ? 1 : 0)} km`}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div></DialogContent>
+          </Dialog>
           {owned && <Dialog open={editing} onOpenChange={(open) => !open && setEditing(false)}>
             <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
               <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>

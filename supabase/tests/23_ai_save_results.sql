@@ -167,6 +167,24 @@ BEGIN
   PERFORM rep('R17 deleting the account removes its results', n = 0);
 END $$;
 
+-- The error code the person saw: a short upper-case code on their own row, never free text.
+SET ROLE authenticated;
+DO $$
+DECLARE u uuid := '23000000-0000-0000-0000-00000000000b'; a uuid := gen_random_uuid(); ok boolean := false; n int;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', u::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  INSERT INTO ai_save_results (user_id, attempt_id, platform, outcome) VALUES (u, a, 'maps', 'not_saved');
+  UPDATE ai_save_results SET error_code = 'SIGNED-OUT' WHERE user_id = u AND attempt_id = a;
+  SELECT count(*) INTO n FROM ai_save_results WHERE user_id = u AND attempt_id = a AND error_code = 'SIGNED-OUT';
+  PERFORM rep('R30 an attempt keeps the error code its person saw', n = 1);
+  BEGIN
+    UPDATE ai_save_results SET error_code = 'they said hi from the caption' WHERE user_id = u AND attempt_id = a;
+  EXCEPTION WHEN check_violation THEN ok := true; END;
+  PERFORM rep('R31 an error code is never free text', ok);
+END $$;
+RESET ROLE;
+
 -- Table rights (signed-in users get only read, add and update; no delete or truncate) are set by
 -- 20261125120100_ai_save_results_grants.sql. They cannot be asserted here: 01_write_policies grants every table
 -- to anon and authenticated for the shared CI suites, so they were checked on the staging project instead.

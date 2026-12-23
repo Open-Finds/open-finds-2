@@ -6,7 +6,7 @@ import { cn } from '../lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /** The person's photo, with their initial behind it for when there is none or it fails to load. */
-function ProfilePicture({ className }: { className?: string }) {
+export function ProfilePicture({ className }: { className?: string }) {
   const { session, displayName } = useAuth();
   const url = profilePhotoUrl(session?.user);
   return (

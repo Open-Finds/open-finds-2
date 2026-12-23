@@ -13,7 +13,7 @@ import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '
 import { QuokkaLoading } from '../components/Quokka';
 
 export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
-  onBack: () => void; onOpenFriends: () => void; onOpenAiSave: (item: AiSaveItem) => void;
+  onBack: () => void; onOpenFriends: (memory?: string) => void; onOpenAiSave: (item: AiSaveItem) => void;
 }) {
   const { refreshProfile, session } = useAuth();
   const aiSaves = useAiSaveInbox(session?.user.id);
@@ -53,7 +53,13 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
     switch (n.type) {
       case 'friend_request':
       case 'friend_accepted':
+      case 'post_like':
+      case 'post_comment':
         onOpenFriends();
+        return;
+      case 'memory_added':
+      case 'memory_photos':
+        onOpenFriends(typeof data.post_id === 'string' ? data.post_id : undefined);
         return;
       case 'collection_shared':
         if (typeof data.collection_id === 'string') navigate(`/venues?collection=${data.collection_id}`);
@@ -128,7 +134,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
                     disabled={!ready}
                     className="flex min-w-0 flex-1 items-start gap-3 rounded-md p-4 text-left"
                   >
-                    <div className={`mt-1 h-2 w-2 shrink-0 rounded-full ${ready ? 'bg-primary' : 'bg-transparent'}`} />
+                    <div className={`mt-1 h-2 w-2 shrink-0 rounded-full ${ready && !item.doneAt ? 'bg-primary' : 'bg-transparent'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-sm font-bold text-foreground">{title}</p>
                       <p className="mt-0.5 text-sm text-muted-foreground">{body}</p>

@@ -2,7 +2,7 @@ name: Android staging APK
 
 on:
   push:
-    branches: [feature/ai-save-quick-share, feature/staging-reconciliation, feature/universal-venues-phase-1, public-venue-page-staging, staging-combined, quick-find, feature/simple-create-plan, feature/calendar-cards]
+    branches: [feature/ai-save-quick-share, feature/staging-reconciliation, feature/universal-venues-phase-1, public-venue-page-staging, staging-combined, quick-find, feature/simple-create-plan, feature/calendar-cards, feature/ai-save-all-branches]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   apk:
-    if: github.ref == 'refs/heads/feature/ai-save-quick-share' || github.ref == 'refs/heads/feature/staging-reconciliation' || github.ref == 'refs/heads/feature/universal-venues-phase-1' || github.ref == 'refs/heads/public-venue-page-staging' || github.ref == 'refs/heads/staging-combined' || github.ref == 'refs/heads/quick-find' || github.ref == 'refs/heads/feature/simple-create-plan' || github.ref == 'refs/heads/feature/calendar-cards'
+    if: github.ref == 'refs/heads/feature/ai-save-quick-share' || github.ref == 'refs/heads/feature/staging-reconciliation' || github.ref == 'refs/heads/feature/universal-venues-phase-1' || github.ref == 'refs/heads/public-venue-page-staging' || github.ref == 'refs/heads/staging-combined' || github.ref == 'refs/heads/quick-find' || github.ref == 'refs/heads/feature/simple-create-plan' || github.ref == 'refs/heads/feature/calendar-cards' || github.ref == 'refs/heads/feature/ai-save-all-branches'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -116,6 +116,16 @@ jobs:
           npm ci
           npm run build
           npx --no-install cap sync android
+      - name: Add the Firebase settings for phone notifications
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Add the GOOGLE_SERVICES_JSON secret (Firebase's google-services.json). Without it the app cannot get phone notifications."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          python3 -c "import json; d=json.load(open('android/app/google-services.json')); print('Firebase project', d['project_info']['project_id'])"
       - name: Prepare Android SDK 35
         run: |
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

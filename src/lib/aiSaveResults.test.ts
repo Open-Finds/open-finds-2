@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  describeLink, foundByFrom, percent, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, rightFirstTimeRate,
+  describeLink, foundByFrom, percent, recordAiSaveError, recordAiSaveResult, recordAiSaveSearch, recordAiSaveStart, rightFirstTimeRate,
   savedRate, searchOutcomes, summarize, testSetRows, verdictOf,
   type AiSaveResult, type AiSaveResultInput,
 } from './aiSaveResults';
@@ -156,6 +156,14 @@ describe('recording an attempt from the start', () => {
     expect(payload).toEqual({ search_outcome: 'no_caption', found_by: 'ai', ai_venue_name: null, ai_venue_address: null, venue_count: 0, duration_ms: 4200 });
     expect(payload).not.toHaveProperty('outcome');
     expect(db.eq.mock.calls).toEqual([['user_id', 'user-1'], ['attempt_id', 'a1']]);
+  });
+
+  it('notes the error code shown on this person’s attempt, and refuses anything that is not a code', async () => {
+    await expect(recordAiSaveError({ attemptId: 'a1', code: 'SIGNED-OUT' })).resolves.toBe(true);
+    expect(db.update.mock.calls[0][0]).toEqual({ error_code: 'SIGNED-OUT' });
+    expect(db.eq.mock.calls).toEqual([['user_id', 'user-1'], ['attempt_id', 'a1']]);
+    await expect(recordAiSaveError({ attemptId: 'a1', code: 'some caption text' })).resolves.toBe(false);
+    expect(db.update).toHaveBeenCalledOnce();
   });
 
   it('does nothing when signed out, and never throws', async () => {

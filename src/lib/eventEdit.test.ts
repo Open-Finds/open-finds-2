@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 it('reads the details from the plan and its first stop', () => {
-  expect(detailsOf(plan, stops)).toEqual({ title: 'Out with Pho Vien', date: '2026-12-07', startTime: '19:00', endTime: '', endDate: '', location: 'Melbourne', info: '' });
+  expect(detailsOf(plan, stops)).toEqual({ title: 'Out with Pho Vien', date: '2026-12-07', startTime: '19:00', endTime: '', days: 1, location: 'Melbourne', info: '' });
 });
 
 it('saves name, date and meet-up without touching stops when the start time is the same', async () => {
@@ -44,7 +44,7 @@ const allDayPlan = { ...plan, end_time: '23:59:00', end_date: '2026-12-07' };
 const allDayStops = stops.map((s) => ({ ...s, time: '00:00:00' }));
 it('an all-day event shows no times, stays all day when saved, and leaves its stops blank once it gets a time (founder, 17 Dec)', async () => {
   const details = detailsOf(allDayPlan, allDayStops);
-  expect(details).toMatchObject({ startTime: '', endTime: '', endDate: '' });
+  expect(details).toMatchObject({ startTime: '', endTime: '', days: 1 });
   await saveEventDetails(allDayPlan, allDayStops, details);
   expect(mocks.plan.mock.calls[0][1]).toMatchObject({ end_time: '23:59', end_date: '2026-12-07' });
   expect(mocks.stop).not.toHaveBeenCalled();
@@ -71,16 +71,15 @@ it('an event with no date yet shows a blank date, stays undecided when saved, an
   const undecided = { ...plan, date: NO_DATE, end_time: '23:59:00', end_date: NO_DATE };
   const allDay = stops.map((s) => ({ ...s, time: '00:00:00' }));
   const details = detailsOf(undecided, allDay);
-  expect(details).toMatchObject({ date: '', startTime: '', endTime: '', endDate: '' });
+  expect(details).toMatchObject({ date: '', startTime: '', endTime: '', days: 1 });
   await saveEventDetails(undecided, allDay, { ...details, location: 'Station' });
   expect(mocks.plan.mock.calls[0][1]).toMatchObject({ date: NO_DATE, end_date: NO_DATE, location: 'Station' });
   await saveEventDetails(undecided, allDay, { ...details, date: '2027-01-09' });
   expect(mocks.plan.mock.calls[1][1]).toMatchObject({ date: '2027-01-09', end_time: '23:59', end_date: '2027-01-09' });
-  await expect(saveEventDetails(undecided, allDay, { ...details, endDate: '2027-01-10' })).rejects.toThrow('Choose the date first');
 });
 
 it('an overnight event with no date yet does not show a made-up finish date, and a dated one can go back to undecided', async () => {
-  expect(detailsOf({ ...plan, date: NO_DATE, end_time: '01:00:00', end_date: '2100-01-01' }, stops)).toMatchObject({ date: '', startTime: '19:00', endTime: '01:00', endDate: '' });
+  expect(detailsOf({ ...plan, date: NO_DATE, end_time: '01:00:00', end_date: '2100-01-01' }, stops)).toMatchObject({ date: '', startTime: '19:00', endTime: '01:00', days: 1 });
   await saveEventDetails(plan, stops, { ...detailsOf(plan, stops), date: '' });
   expect(mocks.plan.mock.calls[0][1]).toMatchObject({ date: NO_DATE });
 });
@@ -101,12 +100,32 @@ it('a stop with its own time does not stop an event being all day', async () => 
   expect(mocks.stop).not.toHaveBeenCalled();
 });
 
-it('a plan over several days keeps its length when its start moves, and cannot finish before its last stop (founder, 17 Dec)', async () => {
+it('a plan over several days keeps its length when its start moves, and cannot be shorter than its stops (founder, 17 Dec)', async () => {
   const trip = { ...plan, date: '2027-01-04', start_time: '00:00:00', end_time: '23:59:00', end_date: '2027-01-07' } as Plan;
   const rows = [{ id: 'a', time: '00:00:00', sort_order: 0, day: 1, time_set: false }, { id: 'b', time: '00:00:00', sort_order: 1, day: 3, time_set: false }] as unknown as Stop[];
   await saveEventDetails(trip, rows, { ...detailsOf(trip, rows), date: '2027-02-01' });
   expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ date: '2027-02-01', end_date: '2027-02-04' }));
-  await saveEventDetails(trip, rows, { ...detailsOf(trip, rows), endDate: '' });
-  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ end_date: '2027-01-06' }));
-  await expect(saveEventDetails(trip, rows, { ...detailsOf(trip, rows), endDate: '2027-01-05' })).rejects.toThrow('stops up to day 3');
+  await expect(saveEventDetails(trip, rows, { ...detailsOf(trip, rows), days: 1 })).rejects.toThrow('stops up to day 3');
+  // Given a start time but no end, it still runs to the end of its last day.
+  await saveEventDetails(trip, rows, { ...detailsOf(trip, rows), startTime: '09:00' });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ start_time: '09:00', end_time: '23:59', end_date: '2027-01-07' }));
+});
+
+it('an undecided event saves with a date and start time and no finish; a trip keeps its days (founder, 22 Dec)', async () => {
+  const undecided = { ...plan, date: NO_DATE, start_time: '00:00:00', end_time: '23:59:00', end_date: NO_DATE } as Plan;
+  await saveEventDetails(undecided, allDayStops, { ...detailsOf(undecided, allDayStops), date: '2027-01-09', startTime: '18:00' });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ date: '2027-01-09', start_time: '18:00', end_time: null, end_date: null }));
+  const rows = [{ id: 'a', time: '00:00:00', sort_order: 0, day: 1, time_set: false }, { id: 'b', time: '00:00:00', sort_order: 1, day: 3, time_set: false }] as unknown as Stop[];
+  await saveEventDetails(undecided, rows, { ...detailsOf(undecided, rows), date: '2027-01-09' });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ date: '2027-01-09', end_date: '2027-01-11' }));
+});
+
+it('extra days with no stops can be taken off, and a late-morning finish the next day survives other edits', async () => {
+  const long = { ...plan, start_time: '19:00:00', end_time: '22:00:00', end_date: '2026-12-09' } as Plan;
+  expect(detailsOf(long, stops).days).toBe(3);
+  await saveEventDetails(long, stops, { ...detailsOf(long, stops), days: 1 });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ end_time: '22:00', end_date: '2026-12-07' }));
+  const next = { ...plan, start_time: '10:00:00', end_time: '11:00:00', end_date: '2026-12-08' } as Plan;
+  await saveEventDetails(next, stops, { ...detailsOf(next, stops), location: 'Station' });
+  expect(mocks.plan).toHaveBeenLastCalledWith('p1', expect.objectContaining({ end_time: '11:00', end_date: '2026-12-08' }));
 });

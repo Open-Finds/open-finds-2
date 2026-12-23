@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { parseLocalDate } from '../lib/time';
 import {
   fetchPlan,
@@ -18,11 +18,12 @@ import {
   type Rsvp,
   type SponsoredVenue,
 } from '../lib/supabase';
-import { mapsDirectionsUrl } from '../lib/maps';
+import { mapsDirectionsUrl, mapsPlace } from '../lib/maps';
 import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
 import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
+import { DayPager } from '../components/TripDays';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
@@ -33,6 +34,7 @@ import { PrivateEvent } from '../components/PrivateEvent';
 import { SavePlanButton } from '../components/SavePlanButton';
 import { takePasswordPrompt } from '../lib/passwordPrompt';
 import { EventPasswordDialog } from '../components/EventPassword';
+import { JoinRequests } from '../components/JoinRequests';
 import { RemovedGuests } from '../components/RemovedGuests';
 import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
@@ -48,6 +50,9 @@ import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { QuokkaLoading } from '../components/Quokka';
+import { EventChecklist } from '../components/EventChecklist';
+import { fetchChecklist, fetchSharedChecklist, saveChecklist, useChecklistOn, type ChecklistItem, type SharedChecklistItem } from '../lib/eventChecklist';
+import { SharedChecklist } from '../components/SharedChecklist';
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -126,6 +131,39 @@ export function DashboardPage({
     };
   }, [id, reload]);
 
+  // Settings > Advanced settings > Event checklist (founder, 20 Dec): the host and co-hosts make and change the list. Not
+  // shown until read, so one that couldn't be read is never overwritten.
+  const checklistSetting = useChecklistOn();
+  const editsChecklist = !!session && !!plan && (plan.owner_id === session.user.id || cohosts.some((c) => c.user_id === session.user.id));
+  const wantsChecklist = checklistSetting && editsChecklist;
+  // Everyone else who can open the event sees its shared items, setting or not (tracker 41, founder OK 20 Dec).
+  const [sharedChecklist, setSharedChecklist] = useState<SharedChecklistItem[] | null>(null);
+  const showsShared = !loading && !!plan && !editsChecklist;
+  useEffect(() => {
+    setSharedChecklist(null);
+    if (!showsShared) return;
+    let active = true;
+    fetchSharedChecklist(id).then((shared) => { if (active) setSharedChecklist(shared?.items ?? null); }, () => {});
+    return () => { active = false; };
+  }, [id, reload, showsShared]);
+  const [checklist, setChecklist] = useState<ChecklistItem[] | null>(null);
+  const [checklistState, setChecklistState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const checklistSaves = useRef(Promise.resolve());
+  // Shown at once and saved one after another, so quick taps never undo each other. A failure shows what is really saved.
+  const changeChecklist = (next: ChecklistItem[] | null): Promise<void> => {
+    setChecklist(next);
+    const saving = checklistSaves.current.then(() => saveChecklist(id, next));
+    checklistSaves.current = saving.catch(() => undefined);
+    return saving.catch(async (cause) => { await fetchChecklist(id).then(setChecklist, () => {}); throw cause; });
+  };
+  useEffect(() => {
+    setChecklist(null); setChecklistState('loading');
+    if (!wantsChecklist) return;
+    let active = true;
+    fetchChecklist(id).then((list) => { if (active) { setChecklist(list); setChecklistState('ready'); } }, () => { if (active) setChecklistState('failed'); });
+    return () => { active = false; };
+  }, [id, wantsChecklist, reload]);
+
   if (loading) {
     return <QuokkaLoading page />;
   }
@@ -174,8 +212,9 @@ export function DashboardPage({
   const setShown = async (value: boolean) => {
     setPrivacyError('');
     const before = plan;
-    setPlan({ ...plan, show_to_friends: value });
-    try { setPlan(await updatePlan(plan.id, { show_to_friends: value })); }
+    const shown = { show_to_friends: value, ...(plan.open_to_friends !== undefined ? { open_to_friends: value } : {}) };
+    setPlan({ ...plan, ...shown });
+    try { setPlan(await updatePlan(plan.id, shown)); }
     catch { setPlan(before); setPrivacyError('Could not change what friends see. Please try again.'); }
   };
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
@@ -190,7 +229,7 @@ export function DashboardPage({
   for (const s of stops) dayStops.set(s.day ?? 1, [...(dayStops.get(s.day ?? 1) ?? []), s]);
   const trip = planDays(plan, stops) > 1 && stops.some((s) => (s.day ?? 1) > 1);
   // A trip's stops don't fit on one route: each day has its own link.
-  const navUrl = trip ? null : mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
+  const navUrl = trip ? null : mapsDirectionsUrl(stops.map(mapsPlace), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
@@ -206,6 +245,19 @@ export function DashboardPage({
   const removeStop = async (stop: Stop) => {
     await deleteStop(stop.id);
     await saveOrder(stops.filter((s) => s.id !== stop.id));
+  };
+  const stopRow = (stop: Stop, i: number) => {
+    const venue = isOver ? sponsoredFor(stop) : undefined;
+    return (
+      <div key={stop.id}>
+        <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
+        {venue?.can_review && (
+          <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
+            <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -237,13 +289,17 @@ export function DashboardPage({
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
-        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} onChange={(v) => void setShown(v)} /></div>}
+        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
           <h2 className="text-subheading text-foreground">Event info</h2>
           <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
         </section>}
+
+        {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
+        {!editsChecklist && sharedChecklist && <SharedChecklist items={sharedChecklist} />}
+        {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {/* Countdown: the date and time are already on the card above. */}
         {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
@@ -312,40 +368,31 @@ export function DashboardPage({
               ))}
             </ul>
           )}
+          {canEdit && <JoinRequests planId={plan.id} />}
           {canRemoveGuests && <RemovedGuests planId={plan.id} refreshKey={removedCount} />}
           <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
-          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} />}
+          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
           {!canEdit && !plan.canceled && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
 
         {/* Itinerary */}
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
-          <div className="space-y-3">
-            {stops.map((stop, n) => {
-              // Several days: a heading over each day's first stop, and its own numbers and directions.
-              const own = dayStops.get(stop.day ?? 1)!;
-              const i = trip ? own.indexOf(stop) : n;
-              const dayUrl = trip && i === 0 ? mapsDirectionsUrl(own.map((s) => s.address), null) : null;
-              const venue = isOver ? sponsoredFor(stop) : undefined;
-              return (
-                <div key={stop.id}>
-                  {trip && i === 0 && <div className={`mb-2 flex min-h-11 items-center justify-between gap-3 ${n ? 'mt-6' : ''}`}>
-                    <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, stop.day ?? 1)}</h3>
-                    {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
-                  </div>}
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined} />
-                  {venue?.can_review && (
-                    <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
-                      <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          {/* Several days sit side by side, each with its own numbers and directions. */}
+          {trip ? <DayPager days={Array.from({ length: planDays(plan, stops) }, (_, i) => ({ stops: dayStops.get(i + 1) ?? [] }))} date={undecided ? null : plan.date} render={(day) => {
+            const own = dayStops.get(day) ?? [];
+            const dayUrl = mapsDirectionsUrl(own.map(mapsPlace), null);
+            return <>
+              <div className="mb-2 flex min-h-11 items-center justify-between gap-3">
+                <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, day)}</h3>
+                {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${day}`}><Navigation size={16} aria-hidden />Directions</a>}
+              </div>
+              {own.length ? <div className="space-y-3">{own.map(stopRow)}</div>
+                : <p className="rounded-lg border border-dashed border-border p-4 text-small text-muted-foreground">A free day to explore.</p>}
+            </>;
+          }} /> : <div className="space-y-3">{stops.map(stopRow)}</div>}
           {canEdit && onEditPlan && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
 
@@ -372,7 +419,6 @@ export function DashboardPage({
           </a>}
           {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
-            data-tip="share"
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
           >

@@ -1,5 +1,6 @@
 import { shareRecommendationOrigin } from './aiSave';
-import { recommendationPath, stagingSupabase } from './publicRecommendation.js';
+import { openSharedVenue } from './supabase';
+import { placePath, recommendationPath, stagingSupabase } from './publicRecommendation.js';
 
 /** Small readers for the venue page. */
 
@@ -40,7 +41,16 @@ export function sourceOf(url: string): { name: string; video: boolean } {
  * Share links use). /place/ is answered by api/place.js, which gives chat apps
  * a preview (a "#" link can't have one) and then opens /#/place/ in the app.
  */
-export const venuePageUrl = (id: string) => `${shareRecommendationOrigin() ?? window.location.origin}/place/${id}`;
+export const venuePageUrl = (id: string, post?: string | null) => (shareRecommendationOrigin() ?? window.location.origin) + placePath(id, post);
+
+/**
+ * What Share sends for a venue: the shared venue's own page when Google confirmed it, so every share of a place is one
+ * page that outlives anyone's save. Otherwise (unconfirmed, or that page can't be opened) this save's own page, as before.
+ */
+export async function venueShareUrl(venue: { id: string; venue_id?: string | null; link?: string | null }): Promise<string> {
+  const shared = await openSharedVenue(venue.venue_id);
+  return shared ? venuePageUrl(shared.id, venue.link) : venuePageUrl(venue.id);
+}
 
 /** A Quick Share link again, for passing on from its own page. */
 export const quickShareUrl = (id: string, unverified = false) => (shareRecommendationOrigin() ?? window.location.origin)

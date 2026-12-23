@@ -183,7 +183,10 @@ export async function signInWithProvider(provider: OAuthProvider) {
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
+  // This phone stops getting the account's notifications before the session ends.
+  try { await (await import('./phonePush')).stopPhonePush(); } catch { /* signing out matters more */ }
+  // Only this device: signing out on the computer must not sign the phone out too (20 Dec 2026).
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) throw error;
 }
 
@@ -387,6 +390,8 @@ export type Plan = {
   guests_can_invite?: boolean;
   /** Friends see in Discover that this was made: its name and day only. Undefined on a database without it yet. */
   show_to_friends?: boolean;
+  /** Friends can open it from Discover and ask to join. Missing before the database has it. */
+  open_to_friends?: boolean;
   end_date?: string | null;
   id: string;
   /** auth.users id once the plan has been claimed; null for device-only rows. */
@@ -469,6 +474,8 @@ export type Rsvp = {
   created_at: string;
   /** The host's own RSVP, added automatically when the plan is created. */
   is_host?: boolean;
+  /** The date, time or place changed after this guest said yes: ask "Still in?" (20261230120000). */
+  confirm_needed?: boolean;
 };
 
 export type VenueType = 'food' | 'activity' | 'dessert' | 'bar';
@@ -492,7 +499,7 @@ export type SavedVenue = {
   rating: number | null;
   /** Friends can see the rating. False for ratings given before 15 Dec 2026, when they were private. */
   rating_shared?: boolean;
-  /** "Hide" on the Friends page: friends never see this one. */
+  /** "Hide" in Settings: friends never see this one. */
   activity_hidden?: boolean;
   /** When Mark visited was pressed, set by the database. Empty for visits before 16 Dec 2026. */
   visited_at?: string | null;
@@ -916,7 +923,7 @@ export async function deletePlan(id: string) {
 
 export async function updatePlan(
   id: string,
-  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'start_time' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'show_to_friends' | 'event_info'>>
+  updates: Partial<Pick<Plan, 'title' | 'date' | 'location' | 'type' | 'accommodation_name' | 'accommodation_address' | 'start_time' | 'end_time' | 'end_date' | 'cover_url' | 'guests_can_invite' | 'show_to_friends' | 'open_to_friends' | 'event_info'>>
 ) {
   const { data, error } = await supabase
     .from('plans')
@@ -1298,6 +1305,35 @@ export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> 
   return ((data as PublicVenue[] | null)?.[0]) ?? null;
 }
 
+/**
+ * The public page of a shared venue, only when it can really be opened: Google-confirmed, and not a bare street address
+ * (get_public_venue refuses those). Null for anything else, or if the check fails, so callers share the way they did before.
+ */
+export async function openSharedVenue(sharedVenueId: string | null | undefined): Promise<PublicVenue | null> {
+  return sharedVenueId ? fetchPublicVenue(sharedVenueId).catch(() => null) : null;
+}
+
+/** My own save of a shared venue, or null. */
+export async function fetchMySaveOf(sharedVenueId: string): Promise<SavedVenue | null> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  const { data, error } = await supabase.from('saved_venues').select('*')
+    .eq('user_id', session.user.id).eq('venue_id', sharedVenueId).limit(1);
+  if (error) throw error;
+  return ((data ?? [])[0] ?? null) as SavedVenue | null;
+}
+
+/**
+ * Other branches of a venue's business that people have saved (venue_branches), for "Switch branch". `words` are the
+ * business's name words (brandTokens). Works signed in or out; the caller still checks each is the same chain.
+ */
+export async function fetchVenueBranches(id: string, words: string[]): Promise<PublicVenue[]> {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !words.length) return [];
+  const { data, error } = await supabase.rpc('venue_branches', { p_id: id, p_words: words.slice(0, 4) });
+  if (error) throw error;
+  return (data ?? []) as PublicVenue[];
+}
+
 /** Similar venues nearby that people have saved (suggested_venues). Works signed in or out. */
 export async function fetchSuggestedVenues(near: { lat: number; lon: number }, category: string): Promise<PublicVenue[]> {
   const { data, error } = await supabase.rpc('suggested_venues', { p_lat: near.lat, p_lon: near.lon, p_category: category });
@@ -1308,21 +1344,41 @@ export async function fetchSuggestedVenues(near: { lat: number; lon: number }, c
 /**
  * Saves someone else's venue into my library (and a collection, if one is
  * picked). When I already have it (same name and address), that one is used,
- * so saving twice never makes a duplicate.
+ * so saving twice never makes a duplicate. A shared venue (`venue_id`) is saved linked to it, with no AI or Google call.
  */
 export async function copyVenueToLibrary(
-  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>,
+  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url' | 'venue_id'>,
   collectionId: string | null,
 ): Promise<{ venue: SavedVenue; existed: boolean }> {
   const key = (v: { name: string; address: string }) => `${v.name.trim().toLowerCase()}|${v.address.trim().toLowerCase()}`;
-  const mine = (await fetchSavedVenues()).find((v) => key(v) === key(venue));
-  const saved = mine ?? await insertSavedVenue({
+  const rows = await fetchSavedVenues();
+  const mine = (venue.venue_id ? rows.find((v) => v.venue_id === venue.venue_id) : undefined) ?? rows.find((v) => key(v) === key(venue));
+  const linked = venue.venue_id && !mine?.venue_id ? await saveLinked(venue.venue_id, venue, !mine) : null;
+  const saved = linked ?? mine ?? await insertSavedVenue({
     name: venue.name, address: venue.address, type: venue.type, link: venue.link,
     lat: venue.lat, lon: venue.lon, tags: venue.tags ?? [], photo_url: venue.photo_url ?? null,
     ...(venue.photo_url ? { photo_checked_at: new Date().toISOString() } : {}),
   });
   if (collectionId) await addVenueToCollection(collectionId, saved.id);
   return { venue: saved, existed: !!mine };
+}
+
+/**
+ * My save of a shared venue, linked to it (save_known_venue: only a Google-confirmed one, with its details from the server).
+ * `isNew` also copies the tags and photo shown, so the photo isn't looked up again. Null when it can't be linked: the
+ * caller then saves it unlinked, as before, so a venue is never lost.
+ */
+async function saveLinked(sharedVenueId: string, venue: Pick<SavedVenue, 'type' | 'link' | 'tags' | 'photo_url'>, isNew: boolean): Promise<SavedVenue | null> {
+  const { data, error } = await supabase.rpc('save_known_venue', { p_venue: sharedVenueId, p_link: venue.link, p_type: venue.type });
+  if (error || !data) return null;
+  const saved = data as SavedVenue;
+  const extra = {
+    ...(venue.tags?.length ? { tags: normalizeTags(venue.tags) } : {}),
+    ...(venue.photo_url ? { photo_url: venue.photo_url, photo_checked_at: new Date().toISOString() } : {}),
+  };
+  if (!isNew || !Object.keys(extra).length) return saved;
+  const { data: updated } = await supabase.from('saved_venues').update(extra).eq('id', saved.id).select().maybeSingle();
+  return (updated ?? saved) as SavedVenue;
 }
 
 export async function deleteSavedVenue(id: string) {
@@ -1380,6 +1436,28 @@ export type FriendActivity = {
   event_date: string | null;
   /** My own post. */
   is_own: boolean;
+  /** Posts only. Missing in a copy kept on the phone from before 17 Dec. */
+  photos?: string[]; like_count?: number; liked?: boolean; comment_count?: number;
+  /** A memory's name and places, in order. No title: a post about one place, from before memories. */
+  title?: string | null; stops?: MemoryStop[];
+  /** All the maker's friends can see it, not only the people in it. */
+  shared?: boolean;
+  /** An event I can open. */
+  can_open?: boolean;
+  /** I was added to it. */
+  is_member?: boolean;
+  /** Who is in it, besides whoever made it. */
+  people?: { id: string; name: string }[];
+  /** Its photos with who added each, in the same order as `photos`. */
+  album?: { id: string; photo: string; by: string; can_remove: boolean; comments?: number }[];
+};
+export type MemoryStop = {
+  id: string; can_remove: boolean;
+  place_id: string | null; name: string; address: string; type: VenueType; lat: number | null; lon: number | null;
+  tags: string[]; photo_url: string | null;
+  /** A tip, from outings shared with build 39. */
+  note: string | null;
+  is_mine: boolean;
 };
 export const ACTIVITY_PAGE = 30;
 
@@ -1392,14 +1470,120 @@ export async function fetchDiscoverFeed(after?: FriendActivity): Promise<FriendA
   return (data ?? []) as FriendActivity[];
 }
 
-export const POST_MAX = 500;
-/** The place is copied into the post, so it stays the same if the saved venue changes. Nothing private goes with it. */
-export async function createFriendPost(venue: SavedVenue, body: string, rating: number | null): Promise<void> {
-  const { error } = await supabase.from('friend_posts').insert({
-    body: body.trim(), rating, venue_id: venue.venue_id ?? null, name: venue.name.slice(0, 200), address: venue.address.slice(0, 500), type: venue.type,
-    lat: venue.lat, lon: venue.lon, tags: (venue.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
-    photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(venue.photo_url ?? '') ? venue.photo_url : null,
+/** What a friend sees of a public event before they are let in. plan_id: already in, so the whole page opens. */
+export type FriendEvent = Pick<Plan, 'title' | 'date' | 'host_name'> & Partial<Pick<Plan, 'end_date' | 'start_time' | 'end_time'>> & {
+  stops: { name: string; address: string; time: string | null; day: number }[]; going: number; asked: boolean; plan_id: string | null;
+};
+/** Null when it is no longer open. */
+export async function fetchFriendEvent(itemId: string): Promise<FriendEvent | null> {
+  const { data, error } = await supabase.rpc('friend_event', { p_item: itemId });
+  if (error) throw error;
+  return data as FriendEvent | null;
+}
+export async function askToJoin(itemId: string): Promise<void> {
+  const { error } = await supabase.rpc('ask_to_join', { p_item: itemId });
+  if (error) throw error;
+}
+export type JoinRequest = { user_id: string; name: string; created_at: string };
+export async function fetchJoinRequests(planId: string): Promise<JoinRequest[]> {
+  const { data, error } = await supabase.rpc('join_requests', { p_plan: planId });
+  if (error) throw error;
+  return (data ?? []) as JoinRequest[];
+}
+export async function answerJoinRequest(planId: string, userId: string, yes: boolean): Promise<void> {
+  const { error } = await supabase.rpc('answer_join_request', { p_plan: planId, p_user: userId, p_yes: yes });
+  if (error) throw error;
+}
+
+/** Everything I made or am in, newest first, as whole albums. */
+export async function fetchMyMemories(after?: FriendActivity): Promise<FriendActivity[]> {
+  const { data, error } = await supabase.rpc('my_memories', {
+    p_before: after?.happened_at ?? null, p_before_item: after?.item_id ?? null, p_limit: ACTIVITY_PAGE,
   });
+  if (error) throw error;
+  return (data ?? []) as FriendActivity[];
+}
+
+const LAST_ID = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+/** One I am in, as it is now. */
+export async function fetchMemory({ item_id, happened_at }: FriendActivity): Promise<FriendActivity> {
+  const { data, error } = await supabase.rpc('my_memories', { p_before: happened_at, p_before_item: LAST_ID, p_limit: 3 });
+  if (error) throw error;
+  const found = ((data ?? []) as FriendActivity[]).find((m) => m.item_id === item_id);
+  if (!found) throw new Error('That memory is no longer there');
+  return found;
+}
+
+export const POST_MAX = 1000;
+export const MEMORY_TITLE_MAX = 80;
+export const MEMORY_PHOTOS_MAX = 50;
+export const MEMORY_PLACES_MAX = 12;
+/** A place being added to a memory: one of mine (visited is then known), or one I haven't saved. */
+export type MemoryPlace = Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags' | 'photo_url'> & {
+  /** The shared venue, when there is one. */
+  venue_id?: string | null;
+  /** My own saved venue. */
+  mine?: { id: string; visited: boolean };
+};
+/** The place is copied into the memory, so it stays the same if the saved venue changes. Nothing private goes with it. */
+const placeCopy = (p: MemoryPlace) => ({
+  venue_id: p.venue_id ?? null, name: p.name.trim().slice(0, 200), address: p.address.trim().slice(0, 500), type: p.type, lat: p.lat ?? null, lon: p.lon ?? null,
+  tags: (p.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
+  photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(p.photo_url ?? '') ? p.photo_url : null,
+});
+const memoryCall = async (name: string, args: Record<string, unknown>) => {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw error;
+  return data as unknown;
+};
+/** Returns its id. `people`: friends who can add to it. `shared`: all my friends see it, not only the people in it. */
+export async function createMemory({ title, body, shared, photos, places, people }: { title: string; body: string; shared: boolean; photos: string[]; places: MemoryPlace[]; people: string[] }): Promise<string> {
+  return await memoryCall('create_memory', { p_title: title, p_body: body, p_shared: shared, p_photos: photos, p_places: places.map(placeCopy), p_people: people }) as string;
+}
+export const addMemoryPhotos = (id: string, photos: string[]) => memoryCall('add_memory_photos', { p_post_id: id, p_photos: photos });
+export const addMemoryPlace = (id: string, place: MemoryPlace) => memoryCall('add_memory_place', { p_post_id: id, p_place: placeCopy(place) });
+/** A photo or a place: mine, or any in a memory I made. */
+export const removeMemoryItem = (itemId: string) => memoryCall('remove_memory_item', { p_item_id: itemId });
+export const setMemoryPeople = (id: string, people: string[]) => memoryCall('set_memory_people', { p_post_id: id, p_people: people });
+export const updateMemory = (id: string, { title, body, shared }: { title: string; body: string; shared: boolean }) => memoryCall('update_memory', { p_post_id: id, p_title: title, p_body: body, p_shared: shared });
+/** Takes my photos out with me, and returns their files. */
+export const leaveMemory = async (id: string) => (await memoryCall('leave_memory', { p_post_id: id }) ?? []) as string[];
+
+export const BIO_MAX = 160;
+/** Kept with the account, like the profile photo. Only I see it for now. */
+export async function saveBio(bio: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ data: { bio: bio.trim().slice(0, BIO_MAX) } });
+  if (error) throw error;
+}
+
+/** Likes or unlikes a friend's post, or my own. */
+export async function setPostLiked(postId: string, liked: boolean): Promise<void> {
+  // The rules only let me reach my own like.
+  const { error } = liked ? await supabase.from('friend_post_likes').insert({ post_id: postId })
+    : await supabase.from('friend_post_likes').delete().eq('post_id', postId);
+  // Already liked, from another phone.
+  if (error && error.code !== '23505') throw error;
+}
+
+export const COMMENT_MAX = 300;
+export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean };
+/** The whole post's comments, or with `photoId` one photo's (20261226120000). */
+export async function fetchPostComments(postId: string, photoId?: string): Promise<PostComment[]> {
+  const { data, error } = photoId ? await supabase.rpc('photo_comments', { p_photo_id: photoId }) : await supabase.rpc('post_comments', { p_post_id: postId });
+  if (error) throw error;
+  return (data ?? []) as PostComment[];
+}
+export async function addPostComment(postId: string, body: string, photoId?: string): Promise<void> {
+  const { error } = await supabase.from('friend_post_comments').insert({ post_id: postId, body: body.trim(), ...(photoId ? { photo_id: photoId } : {}) });
+  if (error) throw error;
+}
+export async function deletePostComment(id: string): Promise<void> {
+  const { error } = await supabase.from('friend_post_comments').delete().eq('id', id);
+  if (error) throw error;
+}
+/** Tells the admin, and hides the comment from me. */
+export async function reportPostComment(id: string): Promise<void> {
+  const { error } = await supabase.rpc('report_friend_comment', { p_comment_id: id });
   if (error) throw error;
 }
 
@@ -1414,16 +1598,29 @@ export async function reportFriendPost(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export type PostReport = { id: string; post_id: string; author_id: string; body: string; name: string; created_at: string };
+export type PostReport = { id: string; post_id: string; author_id: string; body: string; name: string; photos: string[]; created_at: string };
 /** Admins only (the database enforces it): reports nobody has looked at yet. */
 export async function fetchPostReports(): Promise<PostReport[]> {
-  const { data, error } = await supabase.from('friend_post_reports').select('id, post_id, author_id, body, name, created_at')
+  const { data, error } = await supabase.from('friend_post_reports').select('id, post_id, author_id, body, name, photos, created_at')
     .is('resolved_at', null).order('created_at').limit(100);
   if (error) throw error;
   return (data ?? []) as PostReport[];
 }
 export async function resolvePostReport(postId: string, remove: boolean): Promise<void> {
   const { error } = await supabase.rpc('admin_resolve_post_report', { p_post_id: postId, p_remove: remove });
+  if (error) throw error;
+}
+
+export type CommentReport = { id: string; comment_id: string; body: string; created_at: string };
+/** Admins only, like the posts above. */
+export async function fetchCommentReports(): Promise<CommentReport[]> {
+  const { data, error } = await supabase.from('friend_comment_reports').select('id, comment_id, body, created_at')
+    .is('resolved_at', null).order('created_at').limit(100);
+  if (error) throw error;
+  return (data ?? []) as CommentReport[];
+}
+export async function resolveCommentReport(commentId: string, remove: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_resolve_comment_report', { p_comment_id: commentId, p_remove: remove });
   if (error) throw error;
 }
 
@@ -1705,16 +1902,6 @@ export async function upsertProfile(displayName: string, username?: string): Pro
 /** The quokka tips this person has seen, kept with their sign-in (like the profile photo) so another phone knows too. */
 export async function saveSeenTips(tips: string[]): Promise<void> {
   const { error } = await supabase.auth.updateUser({ data: { tips_seen: tips } });
-  if (error) throw error;
-}
-
-export async function updateDietaryPreferences(preferences: string[]): Promise<void> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('Not authenticated');
-  const { error } = await supabase
-    .from('profiles')
-    .update({ dietary_preferences: preferences.length > 0 ? preferences : null })
-    .eq('id', session.user.id);
   if (error) throw error;
 }
 

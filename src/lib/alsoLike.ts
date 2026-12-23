@@ -13,9 +13,12 @@ export const ALSO_LIKE_POOL = 12;
 export const ALSO_LIKE_COUNT = 6;
 export const ALSO_LIKE_ALWAYS = 2;
 
-/** A public venue in the shape the venue page takes; nothing personal in it. */
+/**
+ * A public venue in the shape the venue page takes; nothing personal in it. Its id is a shared venue's (suggestions,
+ * branches and Quick Share), so a save of it is linked there; the server refuses an id that isn't one.
+ */
 export const asVenue = (v: PublicVenue): SavedVenue => ({
-  id: v.id, name: v.name, address: v.address, type: v.type, link: v.link, lat: v.lat, lon: v.lon,
+  id: v.id, venue_id: v.id, name: v.name, address: v.address, type: v.type, link: v.link, lat: v.lat, lon: v.lon,
   tags: v.tags ?? [], photo_url: v.photo_url, photo_checked_at: 'public',
   user_id: '', created_at: '', collection: null, visited: false, personal_note: null, rating: null,
 });

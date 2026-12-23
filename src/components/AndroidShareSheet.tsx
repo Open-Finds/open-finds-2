@@ -1,3 +1,4 @@
+import { aiSaveMayNotify } from '../lib/notificationSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AiSaveDialog } from './AiSaveDialog';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
@@ -70,7 +71,7 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     loadImages={async () => (await nativeShare.getImages({ id: share.id })).images ?? []} onClose={dismiss} onPlan={openPlan} closeRequest={closeRequest}
     onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
     onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
-    onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }} />
+    onReady={found => { void nativeShare.ready({ id: share.id, found, notify: aiSaveMayNotify() }).catch(() => {}); }} />
   </>;
 
   if (link && owner && !loading) return <>
@@ -78,7 +79,7 @@ export function AndroidShareSheet({ initialShare }: { initialShare: AndroidShare
     <AiSaveDialog key={share.id + ':' + owner} compact link={link} sharedText={share.text} onClose={dismiss} closeRequest={closeRequest}
       onWorking={working => { void nativeShare.working({ id: share.id, working }).catch(() => {}); }}
       onBackground={async () => (await nativeShare.background({ id: share.id })).moved}
-      onReady={found => { void nativeShare.ready({ id: share.id, found }).catch(() => {}); }}
+      onReady={found => { void nativeShare.ready({ id: share.id, found, notify: aiSaveMayNotify() }).catch(() => {}); }}
       initialProgress={initialProgress}
       onProgress={({ candidates, verified, identification }) => {
         if (!candidates && !verified && !identification?.metadata) return;

@@ -1,100 +1,45 @@
 /**
- * The quokka's tips (founder, 17 Dec 2026): hidden or easily missed features, one short sentence each, shown once
- * per account the first time the button they point at is on screen. Every function, one sentence each, is in GUIDE,
- * which opens from the top of Settings. All the words are here so they are easy to find and change.
- *
- * A tip points at `data-tip="<id>"`. A button that isn't on screen (nothing saved yet, no stops yet) keeps its tip
- * for later, so "tick up to six" comes after tapping Select. `data-tip-wait` on the button holds its tip back.
+ * What the quokka says when it is tapped, on Home and while AI Save searches. The pop-up tips that pointed at buttons are
+ * gone (founder, 22 Dec 2026); every function, one sentence each, is in lib/guide.ts, opened from the top of Settings.
  */
-export type TipPage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' | 'friends' | 'event' | 'settings';
-export type Tip = {
-  id: string;
-  text: string;
-  /** Said instead on a computer, where the menu is a list down the side. */
-  wide?: string;
-};
 
-export const TIPS: Record<TipPage, Tip[]> = {
-  home: [
-    { id: 'menu', text: 'Swipe the menu to see every page.', wide: 'Every page is in this menu.' },
-  ],
-  venues: [
-    { id: 'save-venues', text: "Paste a link and I'll help fill in the details." },
-    { id: 'select', text: 'Choose several places, then turn them into one plan.' },
-    { id: 'add-to-plan', text: 'Tick up to six for one day, then tap here for a new or upcoming plan.' },
-    { id: 'collections', text: 'Group places, like date nights or a trip.' },
-  ],
-  quickfind: [
-    { id: 'categories', text: 'Tap a category for a saved spot and a new one nearby.' },
-  ],
-  planner: [
-    { id: 'random', text: "Pick how many of each, and I'll choose from your saved places." },
-    { id: 'saved', text: 'Choose the places yourself.' },
-    { id: 'own', text: "Type any address, like a friend's house. No saved venues needed." },
-    { id: 'reorder', text: 'Drag the dots to change the order.' },
-  ],
-  events: [
-    { id: 'month', text: 'Tap the month name to see the whole month.' },
-  ],
-  friends: [
-    { id: 'friends', text: "Add friends here, then save or plan the places they've been." },
-  ],
-  event: [
-    { id: 'share', text: 'Share the link, and friends can RSVP without the app.' },
-  ],
-  settings: [
-    { id: 'dietary', text: 'Set your dietary needs in here, so suggestions suit you.' },
-  ],
-};
+/** What the quokka says until it is tapped, on Home and while AI Save searches (founder, 22 Dec 2026). */
+export const TAP_ME = 'Tap me for tips!';
+/** Kept with the seen tips once Home's quokka has been tapped: it stops asking. */
+export const TAPPED_QUOKKA = 'tap-quokka';
 
-/** `page`: where Show me goes. An event page needs an event, so it has none. */
-export const GUIDE: { title: string; page?: TipPage; lines: [name: string, what: string][] }[] = [
-  { title: 'Home', page: 'home', lines: [
-    ['Menu', 'Swipe or tap to change page; tap the page you are on to go back to its start.'],
-    ['Bell', 'Your notifications and finished saves.'],
-    ['Your picture', 'Change your photo.'],
-    ['Turned real', "How many of your saved places you've visited."],
-  ] },
-  { title: 'Saved', page: 'venues', lines: [
-    ['Save Venues', 'Paste a link, pick screenshots, or type a place in.'],
-    ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
-    ['Select', 'Tick several places and add them to one plan.'],
-    ['Collections', 'Group places, and share a group with friends.'],
-    ['Plan from this collection', 'Open a collection to plan with only its places.'],
-    ['Mark visited', 'Open a place to tick it off.'],
-  ] },
-  { title: 'Quick Find', page: 'quickfind', lines: [
-    ['Where', 'Use your location, or type a suburb or postcode.'],
-    ['Categories', 'Tap one for a saved spot and a new one nearby.'],
-    ['Another', 'See a different place.'],
-    ['Plan it', 'Start a plan with that place.'],
-  ] },
-  { title: 'Create plans', page: 'planner', lines: [
-    ['Randomise', 'Pick how many of each, and the app chooses from your saved places.'],
-    ['Saved venues', 'Choose the places yourself.'],
-    ['Own place', "Type any address, like a friend's house; no saved venues needed."],
-    ['Find more places', "Search for somewhere you haven't saved."],
-    ['Dots beside a stop', 'Drag them to change the order.'],
-    ['Decide later', 'Create the plan now and pick the date later.'],
-  ] },
-  { title: 'Calendar', page: 'events', lines: [
-    ['Month name', 'Tap it to switch between one week and the whole month.'],
-    ['A day', "Tap it to see what's on."],
-    ['New', 'Start a plan.'],
-  ] },
-  { title: 'Discover', page: 'friends', lines: [
-    ['Friends', 'Add friends, answer requests, and choose what they can see.'],
-    ['Post', "Tell friends about a place you've been."],
-    ['Save and Plan It', "Keep a friend's place, or plan a visit."],
-  ] },
-  { title: 'Event page', lines: [
-    ['Pencil', 'Change the date and time.'],
-    ['Co-host', 'Let up to five friends help run it.'],
-    ['Private event', 'Only people you invite, or give the password to, can see it.'],
-    ['Invite friends', 'Invite people who use the app.'],
-    ['Share your plan', 'Send a link; friends can RSVP without the app.'],
-  ] },
-];
+/** The quokka's speech-bubble tips, all mixed together, on Home and while AI Save searches. */
+export const DID_YOU_KNOW = [
+  'share screenshots from your gallery to AI Save',
+  'type a place in yourself, with no link needed',
+  'save up to 10 venues from one post',
+  'find finished saves waiting under the bell',
+  'group places into collections, like date nights or a trip',
+  'let friends add places to a collection you share',
+  'pick several saved venues and turn them into one plan',
+  'let Surprise me pick a day out from your saved places',
+  "add a friend's house to a plan by typing the address",
+  'make a plan now and pick the date later',
+  'share a plan with friends who don\'t have the app',
+  'have up to five friends co-host your event',
+  'tap the page you are on to go back to its start',
+  'tap the month name in Calendar to see the whole month',
+  'use Quick Find for one saved spot and one new place nearby',
+  "save or plan a place straight from a friend's post",
+  "ask to join a friend's public plan",
+  'let friends add their own photos to your album',
+].map((what) => `Did you know you can ${what}?`);
+
+/** A new order each time. `after`: the tip just shown, so it never comes twice in a row. */
+export function shuffledTips(after?: string): string[] {
+  const tips = [...DID_YOU_KNOW];
+  for (let i = tips.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tips[i], tips[j]] = [tips[j], tips[i]];
+  }
+  if (tips[0] === after) tips.push(tips.shift()!);
+  return tips;
+}
 
 /** Kept with the seen tips when someone turns them all off. */
 export const TIPS_OFF = 'off';
@@ -110,5 +55,6 @@ export function seenTips(user: { id: string; user_metadata?: Record<string, unkn
 }
 
 export function keepSeenTips(userId: string, seen: Set<string>) {
-  try { localStorage.setItem(key(userId), JSON.stringify([...seen])); } catch { /* no storage */ }
+  // Added to what is there: another phone or tab may have kept more.
+  try { localStorage.setItem(key(userId), JSON.stringify([...new Set([...seenTips({ id: userId }), ...seen])])); } catch { /* no storage */ }
 }

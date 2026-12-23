@@ -201,7 +201,6 @@ Creates a Supabase client with a custom `safeStorage` wrapper around `localStora
 | `upsertProfile(displayName, username?)` | Creates or updates the current user's profile |
 | `completeOnboarding()` | Sets `onboarding_completed = true` for the current user |
 | `resetOnboarding()` | Sets `onboarding_completed = false` for the current user |
-| `updateDietaryPreferences(preferences)` | Saves dietary preference tags (or NULL if empty) to the current user's profile |
 | `checkUsernameAvailable(username)` | Returns true if the username is available, or already belongs to the current user |
 | `searchUserByUsername(query)` | Case-insensitive username search (strips leading @), returns a Profile or null |
 
