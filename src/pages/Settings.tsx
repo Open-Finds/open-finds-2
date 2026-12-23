@@ -1,37 +1,28 @@
 import { useState, useEffect } from 'react';
 import { PageTitle } from '../components/PageTitle';
-import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
+import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
-import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
+import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { Capacitor } from '@capacitor/core';
 import { navigate } from '../lib/router';
 import { ScrollHint } from '../components/ScrollHint';
 import { ShareIntoApp } from '../components/ShareIntoApp';
+import { ChecklistSetting } from '../components/ChecklistSetting';
 import { AppGuide } from '../components/AppGuide';
-import type { TipPage } from '../lib/tips';
+import { ActivitySharing } from '../components/ActivitySharing';
+import { NotificationSwitches } from '../components/NotificationSwitches';
+import type { GuidePage } from '../lib/guide';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
+import { appVersionLabel } from '../lib/appVersion';
 
-const DIETARY_OPTIONS = [
-  { key: 'vegetarian', label: 'Vegetarian' },
-  { key: 'vegan', label: 'Vegan' },
-  { key: 'gluten-free', label: 'Gluten-Free' },
-  { key: 'halal', label: 'Halal' },
-  { key: 'kosher', label: 'Kosher' },
-  { key: 'dairy-free', label: 'Dairy-Free' },
-  { key: 'nut-allergy', label: 'Nut Allergy' },
-  { key: 'egg-free', label: 'Egg-Free' },
-  { key: 'soy-allergy', label: 'Soy Allergy' },
-  { key: 'shellfish-allergy', label: 'Shellfish Allergy' },
-  { key: 'pescatarian', label: 'Pescatarian' },
-];
-
-export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onShowTips: (page: TipPage) => void }) {
+export function SettingsPage({ onBack, onOpenPage }: { onBack: () => void; onOpenPage: (page: GuidePage) => void }) {
   const [privacy, setPrivacy] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
-  const { session, displayName, username, refreshProfile, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
+  const { session, displayName, username, refreshProfile, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
   const currentEmail = session?.user.email ?? '';
 
   // Null until loaded, or if credits aren't available yet: the card stays hidden.
@@ -40,10 +31,6 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
   useEffect(() => {
     fetchMyCredits().then(setCredits, () => setCredits(null));
   }, []);
-
-  const [dietarySelections, setDietarySelections] = useState<Set<string>>(new Set(dietaryPreferences));
-  const [dietarySaving, setDietarySaving] = useState(false);
-  const [dietarySaved, setDietarySaved] = useState(false);
 
   const [nameInput, setNameInput] = useState(displayName ?? '');
   const [nameSaving, setNameSaving] = useState(false);
@@ -72,10 +59,6 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
   useEffect(() => {
     setUsernameInput(username ?? '');
   }, [username]);
-
-  useEffect(() => {
-    setDietarySelections(new Set(dietaryPreferences));
-  }, [dietaryPreferences]);
 
   const handleSaveName = async () => {
     if (!nameInput.trim()) {
@@ -186,18 +169,21 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
         <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
-        <AppGuide onShow={onShowTips} />
+        <AppGuide onOpenPage={onOpenPage} />
 
         <AppearanceCard />
 
+        {session && <NotificationSwitches userId={session.user.id} />}
+        {session && <ActivitySharing userId={session.user.id} />}
+
         <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
           <button className="ux-next flow-box w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>
-          <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>
+          {!Capacitor.isNativePlatform() && <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>}
           <button className="ux-next flow-box w-full text-left" onClick={async () => { try { const permission = await navigator.permissions.query({ name: 'geolocation' }); setPermissionStatus(`Location permission: ${permission.state}. The planner asks only when you choose current location.`); } catch { setPermissionStatus('Location permissions are managed by your browser. The planner can always use a typed postcode.'); } }}><SunMoon size={19} /><span className="flex-1 text-label">Location permissions</span><ChevronRight size={17} /></button>
           {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
         </section>
-        <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Friends you accepted can see the places you save and visit, and ratings you share. You can make this private, or hide one place, on the Friends page. Your notes and saved links are never shown to friends there. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
-        <details className="mb-6 flow-box border border-border bg-card p-4"><summary data-tip="dietary" className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
+        <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Friends you accepted can see the places you save and visit, and ratings you share. You can turn this off, or hide one place, in Settings. Friends always see the posts you write, with their photos, likes and comments. Your notes and saved links are never shown to friends there. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
+        <details className="mb-6 flow-box border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Profile &amp; account</span> <span className="block text-small font-normal text-muted-foreground">Name, username, email and security</span></summary><div className="mt-5">
         {/* Display name */}
         <section className="mb-6 flow-box border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
@@ -251,62 +237,6 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
             {usernameSaved ? <><Check size={15} /> Saved!</> : usernameSaving ? 'Saving...' : 'Save Username'}
           </button>
           <p className="mt-2 text-xs text-muted-foreground">Friends can find you by searching this username.</p>
-        </section>
-
-        {/* Dietary Preferences */}
-        <section className="mb-6 flow-box border border-border bg-card p-5">
-          <h2 className="mb-2 flex items-center gap-2 text-caption text-muted-foreground">
-            <Utensils size={13} /> Dietary Preferences
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
-            We use these to filter AI venue recommendations so they always work for you.
-          </p>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {DIETARY_OPTIONS.map((opt) => {
-              const selected = dietarySelections.has(opt.key);
-              return (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setDietarySelections((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(opt.key)) next.delete(opt.key);
-                      else next.add(opt.key);
-                      return next;
-                    });
-                    setDietarySaved(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 ${
-                    selected
-                      ? 'border-transparent bg-ai-soft text-ai-soft-foreground'
-                      : 'border-ai-soft-foreground/25 bg-card text-ai-soft-foreground hover:bg-ai-soft'
-                  }`}
-                >
-                  {selected && <Check size={14} strokeWidth={3} />}
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            onClick={async () => {
-              setDietarySaving(true);
-              try {
-                await updateDietaryPreferences(Array.from(dietarySelections));
-                await refreshProfile();
-                setDietarySaved(true);
-                setTimeout(() => setDietarySaved(false), 2500);
-              } catch (e) {
-                console.error('Failed to save dietary preferences', e);
-              } finally {
-                setDietarySaving(false);
-              }
-            }}
-            disabled={dietarySaving}
-            className="btn-ai-soft w-full"
-          >
-            {dietarySaved ? <><Check size={15} /> Saved!</> : dietarySaving ? 'Saving...' : 'Save Preferences'}
-          </button>
         </section>
 
         {/* Email */}
@@ -445,6 +375,8 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
 
         <ShareIntoApp />
 
+        <ChecklistSetting />
+
         {/* Logout */}
         <button
           onClick={() => setConfirmSignOut(true)}
@@ -466,6 +398,8 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
             </div>
           </DialogContent>
         </Dialog>
+
+        <p className="text-center text-small tabular-nums text-muted-foreground">{appVersionLabel()}</p>
       </div>
       <ScrollHint />
     </div>

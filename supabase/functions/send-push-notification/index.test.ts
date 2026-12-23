@@ -22,6 +22,9 @@ beforeEach(async () => {
   mocks.limit.mockResolvedValue({ allowed: true, available: true });
   mocks.push.mockResolvedValue({ sent: 1, failed: 0, total: 1 });
   vi.stubGlobal('Deno', { env: { get: () => '' }, serve: vi.fn() });
+  // Midday in Sydney: outside quiet hours, so allowed notifications go straight away.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-22T02:00:00Z'));
   handler = (await import('./index')).handleRequest;
 });
 
@@ -41,7 +44,7 @@ describe('notification event authorization', () => {
     expect((await request({ user_id: friend, type: 'friend_request', title: 'forged',
       data: { from_user_id: stranger, url: 'https://evil.example/' } })).status).toBe(200);
     expect(db.inserted).toEqual([{ user_id: friend, type: 'friend_request', title: 'New friend request',
-      body: 'Someone wants to be your friend', data: { from_user_id: caller } }]);
+      body: 'Someone wants to be your friend', data: { from_user_id: caller }, push_state: 'sent' }]);
   });
   it('requires the accepted friendship in the correct direction', async () => {
     db = database({ friendships: [{ id: 'friendship', requester_id: friend, addressee_id: caller, status: 'accepted' }] });
@@ -102,7 +105,22 @@ describe('notification event authorization', () => {
     const responses = await Promise.all([request({ plan_id: plan, rsvp_name: 'Guest' }), request({ plan_id: plan, rsvp_name: 'Guest' })]);
     expect(responses.map((r) => r.status)).toEqual([200, 200]);
     expect(db.inserted).toHaveLength(1);
-    expect(mocks.push).toHaveBeenCalledTimes(1);
+    // Answers are queued (the database adds a two-minute wait) so several become one buzz.
+    expect(db.inserted[0].push_state).toBeUndefined();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+  it('holds a friend request for the morning in quiet hours, and skips it when switched off', async () => {
+    vi.setSystemTime(new Date('2026-12-22T13:00:00Z')); // midnight in Sydney
+    db = database({ friendships: [{ id: 'friendship', requester_id: caller, addressee_id: friend, status: 'pending' }] });
+    expect((await request({ user_id: friend, type: 'friend_request' })).status).toBe(200);
+    expect(db.inserted[0].push_state).toBe('pending');
+    expect(mocks.push).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2026-12-22T02:00:00Z'));
+    db = database({ friendships: [{ id: 'friendship', requester_id: caller, addressee_id: friend, status: 'pending' }],
+      notification_settings: [{ user_id: friend, push_on: true, friends: false }] });
+    expect((await request({ user_id: friend, type: 'friend_request' })).status).toBe(200);
+    expect(db.inserted[0].push_state).toBe('off');
+    expect(mocks.push).not.toHaveBeenCalled();
   });
   it('does not deliver when replay storage fails', async () => {
     db = database({ plans: [{ id: plan, owner_id: friend }],

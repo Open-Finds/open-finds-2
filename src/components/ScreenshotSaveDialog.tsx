@@ -1,10 +1,10 @@
-import { Info } from 'lucide-react';
 import { QuokkaProgress } from './Quokka';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { ShareMessageComposer } from './ShareMessageComposer';
+import { AiSavePhoto } from './AiSavePhoto';
+import { AiSaveWaiting } from './AiSaveWaiting';
 import { QuickSharePanel } from './QuickSharePanel';
 import { AddToCollection } from './AddToCollection';
 import { AiSaveFeedback, type FeedbackValue } from './AiSaveFeedback';
@@ -12,6 +12,7 @@ import { findFromScreenshots, MAX_SCREENSHOTS } from '../lib/aiSaveScreenshots';
 import { searchGooglePlaces } from '../lib/apiKeys';
 import { quietLocation } from '../lib/geolocation';
 import { insertSavedVenue, updateSavedVenue, type SavedVenue } from '../lib/supabase';
+import { useSamePlaceCheck } from './SamePlaceCheck';
 import { recordAiSaveResult, type Outcome, type VenueRating } from '../lib/aiSaveResults';
 import { VenueRowEditor } from './VenueRowEditor';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
@@ -28,9 +29,9 @@ const uncheckedNote = 'Address not checked on Google. Verify before you go!';
  * AI Save for screenshots shared to the app (see aiSaveScreenshots). Its own screen, so the link flow is unchanged.
  * The AI reads the venues once. One venue gets the link sheet's card and four buttons; several are a list to tick.
  * A search box is always there as the backup.
- * Like the link sheet, a message can be written while the pictures are read, and sent with Quick Share after a save.
+ * While the pictures are read, it waits the same way the link sheet does.
  */
-export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link, onSaved, initialMessage = '', onWorking, onBackground, onReady,
+export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link, onSaved, onWorking, onBackground, onReady,
   closeRequest = 0 }: {
   /** How many pictures were shared (the phone keeps at most MAX_SCREENSHOTS). */
   count: number;
@@ -42,8 +43,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   link?: string;
   /** After venues are saved, so the saved list can refresh. */
   onSaved?: () => void;
-  /** A message already written on the link sheet before the person switched to screenshots. */
-  initialMessage?: string;
   /** The phone's share screen: told while reading, so the back button and the system know a search is running. */
   onWorking?: (working: boolean) => void;
   /** Moves the share screen behind the other app while reading carries on. False when Android refused. */
@@ -69,10 +68,9 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   const [ratings, setRatings] = useState<Record<number, VenueRating>>({});
   const [editingRow, setEditingRow] = useState<number>();
   const usedSearch = useRef(false);
-  /** The optional Quick Share message (venue chips stay placeholders until a venue is shared). */
-  const [message, setMessage] = useState(initialMessage);
-  /** The saved venue being shared with Quick Share, if any. */
-  const [sharing, setSharing] = useState<SharedVenue>();
+  /** The venue being shared with Quick Share, by its place in the list, and the ones already shared. */
+  const [sharing, setSharing] = useState<number>();
+  const [sharedRows, setSharedRows] = useState<ReadonlySet<number>>(new Set());
   const edited = useRef(false);
   /** The progress bar: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
   const [ring, setRing] = useState(0);
@@ -226,6 +224,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   const waiting = (single ? [0] : [...ticked]).filter(index => !isSaved(index));
   /** The venue as Quick Share and the planner take it: with the post's link, when there is one. */
   const withLink = (venue: SharedVenue): SharedVenue => ({ ...venue, link: link ?? null });
+  const samePlace = useSamePlaceCheck();
   const saveSelected = async () => {
     setSaving(true);
     setError('');
@@ -237,8 +236,12 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       const { venue } = rows[index];
       try {
         const details = { name: venue.name, address: venue.address, type: venue.type, lat: venue.lat ?? null, lon: venue.lon ?? null };
-        done[index] = saved[index] ? await updateSavedVenue(saved[index].id, details)
-          : await insertSavedVenue({ ...details, link: link ?? null, tags: [] });
+        // A new save asks first when an old save looks like the same place (21 Dec 2026); closing the window skips it.
+        const row = saved[index] ? await updateSavedVenue(saved[index].id, details)
+          : await samePlace.guard({ ...details, verified: details.lat != null && details.lon != null },
+            () => insertSavedVenue({ ...details, link: link ?? null, tags: [] }));
+        if (!row) continue;
+        done[index] = row;
         edits.delete(index);
         wrote = true;
       } catch {
@@ -273,30 +276,28 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       <div>
       <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />
       <div className="pr-10">
-      <DialogTitle>{sharing ? 'Quick Share' : 'AI Save from screenshots'}</DialogTitle>
+      <DialogTitle>{sharing !== undefined ? 'Quick Share' : 'AI Save from screenshots'}</DialogTitle>
       <DialogDescription aria-live="polite">
-        {sharing ? 'Recommend this venue to a friend.' : phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
+        {sharing !== undefined ? 'Recommend this venue to a friend.' : phase === 'reading' ? `Reading ${Math.min(count, MAX_SCREENSHOTS)} screenshot${count === 1 ? '' : 's'}…`
           : single ? 'Choose what to do with this venue.' : rows.length ? 'Tick the venues to save.' : 'Search for the venue to save it.'}
       </DialogDescription>
       </div>
       </div>
-      {phase === 'reading' && <QuokkaProgress value={ring} />}
+      {phase === 'reading' && <QuokkaProgress value={ring} tips />}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-      {sharing ? <QuickSharePanel venue={sharing} message={message} onMessage={setMessage} onBack={() => setSharing(undefined)} /> : <>
+      {sharing !== undefined ? <QuickSharePanel venue={withLink(rows[sharing].venue)} saved={saved[sharing]} onBack={() => setSharing(undefined)}
+        onShared={single ? undefined : () => { setSharedRows(current => new Set(current).add(sharing)); setSharing(undefined); }} /> : <>
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-      {phase === 'reading' ? <div className="grid gap-2">
-        <p role="note" className="flex items-center gap-2 rounded-md bg-muted p-3 text-small"><Info size={16} aria-hidden="true" className="shrink-0 text-info" />You can close this window. AI Save keeps working in the background.</p>
-        <p className="text-small text-muted-foreground">While we read the screenshots, write a message to send with the venue.</p>
-        <ShareMessageComposer value={message} onChange={setMessage} />
-      </div> : <>
+      {phase === 'reading' ? <AiSaveWaiting note="You can close this. AI Save keeps working in the background." /> : <>
         {single && (editingRow === 0 ? <div className="rounded-lg border border-border bg-card p-3">
           <VenueRowEditor row={rows[0]} attemptId={attemptId.current} onDone={next => editRow(0, next)} onCancel={() => setEditingRow(undefined)} />
         </div> : <>
           <div className="rounded-lg border p-3">
             <div className="flex items-center gap-3">
+              <AiSavePhoto venue={rows[0].venue} saved={isSaved(0) ? saved[0] : undefined} />
               <p className="look-heading min-w-0 flex-1 break-words font-semibold">{rows[0].venue.name}</p>
-              <Button variant="ghost" size="sm" disabled={saving} onClick={() => setEditingRow(0)}>Edit</Button>
+              <Button variant="ghost" size="sm" className="text-info" disabled={saving} onClick={() => setEditingRow(0)}>Edit</Button>
             </div>
             <AiSaveFeedback venueName={rows[0].venue.name} value={ratings[0]} onRate={value => rate(0, value)}>
               <p className="flex items-start gap-1 text-sm">{!rows[0].verified && <UnconfirmedAddressMark />}<span>{rows[0].venue.address}</span></p>
@@ -307,7 +308,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
             <Button disabled={saving || isSaved(0)} onClick={() => void saveSelected()}>
               {saving ? 'Saving…' : isSaved(0) ? 'Saved' : 'Save Venue'}
             </Button>
-            <Button variant="outline" onClick={() => setSharing(withLink(rows[0].venue))}>Quick Share</Button>
+            <Button variant="ai-outline" onClick={() => setSharing(0)}>Quick Share</Button>
             <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create Plan</Button>
             {saved[0] && <AddToCollection venueId={saved[0].id} />}
           </div>
@@ -324,16 +325,19 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
             return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggle(index)}
-                className="block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
-                <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
-                <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
+                className="flex w-full items-center gap-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
+                <AiSavePhoto venue={row.venue} saved={done} />
+                <span className="min-w-0 flex-1">
+                  <span className="look-heading block break-words font-semibold">{row.venue.name}</span>
+                  <span className="block break-words text-small">{hasAddress ? row.venue.address : 'Not found on Google Maps'}</span>
+                </span>
               </button>
               <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
-                <span className="block text-xs text-muted-foreground">{done ? 'Saved to My Venues'
+                <span className="block text-xs text-muted-foreground">{done ? (sharedRows.has(index) ? 'Saved and shared' : 'Saved to My Venues')
                   : row.verified ? 'Confirmed on Google Maps' : hasAddress ? uncheckedNote : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                <Button variant="outline" size="sm" onClick={() => setSharing(withLink(row.venue))}>Quick Share</Button>
+                <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => setSharing(index)}>Quick Share</Button>
                 <Button variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`} onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
@@ -347,13 +351,13 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}
                   onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>}
-                <Button variant="outline" size="sm" disabled={saving} aria-label={`Edit ${row.venue.name}`}
+                <Button variant="outline" size="sm" className="text-info" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}
             </div>;
           })}
         </div>}
-        {!single && rows.length > 0 && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
+        {!single && rows.length > 0 && (waiting.length > 0 || !savedList.length || saving) && <Button disabled={saving || editingRow !== undefined || waiting.length === 0} onClick={() => void saveSelected()}>
           {saving ? 'Saving…' : `Save selected (${waiting.length})`}
         </Button>}
         {/* One new plan from the venues Google confirmed, and any saved here. */}
@@ -382,5 +386,6 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       </>}
       </>}
     </DialogContent>
+    {samePlace.window}
   </Dialog>;
 }

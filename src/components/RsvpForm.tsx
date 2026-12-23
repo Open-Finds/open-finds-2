@@ -9,7 +9,7 @@ import { Confetti } from './Confetti';
  * the RSVP list updates for everyone. No separate invite or confirmation pages.
  * The phone remembers its answer, so changing it later edits the same RSVP.
  */
-export function RsvpForm({ plan, signedInName, onAnswered }: { plan: Plan; signedInName?: string; onAnswered: () => void }) {
+export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { plan: Plan; signedInName?: string; onAnswered: () => void; confirmIds?: string[] }) {
   const [mine, setMine] = useState<MyRsvp | null>(() => readMyRsvp(plan.id));
   const [changing, setChanging] = useState(false);
   const [name, setName] = useState(signedInName ?? '');
@@ -57,6 +57,17 @@ export function RsvpForm({ plan, signedInName, onAnswered }: { plan: Plan; signe
       setError(e instanceof Error && e.message ? e.message : 'Your answer could not be saved. Please try again.');
     } finally { setBusy(false); }
   };
+
+  // The host changed the date, time or place after they said yes: one tap to confirm.
+  if (mine && !changing && mine.status === 'in' && confirmIds.includes(mine.id)) return <section className="mt-4 rounded-lg border-2 border-primary bg-card p-4" aria-labelledby="rsvp-confirm-heading">
+    <h3 id="rsvp-confirm-heading" className="text-heading">The plan changed. Still in, {mine.name}?</h3>
+    <p className="mt-1 text-small text-muted-foreground">Check the new details above, then let the host know.</p>
+    <div className="mt-3 grid grid-cols-2 gap-2">
+      <button type="button" className="btn-primary" disabled={busy} onClick={() => void answer('in')}>Yes, still in</button>
+      <button type="button" className="btn-outline" disabled={busy} onClick={() => void answer('declined')}>Can&apos;t make it</button>
+    </div>
+    {error && <p role="alert" className="mt-2 text-small text-destructive-text">{error}</p>}
+  </section>;
 
   if (mine && !changing) return <section className="mt-4 rounded-lg border border-border bg-card p-4" aria-live="polite">
     {celebrate && <Confetti />}

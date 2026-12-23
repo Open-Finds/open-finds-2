@@ -7,9 +7,15 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 
 /**
  * The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps
- * the month open; tapping the month folds it to one week.
+ * the month open; tapping the month folds it to one week. A trip over several days has a thin line
+ * running under its dates (founder, 20 Dec), joined across each week; two at most on one day.
  */
-export function EventCalendar({ dates, selected, onSelect }: { dates: string[]; selected: string | null; onSelect: (date: string | null) => void }) {
+export function EventCalendar({ dates, spans = [], selected, onSelect }: {
+  dates: string[];
+  /** Each multi-day event's dates, in order. */
+  spans?: string[][];
+  selected: string | null; onSelect: (date: string | null) => void;
+}) {
   // Any day in the week (or month) on show.
   const [anchor, setAnchor] = useState(() => new Date());
   const [open, setOpen] = useState(true);
@@ -43,7 +49,7 @@ export function EventCalendar({ dates, selected, onSelect }: { dates: string[]; 
 
   return <section className="mb-5 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
     <div className="mb-1 flex items-center justify-between gap-1">
-      <h2 className="min-w-0"><button type="button" data-tip="month" className="flex min-h-11 items-center gap-1.5 rounded-md px-1 text-subheading" aria-expanded={open} onClick={toggle}>
+      <h2 className="min-w-0"><button type="button" className="flex min-h-11 items-center gap-1.5 rounded-md px-1 text-subheading" aria-expanded={open} onClick={toggle}>
         {month.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
         <ChevronDown size={18} aria-hidden className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
         <span className="sr-only">{open ? ', show one week' : ', show the whole month'}</span>
@@ -60,10 +66,16 @@ export function EventCalendar({ dates, selected, onSelect }: { dates: string[]; 
       {days.map((day) => {
         const date = localDate(day);
         const hasEvent = dates.includes(date);
+        const lines = spans.filter((span) => span.includes(date)).slice(0, 2);
+        // Monday starts a row and Sunday ends one, so the line stops at the calendar's edge.
+        const weekday = (day.getDay() + 6) % 7;
         return <button key={date} type="button" onClick={() => choose(day)} aria-pressed={selected === date}
-          aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${hasEvent ? ', events planned' : ''}`}
-          className={`${date === today ? 'border border-primary' : ''} ${hasEvent && selected !== date ? 'bg-primary-soft text-primary-text' : ''}`}>
-          {day.getDate()}{hasEvent && <span className="event-dot" />}
+          aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${hasEvent ? ', events planned' : ''}${lines.length ? ', part of a multi-day event' : ''}`}
+          className={`relative ${date === today ? 'border border-primary' : ''} ${hasEvent && selected !== date ? 'bg-primary-soft text-primary-text' : ''}`}>
+          {day.getDate()}{hasEvent && !lines.length && <span className="event-dot" />}
+          {lines.map((span, i) => <span key={i} aria-hidden data-trip-line
+            className={`trip-line${span[0] === date || weekday === 0 ? ' trip-line-start' : ''}${span[span.length - 1] === date || weekday === 6 ? ' trip-line-end' : ''}`}
+            style={{ bottom: `${4 + i * 5}px` }} />)}
         </button>;
       })}
     </div>

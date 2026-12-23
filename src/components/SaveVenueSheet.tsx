@@ -3,7 +3,7 @@ import { Bookmark, FolderPlus, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { copyVenueToLibrary, createCollection, fetchCollections, type Collection, type SavedVenue } from '../lib/supabase';
 
-type Source = Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>;
+type Source = Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url' | 'venue_id'>;
 
 /** Save someone else's venue to my venues, optionally into a collection. */
 export function SaveVenueSheet({ venue, onClose, onSaved }: {

@@ -82,6 +82,21 @@ public class UnsavedSharePlugin extends Plugin {
         }, "unsaved-share-images").start();
     }
 
+    /** One public Instagram profile page, for AI Save when Instagram refused our server. See InstagramProfilePage. */
+    @PluginMethod
+    public void readInstagramProfile(PluginCall call) {
+        String handle = call.getString("handle");
+        new Thread(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("html", InstagramProfilePage.read(handle));
+                call.resolve(result);
+            } catch (Exception | OutOfMemoryError error) {
+                call.reject("Could not read the Instagram profile: " + error.getMessage());
+            }
+        }, "unsaved-instagram-profile").start();
+    }
+
     private static String shrink(ContentResolver resolver, Uri uri) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -200,7 +215,10 @@ public class UnsavedSharePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             if (getActivity() instanceof ShareActivity activity
                     && activity.getShareId().equals(call.getString("id"))) {
-                AiSaveNotifications.ready(activity, activity.getTaskId(), Boolean.TRUE.equals(call.getBoolean("found", false)));
+                // The AI Save switch in Settings (founder's plan, 20 Dec 2026).
+                if (!Boolean.FALSE.equals(call.getBoolean("notify", true))) {
+                    AiSaveNotifications.ready(activity, activity.getTaskId(), Boolean.TRUE.equals(call.getBoolean("found", false)));
+                }
                 AiSaveService.stop(activity, activity.getShareId());
             }
             call.resolve();

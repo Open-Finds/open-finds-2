@@ -20,13 +20,15 @@ import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
 import type { PlanVenues } from './components/PlanVenuesDialog';
 import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
+import { GuestEventBar, OpenInAppPrompt } from './components/EventLinkExtras';
+import { eventFromAppLink } from './lib/openInApp';
 import { Capacitor } from '@capacitor/core';
+import { startPhonePush } from './lib/phonePush';
+import { fetchNotificationSettings } from './lib/notificationSettings';
 import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
-import { QuokkaTips } from './components/QuokkaTips';
-import type { TipPage } from './lib/tips';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp } from './lib/supabase';
 import { ProfileButton } from './components/ProfileButton';
@@ -116,6 +118,8 @@ function AppInner() {
   const [slideDir, setSlideDir] = useState<'left' | 'right'>('right');
   const [showNotifications, setShowNotifications] = useState(false);
   const [homeResetKey, setHomeResetKey] = useState(0);
+  /** The memory a notification was about, until they go somewhere else. */
+  const [openMemory, setOpenMemory] = useState<string | null>(null);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
   // The calendar day a plan was started from.
   const [plannerDate, setPlannerDate] = useState<string | undefined>();
@@ -138,7 +142,7 @@ function AppInner() {
   const [unreadCount, setUnreadCount] = useState(0);
   /** An AI Save result opened from Notifications. */
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
-  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished).length;
+  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished && !item.doneAt).length;
   const bellCount = unreadCount + aiSaveWaiting;
   const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
   useEffect(() => {
@@ -153,8 +157,6 @@ function AppInner() {
   }, [session, incomingShare]);
   useEffect(() => { if (view !== 'venues') setOpenSave(false); }, [view]);
 
-  /** Settings → How the app works → Show me: the page whose tips play again. */
-  const [replayTips, setReplayTips] = useState<TipPage | null>(null);
 
   // Fetch unread notification count
   const refreshUnread = useCallback(async () => {
@@ -210,6 +212,18 @@ function AppInner() {
     }
   }, [route]);
 
+  // The app opened from an event link's "Open in app" (theunsaved://e/<id>): show that event.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const open = () => nativeShare.takeLink()
+      .then(({ value }) => { const id = eventFromAppLink(value); if (id) navigate(`/plan/${id}`); })
+      // Apps built before this can't take links.
+      .catch(() => {});
+    void open();
+    const listener = nativeShare.addListener('link', () => { void open(); });
+    return () => { void listener.then((l) => l.remove()).catch(() => {}); };
+  }, []);
+
   // Back from Google or Facebook sign-in (which returns to "/"), carry on
   // with the venue page they were on when asked to log in.
   useEffect(() => {
@@ -224,10 +238,17 @@ function AppInner() {
     return () => clearInterval(interval);
   }, [refreshUnread]);
 
-  // Register service worker and subscribe to push on login
+  // Register service worker and subscribe to push on login. The Android app
+  // uses Firebase instead: browser push does not work inside it.
   useEffect(() => {
     if (!session) return;
     (async () => {
+      if (Capacitor.isNativePlatform()) {
+        try { await startPhonePush(); } catch { /* the bell still works */ }
+        // Keeps this phone's copy of the switches fresh for the AI Save screen.
+        void fetchNotificationSettings(session.user.id).catch(() => {});
+        return;
+      }
       if ('serviceWorker' in navigator) {
         try {
           await navigator.serviceWorker.register('/sw.js');
@@ -248,7 +269,10 @@ function AppInner() {
     isEventLink ? <DashboardPage key={route.id} id={route.id} />
     : route.name === 'share' ? <SharePage id={route.id} />
     : null;
-  if (planPage && !authLoading && !session) return planPage;
+  // Signed out (e.g. Messenger's own browser): a bar to sign in or go home, and on Android an offer to open the app.
+  if (planPage && !authLoading && !session) return isEventLink
+    ? <GuestEventBar>{planPage}<OpenInAppPrompt planId={route.id} /></GuestEventBar>
+    : planPage;
   if (route.name === 'trip-rsvp') return <TripRsvpPage tripId={route.id} />;
 
   // Trip routes — accessible without auth (share links)
@@ -275,7 +299,7 @@ function AppInner() {
 
   // A venue's page from a shared link: open to everyone.
   if (route.name === 'venue-page' && !session) {
-    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn={false} onClose={() => navigate('/')} />;
+    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn={false} onClose={() => navigate('/')} />;
   }
 
   // Not authenticated — show landing / login screen
@@ -300,6 +324,7 @@ function AppInner() {
   }
 
   const applyView = (v: View) => {
+    setOpenMemory(null);
     setEditPlanId(null);
     setDashboardId(null);
     setShowNotifications(false);
@@ -371,13 +396,6 @@ function AppInner() {
     openDashboard(planId);
   };
 
-  // Whose quokka tips can show: the page on screen.
-  const tipPage: TipPage | null = quickFind ? 'quickfind'
-    : editPlanId ? 'planner'
-    : showNotifications || route.name === 'venue-page' || route.name === 'admin' || (planPage && !isEventLink) ? null
-    : isEventLink || dashboardId ? 'event'
-    : view === 'discover' ? 'planner' : view;
-
   const shellProps = {
     view,
     onChangeView: switchView,
@@ -388,8 +406,6 @@ function AppInner() {
     onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
     quickFindOpen: quickFind,
     guard: <>
-      <QuokkaTips user={session.user} page={tipPage} paused={!!incomingShare || !!openAiSave || pendingView !== null}
-        replayPage={replayTips} onReplayed={() => setReplayTips(null)} />
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
@@ -438,7 +454,7 @@ function AppInner() {
       <Shell {...shellProps}>
         <NotificationsPage
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
-          onOpenFriends={() => { switchView('friends'); refreshUnread(); }}
+          onOpenFriends={(memory) => { switchView('friends'); setOpenMemory(memory ?? null); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}
         />
       </Shell>
@@ -448,7 +464,7 @@ function AppInner() {
   if (route.name === 'venue-page') {
     return (
       <Shell {...shellProps}>
-        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn onClose={() => navigate('/')}
+        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn onClose={() => navigate('/')}
           // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
           onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
           unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
@@ -459,7 +475,7 @@ function AppInner() {
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
     return <Shell {...shellProps}>{isEventLink
-      ? <DashboardPage key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} />
+      ? <><DashboardPage key={route.id} id={route.id} onBack={() => navigate('/')} onEditPlan={handleEditPlan} /><OpenInAppPrompt planId={route.id} /></>
       : planPage}</Shell>;
   }
 
@@ -499,10 +515,10 @@ function AppInner() {
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' ? (
-          <FriendsPage onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+          <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
-            onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />
+            onOpenPage={(page) => { if (page === 'quickfind') setQuickFind(true); else switchView(page); }} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}

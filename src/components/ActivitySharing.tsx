@@ -4,8 +4,8 @@ import { checkActivitySharing, setActivitySharing, useActivitySharing } from '..
 import { MyActivityDialog } from './MyActivityDialog';
 import { Switch } from './ui/switch';
 
-/** What friends see of mine: the one switch for all of it, and Hide on a single place. */
-export function ActivitySharing({ userId, hasFriends }: { userId: string; hasFriends: boolean }) {
+/** In Settings: whether friends see the places I save and visit, and Hide on a single place. Posts always show (founder, 17 Dec). */
+export function ActivitySharing({ userId }: { userId: string }) {
   const { sharing } = useActivitySharing();
   const [switching, setSwitching] = useState(false);
   const [switchFailed, setSwitchFailed] = useState(false);
@@ -16,14 +16,13 @@ export function ActivitySharing({ userId, hasFriends }: { userId: string; hasFri
     try { await setActivitySharing(userId, next); } catch { setSwitchFailed(true); } finally { setSwitching(false); }
   };
   return <>
-      <section aria-label="My sharing" className="flow-box border border-border bg-card p-4">
+      <section aria-label="Sharing with friends" className="mb-6 flow-box border border-border bg-card p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <label htmlFor="share-activity" className="look-heading text-label">Share my activity</label>
+            <label htmlFor="share-activity" className="look-heading text-label">Show friends the places I save and visit</label>
             <p id="share-activity-hint" className="text-small text-muted-foreground">
-              {sharing === false ? 'Private. Friends see none of your posts, saves, visits or events.'
-                : sharing === null && hasFriends ? 'Not shared yet.'
-                : hasFriends ? 'Friends see your posts, saves and visits, and the events you choose to show.' : 'Friends you add will see your posts, saves and visits.'}
+              {sharing === false ? 'Off. Friends only see what you post, not your places or plans.'
+                : 'In Discover, with any plans you choose to show. They always see what you post.'}
             </p>
           </div>
           {/* On by default: until they have been told, nothing is shared, but this is what they will get. */}

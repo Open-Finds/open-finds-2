@@ -45,7 +45,7 @@ export function detailsProblem(raw: PlanDetails): string {
   } catch (e) { return e instanceof Error ? e.message : 'Check the dates and times.'; }
 }
 
-function dayLabel(date: string): string {
+export function dayLabel(date: string): string {
   if (date === NO_DATE) return NO_DATE_LABEL;
   if (date === localDate()) return 'Today';
   return new Date(`${date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');

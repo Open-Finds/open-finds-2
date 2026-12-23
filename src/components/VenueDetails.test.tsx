@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SavedVenue } from '../lib/supabase';
 const update = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchFriendsRatings: vi.fn().mockResolvedValue([]) }));
+const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn().mockResolvedValue([]), fetchFriendsRatings: vi.fn().mockResolvedValue([]), openSharedVenue: vi.fn().mockResolvedValue(null) }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
@@ -77,6 +77,18 @@ it('shares the venue page on the public website address, not the app’s own', a
   // Nothing personal (the note) goes in the message.
   await waitFor(() => expect(share).toHaveBeenCalledWith('Fixture cafe', '', 'https://staging.example.test/place/owned-id'));
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+});
+
+it('shares the one shared page of a confirmed venue, and my own page when that cannot be opened', async () => {
+  const venue = { id: 'owned-id', venue_id: 'shared-id', name: 'Fixture cafe', address: '1 Test St', type: 'food', tags: [],
+    link: 'https://www.instagram.com/reel/abc/', visited: false } as unknown as SavedVenue;
+  share.mockResolvedValue('shared');
+  api.openSharedVenue.mockResolvedValueOnce({ id: 'shared-id' });
+  render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+  await waitFor(() => expect(share).toHaveBeenLastCalledWith('Fixture cafe', '', 'https://staging.example.test/place/shared-id?post=www.instagram.com/reel/abc'));
+  await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+  await waitFor(() => expect(share).toHaveBeenLastCalledWith('Fixture cafe', '', 'https://staging.example.test/place/owned-id'));
 });
 
 it('rates the venue from its page, and tapping the same star clears it', async () => {
@@ -189,4 +201,30 @@ it('on someone else’s venue, friends’ ratings show only when there are some,
   unmount(); api.fetchFriendsRatings.mockClear();
   render(<VenueDetails venue={rated} owned={false} signedIn={false} {...callbacks()} />);
   expect(api.fetchFriendsRatings).not.toHaveBeenCalled();
+});
+
+// "Switch branch" (22 Dec 2026): another branch people have saved opens as its own page.
+it('switches to another branch from the venue page', async () => {
+  const burwood = { id: '11111111-1111-4111-8111-111111111111', name: 'Makkee Dessert Bar Burwood', address: '1 Burwood Rd, Burwood NSW 2134', type: 'dessert', tags: [], link: null, lat: -33.877, lon: 151.104 } as unknown as SavedVenue;
+  const city = { id: '22222222-2222-4222-8222-222222222222', name: 'Makkee Dessert Bar Haymarket', address: '9 Dixon St, Haymarket NSW 2000', type: 'dessert', tags: [], link: null, lat: -33.879, lon: 151.204, photo_url: null, is_mine: false };
+  const other = { ...city, id: '33333333-3333-4333-8333-333333333333', name: 'Other Dessert Bar', address: '3 Burwood Rd, Burwood NSW 2134' };
+  api.fetchVenueBranches.mockResolvedValue([city, other]);
+  api.fetchSuggestedVenues.mockResolvedValue([]);
+  const onOpenVenue = vi.fn();
+  render(<VenueDetails venue={burwood} owned={false} asPage onOpenVenue={onOpenVenue} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  expect(api.fetchVenueBranches).toHaveBeenCalledWith(burwood.id, expect.arrayContaining(['makkee']));
+  await userEvent.click(await screen.findByRole('button', { name: 'Switch branch (1)' }));
+  const list = within(await screen.findByRole('dialog', { name: 'Switch branch' }));
+  expect(list.queryByText('Other Dessert Bar')).not.toBeInTheDocument();
+  expect(list.getByText(/9 Dixon St/)).toBeInTheDocument();
+  await userEvent.click(list.getByRole('button', { name: /Makkee Dessert Bar Haymarket/ }));
+  expect(onOpenVenue).toHaveBeenCalledWith(expect.objectContaining({ id: city.id }));
+});
+
+it('shows no Switch branch when the chain has no other branch', async () => {
+  const solo = { id: '44444444-4444-4444-8444-444444444444', name: 'Solo Cafe', address: '1 Test St, Ashfield NSW 2131', type: 'food', tags: [], link: null } as unknown as SavedVenue;
+  api.fetchVenueBranches.mockResolvedValue([]);
+  render(<VenueDetails venue={solo} owned={false} asPage onOpenVenue={vi.fn()} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  await waitFor(() => expect(api.fetchVenueBranches).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: /Switch branch/ })).not.toBeInTheDocument();
 });
