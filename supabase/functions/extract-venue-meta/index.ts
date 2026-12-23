@@ -7,6 +7,7 @@ import { assertPublicUrl, followRedirects, safeFetch } from "../_shared/urlguard
 import {
   configureStagingProviders, EXTRACT_VENUE_META, isStagingProviderTarget, providerFetch, withStagingProviderControls,
 } from "../_shared/stagingProviders.ts";
+import { instagramProfile } from "./profile.ts";
 
 // Staging only: requests pass the access/budget/ledger controls and trim retries.
 // Everywhere else this is a pass-through. See _shared/stagingProviders.ts.
@@ -580,6 +581,13 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     }
 
     const meta = extractMeta(html);
+    // An Instagram profile's summary no longer carries its bio: read it from the page's data (see profile.ts).
+    const profile = platform === "instagram" && contentType === "profile" && handle ? instagramProfile(html, handle) : null;
+    if (profile) {
+      meta.ogTitle = profile.title;
+      meta.ogDescription = profile.description;
+      meta.metaDescription = null;
+    }
 
     // Prefer oEmbed title/author if HTML scrape returned generic data
     // (e.g. Instagram returns just "Instagram" as page title).
