@@ -5,6 +5,8 @@ export type AndroidShare = { id: string; text?: string; checkpoint?: string; ima
 
 export const nativeShare = registerPlugin<{
   send(options: { text: string }): Promise<void>;
+  /** Writes a calendar file and opens it in a calendar app, or in the share menu when there's none. */
+  openCalendarFile(options: { ics: string; name: string }): Promise<{ opened: 'calendar' | 'share' }>;
   getShare(): Promise<Partial<AndroidShare>>;
   /** The shared screenshots, shrunk by the phone, as JPEG data links. */
   getImages(options: { id: string }): Promise<{ images: string[] }>;
