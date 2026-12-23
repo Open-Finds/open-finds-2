@@ -19,6 +19,9 @@ import {
   fetchFirstStopTimes,
   sortStops,
   fetchRsvpsForPlans,
+  fetchEventColors,
+  saveEventColor,
+  fetchStopsForPlans,
   type Plan,
   type Trip,
   supabase,
@@ -29,11 +32,16 @@ import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
 import { EventCalendar } from '../components/EventCalendar';
 import { EventCard, eventDay } from '../components/EventCard';
+import { EventMenu } from '../components/EventMenu';
+import { CalendarExportDialog } from '../components/AddToCalendar';
+import { planToCalendarEvent, type CalendarEvent } from '../lib/calendar';
+import { codeFor, eventKind, isEventColor, tokenColor, type Coded, type EventColor } from '../lib/eventColors';
+import { useGlide } from '../lib/useGlide';
 import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
-import { coversDay, datesOf, isUpcoming } from '../lib/planDays';
+import { addDays, coversDay, datesOf, isUpcoming, lastDay } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
-import { ChevronDown, Compass, Plus, Trash2, X } from 'lucide-react';
+import { CalendarPlus, ChevronDown, MoreHorizontal, Plus, X } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -51,6 +59,9 @@ type TripWithMeta = Trip & {
   totalStops: number;
 };
 
+const tripEnd = (t: Trip) => addDays(t.start_date, t.num_days - 1);
+const TRIP = codeFor('trip');
+
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function EventsPage({
@@ -59,16 +70,27 @@ export function EventsPage({
   onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
   onPlan?: (date?: string) => void;
 }) {
-  // A day tapped in the calendar: its events are scrolled to and outlined.
+  // A day tapped in the calendar: its events move to the top of the list.
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   // Remembered between visits; the fresh lists load behind them.
   const [upcoming, setUpcoming] = useCachedState<PlanWithMeta[]>('events:upcoming', []);
   const [canceled, setCanceled] = useCachedState<PlanWithMeta[]>('events:canceled', []);
   const [trips, setTrips] = useCachedState<TripWithMeta[]>('events:trips', []);
   const [loading, setLoading] = useState(() => !hasCached('events:upcoming'));
+  // The person's own event colours, kept on the phone too, so they show at once and with no signal (founder, 23 Dec).
+  const [colors, setColors] = useCachedState<Record<string, string>>('events:colors', {});
+  const [colorError, setColorError] = useState('');
+  const [signedIn, setSignedIn] = useState(false);
+  const [filter, setFilter] = useState<Coded['key'] | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<'loading' | CalendarEvent[] | null>(null);
+  const [exportError, setExportError] = useState('');
   const [failed, setFailed] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const rememberPlaces = useGlide(listRef);
+  // A colour picked while the list loads must not be undone by the older answer.
+  const colorEdits = useRef(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
@@ -110,6 +132,12 @@ export function EventsPage({
       // Signed-in users already get hosted + invited plans; guest-name RSVP
       // matching is only for anonymous RSVP discovery.
       const { data: { session } } = await supabase.auth.getSession();
+      setSignedIn(!!session);
+      if (session) {
+        const edits = colorEdits.current;
+        // Not worth holding up the list, or failing it.
+        void fetchEventColors().then((mine) => { if (mine && edits === colorEdits.current) setColors(mine); }, () => {});
+      }
       const [hostedActive, hostedCanceled, invitedIds, savedIds, confirmedIds] = await Promise.all([
         fetchAllPlans(),
         fetchCanceledPlans(),
@@ -173,7 +201,7 @@ export function EventsPage({
       setFailed(true);
       setLoading(false);
     }
-  }, [setUpcoming, setCanceled, setTrips]);
+  }, [setUpcoming, setCanceled, setTrips, setColors]);
 
   useEffect(() => {
     void load();
@@ -190,7 +218,7 @@ export function EventsPage({
       const canceledPlan = upcoming.find((p) => p.id === confirmId);
       setUpcoming((prev) => prev.filter((p) => p.id !== confirmId));
       if (canceledPlan) {
-        setCanceled((prev) => [canceledPlan, ...prev]);
+        setCanceled((prev) => [{ ...canceledPlan, canceled: true }, ...prev]);
       }
       setConfirmId(null);
     } catch {
@@ -203,12 +231,85 @@ export function EventsPage({
   // Canceled before a date was decided: after the dated ones.
   const past = [...canceled].sort((a, b) => Number(isUndecided(a)) - Number(isUndecided(b)) || b.date.localeCompare(a.date));
   const chooseDay = (date: string | null) => {
+    rememberPlaces();
     setSelectedDate(date);
   };
-  // The chosen day's events move up, just under the calendar, on bigger cards (founder, 20 Dec).
-  const chosen = selectedDate ? [...upcoming, ...past].filter((p) => coversDay(p, selectedDate)) : [];
-  const chosenIds = new Set(chosen.map((p) => p.id));
-  const notChosen = (p: PlanWithMeta) => !chosenIds.has(p.id);
+  const chooseFilter = (key: Coded['key'] | null) => {
+    rememberPlaces();
+    setFilter(key);
+  };
+
+  // Every event's colour, and the filter: the kinds and own colours in use (founder, 23 Dec).
+  const codeOf = (p: PlanWithMeta) => codeFor(eventKind(p), colors[p.id]);
+  const everyPlan = [...upcoming, ...canceled];
+  const codes = [...new Map([...everyPlan.map(codeOf), ...(trips.length ? [TRIP] : [])].map((c) => [c.key, c])).values()];
+  const kindsFirst = ['host', 'guest', 'trip'];
+  const rank = (c: Coded) => (kindsFirst.includes(c.key) ? kindsFirst.indexOf(c.key) : kindsFirst.length);
+  codes.sort((a, b) => rank(a) - rank(b));
+  // The last event of the chosen colour may just have changed colour: show everything again.
+  const active = codes.some((c) => c.key === filter) ? filter : null;
+  const matches = (p: PlanWithMeta) => !active || codeOf(p).key === active;
+  const shownTrips = !active || active === TRIP.key ? trips : [];
+  const shownUpcoming = upcoming.filter(matches);
+  const shownPast = past.filter(matches);
+
+  // The chosen day's events move to the top, on bigger cards, and push the rest down (founder, 20 and 23 Dec).
+  // Canceled ones stay under Past & canceled.
+  const onDay = (p: PlanWithMeta, day: string) => !p.canceled && !isUndecided(p) && coversDay(p, day);
+  const tripOnDay = (t: TripWithMeta, day: string) => t.start_date <= day && day <= tripEnd(t);
+  const chosen = selectedDate ? [...shownUpcoming, ...shownPast].filter((p) => onDay(p, selectedDate)) : [];
+  const chosenTrips = selectedDate ? shownTrips.filter((t) => tripOnDay(t, selectedDate)) : [];
+  const chosenIds = new Set([...chosen, ...chosenTrips].map((p) => p.id));
+  const notChosen = (p: { id: string }) => !chosenIds.has(p.id);
+
+  // Nothing on that day: offer to start one, above what's still to come that month (founder, 23 Dec).
+  const emptyDay = !loading && !!selectedDate && chosenIds.size === 0;
+  const hiddenByFilter = emptyDay && (everyPlan.some((p) => onDay(p, selectedDate)) || trips.some((t) => tripOnDay(t, selectedDate)));
+  const month = selectedDate?.slice(0, 7) ?? '';
+  const inMonth = (from: string, to: string) => from.slice(0, 7) <= month && month <= to.slice(0, 7);
+  const monthName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { month: 'long' }) : '';
+  const monthPlans = emptyDay ? shownUpcoming.filter((p) => !isUndecided(p) && inMonth(p.date, lastDay(p))) : [];
+  const monthTrips = emptyDay ? shownTrips.filter((t) => tripEnd(t) >= localDate() && inMonth(t.start_date, tripEnd(t))) : [];
+
+  const marks = [
+    ...[...shownUpcoming, ...shownPast].filter((p) => !isUndecided(p) && !p.canceled).map((p) => ({ id: p.id, dates: datesOf(p), token: codeOf(p).token })),
+    ...shownTrips.map((t) => ({ id: t.id, dates: Array.from({ length: t.num_days }, (_, i) => addDays(t.start_date, i)), token: TRIP.token })),
+  ].sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+
+  const changeColor = async (id: string, color: EventColor | null) => {
+    const before = colors[id];
+    const put = (value?: string | null) => setColors((all) => {
+      const next = { ...all };
+      if (value) next[id] = value; else delete next[id];
+      return next;
+    });
+    const edit = ++colorEdits.current;
+    setColorError('');
+    put(color);
+    try { await saveEventColor(id, color); }
+    catch {
+      if (edit === colorEdits.current) put(before);
+      setColorError("Couldn't save the colour. Check your connection and try again.");
+    }
+  };
+
+  // Every upcoming event with a date, as one calendar file.
+  const datedUpcoming = upcoming.filter((p) => !isUndecided(p));
+  const exportAll = async () => {
+    setExporting('loading'); setExportError('');
+    try {
+      const stops = await fetchStopsForPlans(datedUpcoming.map((p) => p.id));
+      // As in enrichPlans: only someone else's event can have stops the table hides.
+      const events = await Promise.all(datedUpcoming.map(async (p) =>
+        planToCalendarEvent(p, stops.get(p.id) ?? (p.isGuest ? await fetchStops(p.id) : []))));
+      setExporting(events);
+    } catch {
+      setExporting(null);
+      setExportError("Couldn't load your events. Check your connection and try again.");
+    }
+  };
+
+  const menuPlan = everyPlan.find((p) => p.id === menuId);
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
@@ -224,10 +325,11 @@ export function EventsPage({
   // Past and canceled events have nothing left to cancel.
   const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id);
   const renderPlanCard = (p: PlanWithMeta, big = false) => (
-    <div key={p.id} data-date={p.date} data-chosen={big ? '' : undefined} className="relative">
+    <div key={p.id} data-glide={p.id} data-date={p.date} data-chosen={big ? '' : undefined} className="relative">
       <EventCard
         compact={!big}
-        hasAction={canCancel(p)}
+        hasAction
+        token={codeOf(p).token}
         // Guests get the plan as their invite link shows it (RSVP, map,
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
@@ -240,47 +342,68 @@ export function EventsPage({
         going={p.going}
         coverUrl={p.cover_url}
       />
-      {canCancel(p) && (
-        <button
-          onClick={() => setConfirmId(p.id)}
-          aria-label="Cancel event"
-          className="absolute right-8 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-destructive-text transition-all hover:bg-destructive-soft active:scale-90"
-        >
-          <Trash2 size={15} />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setMenuId(p.id)}
+        aria-label={`Options for ${p.title}`}
+        className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-info transition-colors hover:bg-muted"
+      >
+        <MoreHorizontal size={22} aria-hidden />
+      </button>
     </div>
   );
 
-  const tripDates = (t: TripWithMeta) => {
-    const last = parseLocalDate(t.start_date);
-    last.setDate(last.getDate() + t.num_days - 1);
-    return t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(localDate(last))}` : eventDay(t.start_date);
-  };
+  const tripDates = (t: TripWithMeta) => (t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(tripEnd(t))}` : eventDay(t.start_date));
 
   const renderTripCard = (t: TripWithMeta) => (
-    <EventCard
+    <div key={t.id} data-glide={t.id}><EventCard
       compact
-      key={t.id}
+      token={TRIP.token}
       onClick={() => navigate(`/trip/${t.id}`)}
       badge={tripDates(t)}
       tags={tag('Trip')}
       title={t.name}
       meta={[t.destination, `${t.dayCount} day${t.dayCount === 1 ? '' : 's'}`, `${t.totalStops} stop${t.totalStops === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
-      icon={Compass}
-    />
+    /></div>
   );
+  const heading = 'text-sm font-semibold uppercase tracking-wide text-muted-foreground';
+  const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
+  const dayName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
-        <EventCalendar dates={[...upcoming, ...canceled].filter((p) => !isUndecided(p)).flatMap(datesOf)}
-          spans={[...upcoming, ...canceled].filter((p) => !isUndecided(p) && !p.canceled).map(datesOf).filter((d) => d.length > 1)} selected={selectedDate} onSelect={chooseDay} />
-        {chosen.length > 0 && <section key={selectedDate} aria-label="Events on the chosen day" className="event-chosen-in mb-6">
-          <div className="listing-grid">{chosen.map((p) => renderPlanCard(p, true))}</div>
+        <EventCalendar marks={marks} selected={selectedDate} onSelect={chooseDay} />
+        {codes.length > 1 && <div role="group" aria-label="Show events by colour" className="-mx-[18px] mb-4 flex gap-2 overflow-x-auto px-[18px] py-0.5 [scrollbar-width:none]">
+          {[null, ...codes].map((c) => {
+            const on = active === (c?.key ?? null);
+            return <button key={c?.key ?? 'all'} type="button" aria-pressed={on} onClick={() => chooseFilter(c?.key ?? null)}
+              className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-small font-semibold transition-colors ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
+              {c && <span aria-hidden className="size-2.5 rounded-full" style={{ background: tokenColor(c.token) }} />}{c?.label ?? 'All'}
+            </button>;
+          })}
+        </div>}
+        {colorError && <p role="alert" className="mb-4 text-small text-destructive-text">{colorError}</p>}
+
+        <div ref={listRef}>
+        {chosenIds.size > 0 && <section aria-label="Events on the chosen day" className="mb-6">
+          <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
+          <div className="listing-grid">{chosen.map((p) => renderPlanCard(p, true))}{chosenTrips.map(renderTripCard)}</div>
         </section>}
-        {selectedDate && ![...upcoming, ...canceled].some((p) => coversDay(p, selectedDate)) && <div className="mb-5 rounded-lg border border-border bg-card p-5"><h2 className="text-heading">Nothing planned yet.</h2><p className="my-3 text-small text-muted-foreground">Pick a day, then invite your people.</p><button className="btn-outline" onClick={planDay}>Start planning</button></div>}
+        {emptyDay && <>
+          <section data-glide="empty-day" aria-label="The chosen day" className="mb-6 rounded-lg border border-border bg-card p-4">
+            <div className="flex items-center justify-between gap-2"><h2 className="text-subheading">{dayName}</h2>{clearDay}</div>
+            <p className="text-small text-muted-foreground">{hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate >= today ? 'Nothing planned yet.' : 'Nothing was planned.'}</p>
+            {onPlan && selectedDate >= today && <button type="button" className="btn-ai-soft mt-3 w-full" onClick={planDay}><Plus size={17} aria-hidden />Create event on this day</button>}
+          </section>
+          <section aria-label={`Coming up in ${monthName}`}>
+            <h2 className={`mb-2 ${heading}`}>Coming up in {monthName}</h2>
+            {monthPlans.length + monthTrips.length > 0
+              ? <div className="listing-grid">{monthPlans.map((p) => renderPlanCard(p))}{monthTrips.map(renderTripCard)}</div>
+              : <p className="text-small text-muted-foreground">Nothing else coming up in {monthName}.</p>}
+          </section>
+        </>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
@@ -289,48 +412,63 @@ export function EventsPage({
           <LoadError onRetry={load} />
         ) : (
           <>
-            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 ? (
+            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 ? !emptyDay && (
               <div className="rounded-lg border border-border bg-card p-8 text-center">
                 <p className="text-sm text-muted-foreground">
                   Your next good night starts here.
                 </p>
               </div>
             ) : (
-              <div ref={listRef} className="space-y-6">
-                {groupEvents(upcoming.filter(notChosen)).map((group) => (
+              <div className="space-y-6">
+                {!emptyDay && <>
+                {groupEvents(shownUpcoming.filter(notChosen)).map((group) => (
                   <section key={group.label} aria-label={group.label}>
-                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h2>
+                    <h2 className={`mb-2 ${heading}`}>{group.label}</h2>
                     <div className="listing-grid">{group.events.map((p) => renderPlanCard(p))}</div>
                   </section>
                 ))}
 
-                {upcoming.length === 0 && trips.length === 0 && (
+                {shownUpcoming.length === 0 && shownTrips.length === 0 && (
                   <p className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">No upcoming events.</p>
                 )}
 
-                {trips.length > 0 && (
+                {shownTrips.some(notChosen) && (
                   <section aria-label="Trips">
-                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Trips</h2>
-                    <div className="listing-grid">{trips.map(renderTripCard)}</div>
+                    <h2 className={`mb-2 ${heading}`}>Trips</h2>
+                    <div className="listing-grid">{shownTrips.filter(notChosen).map(renderTripCard)}</div>
                   </section>
                 )}
 
                 {/* Folded away until asked for (founder, 10 Dec). */}
-                {past.some(notChosen) && (
+                {shownPast.some(notChosen) && (
                   <section aria-label="Past and canceled">
                     <h2><button type="button" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}
                       className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Past & canceled ({past.filter(notChosen).length})
+                      Past & canceled ({shownPast.filter(notChosen).length})
                       <ChevronDown size={16} aria-hidden className={`transition-transform ${pastOpen ? 'rotate-180' : ''}`} />
                     </button></h2>
-                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{past.filter(notChosen).map((p) => renderPlanCard(p))}</div>}
+                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{shownPast.filter(notChosen).map((p) => renderPlanCard(p))}</div>}
                   </section>
                 )}
+                </>}
               </div>
             )}
+            {datedUpcoming.length > 0 && <div className="mt-6 text-center">
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 px-2 text-small font-semibold text-info disabled:opacity-50" disabled={exporting === 'loading'} onClick={() => void exportAll()}>
+                <CalendarPlus size={17} aria-hidden />{exporting === 'loading' ? 'Getting your events…' : 'Add all events to my calendar'}
+              </button>
+              {exportError && <p role="alert" className="text-small text-destructive-text">{exportError}</p>}
+            </div>}
           </>
         )}
+        </div>
       </div>
+
+      {menuPlan && <EventMenu key={menuPlan.id} plan={menuPlan} kind={eventKind(menuPlan)} signedIn={signedIn} canCancel={canCancel(menuPlan)}
+        color={isEventColor(colors[menuPlan.id]) ? colors[menuPlan.id] as EventColor : undefined}
+        onColor={(color) => void changeColor(menuPlan.id, color)}
+        onCancel={() => { setMenuId(null); setConfirmId(menuPlan.id); }} onClose={() => setMenuId(null)} />}
+      {Array.isArray(exporting) && <CalendarExportDialog open events={exporting} name="The Unsaved events" onClose={() => setExporting(null)} />}
 
       {/* Confirmation modal */}
       {confirmPlan && (

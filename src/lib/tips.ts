@@ -23,6 +23,7 @@ export const DID_YOU_KNOW = [
   'share a plan with friends who don\'t have the app',
   'have up to five friends co-host your event',
   'tap the page you are on to go back to its start',
+  'give an event its own colour in Calendar',
   'tap the month name in Calendar to see the whole month',
   'use Quick Find for one saved spot and one new place nearby',
   "save or plan a place straight from a friend's post",

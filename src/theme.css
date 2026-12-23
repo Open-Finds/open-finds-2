@@ -41,8 +41,13 @@
   --info-soft: 187.500 70.588% 93.333%;
   --brand-coral: 336.442 88.108% 63.725%;
   --accent-highlight: var(--ai-soft-foreground);
+  /* Colours a person can give an event in the Calendar (lib/eventColors). */
+  --event-pink: 334 78% 56%; --event-red: 355 70% 41%; --event-yellow: 43 96% 38%; --event-green: 132 45% 36%;
+  --event-navy: 226 62% 34%; --event-sky: 200 78% 46%; --event-brown: 22 50% 31%; --event-grey: 35 7% 48%;
 }
 .dark {
+  --event-pink: 334 85% 70%; --event-red: 355 78% 58%; --event-yellow: 45 95% 58%; --event-green: 132 45% 55%;
+  --event-navy: 226 85% 68%; --event-sky: 200 85% 66%; --event-brown: 24 48% 52%; --event-grey: 265 8% 66%;
   --background: 255 18.18% 8.63%;
   --foreground: 37.89 54.29% 93.14%;
   --card: 265 16.67% 14.12%;
@@ -109,19 +114,19 @@ html.android-share-window body {
 .ux-plan-button { display:flex; align-items:center; justify-content:center; width:54px; height:54px; border-radius:18px; margin-top:-20px; color:hsl(var(--primary-foreground)); background:hsl(var(--primary)); border:5px solid hsl(var(--background)); }
 .ux-sidebar { display:none; }
 .ux-step { display:flex; align-items:center; gap:6px; border-radius:99px; padding:7px 10px; font-size:12px; }
-.ux-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
-.ux-calendar button { min-height:44px; border-radius:12px; display:flex; flex-direction:column; justify-content:center; align-items:center; }
-.ux-calendar button[aria-pressed=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
-.ux-calendar .event-dot { width:4px; height:4px; margin-top:3px; border-radius:50%; background:currentColor; }
-/* A multi-day event's line under its dates, joined across the 5px gap (founder, 20 Dec). */
-.ux-calendar .trip-line { position:absolute; left:-3px; right:-3px; height:3px; background:hsl(var(--primary)); pointer-events:none; }
-.ux-calendar .trip-line-start { left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
-.ux-calendar .trip-line-end { right:8px; border-top-right-radius:999px; border-bottom-right-radius:999px; }
-.ux-calendar button[aria-pressed=true] .trip-line { left:8px; right:8px; border-radius:999px; background:hsl(var(--primary-foreground)); }
-/* The chosen day's events slide up under the calendar. */
-.event-chosen-in { animation:event-chosen-in 220ms ease-out; }
-@keyframes event-chosen-in { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
-@media (prefers-reduced-motion: reduce) { .event-chosen-in { animation:none; } }
+/* No box round every day with an event (founder, 23 Dec): only today and the chosen day stand out, and events are coloured dots and lines. */
+.ux-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px 0; }
+.ux-calendar button { min-height:50px; border-radius:12px; display:flex; flex-direction:column; justify-content:flex-start; align-items:center; gap:2px; padding-top:1px; }
+.ux-calendar .calendar-day { display:grid; place-items:center; width:32px; height:30px; margin-bottom:1px; border:2px solid transparent; border-radius:10px; }
+.ux-calendar button[data-today] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-weight:700; }
+.ux-calendar button[aria-pressed=true] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-weight:700; }
+.ux-calendar .calendar-dots { display:flex; align-items:center; justify-content:center; gap:3px; height:10px; }
+.ux-calendar .event-dot { width:7px; height:7px; border-radius:50%; }
+.ux-calendar .calendar-more { font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
+/* A multi-day event's line under its dates, joined from day to day (founder, 20 Dec). */
+.ux-calendar .trip-line { align-self:stretch; height:4px; pointer-events:none; }
+.ux-calendar .trip-line-start { margin-left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
+.ux-calendar .trip-line-end { margin-right:8px; border-top-right-radius:999px; border-bottom-right-radius:999px; }
 .ux-sheet { position:fixed; bottom:0; left:0; right:0; width:100%; max-height:85dvh; overflow:auto; padding:24px 20px max(24px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; }
 @media(min-width:1024px) { .ux-bottom { display:none; } .ux-sidebar { position:fixed; top:0; bottom:0; left:0; display:flex; flex-direction:column; width:256px; padding:32px 16px; background:hsl(var(--card)); border-right:1px solid hsl(var(--border)); z-index:50; } .ux-page { padding:36px 32px 64px; } .ux-sheet { left:50%; right:auto; width:600px; transform:translateX(-50%); } }
 
