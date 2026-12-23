@@ -791,7 +791,8 @@ User views available plans in Settings -> opens subscription manager -> selects 
 
 ### Trips and calendar sharing
 - Trips remain an optional secondary workflow: create a trip, configure days, add or reorder stops, add accommodation, share the trip, and test per-stop RSVPs.
-- Plans already expose calendar export where applicable. Verify the generated event on both desktop and mobile before launch.
+- Calendar colours (`src/lib/eventColors.ts`): automatic by kind (hosting, invited, trip), or the person's own from the `event_colors` table. Where a database doesn't have that table, the phone keeps them.
+- Calendar export (`src/lib/calendar.ts`): one event, or every upcoming one in a single .ics file. The Android app opens the file in the phone's calendar (`openCalendarFile`). Verify the generated event on both desktop and mobile before launch.
 
 ### Venue partner portal, subscriptions, and ratings
 - The venue partner portal is accessible from Settings. A user can register as a venue partner by filling out the signup form (business name, address, type, Instagram, website, contact, budget, per-visit rate). New registrations default to `approved = false` and require admin approval before going live.

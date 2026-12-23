@@ -39,7 +39,10 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
   ] },
   { title: 'Calendar', page: 'events', lines: [
     ['Month name', 'Tap it to switch between one week and the whole month.'],
-    ['A day', "Tap it to see what's on."],
+    ['A day', "Tap it to bring that day's events to the top, or start one."],
+    ['Colours', 'Orange you host, purple you are invited to, blue is a trip.'],
+    ['Three dots on an event', 'Share it, add it to another calendar, change its colour or cancel it.'],
+    ['Add all to my calendar', 'One file with every upcoming event.'],
     ['New', 'Start a plan.'],
   ] },
   { title: 'Discover', page: 'friends', lines: [

@@ -1,19 +1,37 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { localDate } from '../lib/planner';
+import { tokenColor } from '../lib/eventColors';
 import { weekStart } from '../lib/eventGroups';
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
+/** One event on the calendar: the days it's on, in order, and its colour's token (lib/eventColors). */
+export type CalendarMark = { id: string; dates: string[]; token: string };
+const MAX_DOTS = 3;
+const MAX_LINES = 2;
+
+/** Which of the rows under the dates each multi-day event keeps, so its line stays level when another one ends. More than fit go back to dots. */
+function lineRows(marks: CalendarMark[]): Map<string, number> {
+  const rows = new Map<string, number>();
+  const long = marks.filter((mark) => mark.dates.length > 1).sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+  const lastDay: string[] = [];
+  for (const mark of long) {
+    const row = Array.from({ length: MAX_LINES }, (_, i) => i).find((i) => !lastDay[i] || lastDay[i] < mark.dates[0]);
+    if (row === undefined) continue;
+    rows.set(mark.id, row);
+    lastDay[row] = mark.dates[mark.dates.length - 1];
+  }
+  return rows;
+}
+
 /**
- * The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps
- * the month open; tapping the month folds it to one week. A trip over several days has a thin line
- * running under its dates (founder, 20 Dec), joined across each week; two at most on one day.
+ * The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps the month open; tapping
+ * the month folds it to one week. Each event is a dot in its colour, up to three and then "+2"; one over several days is a
+ * line under its dates, joined across each week, two at most on one day (founder, 20 and 23 Dec).
  */
-export function EventCalendar({ dates, spans = [], selected, onSelect }: {
-  dates: string[];
-  /** Each multi-day event's dates, in order. */
-  spans?: string[][];
+export function EventCalendar({ marks, selected, onSelect }: {
+  marks: CalendarMark[];
   selected: string | null; onSelect: (date: string | null) => void;
 }) {
   // Any day in the week (or month) on show.
@@ -28,6 +46,7 @@ export function EventCalendar({ dates, spans = [], selected, onSelect }: {
   const days = open
     ? Array.from({ length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() }, (_, i) => addDays(first, i))
     : Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const rows = lineRows(marks);
   const showsToday = days.some((d) => localDate(d) === today);
 
   const move = (delta: number) => {
@@ -47,7 +66,7 @@ export function EventCalendar({ dates, spans = [], selected, onSelect }: {
     setAnchor(day);
   };
 
-  return <section className="mb-5 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
+  return <section className="mb-4 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
     <div className="mb-1 flex items-center justify-between gap-1">
       <h2 className="min-w-0"><button type="button" className="flex min-h-11 items-center gap-1.5 rounded-md px-1 text-subheading" aria-expanded={open} onClick={toggle}>
         {month.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
@@ -65,17 +84,21 @@ export function EventCalendar({ dates, spans = [], selected, onSelect }: {
       {Array.from({ length: blanks }, (_, i) => <span key={`empty-${i}`} />)}
       {days.map((day) => {
         const date = localDate(day);
-        const hasEvent = dates.includes(date);
-        const lines = spans.filter((span) => span.includes(date)).slice(0, 2);
+        const here = marks.filter((mark) => mark.dates.includes(date));
+        const lines = here.filter((mark) => rows.has(mark.id));
+        const lowest = Math.max(-1, ...lines.map((mark) => rows.get(mark.id)!));
+        const single = here.filter((mark) => !lines.includes(mark));
         // Monday starts a row and Sunday ends one, so the line stops at the calendar's edge.
         const weekday = (day.getDay() + 6) % 7;
-        return <button key={date} type="button" onClick={() => choose(day)} aria-pressed={selected === date}
-          aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${hasEvent ? ', events planned' : ''}${lines.length ? ', part of a multi-day event' : ''}`}
-          className={`relative ${date === today ? 'border border-primary' : ''} ${hasEvent && selected !== date ? 'bg-primary-soft text-primary-text' : ''}`}>
-          {day.getDate()}{hasEvent && !lines.length && <span className="event-dot" />}
-          {lines.map((span, i) => <span key={i} aria-hidden data-trip-line
-            className={`trip-line${span[0] === date || weekday === 0 ? ' trip-line-start' : ''}${span[span.length - 1] === date || weekday === 6 ? ' trip-line-end' : ''}`}
-            style={{ bottom: `${4 + i * 5}px` }} />)}
+        return <button key={date} type="button" onClick={() => choose(day)} aria-pressed={selected === date} data-today={date === today ? '' : undefined}
+          aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${here.length ? `, ${here.length} ${here.length === 1 ? 'event' : 'events'} planned` : ''}${lines.length ? ', part of a multi-day event' : ''}`}>
+          <span className="calendar-day">{day.getDate()}</span>
+          {Array.from({ length: lowest + 1 }, (_, row) => lines.find((mark) => rows.get(mark.id) === row)).map((mark, row) => !mark ? <span key={row} aria-hidden className="h-1" /> : <span key={row} aria-hidden data-trip-line style={{ background: tokenColor(mark.token) }}
+            className={`trip-line${mark.dates[0] === date || weekday === 0 ? ' trip-line-start' : ''}${mark.dates[mark.dates.length - 1] === date || weekday === 6 ? ' trip-line-end' : ''}`} />)}
+          {single.length > 0 && <span aria-hidden className={`calendar-dots ${date < today ? 'opacity-50' : ''}`}>
+            {single.slice(0, MAX_DOTS).map((mark) => <span key={mark.id} className="event-dot" style={{ background: tokenColor(mark.token) }} />)}
+            {single.length > MAX_DOTS && <span className="calendar-more">+{single.length - MAX_DOTS}</span>}
+          </span>}
         </button>;
       })}
     </div>

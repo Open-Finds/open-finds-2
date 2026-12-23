@@ -1827,6 +1827,27 @@ export async function saveCollectionPositions(ids: string[]): Promise<void> {
   if (error) throw error;
 }
 
+/** PostgREST or Postgres saying this database doesn't have the table yet. */
+const tableMissing = (e: { code?: string }) => e.code === 'PGRST205' || e.code === '42P01';
+
+/** The colours the signed-in person gave their events (event_colors, 23 Dec 2026): plan id → colour. null: this database can't keep them yet. */
+export async function fetchEventColors(): Promise<Record<string, string> | null> {
+  const { data, error } = await supabase.from('event_colors').select('plan_id, color');
+  if (error) { if (tableMissing(error)) return null; throw error; }
+  return Object.fromEntries((data ?? []).map((row) => [row.plan_id as string, row.color as string]));
+}
+
+/** Saves the person's own colour for an event; null goes back to the automatic one. Without the table, the phone's copy is all there is. */
+export async function saveEventColor(planId: string, color: string | null): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return;
+  const table = supabase.from('event_colors');
+  const { error } = color
+    ? await table.upsert({ user_id: session.user.id, plan_id: planId, color, updated_at: new Date().toISOString() }, { onConflict: 'user_id,plan_id' })
+    : await table.delete().eq('user_id', session.user.id).eq('plan_id', planId);
+  if (error && !tableMissing(error)) throw error;
+}
+
 /* ── Guest name (for discovering confirmed plans without an account) ── */
 
 const GUEST_NAME_KEY = 'onlyfinds_guest_name';
