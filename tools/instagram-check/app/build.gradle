@@ -1,0 +1,13 @@
+plugins { id "com.android.application" version "8.7.2" }
+
+android {
+    namespace "app.theunsaved.igcheck"
+    compileSdk 35
+    defaultConfig {
+        applicationId "app.theunsaved.igcheck"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}
