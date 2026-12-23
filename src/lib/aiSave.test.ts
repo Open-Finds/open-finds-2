@@ -4,7 +4,7 @@ import { ProviderUnavailableError } from './providerErrors';
 
 const mocks = vi.hoisted(() => ({
   extract: vi.fn(), byName: vi.fn(), search: vi.fn(), match: vi.fn(), choices: vi.fn(), maps: vi.fn(), lookup: vi.fn(), rpc: vi.fn(), updateTags: vi.fn(), session: { id: 'test-user' },
-  known: vi.fn(), byAccount: vi.fn(), named: vi.fn(), saveKnown: vi.fn(), remember: vi.fn(), noteHandles: vi.fn(), caption: vi.fn(),
+  openShared: vi.fn(), known: vi.fn(), byAccount: vi.fn(), named: vi.fn(), saveKnown: vi.fn(), remember: vi.fn(), noteHandles: vi.fn(), caption: vi.fn(),
   /** Which names the post itself mentions (by default, all of them). */
   mentioned: { names: null as string[] | null },
 }));
@@ -38,6 +38,7 @@ vi.mock('./supabase', () => ({
     rpc: mocks.rpc,
   },
   updateSavedVenue: mocks.updateTags,
+  openSharedVenue: async (id?: string | null) => (id ? await mocks.openShared(id) ?? null : null),
 }));
 
 const link = 'https://www.instagram.com/reel/test/';
@@ -1109,5 +1110,60 @@ describe('our venues are checked for the names the AI read, before Google or web
     expect(mocks.named).toHaveBeenCalledTimes(1);
     expect(mocks.extract).toHaveBeenCalledTimes(1);
     expect(result.venue?.name).toBe('Westwood Bakery');
+  });
+});
+
+describe('Quick Share sends the one shared page of a Google-confirmed venue', () => {
+  const origin = 'https://staging.example.test';
+  const page = `${origin}/place/shared-1?post=www.instagram.com/reel/test`;
+  const send = vi.fn();
+  beforeEach(() => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://crpkzysdtnoomzimibhe.supabase.co');
+    vi.stubEnv('VITE_STAGING_RECOMMENDATION_ORIGIN', origin);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.lookup.mockResolvedValue({ data: [], error: null });
+    mocks.openShared.mockImplementation(async (id: string) => ({ id, photo_url: 'https://lh3.googleusercontent.com/x' }));
+    mocks.rpc.mockResolvedValue({ data: 'copy-1', error: null });
+    send.mockImplementation(async () => Response.json({ venue_id: 'shared-1' }));
+    vi.stubGlobal('fetch', send);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('for a venue we already know, with no copy made and no server photo lookup', async () => {
+    await expect(publishVenue({ ...venue, knownVenueId: 'shared-1' })).resolves.toBe(page);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("for the sharer's own linked save, looking its photo up once when there is none", async () => {
+    mocks.lookup.mockResolvedValue({ data: [{ id: 'save-1', venue_id: 'shared-1', photo_url: null, photo_checked_at: null }], error: null });
+    mocks.openShared.mockResolvedValue({ id: 'shared-1', photo_url: null });
+    await expect(publishVenue({ ...venue, venueToken: 'stamp' })).resolves.toBe(page);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0][0]).toMatch(/\/venue-photo$/);
+    expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ venue_id: 'save-1' });
+  });
+
+  it('for a place that was never saved, from its signed stamp, without saving it', async () => {
+    await expect(publishVenue({ ...venue, venueToken: 'stamp' })).resolves.toBe(page);
+    expect(send.mock.calls[0][0]).toMatch(/\/save-verified-venue$/);
+    // Never as venueToken: a server without this option would save the venue.
+    expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ shareToken: 'stamp', category: 'food' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('never for an unverified venue, which keeps a link of its own', async () => {
+    await expect(publishVenue({ ...venue, knownVenueId: 'shared-1', venueToken: 'stamp' }, undefined, { unverified: true }))
+      .resolves.toBe(`${origin}/venue/copy-1?u=1`);
+    expect(mocks.openShared).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a link of its own when the shared page cannot be opened, or nothing identifies the place', async () => {
+    mocks.openShared.mockResolvedValue(null);
+    await expect(publishVenue({ ...venue, knownVenueId: 'shared-1' })).resolves.toBe(`${origin}/venue/copy-1`);
+    send.mockImplementation(async () => Response.json({ error: 'invalid_venue_token' }, { status: 400 }));
+    await expect(publishVenue({ ...venue, venueToken: 'old' })).resolves.toBe(`${origin}/venue/copy-1`);
+    mocks.lookup.mockRejectedValue(new Error('offline'));
+    await expect(publishVenue(venue)).resolves.toBe(`${origin}/venue/copy-1`);
   });
 });

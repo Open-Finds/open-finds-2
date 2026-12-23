@@ -19,7 +19,7 @@ vi.mock('./AddToCalendar', () => ({ AddToCalendar: () => null }));
 vi.mock('./CheckItOut', () => ({ CheckItOut: () => null }));
 vi.mock('../lib/supabase', async original => ({ ...(await original<object>()),
   fetchPlan: async () => ({ id: 'p1', owner_id: 'host', title: 'Trip', date: '2099-01-02', end_time: null, end_date: null, location: null, guests_can_invite: true }) as Plan,
-  fetchStops: mocks.stops, fetchRsvps: async () => [], fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => [], fetchSavedVenues: mocks.saved,
+  fetchStops: mocks.stops, fetchRsvps: async () => [], fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => [], fetchSavedVenues: mocks.saved, fetchCollections: async () => [], fetchAllCollectionMemberships: async () => ({}),
   fetchPlannerSixStopSupport: async () => true, fetchPlannerTimingSupport: async () => true, fetchEventInfoSupport: async () => true,
   updateStop: mocks.updateStop, updatePlan: mocks.updatePlan, reorderStops: async () => undefined }));
 
@@ -115,18 +115,20 @@ it('tracker 22: distances from the place entered, then from the previous stop', 
   render(<SimplePlanner distances onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
   await user.click(await screen.findByRole('button', { name: /^Just one day/ }));
   await user.click(screen.getByRole('button', { name: /^Decide later/ }));
-  await user.click(screen.getByRole('button', { name: /^I know where I'm going/ }));
-  await screen.findByRole('checkbox', { name: 'Near Cafe' });
+  await user.click(screen.getByRole('button', { name: /^My saved places/ }));
+  const row = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+  await screen.findByRole('checkbox', { name: /^Near Cafe/ });
   await user.type(screen.getByLabelText('Show distance from'), 'Bankstown{Enter}');
-  expect(await screen.findByText('10 m away')).toBeInTheDocument();
+  await waitFor(() => expect(row('Near Cafe')).toHaveTextContent('close by'));
   expect(mocks.geocode).not.toHaveBeenCalled();
   mocks.geocode.mockResolvedValue({ lat: -33.8, lon: 151.28 });
   await user.clear(screen.getByLabelText('Show distance from')); await user.type(screen.getByLabelText('Show distance from'), '2095{Enter}');
-  const row = (name: string) => within(screen.getByRole('checkbox', { name }).closest('li')!);
-  await waitFor(() => expect(row('Far Bar').getByText('10 m away')).toBeInTheDocument());
-  await user.click(screen.getByRole('checkbox', { name: 'Near Cafe' }));
-  await user.click(screen.getByRole('radio', { name: 'Previous stop' }));
-  expect(row('Far Bar').getByText('28 km away')).toBeInTheDocument();
+  await waitFor(() => expect(row('Far Bar')).toHaveTextContent('close by'));
+  await user.click(row('Near Cafe'));
+  await user.click(screen.getByRole('button', { name: 'Add 1 place' }));
+  await user.click(screen.getByRole('button', { name: 'Saved' }));
+  await user.click(await screen.findByRole('radio', { name: 'Previous stop' }));
+  expect(row('Far Bar')).toHaveTextContent('28 km');
 });
 
 it('tracker 23: finds a setting on the page or in MD\'s Settings, and goes to it', async () => {

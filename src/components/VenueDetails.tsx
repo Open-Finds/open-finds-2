@@ -29,7 +29,7 @@ import { MdVenueShare } from './MdVenueShare';
 import { useAuth } from '../context/AuthContext';
 import { isOn, useMdSettings } from '../lib/mdSettings';
 import type { VenueAction } from '../lib/pendingVenue';
-import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
+import { sourceOf, suburbOf, venueShareUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
 import { ignoreMenu } from '../lib/menuTouch';
 
@@ -152,18 +152,20 @@ export function VenueDetails({
     if (root && target) setShowDock(target.getBoundingClientRect().bottom < root.getBoundingClientRect().top);
   };
 
+  // The link shown in MD's share window, worked out as it opens: the shared page for a confirmed venue.
+  const [sharePage, setSharePage] = useState('');
   const share = async () => {
-    if (layoutShare && !choosingShare) { setChoosingShare(true); return; }
     setError('');
     try {
+      if (layoutShare && !choosingShare) { setSharePage(shareUrl ?? await venueShareUrl(venue)); setChoosingShare(true); return; }
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       // The link alone, so chat apps show just the preview card.
-      if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
+      if (await shareOrCopy(venue.name, '', shareUrl ?? await venueShareUrl(venue)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
   const linkShare = async () => {
     setError('');
-    try { if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true); }
+    try { if (await shareOrCopy(venue.name, '', shareUrl ?? await venueShareUrl(venue)) === 'copied') setShared(true); }
     catch { setError('Could not share this venue. Try again.'); }
   };
   const saveRating = async (updates: { rating?: number | null; rating_shared: boolean }) => {
@@ -379,7 +381,7 @@ export function VenueDetails({
             </div></DialogContent>
           </Dialog>}
           {owned && onDeleted && <RemoveVenueDialog venue={removing ? venue : null} onOpenChange={setRemoving} onRemoved={(id) => { setRemoving(false); onDeleted(id); }} />}
-          {choosingShare && <MdVenueShare venue={venue} page={shareUrl ?? venuePageUrl(venue.id)} settings={md}
+          {choosingShare && <MdVenueShare venue={venue} page={sharePage} settings={md}
             onShareLink={() => void linkShare()} onClose={() => setChoosingShare(false)} />}
           {planning && <AddToPlanDialog venues={[venue]} onClose={() => setPlanning(false)} onNewPlan={() => { setPlanning(false); onPlan(); }} onViewPlan={onClose} />}
           {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}

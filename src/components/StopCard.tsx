@@ -101,7 +101,7 @@ export function StopCard({
       <div className="min-w-0">
         {(!untimed || end?.value.endTime || end?.value.endDate) && <p className="text-small font-semibold text-primary-text tabular-nums">
           {[!untimed && formatTime(stop.time), finishLabel(end)].filter(Boolean).join(' – ')}</p>}
-        <h3 className="truncate text-label text-foreground">{stop.name}</h3>
+        <h3 className="line-clamp-2 text-label text-foreground [overflow-wrap:anywhere]">{stop.name}</h3>
         {stop.address && <p className="line-clamp-2 text-small text-muted-foreground">{stop.address}</p>}
         <CheckItOut link={stop.vibe_link} variant="pill" className="mt-1.5" />
         {children}

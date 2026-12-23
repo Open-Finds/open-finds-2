@@ -114,5 +114,3 @@
   .reference-home { padding-inline:32px; }
   .reference-next:not(.reference-next-compact) { padding:16px; }
 }
-/* Only one quokka at a time (founder, 16 Dec): the others step aside while the one with a tip is out. */
-body:has([data-quokka-tip]) :is(.reference-quokka,.quokka-aside) { visibility:hidden; }

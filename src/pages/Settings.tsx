@@ -14,14 +14,14 @@ import { isOn, useMdSettings } from '../lib/mdSettings';
 import { AppGuide } from '../components/AppGuide';
 import { ActivitySharing } from '../components/ActivitySharing';
 import { NotificationSwitches } from '../components/NotificationSwitches';
-import type { TipPage } from '../lib/tips';
+import type { GuidePage } from '../lib/guide';
 import { AppearanceCard } from '../components/LookPicker';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { appVersionLabel } from '../lib/appVersion';
 
-export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onShowTips: (page: TipPage) => void }) {
+export function SettingsPage({ onBack, onOpenPage }: { onBack: () => void; onOpenPage: (page: GuidePage) => void }) {
   const [privacy, setPrivacy] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
   const { session, displayName, username, refreshProfile, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
@@ -176,7 +176,7 @@ export function SettingsPage({ onBack, onShowTips }: { onBack: () => void; onSho
         <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
-        <AppGuide onShow={onShowTips} />
+        <AppGuide onOpenPage={onOpenPage} />
         {isOn(mdSettings, 'settingsSearch') && <MdSettingsSearch page={page} onMd={setMdGoTo} />}
 
         <AppearanceCard />

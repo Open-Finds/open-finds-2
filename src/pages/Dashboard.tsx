@@ -23,11 +23,12 @@ import { saveStopEnds, type StopEnd, type StopEnds } from '../lib/mdPlanExtras';
 import { useStopDistances } from '../lib/mdStopDistances';
 import { StopDistance, StopDistanceButton } from '../components/MdStopDistances';
 import { stopDateOf } from '../lib/mdStopDate';
-import { mapsDirectionsUrl } from '../lib/maps';
+import { mapsDirectionsUrl, mapsPlace } from '../lib/maps';
 import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
 import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
+import { DayPager } from '../components/TripDays';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
@@ -293,7 +294,7 @@ export function DashboardPage({
   for (const s of stops) dayStops.set(s.day ?? 1, [...(dayStops.get(s.day ?? 1) ?? []), s]);
   const trip = planDays(plan, stops) > 1 && stops.some((s) => (s.day ?? 1) > 1);
   // A trip's stops don't fit on one route: each day has its own link.
-  const navUrl = trip ? null : mapsDirectionsUrl(stops.map((s) => s.address), plan.location);
+  const navUrl = trip ? null : mapsDirectionsUrl(stops.map(mapsPlace), plan.location);
 
   // After a time change the itinerary goes back into time order, and that order is
   // stored so Edit plan, sharing and Maps agree (founder, 7 Dec). Late-night stops stay last.
@@ -309,6 +310,23 @@ export function DashboardPage({
   const removeStop = async (stop: Stop) => {
     await deleteStop(stop.id);
     await saveOrder(stops.filter((s) => s.id !== stop.id));
+  };
+  const stopRow = (stop: Stop, i: number) => {
+    const venue = isOver ? sponsoredFor(stop) : undefined;
+    return (
+      <div key={stop.id}>
+        <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)}
+          end={wantsEnds && ends ? { value: ends[stop.id] ?? {}, date: undecided ? '' : stopDateOf(plan, stop), onSave: (end: StopEnd) => saveEnd(stop.id, end) } : undefined}
+          dateEdit={stopDate && canEdit ? { plan, stops, onChanged: (r) => { setPlan(r.plan); void saveOrder(r.stops); } } : undefined} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined}>
+          {distanceUnits && <StopDistance stops={stops} index={stops.indexOf(stop)} state={distances.state} units={distanceUnits} onToggle={() => void distances.toggle()} />}
+        </StopCard>
+        {venue?.can_review && (
+          <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
+            <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -440,33 +458,19 @@ export function DashboardPage({
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
           {distanceUnits && stops.length > 0 && <StopDistanceButton state={distances.state} onShow={() => void distances.show()} onHide={distances.hide} />}
-          <div className="space-y-3">
-            {stops.map((stop, n) => {
-              // Several days: a heading over each day's first stop, and its own numbers and directions.
-              const own = dayStops.get(stop.day ?? 1)!;
-              const i = trip ? own.indexOf(stop) : n;
-              const dayUrl = trip && i === 0 ? mapsDirectionsUrl(own.map((s) => s.address), null) : null;
-              const venue = isOver ? sponsoredFor(stop) : undefined;
-              return (
-                <div key={stop.id}>
-                  {trip && i === 0 && <div className={`mb-2 flex min-h-11 items-center justify-between gap-3 ${n ? 'mt-6' : ''}`}>
-                    <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, stop.day ?? 1)}</h3>
-                    {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${stop.day ?? 1}`}><Navigation size={16} aria-hidden />Directions</a>}
-                  </div>}
-                  <StopCard stop={stop} index={i} onSaved={handleStopSaved} canEdit={canEdit} untimed={isUntimed(plan, stop)}
-                    end={wantsEnds && ends ? { value: ends[stop.id] ?? {}, date: undecided ? '' : stopDateOf(plan, stop), onSave: (end: StopEnd) => saveEnd(stop.id, end) } : undefined}
-                    dateEdit={stopDate && canEdit ? { plan, stops, onChanged: (r) => { setPlan(r.plan); void saveOrder(r.stops); } } : undefined} onRemove={canEdit && stops.length > 1 ? () => removeStop(stop) : undefined}>
-                    {distanceUnits && <StopDistance stops={stops} index={n} state={distances.state} units={distanceUnits} onToggle={() => void distances.toggle()} />}
-                  </StopCard>
-                  {venue?.can_review && (
-                    <button onClick={() => setReviewing(venue)} className={`${venue.reviewed_by_me ? 'btn-outline' : 'btn-secondary'} mt-2 w-full`}>
-                      <Star size={18} /> {venue.reviewed_by_me ? 'See your review' : 'Leave a review · earn 1 credit'}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          {/* Several days sit side by side, each with its own numbers and directions. */}
+          {trip ? <DayPager days={Array.from({ length: planDays(plan, stops) }, (_, i) => ({ stops: dayStops.get(i + 1) ?? [] }))} date={undecided ? null : plan.date} render={(day) => {
+            const own = dayStops.get(day) ?? [];
+            const dayUrl = mapsDirectionsUrl(own.map(mapsPlace), null);
+            return <>
+              <div className="mb-2 flex min-h-11 items-center justify-between gap-3">
+                <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, day)}</h3>
+                {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${day}`}><Navigation size={16} aria-hidden />Directions</a>}
+              </div>
+              {own.length ? <div className="space-y-3">{own.map(stopRow)}</div>
+                : <p className="rounded-lg border border-dashed border-border p-4 text-small text-muted-foreground">A free day to explore.</p>}
+            </>;
+          }} /> : <div className="space-y-3">{stops.map(stopRow)}</div>}
           {canEdit && onEditPlan && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
 
@@ -493,7 +497,6 @@ export function DashboardPage({
           </a>}
           {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" items={calendarItems} format={calendarFormat} ends={ends ?? undefined} />}
           {canShare && !plan.canceled && <button
-            data-tip="share"
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
           >

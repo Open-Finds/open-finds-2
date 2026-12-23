@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), rpc: vi.fn(), env: {} as Record<string, string> }));
-vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: () => ({ rpc: mocks.rpc }) }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), rpc: vi.fn(), upsert: vi.fn(), find: vi.fn(), env: {} as Record<string, string> }));
+vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: () => ({
+  rpc: mocks.rpc,
+  from: (table: string) => ({
+    upsert: (...args: unknown[]) => mocks.upsert(table, ...args),
+    select: () => ({ eq: (...by: unknown[]) => ({ maybeSingle: () => mocks.find(table, ...by) }) }),
+  }),
+}) }));
 vi.mock('../_shared/ratelimit.ts', () => ({ consumeRateLimit: mocks.limit }));
 
 let handler: (req: Request) => Promise<Response>;
@@ -23,6 +29,8 @@ beforeEach(async () => {
   mocks.auth.mockResolvedValue({ ok: true, user: { id: 'user-1' } });
   mocks.limit.mockResolvedValue({ available: true, allowed: true, remaining: 5, retryAfter: 0 });
   mocks.rpc.mockResolvedValue({ data: row, error: null });
+  mocks.upsert.mockResolvedValue({ error: null });
+  mocks.find.mockResolvedValue({ data: { id: 'venue-1' }, error: null });
   await import('./index');
   ({ signVenueToken: sign } = await import('../_shared/venueToken'));
 });
@@ -82,6 +90,30 @@ describe('save-verified-venue', () => {
     const response = await request({ venueToken: await sign(place, 'user-1') });
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'Could not save this venue' });
+  });
+
+  it('sharing makes sure the shared venue exists and returns only its id, saving nothing for the caller', async () => {
+    const response = await request({ shareToken: await sign(place, 'user-1'), category: 'cafe', name: 'Made up', address: 'Somewhere else' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ venue_id: 'venue-1' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    // Google's details only, and a venue already there is not changed.
+    expect(mocks.upsert).toHaveBeenCalledWith('venues',
+      { ...place, category: 'cafe', verification: 'google_verified', verified_at: expect.any(String) },
+      { onConflict: 'google_place_id', ignoreDuplicates: true });
+    expect(mocks.find).toHaveBeenCalledWith('venues', 'google_place_id', place.google_place_id);
+  });
+
+  it('sharing needs the same genuine stamp and rate limit, and reports a failure without detail', async () => {
+    expect((await request({ shareToken: await sign(place, 'user-2') })).status).toBe(400);
+    expect((await request({ shareToken: 'forged.token' })).status).toBe(400);
+    mocks.limit.mockResolvedValueOnce({ available: true, allowed: false, remaining: 0, retryAfter: 30 });
+    expect((await request({ shareToken: await sign(place, 'user-1') })).status).toBe(429);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    mocks.upsert.mockResolvedValueOnce({ error: { code: '23514', message: 'private detail' } });
+    const failed = await request({ shareToken: await sign(place, 'user-1') });
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toEqual({ error: 'Could not share this venue' });
   });
 
   it('only accepts POST', async () => {

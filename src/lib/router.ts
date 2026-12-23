@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { postFromParam } from './publicRecommendation.js';
 
 export type Route =
   | { name: 'home' }
@@ -7,7 +8,7 @@ export type Route =
   | { name: 'build' }
   | { name: 'saved' }
   | { name: 'venues' }
-  | { name: 'venue-page'; id: string; quickShare?: boolean; unverified?: boolean }
+  | { name: 'venue-page'; id: string; quickShare?: boolean; unverified?: boolean; /** The post a shared /place/ link came from. */ post?: string }
   | { name: 'my-venues' }
   | { name: 'plan'; id: string }
   | { name: 'share'; id: string }
@@ -43,7 +44,10 @@ function parseHash(): Route {
     return { name: 'venue-page', id: parts[1], quickShare: true, unverified: /(^|&)u=1(&|$)/.test(hash.split('?')[1] ?? '') };
   }
   // A saved venue's own page, open to anyone with the link.
-  if (parts[0] === 'place' && parts[1]) return { name: 'venue-page', id: parts[1] };
+  if (parts[0] === 'place' && parts[1]) {
+    const post = postFromParam(new URLSearchParams(hash.split('?')[1] ?? '').get('post'));
+    return { name: 'venue-page', id: parts[1], ...(post ? { post } : {}) };
+  }
   if (parts[0] === 'my-venues') return { name: 'my-venues' };
   if (parts[0] === 'plan' && parts[1]) {
     const id = parts[1];

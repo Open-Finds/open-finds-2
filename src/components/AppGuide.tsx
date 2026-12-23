@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { quokkaArt } from '../lib/looks';
-import { GUIDE, type TipPage } from '../lib/tips';
+import { GUIDE, type GuidePage } from '../lib/guide';
 import { useLook } from './ThemeProvider';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /** Top of Settings (founder, 17 Dec): the whole app, one sentence for each thing, page by page. */
-export function AppGuide({ onShow }: { onShow: (page: TipPage) => void }) {
+export function AppGuide({ onOpenPage }: { onOpenPage: (page: GuidePage) => void }) {
   const { look } = useLook();
   const [open, setOpen] = useState(false);
   return <>
@@ -30,8 +30,8 @@ export function AppGuide({ onShow }: { onShow: (page: TipPage) => void }) {
             <dl className="space-y-3 pb-3 pt-1">{lines.map(([name, what]) => (
               <div key={name}><dt className="text-small font-semibold">{name}</dt><dd className="text-small text-muted-foreground">{what}</dd></div>
             ))}</dl>
-            {page && <button type="button" className="btn-outline btn-sm mb-3 min-h-11 w-full" aria-label={`Show me ${title}`}
-              onClick={() => { setOpen(false); onShow(page); }}>Show me<ArrowRight size={16} aria-hidden /></button>}
+            {page && <button type="button" className="btn-outline btn-sm mb-3 min-h-11 w-full" aria-label={`Open ${title}`}
+              onClick={() => { setOpen(false); onOpenPage(page); }}>Open<ArrowRight size={16} aria-hidden /></button>}
           </details>
         ))}</div>
       </DialogContent>

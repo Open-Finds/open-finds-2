@@ -37,8 +37,6 @@ import { stagingSupabase } from './lib/publicRecommendation.js';
 import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
-import { QuokkaTips } from './components/QuokkaTips';
-import type { TipPage } from './lib/tips';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp } from './lib/supabase';
 import { ProfileButton } from './components/ProfileButton';
@@ -203,8 +201,6 @@ function AppInner() {
   }, [session, incomingShare]);
   useEffect(() => { if (view !== 'venues') setOpenSave(false); }, [view]);
 
-  /** Settings → How the app works → Show me: the page whose tips play again. */
-  const [replayTips, setReplayTips] = useState<TipPage | null>(null);
 
   // Fetch unread notification count
   const refreshUnread = useCallback(async () => {
@@ -358,7 +354,7 @@ function AppInner() {
 
   // A venue's page from a shared link: open to everyone.
   if (route.name === 'venue-page' && !session) {
-    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn={false} onClose={() => navigate('/')} />;
+    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn={false} onClose={() => navigate('/')} />;
   }
 
   // Not authenticated — show landing / login screen
@@ -463,13 +459,6 @@ function AppInner() {
     openDashboard(planId);
   };
 
-  // Whose quokka tips can show: the page on screen.
-  const tipPage: TipPage | null = quickFind ? 'quickfind'
-    : editPlanId ? 'planner'
-    : showNotifications || route.name === 'venue-page' || route.name === 'admin' || (planPage && !isEventLink) ? null
-    : isEventLink || dashboardId ? 'event'
-    : view === 'discover' ? 'planner' : view;
-
   const shellProps = {
     view,
     onChangeView: switchView,
@@ -489,8 +478,6 @@ function AppInner() {
       <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
         onSaveLink={() => { switchView('venues'); setOpenSave(true); }} onCreatePlan={() => startPlanner()} onPlan={planFromShare}
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
-      <QuokkaTips user={session.user} page={tipPage} paused={!!incomingShare || !!openAiSave || pendingView !== null}
-        replayPage={replayTips} onReplayed={() => setReplayTips(null)} />
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
@@ -552,7 +539,7 @@ function AppInner() {
   if (route.name === 'venue-page') {
     return (
       <Shell {...shellProps}>
-        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn onClose={() => navigate('/')}
+        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn onClose={() => navigate('/')}
           // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
           onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
           unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
@@ -611,7 +598,7 @@ function AppInner() {
           <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
-            onShowTips={(page) => { setReplayTips(page); if (page === 'quickfind') setQuickFind(true); else if (page !== 'event') switchView(page); }} />
+            onOpenPage={(page) => { if (page === 'quickfind') setQuickFind(true); else switchView(page); }} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} multiActions={isOn(mdSettings, 'multiActions')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}

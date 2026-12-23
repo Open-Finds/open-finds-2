@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], stops: null as unknown[] | null, removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), open: undefined as boolean | undefined, shown: false, requests: [] as { user_id: string; name: string; created_at: string }[], answer: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
@@ -332,7 +332,21 @@ it('a plan over several days has a heading, numbers and directions for each day 
   render(<DashboardPage id="p1" onEditPlan={editPlan} />);
   expect(await screen.findByRole('heading', { name: 'Day 1 · Mon 4 Jan' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Day 3 · Wed 6 Jan' })).toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: /^Day 2/ })).toBeNull();
+  // Side by side since 22 Dec: a day with nothing on it has its place in the row too.
+  expect(within(screen.getByRole('region', { name: /^Day 2/ })).getByText('A free day to explore.')).toBeInTheDocument();
+  const tabs = within(screen.getByRole('group', { name: 'Days' })).getAllByRole('button');
+  expect(tabs.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  await userEvent.click(tabs[2]);
+  expect(tabs[2]).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('link', { name: 'Directions for day 1' })).toHaveAttribute('href', expect.stringContaining('Ramen'));
   expect(screen.getByRole('link', { name: 'Directions for day 1' }).getAttribute('href')).not.toContain('Onsen');
+});
+
+it('a stop with a name but no address is still on the Maps route (regression, 22 Dec: Wentworth Park was left out)', async () => {
+  const stop = (name: string, address: string, sort_order: number) => ({ id: name, name, address, time: '00:00:00', time_set: false, day: 1, sort_order, vibe_link: null });
+  mocks.stops = [stop('Wentworth park', '', 0), stop('23 Mitchell St', '23 Mitchell St, Glebe NSW 2037', 1)];
+  render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  const params = new URL((await screen.findByRole('link', { name: /Open in Maps/ })).getAttribute('href')!).searchParams;
+  expect(params.get('waypoints')).toBe('Wentworth park');
+  expect(params.get('destination')).toBe('23 Mitchell St, Glebe NSW 2037');
 });

@@ -8,11 +8,11 @@ import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
 import { captionFromShare, captionPlainText, extractVenuesFromLink, forgetPostRead, hasSourceAddress, mentionedInSource, readPostCaption, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
 import { knownVenueLookup, noteHandles, rememberHandles, saveKnownVenue, typeForCategory, venuesForHandles, venuesForNames, type KnownVenue } from './knownVenues';
-import { supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
+import { openSharedVenue, supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
 import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
 import { attemptIdFor, forgetAttempt } from './attemptId';
-import { recommendationOrigin, recommendationPath, stagingSupabase } from './publicRecommendation.js';
+import { placePath, recommendationOrigin, recommendationPath, stagingSupabase } from './publicRecommendation.js';
 import { venueNameKey } from './venueNameKey';
 
 export type PublicVenue = { name: string; address: string; type: VenueType; link: string | null };
@@ -618,13 +618,13 @@ export function shareRecommendationOrigin(): string | null {
 
 const SHARE_PHOTO_WAIT_MS = 6000;
 
-/** Asks the server to put a photo on a link just published. The share goes ahead without one if this fails or is slow. */
-async function addSharePhoto(id: string, venueToken?: string): Promise<void> {
+/** Asks the server to look up a photo for a link's preview. The share goes ahead without one if this fails or is slow. */
+async function lookUpPhoto(what: { recommendation_id: string; venue_token?: string } | { venue_id: string }): Promise<void> {
   try {
     await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/venue-photo`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
-      body: JSON.stringify({ recommendation_id: id, venue_token: venueToken }),
+      body: JSON.stringify(what),
       signal: AbortSignal.timeout(SHARE_PHOTO_WAIT_MS),
     });
   } catch (cause) {
@@ -632,20 +632,61 @@ async function addSharePhoto(id: string, venueToken?: string): Promise<void> {
   }
 }
 
+type OwnSave = { id: string; venue_id: string | null; photo_url: string | null; photo_checked_at: string | null };
+
+/** The sharer's own save of this venue that is linked to the shared one, if any. */
+async function myLinkedSave(venue: PublicVenue): Promise<OwnSave | null> {
+  const { data, error } = await supabase.from('saved_venues').select('id, venue_id, photo_url, photo_checked_at')
+    .eq('name', venue.name).eq('address', venue.address).limit(5);
+  if (error) throw error;
+  return ((data ?? []) as OwnSave[]).find(row => row.venue_id) ?? null;
+}
+
 /**
- * The public link for a venue. `unverified` adds a flag the public page reads to say Google has not confirmed the address;
+ * The shared venue for a Google place that hasn't been saved, from its signed stamp. The stamp goes under its own name,
+ * so a server without this option refuses it rather than saving the venue.
+ */
+async function sharedVenueForStamp(shareToken: string, category: string): Promise<string | null> {
+  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/save-verified-venue`, {
+    method: 'POST', headers: await edgeAuthHeaders(), body: JSON.stringify({ shareToken, category }), signal: AbortSignal.timeout(SHARE_PHOTO_WAIT_MS),
+  });
+  const id = res.ok ? (await res.json().catch(() => null))?.venue_id : null;
+  return typeof id === 'string' ? id : null;
+}
+
+/**
+ * The one page everyone shares for this place, or null when it has none we can open: then a separate link is published,
+ * as before. Never matched by name alone: only the venue's own id, the sharer's linked save, or Google's signed stamp.
+ */
+async function sharedPage(venue: PublicVenue & Pick<SharedVenue, 'venueToken' | 'knownVenueId'>): Promise<string | null> {
+  const quiet = (cause: unknown) => { console.warn('[ai-save] shared venue page unavailable', cause); return null; };
+  const own = await myLinkedSave(venue).catch(quiet);
+  const id = venue.knownVenueId ?? own?.venue_id
+    ?? (venue.venueToken ? await sharedVenueForStamp(venue.venueToken, categoryOf({ type: venue.type, tags: [], name: venue.name })).catch(quiet) : null);
+  const page = await openSharedVenue(id);
+  if (!page) return null;
+  // Before the link goes out, so the chat app's preview has the photo. The same lookup the sharer's own venue card makes.
+  if (!page.photo_url && own && own.venue_id === page.id && !own.photo_checked_at) await lookUpPhoto({ venue_id: own.id });
+  return placePath(page.id, venue.link);
+}
+
+/**
+ * The public link for a venue. A Google-confirmed venue sends its one shared page (sharedPage); anything else keeps a
+ * link of its own, so a wrong address can't spread. `unverified` adds a flag the public page reads to say Google has not confirmed the address;
  * the flag only changes a label, never what is shown about the venue.
  */
-export async function publishVenue({ name, address, type, link, venueToken }: PublicVenue & Pick<SharedVenue, 'venueToken'>, savedVenueId?: string, options: { unverified?: boolean } = {}): Promise<string> {
+export async function publishVenue({ name, address, type, link, venueToken, knownVenueId }: PublicVenue & Pick<SharedVenue, 'venueToken' | 'knownVenueId'>, savedVenueId?: string, options: { unverified?: boolean } = {}): Promise<string> {
   const origin = shareRecommendationOrigin();
   if (!origin) throw new Error('Public recommendation URL is unavailable.');
+  const page = savedVenueId || options.unverified ? null : await sharedPage({ name, address, type, link, venueToken, knownVenueId });
+  if (page) return origin + page;
   const { data, error } = savedVenueId
     ? await supabase.rpc('publish_venue_recommendation', { p_venue_id: savedVenueId })
     : await supabase.rpc('publish_standalone_venue_recommendation', { p_venue: { name, address, type, link } });
   if (error || typeof data !== 'string') throw error ?? new Error('No share link returned.');
   // Before the link goes out, so the chat app's preview has the photo. A confirmed address only: a guessed one
   // could show another place.
-  if (!savedVenueId && !options.unverified) await addSharePhoto(data, venueToken);
+  if (!savedVenueId && !options.unverified) await lookUpPhoto({ recommendation_id: data, venue_token: venueToken });
   return origin + recommendationPath(data, import.meta.env.VITE_SUPABASE_URL === stagingSupabase) + (options.unverified ? '?u=1' : '');
 }
 
