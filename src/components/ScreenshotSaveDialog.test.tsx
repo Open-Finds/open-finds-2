@@ -4,7 +4,7 @@ import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), search: vi.fn(), insert: vi.fn(), update: vi.fn(), plan: vi.fn(), record: vi.fn() }));
 vi.mock('../lib/aiSaveScreenshots', () => ({ findFromScreenshots: mocks.read, MAX_SCREENSHOTS: 6, READ: 0.6 }));
-vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search }));
+vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: async () => null, fetchVenuePhoto: async () => null }));
 vi.mock('../lib/geolocation', () => ({ quietLocation: async () => null }));
 vi.mock('../lib/supabase', () => ({ insertSavedVenue: mocks.insert, updateSavedVenue: mocks.update }));
 vi.mock('../lib/aiSaveResults', () => ({ recordAiSaveResult: mocks.record, REASON_LABELS: { wrong_venue: 'Wrong venue' } }));
@@ -84,17 +84,17 @@ it('says so (and keeps the search) when the pictures cannot be opened or read', 
   expect(screen.getByLabelText('Search Google Maps')).toBeInTheDocument();
 });
 
-it('lets a message be written while reading, then shares a saved venue with it (like the link sheet)', async () => {
+it('waits like the link sheet while reading, then shares a saved venue with no message box', async () => {
   let finish: (rows: unknown[]) => void = () => {};
   mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   await open();
-  expect(screen.getByText(/While we read the screenshots, write a message/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Write a message'), { target: { value: 'Down?' } });
+  expect(screen.getByText('Looking…')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save Venue' })).toBeDisabled();
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
   fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
   expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
-  expect(screen.getByLabelText('Write a message')).toHaveValue('Down?');
+  expect(screen.queryByLabelText('Write a message')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Share venue' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByText('Saved')).toBeInTheDocument();

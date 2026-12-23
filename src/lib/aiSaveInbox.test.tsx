@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { describeItem, putInInbox, readInbox, removeFromInbox, SEARCH_LIMIT_MS, storedResult } from './aiSaveInbox';
+import { describeItem, DONE_MS, putInInbox, readInbox, removeFromInbox, SEARCH_LIMIT_MS, storedResult } from './aiSaveInbox';
 import { NotificationsPage } from '../pages/Notifications';
 import { AiSaveDialog } from '../components/AiSaveDialog';
 import { UserFacingError } from './openai';
@@ -8,8 +8,9 @@ import { UserFacingError } from './openai';
 const mocks = vi.hoisted(() => ({ identify: vi.fn(), save: vi.fn() }));
 vi.mock('./supabase', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'me' } } } }) } },
-  fetchNotifications: async () => [], markNotificationRead: vi.fn(), markAllNotificationsRead: vi.fn(), updateSavedVenue: vi.fn(),
+  fetchNotifications: async () => [], markNotificationRead: vi.fn(), markAllNotificationsRead: vi.fn(), updateSavedVenue: vi.fn(), fetchPublicVenue: async () => null,
 }));
+vi.mock('./apiKeys', async original => ({ ...(await original<typeof import('./apiKeys')>()), fetchPlacePhoto: async () => null, fetchVenuePhoto: async () => null }));
 vi.mock('./aiSave', () => ({ identifySharedVenue: mocks.identify, saveSharedVenue: mocks.save, shareRecommendationOrigin: () => null }));
 vi.mock('./aiSaveResults', async original => ({ ...(await original<typeof import('./aiSaveResults')>()), recordAiSaveResult: async () => true }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, refreshProfile: vi.fn() }) }));
@@ -79,7 +80,7 @@ const saveOnlyAlpha = async () => {
   view.unmount();
 };
 
-it('keeps a list under Notifications until every venue is saved, and reopens it with what was saved', async () => {
+it('keeps a list under Notifications while venues are left to save, and reopens it with what was saved', async () => {
   await saveOnlyAlpha();
   const [item] = readInbox('me');
   expect(describeItem(item)).toMatchObject({ title: '1 of 2 venues still to save', ready: true });
@@ -91,8 +92,30 @@ it('keeps a list under Notifications until every venue is saved, and reopens it 
   expect(screen.getByText('Not finished? You can close this. It waits under Notifications.')).toBeInTheDocument();
   await press('Save selected (1)');
   expect(mocks.save).toHaveBeenCalledTimes(2);
-  expect(readInbox('me')).toEqual([]);
   expect(screen.queryByText(/It waits under Notifications/)).not.toBeInTheDocument();
+});
+
+// Sharing one venue and leaving lost the list, so the other could not be shared (founder, 23 Dec 2026).
+it('keeps a list for a day after every venue is saved, so each can still be shared', async () => {
+  mocks.identify.mockResolvedValue({ rows, candidates: [] });
+  mocks.save.mockImplementation(async (details: { name: string }) => ({ ...details, id: `id-${details.name}` }));
+  const view = await open();
+  await press('Save selected (2)');
+  expect(screen.getByText('All saved. This list stays under Notifications for a day.')).toBeInTheDocument();
+  view.unmount();
+  const [item] = readInbox('me');
+  expect(describeItem(item)).toMatchObject({ title: '2 venues saved', ready: true });
+  mocks.identify.mockClear();
+  const again = await open(item);
+  expect(mocks.identify).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Quick Share Beta' })).toBeInTheDocument();
+  // Opening it again does not start the day again.
+  await press('Close');
+  again.unmount();
+  expect(readInbox('me')[0].doneAt).toBe(item.doneAt);
+  const now = vi.spyOn(Date, 'now').mockReturnValue(item.doneAt! + DONE_MS);
+  expect(readInbox('me')).toEqual([]);
+  now.mockRestore();
 });
 
 it('opens the same list when the link is shared again, without searching again', async () => {

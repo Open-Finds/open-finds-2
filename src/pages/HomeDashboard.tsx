@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
 import {
-  fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchSavedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps,
+  fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchSavedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps, saveSeenTips,
   sortStops, updateSavedVenue, type SavedVenue, type Plan, type Rsvp,
 } from '../lib/supabase';
 import { localDate, type PlannerMode } from '../lib/planner';
@@ -21,6 +21,7 @@ import { addressUnchecked } from '../lib/venuePage';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka } from '../components/Quokka';
+import { keepSeenTips, seenTips, TAPPED_QUOKKA, TIPS_OFF } from '../lib/tips';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
@@ -38,6 +39,15 @@ export function HomeDashboard({
 }) {
   const { displayName, session } = useAuth();
   const [detail, setDetail] = useState<SavedVenue | null>(null);
+  const user = session?.user;
+  const tipsSeen = user ? seenTips(user) : null;
+  /** They know the quokka has tips now: it stops asking, on their other phones too. */
+  const quokkaTapped = () => {
+    if (!user || !tipsSeen || tipsSeen.has(TAPPED_QUOKKA)) return;
+    const seen = new Set([...tipsSeen, TAPPED_QUOKKA]);
+    keepSeenTips(user.id, seen);
+    void saveSeenTips([...seen]).catch(() => {});
+  };
   // Kept on the phone (founder, 8 Dec): Home shows the last copy at once and
   // refreshes behind it. "venues" is the same copy the Venues tab keeps.
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
@@ -140,7 +150,7 @@ export function HomeDashboard({
           <p>{new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
         {/* Stands on the top edge of the card below, without making the row taller. */}
-        <PerchedQuokka searching={state === 'loading'} />
+        <PerchedQuokka searching={state === 'loading'} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
       </div>
 
       {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}

@@ -10,10 +10,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../lib/aiSave', () => mocks);
 const store = vi.hoisted(() => ({ readProgress: vi.fn(), writeProgress: vi.fn() }));
 vi.mock('../lib/progressStore', () => store);
-const places = vi.hoisted(() => ({ search: vi.fn() }));
-vi.mock('../lib/apiKeys', async importOriginal => ({ ...(await importOriginal<typeof import('../lib/apiKeys')>()), searchGooglePlaces: places.search }));
+const places = vi.hoisted(() => ({ search: vi.fn(), photo: vi.fn() }));
+vi.mock('../lib/apiKeys', async importOriginal => ({ ...(await importOriginal<typeof import('../lib/apiKeys')>()), searchGooglePlaces: places.search,
+  fetchPlacePhoto: places.photo, fetchVenuePhoto: async () => null }));
 const auth = vi.hoisted(() => ({ signOut: vi.fn() }));
-vi.mock('../lib/supabase', () => ({ updateSavedVenue: vi.fn(), signOut: auth.signOut }));
+vi.mock('../lib/supabase', () => ({ updateSavedVenue: vi.fn(), signOut: auth.signOut, fetchPublicVenue: async () => null }));
 vi.mock('../lib/openai', () => ({
   UserFacingError: Error,
   NO_CAPTION_MESSAGE: "We couldn't read this post's caption. TikTok, Instagram and Facebook sometimes block us, so try again, or search for the venue below.",
@@ -606,28 +607,6 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id?u=1', expect.any(String));
   });
 
-  it('sends the message and the venue link with a button each, and stays open (founder, 11 Dec)', async () => {
-    mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
-    mocks.sendRecommendationMessage.mockResolvedValue('shared');
-    mocks.sendRecommendationLink.mockResolvedValue('shared');
-    const { onClose } = await start();
-    fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
-    const message = screen.getByRole('button', { name: 'Send message' });
-    const share = screen.getByRole('button', { name: 'Share venue' });
-    expect(message).toBeDisabled();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Write a message' }), { target: { value: 'Down?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Venue name' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Address' }));
-    await act(async () => fireEvent.click(message));
-    expect(mocks.sendRecommendationMessage).toHaveBeenCalledWith('Down? Test cafe 1 Test St');
-    expect(mocks.publishVenue).not.toHaveBeenCalled();
-    await act(async () => fireEvent.click(share));
-    expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id', 'Test cafe');
-    expect(message).toBeEnabled();
-    expect(share).toBeEnabled();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
   it('says when sharing failed and lets the person try again', async () => {
     mocks.publishVenue.mockRejectedValue(new Error('offline'));
     await start();
@@ -637,56 +616,46 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(screen.getByRole('button', { name: 'Share venue' })).toBeEnabled();
   });
 
-  it('shows a plus on the venue name and address buttons, and a minus once added to take it out again', async () => {
-    await start();
-    fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
-    const box = screen.getByRole('textbox', { name: 'Write a message' });
-    const name = () => screen.getByRole('button', { name: 'Venue name' });
-    const address = () => screen.getByRole('button', { name: 'Address' });
-    expect(name()).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.change(box, { target: { value: 'Down?' } });
-    fireEvent.click(name());
-    fireEvent.click(address());
-    expect(box).toHaveValue('Down? [venue name] [address]');
-    expect(name()).toHaveAttribute('aria-pressed', 'true');
-    expect(address()).toHaveAttribute('aria-pressed', 'true');
-    // The second tap (now a minus) removes only that one.
-    fireEvent.click(name());
-    expect(box).toHaveValue('Down? [address]');
-    expect(name()).toHaveAttribute('aria-pressed', 'false');
-    expect(address()).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(address());
-    expect(box).toHaveValue('Down?');
-  });
-
-  it('sends just the link when there is no message', async () => {
+  it('sends just the link, with no message box, and stays open (founder, 22 Dec 2026)', async () => {
     mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
     mocks.sendRecommendationLink.mockResolvedValue('shared');
-    await start();
+    const { onClose } = await start();
     fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share venue' })));
     expect(mocks.sendRecommendationMessage).not.toHaveBeenCalled();
     expect(mocks.sendRecommendationLink).toHaveBeenCalledWith('https://www.theunsaved.app/v/id', 'Test cafe');
+    expect(screen.getByRole('button', { name: 'Share venue' })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('lets the message be written while the venue is still being checked', async () => {
+  it('shows the buttons greyed out while it looks, then ready once the venue is found (founder, 22 Dec 2026)', async () => {
     let finish: (result: SharedVenueResult) => void = () => undefined;
     mocks.identifySharedVenue.mockReturnValueOnce(new Promise<SharedVenueResult>(resolve => { finish = resolve; }));
     await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
-    const box = screen.getByRole('textbox', { name: 'Write a message' });
-    fireEvent.change(box, { target: { value: 'Can we try this?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Venue name' }));
+    expect(screen.getByText('Looking…')).toBeInTheDocument();
+    expect(screen.getByText('Tap me for tips!')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Write a message' })).not.toBeInTheDocument();
+    for (const name of ['Save Venue', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeDisabled();
     await act(async () => finish({ venue, candidates: [candidate] }));
-    fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
-    expect(screen.getByRole('textbox', { name: 'Write a message' })).toHaveValue('Can we try this? [venue name]');
+    expect(screen.queryByText('Looking…')).not.toBeInTheDocument();
+    for (const name of ['Save Venue', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeEnabled();
   });
 
-  it('cycles the preset message with the shuffle button', async () => {
-    await start();
-    fireEvent.click(screen.getByRole('button', { name: 'Quick Share' }));
-    expect(screen.getByRole('button', { name: "Let's check this out! 🤩" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Shuffle message' }));
-    expect(screen.getByRole('button', { name: '🤤🤤🤤' })).toBeInTheDocument();
+  it("shows the venue's own photo, asking Google once, also in Quick Share", async () => {
+    places.photo.mockResolvedValue('https://photos.example/cafe.jpg');
+    const found = { ...venue, venueToken: 'photo-token' };
+    await start({ venue: found, candidates: [{ ...candidate, venueToken: 'photo-token' }] });
+    const photo = () => document.querySelector('img[src="https://photos.example/cafe.jpg"]');
+    expect(photo()).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Quick Share' })));
+    expect(photo()).toBeInTheDocument();
+    expect(places.photo.mock.calls).toEqual([['photo-token']]);
+  });
+
+  it('never looks for a photo of an address Google has not confirmed', async () => {
+    await start({ venue: { ...venue, lat: null, lon: null, venueToken: 'unconfirmed-token' }, candidates: [] });
+    expect(places.photo).not.toHaveBeenCalled();
   });
 
   it('lists only Google places under Places found, never what the AI read', async () => {
@@ -765,7 +734,7 @@ describe('A post that names several venues', () => {
     expect(box('Beta')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('saves only the ticked venues, then offers Quick Share for each saved one and comes back to the list', async () => {
+  it('saves only the ticked venues, then shares each saved one separately, back at the list each time (founder, 23 Dec 2026)', async () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     const { onSaved } = await startRows();
     fireEvent.click(box('Beta'));
@@ -774,15 +743,26 @@ describe('A post that names several venues', () => {
     expect(mocks.saveSharedVenue.mock.calls).toEqual([[alpha.venue, link], [beta.venue, link]]);
     expect(onSaved).toHaveBeenCalledOnce();
     expect(screen.getAllByText('Saved to My Venues')).toHaveLength(2);
-    // Everything ticked is saved: the bottom button becomes Quick Share (founder, 9 Dec 2026).
     expect(screen.queryByRole('button', { name: /Save selected/ })).not.toBeInTheDocument();
-    const shares = screen.getAllByRole('button', { name: 'Quick Share' });
-    expect(shares).toHaveLength(3);
-    fireEvent.click(shares[0]);
+    expect(screen.getAllByRole('button', { name: /^Quick Share/ }).map(button => button.getAttribute('aria-label')))
+      .toEqual(['Quick Share Alpha', 'Quick Share Beta']);
+    mocks.publishVenue.mockResolvedValue('https://www.theunsaved.app/v/id');
+    mocks.sendRecommendationLink.mockResolvedValueOnce('cancelled').mockResolvedValue('shared');
+    const share = () => act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share venue' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Quick Share Alpha' }));
     expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
     expect(screen.getByText('Alpha')).toBeInTheDocument();
+    // Backing out of the phone's share sheet is not a share.
+    await share();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByRole('group', { name: 'Venues found' })).toBeInTheDocument();
+    expect(screen.queryByText('Saved and shared')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Quick Share Alpha' }));
+    await share();
+    expect(screen.getAllByText('Saved and shared')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Quick Share Beta' }));
+    await share();
+    expect(mocks.sendRecommendationLink.mock.calls.map(call => call[1])).toEqual(['Alpha', 'Alpha', 'Beta']);
+    expect(screen.getAllByText('Saved and shared')).toHaveLength(2);
   });
 
   it('plans the confirmed and saved venues of a list together (founder, 17 Dec 2026)', async () => {
@@ -796,18 +776,6 @@ describe('A post that names several venues', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
     expect(onPlan).toHaveBeenLastCalledWith(alpha.venue, [beta.venue]);
-  });
-
-  it('the bottom Quick Share sends the venue saved last', async () => {
-    mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
-    await startRows();
-    fireEvent.click(box('Beta'));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
-    const shares = screen.getAllByRole('button', { name: 'Quick Share' });
-    fireEvent.click(shares[shares.length - 1]);
-    expect(screen.getByText('Recommend this venue to a friend.')).toBeInTheDocument();
-    expect(screen.getByText('Beta')).toBeInTheDocument();
-    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
   });
 
   it('ticking another venue after saving brings Save selected back', async () => {
