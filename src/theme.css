@@ -215,6 +215,11 @@ button.adventure-card:active { transform:scale(.99); }
 /* A bar of actions pinned above the bottom navigation (Create plan, Finalise plan). */
 .ux-action-bar { position:fixed; z-index:40; left:12px; right:12px; bottom:calc(100px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:16px; padding:10px 10px 10px 16px; }
 [data-keyboard] .ux-action-bar { bottom:12px; }
+/* Create plans: a page's one orange button (and its short messages), over the menu with no box round it (founder, 22 Dec). */
+.plan-dock { position:fixed; z-index:40; left:18px; right:18px; bottom:calc(104px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; display:grid; gap:8px; }
+[data-keyboard] .plan-dock { bottom:12px; }
+.planner-page[data-bar="true"] .plan-dock { bottom:calc(184px + env(safe-area-inset-bottom)); }
+@media(min-width:1024px) { .plan-dock { left:calc(256px + 32px); right:32px; bottom:24px; } .planner-page[data-bar="true"] .plan-dock { bottom:108px; } }
 .planner-page[data-bar="true"], .ux-page[data-choosing="true"] { padding-bottom:180px; }
 @media(min-width:1024px) { .ux-action-bar { left:calc(256px + 32px); right:32px; bottom:24px; max-width:720px; margin:0 auto; } }
 /* Page headings (founder, 10 Dec): graffiti lettering, with Home's orange two-stroke line below the letters. */
