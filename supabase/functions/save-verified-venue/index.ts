@@ -14,6 +14,9 @@ import { VENUE_CATEGORIES, type VenueCategory, verifyVenueToken } from "../_shar
  * normal, unlinked save, so nobody loses a venue.
  *
  * No Google or AI call is made, so there is no provider cost.
+ *
+ * With `shareToken` instead of `venueToken`, nothing is saved for the caller: the shared venue record is only made sure
+ * to exist, and its id returned, so Quick Share can send that venue's one public page.
  */
 
 const RATE_LIMIT = 120;
@@ -31,9 +34,10 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") return json(req, { error: "A venue stamp is required" }, 400);
-    const { venueToken, type, link, category, name, address } = body as Record<string, unknown>;
+    const { venueToken, shareToken, type, link, category, name, address } = body as Record<string, unknown>;
+    const sharing = shareToken !== undefined;
 
-    const place = await verifyVenueToken(venueToken, auth.user.id);
+    const place = await verifyVenueToken(sharing ? shareToken : venueToken, auth.user.id);
     if (!place) return json(req, { error: "invalid_venue_token" }, 400);
 
     // Writes to a shared table: fail closed if the limit cannot be checked (the app then saves unlinked).
@@ -47,6 +51,25 @@ Deno.serve(async (req: Request) => {
     const chosen = typeof category === "string" && VENUE_CATEGORIES.includes(category as VenueCategory)
       ? category as VenueCategory : null;
     const placeCategory = place.category ?? chosen ?? "activity";
+
+    if (sharing) {
+      // Service role justification: no API role may write the shared venues table. The caller's session and the signed
+      // stamp were verified above, and only Google's details from that stamp are written. A venue already there is left
+      // as it is (unique google_place_id), so sharing twice makes one record.
+      const db = serviceClient();
+      const { error: addError } = await db.from("venues").upsert(
+        { ...place, category: placeCategory, verification: "google_verified", verified_at: new Date().toISOString() },
+        { onConflict: "google_place_id", ignoreDuplicates: true },
+      );
+      const { data: shared, error: readError } = addError ? { data: null, error: addError }
+        : await db.from("venues").select("id").eq("google_place_id", place.google_place_id).maybeSingle();
+      if (readError || !shared) {
+        console.error("[save-verified-venue] share failed", readError?.code ?? "no_row");
+        return json(req, { error: "Could not share this venue" }, 500);
+      }
+      return json(req, { venue_id: shared.id }, 200, { "Cache-Control": "no-store" });
+    }
+
     // The name and address shown to the person, for their own save only (the shared venue keeps Google's).
     const text = (value: unknown, max: number) => typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null;
     const save = {

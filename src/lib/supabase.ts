@@ -1306,6 +1306,24 @@ export async function fetchPublicVenue(id: string): Promise<PublicVenue | null> 
 }
 
 /**
+ * The public page of a shared venue, only when it can really be opened: Google-confirmed, and not a bare street address
+ * (get_public_venue refuses those). Null for anything else, or if the check fails, so callers share the way they did before.
+ */
+export async function openSharedVenue(sharedVenueId: string | null | undefined): Promise<PublicVenue | null> {
+  return sharedVenueId ? fetchPublicVenue(sharedVenueId).catch(() => null) : null;
+}
+
+/** My own save of a shared venue, or null. */
+export async function fetchMySaveOf(sharedVenueId: string): Promise<SavedVenue | null> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  const { data, error } = await supabase.from('saved_venues').select('*')
+    .eq('user_id', session.user.id).eq('venue_id', sharedVenueId).limit(1);
+  if (error) throw error;
+  return ((data ?? [])[0] ?? null) as SavedVenue | null;
+}
+
+/**
  * Other branches of a venue's business that people have saved (venue_branches), for "Switch branch". `words` are the
  * business's name words (brandTokens). Works signed in or out; the caller still checks each is the same chain.
  */
@@ -1326,21 +1344,41 @@ export async function fetchSuggestedVenues(near: { lat: number; lon: number }, c
 /**
  * Saves someone else's venue into my library (and a collection, if one is
  * picked). When I already have it (same name and address), that one is used,
- * so saving twice never makes a duplicate.
+ * so saving twice never makes a duplicate. A shared venue (`venue_id`) is saved linked to it, with no AI or Google call.
  */
 export async function copyVenueToLibrary(
-  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url'>,
+  venue: Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url' | 'venue_id'>,
   collectionId: string | null,
 ): Promise<{ venue: SavedVenue; existed: boolean }> {
   const key = (v: { name: string; address: string }) => `${v.name.trim().toLowerCase()}|${v.address.trim().toLowerCase()}`;
-  const mine = (await fetchSavedVenues()).find((v) => key(v) === key(venue));
-  const saved = mine ?? await insertSavedVenue({
+  const rows = await fetchSavedVenues();
+  const mine = (venue.venue_id ? rows.find((v) => v.venue_id === venue.venue_id) : undefined) ?? rows.find((v) => key(v) === key(venue));
+  const linked = venue.venue_id && !mine?.venue_id ? await saveLinked(venue.venue_id, venue, !mine) : null;
+  const saved = linked ?? mine ?? await insertSavedVenue({
     name: venue.name, address: venue.address, type: venue.type, link: venue.link,
     lat: venue.lat, lon: venue.lon, tags: venue.tags ?? [], photo_url: venue.photo_url ?? null,
     ...(venue.photo_url ? { photo_checked_at: new Date().toISOString() } : {}),
   });
   if (collectionId) await addVenueToCollection(collectionId, saved.id);
   return { venue: saved, existed: !!mine };
+}
+
+/**
+ * My save of a shared venue, linked to it (save_known_venue: only a Google-confirmed one, with its details from the server).
+ * `isNew` also copies the tags and photo shown, so the photo isn't looked up again. Null when it can't be linked: the
+ * caller then saves it unlinked, as before, so a venue is never lost.
+ */
+async function saveLinked(sharedVenueId: string, venue: Pick<SavedVenue, 'type' | 'link' | 'tags' | 'photo_url'>, isNew: boolean): Promise<SavedVenue | null> {
+  const { data, error } = await supabase.rpc('save_known_venue', { p_venue: sharedVenueId, p_link: venue.link, p_type: venue.type });
+  if (error || !data) return null;
+  const saved = data as SavedVenue;
+  const extra = {
+    ...(venue.tags?.length ? { tags: normalizeTags(venue.tags) } : {}),
+    ...(venue.photo_url ? { photo_url: venue.photo_url, photo_checked_at: new Date().toISOString() } : {}),
+  };
+  if (!isNew || !Object.keys(extra).length) return saved;
+  const { data: updated } = await supabase.from('saved_venues').update(extra).eq('id', saved.id).select().maybeSingle();
+  return (updated ?? saved) as SavedVenue;
 }
 
 export async function deleteSavedVenue(id: string) {

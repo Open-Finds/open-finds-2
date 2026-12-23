@@ -303,7 +303,7 @@ function AppInner() {
 
   // A venue's page from a shared link: open to everyone.
   if (route.name === 'venue-page' && !session) {
-    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn={false} onClose={() => navigate('/')} />;
+    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn={false} onClose={() => navigate('/')} />;
   }
 
   // Not authenticated — show landing / login screen
@@ -477,7 +477,7 @@ function AppInner() {
   if (route.name === 'venue-page') {
     return (
       <Shell {...shellProps}>
-        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} signedIn onClose={() => navigate('/')}
+        <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn onClose={() => navigate('/')}
           // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
           onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
           unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />

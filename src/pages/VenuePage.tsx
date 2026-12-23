@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Loader2, MapPinOff } from 'lucide-react';
-import { fetchPublicVenue, fetchSavedVenue, fetchSavedVenues, type PublicVenue, type SavedVenue } from '../lib/supabase';
+import { fetchMySaveOf, fetchPublicVenue, fetchSavedVenue, fetchSavedVenues, type PublicVenue, type SavedVenue } from '../lib/supabase';
 import { asVenue, openedFromSuggestion } from '../lib/alsoLike';
 import { navigate } from '../lib/router';
 import { readPublicVenue } from '../lib/aiSave';
-import { publicVenueLink } from '../lib/publicRecommendation.js';
+import { placePath, publicVenueLink } from '../lib/publicRecommendation.js';
 import { quickShareUrl, UNCHECKED_ADDRESS_NOTICE } from '../lib/venuePage';
 import { clearVenueAction, pendingVenueAction, rememberVenueAction, type VenueAction } from '../lib/pendingVenue';
 import { VenueDetails } from '../components/VenueDetails';
@@ -24,13 +24,14 @@ const loadRecommended = async (id: string): Promise<PublicVenue | null> => {
 
 /**
  * /#/venue/<id> (`quickShare`) is the same page for a Quick Share link.
- * /#/place/<id>: a saved venue's page from a shared link. Anyone can open it.
+ * /#/place/<id>: a venue's page from a shared link: the shared venue's own page, or a single save's (older links,
+ * and venues Google hasn't confirmed). Anyone can open it.
  * Signed out, Save or Add to plan opens the log-in screen over the page and
  * the action carries on once they're in (rememberVenueAction). Your own
  * venue opens as your full page.
  */
-export function VenuePage({ id, quickShare = false, unverified = false, signedIn, onClose, onPlan, unreadCount, onNotifications }: {
-  id: string; quickShare?: boolean; unverified?: boolean; signedIn: boolean; onClose: () => void;
+export function VenuePage({ id, quickShare = false, unverified = false, post, signedIn, onClose, onPlan, unreadCount, onNotifications }: {
+  id: string; quickShare?: boolean; unverified?: boolean; /** The post a shared link carries. */ post?: string; signedIn: boolean; onClose: () => void;
   onPlan?: (venue: SavedVenue) => void;
   unreadCount?: number; onNotifications?: () => void;
 }) {
@@ -47,21 +48,25 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
     (async () => {
       const pub = await (quickShare ? loadRecommended(id) : fetchPublicVenue(id));
       if (!pub) return live && setState('missing');
-      const mine = signedIn && pub.is_mine ? await fetchSavedVenue(id) : null;
+      // A shared venue I have already saved opens as mine. If that can't be checked, it opens as anyone's.
+      const mine = !signedIn || quickShare ? null
+        : pub.is_mine ? await fetchSavedVenue(id) : await fetchMySaveOf(id).catch(() => null);
       if (!live) return;
-      setVenue(mine ?? asVenue(pub)); setOwned(!!mine); setState('ready');
+      // A Quick Share copy's id is its own, not a shared venue's.
+      const open = mine ?? { ...asVenue(pub), link: pub.link ?? post ?? null, ...(quickShare ? { venue_id: null } : {}) };
+      setVenue(open); setOwned(!!mine); setState('ready');
       // Carry on with what they were doing before logging in.
       const pending = signedIn ? pendingVenueAction() : null;
       if (pending?.id === id) {
         clearVenueAction();
         if (pending.action === 'save' && !mine) setAutoSave(true);
-        if (pending.action === 'plan' && onPlan) onPlan(mine ?? asVenue(pub));
+        if (pending.action === 'plan' && onPlan) onPlan(open);
       }
     })().catch(() => { if (live) setState('error'); });
     return () => { live = false; };
     // onPlan is the app's own callback; re-running for it would re-plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, quickShare, signedIn, retry]);
+  }, [id, quickShare, post, signedIn, retry]);
 
   // For "You might also like", next to what everyone else has saved.
   useEffect(() => {
@@ -75,7 +80,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, signedIn
   const close = () => (openedFromSuggestion.delete(id) ? window.history.back() : onClose());
 
   const askLogin = (action: VenueAction | null) => {
-    rememberVenueAction(id, action, quickShare ? `/venue/${id}${unverified ? '?u=1' : ''}` : undefined);
+    rememberVenueAction(id, action, quickShare ? `/venue/${id}${unverified ? '?u=1' : ''}` : post ? placePath(id, post) : undefined);
     setLogin(action);
   };
   // Changed their mind: a later, unrelated log-in shouldn't bring them back here.

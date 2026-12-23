@@ -26,7 +26,7 @@ import { VenueThumb } from './VenueThumb';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import type { VenueAction } from '../lib/pendingVenue';
-import { sourceOf, suburbOf, venuePageUrl } from '../lib/venuePage';
+import { sourceOf, suburbOf, venueShareUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
 import { ignoreMenu } from '../lib/menuTouch';
 
@@ -149,7 +149,7 @@ export function VenueDetails({
     try {
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       // The link alone, so chat apps show just the preview card.
-      if (await shareOrCopy(venue.name, '', shareUrl ?? venuePageUrl(venue.id)) === 'copied') setShared(true);
+      if (await shareOrCopy(venue.name, '', shareUrl ?? await venueShareUrl(venue)) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
   const saveRating = async (updates: { rating?: number | null; rating_shared: boolean }) => {
