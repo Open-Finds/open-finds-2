@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PerchedQuokka, QuokkaLoading, QuokkaProgress } from './Quokka';
 import { linkProgress, RING_START, stepRing, type RingState } from '../lib/progressRing';
@@ -103,4 +103,48 @@ it('shows one quokka at a time: the loading screen\'s hops to its place on Home 
   box.mockRestore();
   tall.mockRestore();
   delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+});
+
+it('says tips while AI Save works: by themselves, or at once when tapped (founder, 22 Dec 2026)', () => {
+  vi.useFakeTimers();
+  render(<QuokkaProgress value={0} tips />);
+  const quokka = screen.getByRole('button', { name: 'Show another tip' });
+  const said = () => quokka.previousElementSibling?.textContent;
+  expect(said()).toBe('Tap me for tips!');
+  act(() => { vi.advanceTimersByTime(3000); });
+  const first = said();
+  expect(first).toMatch(/^Did you know/);
+  fireEvent.click(quokka);
+  const second = said();
+  expect(second).toMatch(/^Did you know/);
+  expect(second).not.toBe(first);
+  act(() => { vi.advanceTimersByTime(4900); });
+  expect(said()).toBe(second);
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(said()).not.toBe(second);
+  vi.useRealTimers();
+});
+
+it("Home's quokka asks once to be tapped, then says a tip that fades, only when tapped", () => {
+  vi.useFakeTimers();
+  const onTapped = vi.fn();
+  const said = () => screen.getByRole('status').textContent;
+  const { unmount } = render(<PerchedQuokka searching={false} intro onTapped={onTapped} />);
+  act(() => { vi.advanceTimersByTime(1000); });
+  expect(said()).toBe('Tap me for tips!');
+  act(() => { vi.advanceTimersByTime(6000); });
+  expect(said()).toBe('');
+  act(() => { vi.advanceTimersByTime(60_000); });
+  expect(said()).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: 'Show a tip' }));
+  expect(said()).toMatch(/^Did you know/);
+  expect(onTapped).toHaveBeenCalledOnce();
+  act(() => { vi.advanceTimersByTime(6000); });
+  expect(said()).toBe('');
+  // Coming back to Home does not ask again until the app is next opened.
+  unmount();
+  render(<PerchedQuokka searching={false} intro />);
+  act(() => { vi.advanceTimersByTime(2000); });
+  expect(said()).toBe('');
+  vi.useRealTimers();
 });

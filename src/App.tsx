@@ -144,7 +144,7 @@ function AppInner() {
   const [unreadCount, setUnreadCount] = useState(0);
   /** An AI Save result opened from Notifications. */
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
-  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished).length;
+  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished && !item.doneAt).length;
   const bellCount = unreadCount + aiSaveWaiting;
   const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
   useEffect(() => {
