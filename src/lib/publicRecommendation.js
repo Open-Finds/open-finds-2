@@ -26,6 +26,30 @@ export function recommendationPath(id, staging) {
   return (staging ? '/venue/' : '/v/') + id;
 }
 
+/**
+ * A public Instagram or TikTok post's plain address, or null for anything else. The same rule as the database's for
+ * Quick Share links (publish_standalone_venue_recommendation), so only letters, digits and _ . / @ - are ever kept.
+ */
+export function publicPostLink(value) {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  const link = value.trim().split(/[?#]/)[0].replace(/\/+$/, '');
+  return /^https:\/\/((www\.)?instagram\.com\/(reels?|p|tv)\/[A-Za-z0-9_-]+|(www\.)?tiktok\.com\/@[A-Za-z0-9_.-]+\/video\/[0-9]+|(vm|vt)\.tiktok\.com\/[A-Za-z0-9]+)$/.test(link) ? link : null;
+}
+
+/**
+ * The path of a venue's page. `post` is the post the person sharing it found it on: the shared page itself belongs to
+ * everyone, so the post travels in the link ("Originally spotted on Instagram"), never who shared it.
+ */
+export function placePath(id, post) {
+  const link = publicPostLink(post);
+  return '/place/' + id + (link ? '?post=' + link.slice('https://'.length) : '');
+}
+
+/** The post in a venue page's link (`?post=`), checked again because anyone can type a link. */
+export function postFromParam(value) {
+  return typeof value === 'string' ? publicPostLink('https://' + value) : null;
+}
+
 export function publicVenueLink(value) {
   try {
     const url = new URL(value);

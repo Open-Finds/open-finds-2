@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SavedVenue } from '../lib/supabase';
 const update = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn().mockResolvedValue([]), fetchFriendsRatings: vi.fn().mockResolvedValue([]) }));
+const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn().mockResolvedValue([]), fetchFriendsRatings: vi.fn().mockResolvedValue([]), openSharedVenue: vi.fn().mockResolvedValue(null) }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
@@ -77,6 +77,18 @@ it('shares the venue page on the public website address, not the app’s own', a
   // Nothing personal (the note) goes in the message.
   await waitFor(() => expect(share).toHaveBeenCalledWith('Fixture cafe', '', 'https://staging.example.test/place/owned-id'));
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+});
+
+it('shares the one shared page of a confirmed venue, and my own page when that cannot be opened', async () => {
+  const venue = { id: 'owned-id', venue_id: 'shared-id', name: 'Fixture cafe', address: '1 Test St', type: 'food', tags: [],
+    link: 'https://www.instagram.com/reel/abc/', visited: false } as unknown as SavedVenue;
+  share.mockResolvedValue('shared');
+  api.openSharedVenue.mockResolvedValueOnce({ id: 'shared-id' });
+  render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+  await waitFor(() => expect(share).toHaveBeenLastCalledWith('Fixture cafe', '', 'https://staging.example.test/place/shared-id?post=www.instagram.com/reel/abc'));
+  await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+  await waitFor(() => expect(share).toHaveBeenLastCalledWith('Fixture cafe', '', 'https://staging.example.test/place/owned-id'));
 });
 
 it('rates the venue from its page, and tapping the same star clears it', async () => {

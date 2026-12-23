@@ -42,6 +42,7 @@ import {
   type VenueType,
   type Collection,
 } from '../lib/supabase';
+import { pastedLink } from '../lib/links';
 import { sourceUrl } from '../lib/aiSave';
 import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
@@ -364,7 +365,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
 
   const handleExtract = useCallback((incoming?: string) => {
     try {
-      const link = sourceUrl((incoming ?? linkInput).trim());
+      const link = sourceUrl(pastedLink(incoming ?? linkInput));
       setError(null);
       onSaveLink(link);
       // The save runs in its own window; this one steps aside for it.
@@ -554,7 +555,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         <p className="min-w-0 truncate text-label tabular-nums" aria-live="polite">{chosen.length} selected</p>
         <div className="flex shrink-0 gap-2">
           <button type="button" className="btn-outline" onClick={() => setSelected(null)}>Cancel</button>
-          <button type="button" data-tip="add-to-plan" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
+          <button type="button" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
         </div>
       </div>}
       {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlanSaved(v); }}
@@ -766,7 +767,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
             <p className="mt-1 text-sm tabular-nums text-muted-foreground">{loading ? 'Loading…' : `${total} saved`}</p>
           </div>
           <button
-            data-tip="save-venues"
             onClick={() => { resetForm(); setShowAddForm(true); }}
             className="btn-primary btn-sm shrink-0"
           >
@@ -818,7 +818,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               </span>
             )}
             {openCollection.user_id === myId ? (
-              <button data-tip="share-collection" onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
+              <button onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
                 <Share2 size={16} /> Share
               </button>
             ) : (

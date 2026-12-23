@@ -39,7 +39,7 @@ const eventDay = (date: string | null) => (!date || date === NO_DATE ? 'Day to b
 
 /** A memory by its name, an older post by its place. */
 const called = (item: FriendActivity) => item.title ?? `the post about ${item.name}`;
-const shared = (v: Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags'>) => ({ name: v.name, address: v.address, type: v.type, link: null, lat: v.lat, lon: v.lon, tags: v.tags ?? [] });
+const shared = (v: Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags' | 'venue_id'>) => ({ ...(v.venue_id ? { knownVenueId: v.venue_id } : {}), name: v.name, address: v.address, type: v.type, link: null, lat: v.lat, lon: v.lon, tags: v.tags ?? [] });
 
 /** Comments, opened in place. */
 function Comments({ item, change }: { item: FriendActivity; change: (id: string, next: (item: FriendActivity) => FriendActivity) => void }) {

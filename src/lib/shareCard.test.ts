@@ -182,6 +182,17 @@ describe('venue photo previews', () => {
     expect(html).toContain('<meta property="og:image:width" content="1200">');
   });
 
+  it('passes the post a shared link carries on to the app, and nothing else', async () => {
+    loaded.place.mockResolvedValue(found({ name: 'Yee3', address: '385 Pitt St', type: 'dessert' }));
+    const good = reply();
+    await placePage({ query: { id, post: 'www.instagram.com/reel/abc' } }, good);
+    expect(String(good.body)).toContain(`location.replace("/#/place/${id}?post=www.instagram.com/reel/abc")`);
+    const bad = reply();
+    await placePage({ query: { id, post: 'evil.example/"</script><script>alert(1)</script>' } }, bad);
+    expect(String(bad.body)).toContain(`location.replace("/#/place/${id}")`);
+    expect(String(bad.body)).not.toContain('alert(1)');
+  });
+
   it('keeps a made-up id out of the page when the venue is missing', async () => {
     loaded.place.mockResolvedValue({ error: { status: 404, message: 'Venue not found' } });
     const res = reply();

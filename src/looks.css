@@ -94,6 +94,9 @@
    big numbers (founder, 16 Dec). Set here only. A title that is not an h1-h4 needs a text-title/heading/subheading or .look-heading class. */
 :root :is(h1,h2,h3,h4,.brand-title,.adventure-display,.page-title,.look-heading,.text-display,.text-title,.text-heading,.text-subheading,.reference-event-title,.reference-venue-name,.reference-stat strong,.reference-progress strong) { font-family:var(--look-title); font-weight:800; letter-spacing:var(--look-title-space,0); font-style:var(--look-title-style,normal); }
 
+/* Create plans keeps the theme's lettering for page titles; its small headings and windows are plain, quicker to read (founder, 22 Dec). */
+:root :is(h2,h3).plain-title { font-family:inherit; font-weight:700; letter-spacing:0; font-style:normal; }
+
 /* ── Shared by every theme but Graffiti ── */
 [data-look='pixel'] .adventure-display { text-shadow:none; }
 /* The page: its sky at the top, its paper all the way down. Pages that cover the screen carry their own. */

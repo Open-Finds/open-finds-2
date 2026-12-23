@@ -53,7 +53,7 @@ export function ViewSwitch({ value, onChange }: { value: VenueView; onChange: (v
 /** Choose several venues for one plan. A picture, not the word: the word pushed the views off the row (founder, 17 Dec). */
 export function SelectButton({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
-    <button type="button" data-tip="select" aria-pressed={on} aria-label="Select venues" title="Select venues" onClick={onClick}
+    <button type="button" aria-pressed={on} aria-label="Select venues" title="Select venues" onClick={onClick}
       className={cn('flex size-12 shrink-0 items-center justify-center rounded-md border transition-colors',
         on ? 'border-ai bg-ai-soft text-ai-soft-foreground' : 'border-input bg-card text-foreground hover:bg-muted')}>
       <ListChecks size={18} aria-hidden />
@@ -197,7 +197,7 @@ export function CollectionTabs({ collections, allCount, counts, total, active, o
           );
         })}
       </div>
-      <button type="button" data-tip="collections" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
+      <button type="button" onClick={onShowAll} aria-label={allCount ? `All collections, ${allCount}` : 'New collection'}
         className="btn-add min-h-11 shrink-0 rounded-full px-4 text-small">
         <Folders size={16} aria-hidden />{allCount ? <>All <span className="tabular-nums">{allCount}</span></> : 'New'}
       </button>

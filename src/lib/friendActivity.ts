@@ -73,7 +73,7 @@ export function stopVenue(memory: FriendActivity, stop: MemoryStop): SavedVenue 
 /** A friend's place, for the venue page. It isn't their saved venue: that stays theirs, link and notes included. */
 export function activityVenue(item: FriendActivity): SavedVenue {
   return {
-    id: item.place_id ?? `friend:${item.item_id}`, user_id: item.user_id, created_at: item.happened_at,
+    id: item.place_id ?? `friend:${item.item_id}`, venue_id: item.place_id, user_id: item.user_id, created_at: item.happened_at,
     name: item.name, address: item.address, type: item.type, link: null, lat: item.lat, lon: item.lon, tags: item.tags,
     collection: null, visited: false, personal_note: null, rating: null,
     photo_url: item.photo_url, photo_checked_at: item.happened_at,
