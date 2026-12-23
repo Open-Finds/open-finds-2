@@ -15,8 +15,8 @@ export function DaysField({ value, onChange }: { value: number; onChange: (days:
   </div>;
 }
 
-/** One button a day, in a row that scrolls. `date`: the first day, when it's known. `full`: says how many of the six stops are used. */
-export function DayTabs({ days, open, date, onOpen, full = true }: { days: { stops: unknown[] }[]; open: number; date: string | null; onOpen: (day: number) => void; full?: boolean }) {
+/** One button a day, in a row that scrolls. `date`: the first day, when it's known. */
+export function DayTabs({ days, open, date, onOpen }: { days: { stops: unknown[] }[]; open: number; date: string | null; onOpen: (day: number) => void }) {
   const row = useRef<HTMLDivElement>(null);
   // Keeps the open day in sight without moving the page.
   useEffect(() => {
@@ -29,7 +29,7 @@ export function DayTabs({ days, open, date, onOpen, full = true }: { days: { sto
     return <button key={i} type="button" aria-pressed={i === open} aria-label={`${label}${when ? `, ${when}` : ''}, ${n} ${n === 1 ? 'stop' : 'stops'}`} onClick={() => onOpen(i)}
       className={cn('min-h-11 shrink-0 rounded-lg border px-3 py-1.5 text-center', i === open ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
       <span className="block whitespace-nowrap text-label">{label}</span>
-      <span className="block whitespace-nowrap text-small tabular-nums text-muted-foreground">{full ? `${when ? `${when} · ` : ''}${n}/${DAY_STOPS}` : when ?? `${n} ${n === 1 ? 'stop' : 'stops'}`}</span>
+      <span className="block whitespace-nowrap text-small tabular-nums text-muted-foreground">{when ?? `${n} ${n === 1 ? 'stop' : 'stops'}`}</span>
     </button>;
   })}</div>;
 }
@@ -68,7 +68,7 @@ export function DayPager({ days, date, render }: { days: { stops: unknown[] }[];
     setOpen(away.indexOf(Math.min(...away)));
   };
   return <div>
-    <DayTabs days={days} open={shown} date={date} onOpen={goTo} full={false} />
+    <DayTabs days={days} open={shown} date={date} onOpen={goTo} />
     <div ref={row} onScroll={onScroll} style={{ height }}
       className="relative -mx-4 mt-3 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto overflow-y-hidden px-4 transition-[height] duration-200 [scrollbar-width:none] motion-reduce:transition-none [&::-webkit-scrollbar]:hidden">
       {days.map((_, i) => <section key={i} aria-label={dayHeading(date, i + 1)} className="w-[90%] shrink-0 snap-center pb-1">{render(i + 1)}</section>)}

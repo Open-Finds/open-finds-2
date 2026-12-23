@@ -29,7 +29,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
   ] },
   { title: 'Create plans', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
-    ["I know where I'm going", 'Choose from your saved venues.'],
+    ['My saved places', 'Search, sort or filter your saved venues, and add several at once.'],
     ['Search on Maps', "Find any place or address, like a friend's house; no saved venues needed."],
     ['Find more places', "Search for somewhere you haven't saved."],
     ['Dots on a stop', 'Drag them to change the order.'],
