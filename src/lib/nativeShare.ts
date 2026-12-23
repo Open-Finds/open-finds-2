@@ -8,6 +8,8 @@ export const nativeShare = registerPlugin<{
   getShare(): Promise<Partial<AndroidShare>>;
   /** The shared screenshots, shrunk by the phone, as JPEG data links. */
   getImages(options: { id: string }): Promise<{ images: string[] }>;
+  /** The public page of one Instagram profile, read by the phone (Instagram refuses our server). Rejects when it gets none. */
+  readInstagramProfile(options: { handle: string }): Promise<{ html: string }>;
   remember(options: { id: string; value: string }): Promise<void>;
   dismiss(options: { id: string }): Promise<void>;
   openPlan(options: { id: string; value: string }): Promise<void>;
