@@ -4,6 +4,7 @@ import { areaOf, findVenueAddress, hasStreetNumber, isAustralianAddress, isGoogl
 import { findSimilarVenues, type KnownVenue } from './venueMatch';
 import { edgeAuthHeaders } from './edgeAuth';
 import { asProviderError, providerFailure } from './providerErrors';
+import { withPhoneProfile } from './phoneProfile';
 import { areaFromLocationTag, fillAddressEvidence, isWrittenAddress, profileBio, type TagLocation } from './venueEvidence';
 
 /** A picture for the AI to read: only AI Save's slide reading sends these (Instagram picture links only, checked by ai-proxy). */
@@ -613,7 +614,7 @@ export function forgetPostRead(progress: VenueExtractionProgress | undefined): v
 export async function readPostCaption(link: string, progress: VenueExtractionProgress, attemptId?: string): Promise<string[]> {
   if (!progress.metadata) {
     try {
-      const fetched = await fetchPageMeta(link, true, attemptId);
+      const fetched = await withPhoneProfile(await fetchPageMeta(link, true, attemptId));
       lastRead.set(progress, { link, fetched });
       const meta = withSharedCaption(fetched, progress.sharedText, link);
       if (meta && (meta.fetched || meta.oembedTitle || meta.ogDescription || meta.metaDescription)) progress.metadata = meta;
@@ -682,7 +683,7 @@ export async function extractVenuesFromLink(
     else if (read?.link === link) {
       if (read.error !== undefined) throw read.error;
       fetched = read.fetched;
-    } else fetched = await fetchPageMeta(link, !!options?.verifySeparately, attemptId);
+    } else fetched = await withPhoneProfile(await fetchPageMeta(link, !!options?.verifySeparately, attemptId));
   } catch (error) {
     // The server could not read the post, but the phone already has its caption: carry on with that.
     if (captionFromShare(sharedText).length < 3) throw error;
