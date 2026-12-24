@@ -588,6 +588,13 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(screen.getByRole('button', { name: 'Save Venue' })).toBeEnabled();
   });
 
+  // 24 Dec 2026: a TikTok about Mix Mex was saved as the street the creator's suburb tag stood on.
+  it('asks for the venue name when all it found is a street, and still lets the user save it', async () => {
+    await start({ venue: { ...venue, name: 'Whitcroft Place', address: 'Whitcroft Pl, Oxley Park NSW 2760' }, candidates: [candidate] });
+    expect(screen.getByText("This looks like a street, not a venue. Tap Edit to add the venue's name.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save Venue' })).toBeEnabled();
+  });
+
   it('shows no warning for a Google-verified venue', async () => {
     await start();
     expect(screen.queryByText(/not checked on Google/)).not.toBeInTheDocument();
@@ -705,6 +712,15 @@ describe('A post that names several venues', () => {
     // Only the named venue says Confirmed on Google Maps.
     expect(screen.getAllByText('Confirmed on Google Maps')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
+  });
+
+  it('does not pre-tick a street, and asks for the name of the venue on it', async () => {
+    const street = { venue: { ...venue, name: 'Whitcroft Place', address: 'Whitcroft Pl, Oxley Park NSW 2760', lat: 1, lon: 2 }, verified: true };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, street], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(box('Alpha')).toHaveAttribute('aria-checked', 'true');
+    expect(box('Whitcroft Place')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText("This looks like a street, not a venue. Tap Edit to add the venue's name.")).toBeInTheDocument();
   });
 
   // Update 14: Google's closest place for a venue it did not confirm was found and then thrown away (I2, 25 Nov).
