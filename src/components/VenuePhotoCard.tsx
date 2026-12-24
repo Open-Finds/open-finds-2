@@ -45,8 +45,8 @@ export function VenueLabel({ name, lines = 1, className }: { name: string; lines
 
 /**
  * A saved venue with everything on its photo (founder, 24 Dec): category, "⋯", the name on a purple label,
- * the address, and Check it out level with it. `small` is the same card for two across. Without a photo it
- * is a soft purple tile with the category's icon.
+ * the address, and Check it out level with it. `small`, for two across, has only the name and suburb, on one
+ * line. Without a photo it is a soft purple tile with the category's icon.
  */
 export function VenuePhotoCard({ venue, small = false, canFetch = true, distance, onOpen, onEdit, onRemove, hideLink = false, children }: {
   venue: SavedVenue;
@@ -81,19 +81,25 @@ export function VenuePhotoCard({ venue, small = false, canFetch = true, distance
       </div>
       <VenueMenu venue={venue} onEdit={onEdit} onRemove={onRemove} className={cn('photo-chip absolute', small ? 'right-1 top-1 size-10' : 'right-2.5 top-2.5')} />
       <div className={cn('pointer-events-none absolute', small ? 'inset-x-2 bottom-2' : 'inset-x-3.5 bottom-3.5')}>
-        <VenueLabel name={venue.name} lines={2} className={small ? 'venue-label-small' : 'venue-label-large'} />
-        <div className={cn('flex flex-wrap items-center justify-between', small ? 'mt-1 gap-1' : 'mt-1.5 gap-3')}>
-          {small
-            ? <p className="line-clamp-2 min-w-min flex-1 basis-12 text-xs font-medium leading-[1.15] tabular-nums">{distance ?? suburbOf(venue.address)}</p>
-            : <div className="min-w-0 flex-1 basis-32 text-small">
-              <p className="flex items-start gap-1.5"><MapPin size={14} className="mt-[3px] shrink-0" aria-hidden />
-                <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{venue.address}</span>
-                {(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}</p>
-              {distance && <p className="font-bold tabular-nums">{distance} away</p>}
-            </div>}
-          {!hideLink && <CheckItOut link={venue.link} variant={small ? 'mini' : 'pill'}
-            className={cn("pointer-events-auto relative shrink-0 font-bold after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']", small && 'px-1.5')} />}
-        </div>
+        {small
+          // Name and suburb on one line, and no link (founder, 25 Dec): the link is on the venue's page.
+          ? <div className="flex items-center gap-1.5">
+            <VenueLabel name={venue.name} className="venue-label-small min-w-0" />
+            <p className="min-w-14 shrink-[99] truncate text-xs font-medium tabular-nums">{distance ?? suburbOf(venue.address)}</p>
+          </div>
+          : <>
+            <VenueLabel name={venue.name} lines={2} className="venue-label-large" />
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 basis-32 text-small">
+                <p className="flex items-start gap-1.5"><MapPin size={14} className="mt-[3px] shrink-0" aria-hidden />
+                  <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{venue.address}</span>
+                  {(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}</p>
+                {distance && <p className="font-bold tabular-nums">{distance} away</p>}
+              </div>
+              {!hideLink && <CheckItOut link={venue.link} variant="pill"
+                className="pointer-events-auto relative shrink-0 font-bold after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']" />}
+            </div>
+          </>}
         {children && <div className="pointer-events-auto w-fit">{children}</div>}
       </div>
     </div>
