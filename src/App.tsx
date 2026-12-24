@@ -144,7 +144,7 @@ function AppInner() {
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
   const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished && !item.doneAt).length;
   const bellCount = unreadCount + aiSaveWaiting;
-  const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
+  const { profileLoaded, passwordRecovery, username, premiumUnlocked, role } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
     const consume = () => {
@@ -411,7 +411,7 @@ function AppInner() {
     },
     quickFindOpen: quickFind,
     guard: <>
-      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
+      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>

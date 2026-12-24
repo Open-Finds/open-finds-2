@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { requireUser } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
+import { isAdmin } from "../_shared/admin.ts";
 import { stageLog } from "../_shared/stagelog.ts";
 import { categoryFromGoogle, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
 import { type Coord, geocodeAU, getGoogleMapsApiKey, logGoogleError } from "../_shared/maps.ts";
@@ -281,8 +282,15 @@ function firstPhoto(photos: PlacesApiResult["photos"]): StampedPhoto | null {
 async function searchPlaces(
   query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null = "AU", radius = 500, withPhotos = false,
 ): Promise<Place[]> {
+  return (await searchPage(query, near, apiKey, pageSize, region, radius, withPhotos)).places;
+}
+
+/** The same, one page at a time: `page` is what the last answer gave as `next` (null: that was all). Google stops at 60 places. */
+async function searchPage(
+  query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null, radius: number, withPhotos: boolean, paged = false, page?: string,
+): Promise<{ places: Place[]; next: string | null }> {
   // The region only biases the ranking; it is left off for places outside Australia.
-  const body: Record<string, unknown> = { textQuery: query, languageCode: "en", ...(region ? { regionCode: region } : {}), pageSize };
+  const body: Record<string, unknown> = { textQuery: query, languageCode: "en", ...(region ? { regionCode: region } : {}), pageSize, ...(page ? { pageToken: page } : {}) };
   if (near) {
     body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius } };
   }
@@ -293,7 +301,7 @@ async function searchPlaces(
       "X-Goog-Api-Key": apiKey,
       "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.addressComponents,places.googleMapsUri" +
         // Photo names are in the same price tier as the rest of this list, so asking for them adds no cost.
-        (withPhotos ? ",places.photos.name,places.photos.authorAttributions" : ""),
+        (withPhotos ? ",places.photos.name,places.photos.authorAttributions" : "") + (paged ? ",nextPageToken" : ""),
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
@@ -301,7 +309,8 @@ async function searchPlaces(
   if (!res.ok) throw new Error(`Places search returned ${res.status}`);
   const data = await res.json();
   const places = Array.isArray(data?.places) ? data.places : [];
-  return places.map((p: PlacesApiResult): Place => ({
+  const next = paged && typeof data?.nextPageToken === "string" && data.nextPageToken ? data.nextPageToken : null;
+  return { next, places: places.map((p: PlacesApiResult): Place => ({
     id: p.id ?? null,
     cid: cidFromMapsUri(p.googleMapsUri),
     name: p.displayName?.text ?? null,
@@ -313,7 +322,7 @@ async function searchPlaces(
     suburb: suburbFromGoogle(p.addressComponents),
     category: categoryFromGoogle([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
     ...(withPhotos ? { photo: firstPhoto(p.photos) } : {}),
-  }));
+  })) };
 }
 
 /** The top Places result for a link's name, or null when there is none (callers fall back to geocoding). */
@@ -799,6 +808,24 @@ const stampAll = <T extends Candidate>(list: T[], userId: string) => Promise.all
 
 const RATE_LIMIT = 60;
 const RATE_WINDOW_SECONDS = 60 * 60;
+/** Quick Find: searches a person can make in a day (founder, 24 Dec 2026). Swiping is unlimited; each search is what costs. */
+const DISCOVER_DAILY_LIMIT = 10;
+const DAY_SECONDS = 24 * 60 * 60;
+const DISCOVER_CATEGORIES = ["food", "dessert", "cafe", "bar", "nightlife", "activity", "outdoors"];
+
+/**
+ * Counts one Quick Find search. Past the daily limit, admins go on, and so does the first search of the day in a category
+ * the app says the person has few saves in (`first`), so someone with one saved activity can always look for another.
+ * The app is trusted on that because there are seven categories: at most seven more searches, inside the hourly cap.
+ */
+async function countDiscover(userId: string, first: unknown): Promise<{ allowed: boolean; left: number; retryAfter: number }> {
+  const category = DISCOVER_CATEGORIES.includes(first as string) ? first as string : null;
+  const [daily, opening] = await Promise.all([
+    consumeRateLimit("quick-find-search", userId, DISCOVER_DAILY_LIMIT, DAY_SECONDS, { failClosed: true }),
+    category ? consumeRateLimit(`quick-find-first-${category}`, userId, 1, DAY_SECONDS, { failClosed: true }) : null,
+  ]);
+  return { allowed: daily.allowed || !!opening?.allowed || await isAdmin(userId), left: daily.remaining, retryAfter: daily.retryAfter };
+}
 
 Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => {
   const pre = preflight(req);
@@ -815,7 +842,7 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted } = await req.json();
+    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page } = await req.json();
     // Verification and search gate what gets saved, so if the limit cannot be checked they fail closed.
     const gated = verify === true || search === true;
     const limit = await consumeRateLimit(
@@ -847,6 +874,15 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
       const size = Number.isInteger(wanted) && wanted >= 1 && wanted <= 20 ? wanted : 5;
       // Quick Find is the only search that asks for a number of places, and the only one whose cards show photos.
       const quickFind = wanted !== undefined;
+      // `discover`: browsing a category or tag, which has a daily limit. Looking a venue up by name does not send it.
+      if (discover === true) {
+        if (page !== undefined && (typeof page !== "string" || !page || page.length > 4000)) return json(req, { error: "Invalid page" }, 400);
+        const counted = await countDiscover(auth.user.id, page ? null : first);
+        if (!counted.allowed) return json(req, { error: "Daily search limit reached", code: "daily_searches" }, 429, { "Retry-After": String(counted.retryAfter) });
+        const found = await searchPage(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, true, true, page);
+        stageLog("resolve-place", "discover", started, found.places.length ? "found" : "none", { count: found.places.length });
+        return json(req, { candidates: await stampAll(toCandidates(found.places, size), auth.user.id), next: found.next, left: counted.left }, 200, { "Cache-Control": "no-store" });
+      }
       const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, quickFind);
       stageLog("resolve-place", "search", started, places.length ? "found" : "none", { count: places.length });
       return json(req, { candidates: await stampAll(toCandidates(places, size), auth.user.id) }, 200, { "Cache-Control": "no-store" });

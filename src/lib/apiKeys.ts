@@ -453,6 +453,36 @@ export type PlacePhoto = { url: string; credit: { name: string; uri: string | nu
 export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
   return (await placePhoto({ venue_token: venueToken }))?.url ?? null;
 }
+/** Today's Quick Find searches are used up. */
+export class SearchLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number) { super('Daily search limit reached'); }
+}
+/**
+ * One Quick Find search for a category or tag: up to 20 places. `next` asks for 20 more (null: no more), `left` is how many searches
+ * remain today. `first`: a category the user has few saves in, whose first search of the day always works.
+ */
+export async function discoverPlaces(query: string, attemptId: string | undefined, near: { lat: number; lon: number }, { first, page }: { first?: string; page?: string } = {}): Promise<{ places: GooglePlaceChoice[]; next: string | null; left: number | null }> {
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
+      method: 'POST',
+      headers: await edgeAuthHeaders(),
+      body: JSON.stringify({ search: true, discover: true, query, near, limit: 20, ...(attemptId ? { attempt_id: attemptId } : {}), ...(first ? { first } : {}), ...(page ? { page } : {}) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    throw asProviderError(error);
+  }
+  if (res.status === 429 && (await res.clone().json().catch(() => null))?.code === 'daily_searches') throw new SearchLimitError(Number(res.headers.get('Retry-After')) || 3600);
+  if (!res.ok) throw await providerFailure(res);
+  const data = await res.json().catch(() => { throw new ProviderUnavailableError('unavailable', res.status); });
+  return {
+    places: (Array.isArray(data?.candidates) ? data.candidates.filter(validChoice) : []).map((c: GooglePlaceChoice) => ({ ...c, address: tidyAddress(c.address) })),
+    next: typeof data?.next === 'string' ? data.next : null,
+    left: Number.isInteger(data?.left) ? data.left : null,
+  };
+}
+
 /** The photo limit is reached: asking again today is pointless. */
 export class PhotoLimitError extends Error {}
 /** The same for a Quick Find card, with its credit. Null: Google has no photo. Throws when it couldn't be asked, so a slip isn't taken for "no photo". */
