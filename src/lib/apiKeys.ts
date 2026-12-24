@@ -447,20 +447,62 @@ export async function suggestAddresses(
  */
 const photoQueue: (() => void)[] = [];
 let photoRunning = 0;
-/** Quick Find: a photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
+/** A Google photo and who took it: their name must be shown with it. */
+export type PlacePhoto = { url: string; credit: { name: string; uri: string | null } | null };
+/** A photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
 export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
+  return (await placePhoto({ venue_token: venueToken }))?.url ?? null;
+}
+/** Today's Quick Find searches are used up. */
+export class SearchLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number) { super('Daily search limit reached'); }
+}
+/**
+ * One Quick Find search for a category or tag: up to 20 places. `next` asks for 20 more (null: no more), `left` is how many searches
+ * remain today. `first`: a category the user has few saves in, whose first search of the day always works.
+ */
+export async function discoverPlaces(query: string, attemptId: string | undefined, near: { lat: number; lon: number }, { first, page }: { first?: string; page?: string } = {}): Promise<{ places: GooglePlaceChoice[]; next: string | null; left: number | null }> {
+  let res: Response;
   try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
-      body: JSON.stringify({ venue_token: venueToken }),
+      body: JSON.stringify({ search: true, discover: true, query, near, limit: 20, ...(attemptId ? { attempt_id: attemptId } : {}), ...(first ? { first } : {}), ...(page ? { page } : {}) }),
+      signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) return null;
-    const url = (await res.json())?.url;
-    return typeof url === 'string' && url.startsWith('https://') ? url : null;
-  } catch {
-    return null;
+  } catch (error) {
+    throw asProviderError(error);
   }
+  if (res.status === 429 && (await res.clone().json().catch(() => null))?.code === 'daily_searches') throw new SearchLimitError(Number(res.headers.get('Retry-After')) || 3600);
+  if (!res.ok) throw await providerFailure(res);
+  const data = await res.json().catch(() => { throw new ProviderUnavailableError('unavailable', res.status); });
+  return {
+    places: (Array.isArray(data?.candidates) ? data.candidates.filter(validChoice) : []).map((c: GooglePlaceChoice) => ({ ...c, address: tidyAddress(c.address) })),
+    next: typeof data?.next === 'string' ? data.next : null,
+    left: Number.isInteger(data?.left) ? data.left : null,
+  };
+}
+
+/** The photo limit is reached: asking again today is pointless. */
+export class PhotoLimitError extends Error {}
+/** The same for a Quick Find card, with its credit. Null: Google has no photo. Throws when it couldn't be asked, so a slip isn't taken for "no photo". */
+export async function fetchQuickFindPhoto(venueToken: string): Promise<PlacePhoto | null> {
+  return askPlacePhoto({ venue_token: venueToken, quick_find: true });
+}
+async function placePhoto(what: { venue_token: string }): Promise<PlacePhoto | null> {
+  try { return await askPlacePhoto(what); } catch { return null; }
+}
+async function askPlacePhoto(what: { venue_token: string; quick_find?: true }): Promise<PlacePhoto | null> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+    method: 'POST',
+    headers: await edgeAuthHeaders(),
+    body: JSON.stringify(what),
+  });
+  if (res.status === 429) throw new PhotoLimitError();
+  if (!res.ok) throw new Error(`Photo lookup returned ${res.status}`);
+  const { url, credit } = (await res.json()) ?? {};
+  if (typeof url !== 'string' || !url.startsWith('https://')) return null;
+  return { url, credit: typeof credit?.name === 'string' ? { name: credit.name, uri: typeof credit.uri === 'string' && credit.uri.startsWith('https://') ? credit.uri : null } : null };
 }
 
 export async function fetchVenuePhoto(venueId: string, refresh = false): Promise<string | null> {

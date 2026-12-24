@@ -76,6 +76,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A light tap when a Quick Find swipe counts. Without it the web page's vibration does nothing. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Quick Find: "near you". Without these Android never offers the location prompt and the

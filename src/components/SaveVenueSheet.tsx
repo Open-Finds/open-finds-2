@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, FolderPlus, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { copyVenueToLibrary, createCollection, fetchCollections, type Collection, type SavedVenue } from '../lib/supabase';
+import { addVenueToCollection, copyVenueToLibrary, createCollection, fetchCollections, type Collection, type SavedVenue } from '../lib/supabase';
 
 type Source = Pick<SavedVenue, 'name' | 'address' | 'type' | 'link' | 'lat' | 'lon' | 'tags' | 'photo_url' | 'venue_id'>;
 
 /** Save someone else's venue to my venues, optionally into a collection. */
-export function SaveVenueSheet({ venue, onClose, onSaved }: {
+export function SaveVenueSheet({ venue, saveVenue, onClose, onSaved }: {
+  /** Saves it another way than copying what is shown (Quick Find links it to the shared venue). */
+  saveVenue?: () => Promise<{ venue: SavedVenue; existed: boolean }>;
   venue: Source; onClose: () => void; onSaved: (saved: SavedVenue, existed: boolean) => void;
 }) {
   const [collections, setCollections] = useState<Collection[] | null>(null);
@@ -29,7 +31,8 @@ export function SaveVenueSheet({ venue, onClose, onSaved }: {
         if (!newName.trim()) { setError('Give the new collection a name.'); setBusy(false); return; }
         collectionId = (await createCollection(newName.trim())).id;
       }
-      const { venue: saved, existed } = await copyVenueToLibrary(venue, collectionId);
+      const { venue: saved, existed } = saveVenue ? await saveVenue() : await copyVenueToLibrary(venue, collectionId);
+      if (saveVenue && collectionId) await addVenueToCollection(collectionId, saved.id);
       onSaved(saved, existed);
     } catch (e) {
       setError(e instanceof Error && e.message ? `Could not save: ${e.message}` : 'Could not save. Please try again.');

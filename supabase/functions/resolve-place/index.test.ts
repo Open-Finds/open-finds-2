@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), geocode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), geocode: vi.fn(), admin: vi.fn() }));
 vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: vi.fn() }));
+vi.mock('../_shared/admin.ts', () => ({ isAdmin: mocks.admin }));
 vi.mock('../_shared/ratelimit.ts', () => ({ consumeRateLimit: mocks.limit }));
 vi.mock('../_shared/maps.ts', () => ({ getGoogleMapsApiKey: mocks.key, geocodeAU: mocks.geocode, logGoogleError: vi.fn() }));
 
@@ -27,6 +28,7 @@ beforeEach(async () => {
   mocks.auth.mockResolvedValue({ ok: true, user: { id: 'user-1' } });
   mocks.limit.mockResolvedValue({ available: true, allowed: true, remaining: 5, retryAfter: 0 });
   mocks.key.mockResolvedValue('server-secret');
+  mocks.admin.mockResolvedValue(false);
   await import('./index');
 });
 
@@ -359,6 +361,68 @@ describe('resolve-place Phase 4 verification', () => {
       await request({ search: true, query: 'cafe', limit });
       expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 5 });
     }
+  });
+
+  describe('Quick Find searches a day', () => {
+    const near = { lat: -33.87, lon: 151.21 };
+    const browse = (over = {}) => request({ search: true, discover: true, query: 'things to do', limit: 20, near, ...over });
+    /** Which counters say no. */
+    const spent = (...buckets: string[]) => mocks.limit.mockImplementation(async (bucket: string) => ({ available: true, allowed: !buckets.includes(bucket), remaining: 0, retryAfter: 500 }));
+
+    it('counts one, and hands back the page for 20 more', async () => {
+      vi.mocked(fetch).mockImplementation(async () => Response.json({ places: [park()], nextPageToken: 'page-2' }));
+      const body = await (await browse()).json();
+      expect(body).toMatchObject({ next: 'page-2', left: 5 });
+      expect(mocks.limit).toHaveBeenCalledWith('quick-find-search', 'user-1', 10, 86400, { failClosed: true });
+      const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+      expect(first).not.toHaveProperty('pageToken');
+      await browse({ page: 'page-2' });
+      // Google needs the same search again with the page.
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual({ ...first, pageToken: 'page-2' });
+      expect((await browse({ page: 7 })).status).toBe(400);
+    });
+
+    it('past the limit pays Google for nothing, except for an admin', async () => {
+      spent('quick-find-search');
+      const response = await browse();
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('500');
+      expect(await response.json()).toMatchObject({ code: 'daily_searches' });
+      expect(fetch).not.toHaveBeenCalled();
+      mocks.admin.mockResolvedValue(true);
+      places(park());
+      expect((await browse()).status).toBe(200);
+    });
+
+    it('past the limit, still allows the first search of the day in a category with few saves', async () => {
+      places(park());
+      spent('quick-find-search');
+      expect((await browse({ first: 'activity' })).status).toBe(200);
+      expect(mocks.limit).toHaveBeenCalledWith('quick-find-first-activity', 'user-1', 1, 86400, { failClosed: true });
+      expect((await browse({ first: 'anything' })).status).toBe(429);
+      expect((await browse({ first: 'activity', page: 'page-2' })).status).toBe(429);
+      spent('quick-find-search', 'quick-find-first-activity');
+      expect((await browse({ first: 'activity' })).status).toBe(429);
+    });
+
+    it('does not count looking a venue up by name', async () => {
+      places(park());
+      await request({ search: true, query: 'Test Cafe', limit: 5 });
+      expect(mocks.limit.mock.calls.map((c) => c[0])).toEqual(['resolve-place']);
+    });
+  });
+
+  it('asks for photo names only for Quick Find, and never sends them outside the stamp', async () => {
+    const mask = () => new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('X-Goog-FieldMask');
+    const withPhoto = () => places(park({ photos: [{ name: 'places/p/photos/one', authorAttributions: [{ displayName: 'Sam' }] }] }));
+    withPhoto();
+    const body = await (await request({ search: true, query: 'park', limit: 20 })).json();
+    expect(mask()).toContain('places.photos.name');
+    expect(body.candidates[0]).not.toHaveProperty('photo');
+    vi.mocked(fetch).mockClear();
+    withPhoto();
+    await request({ search: true, query: 'park' });
+    expect(mask()).not.toContain('photos');
   });
 
   it('ranks a search near the phone (rounded to about 1 km) instead of Australia when a position is sent', async () => {
