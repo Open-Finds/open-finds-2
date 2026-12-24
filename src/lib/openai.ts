@@ -6,7 +6,8 @@ import { edgeAuthHeaders } from './edgeAuth';
 import { linkHref } from './links';
 import { asProviderError, providerFailure } from './providerErrors';
 import { withPhoneProfile } from './phoneProfile';
-import { areaFromLocationTag, fillAddressEvidence, isWrittenAddress, profileBio, type TagLocation } from './venueEvidence';
+import { withPhoneTikTok } from './phoneTikTok';
+import { areaFromLocationTag, fillAddressEvidence, isWrittenAddress, profileBio, tagIsOnlyArea, type TagLocation } from './venueEvidence';
 
 /** A picture for the AI to read: only AI Save's slide reading sends these (Instagram picture links only, checked by ai-proxy). */
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
@@ -216,6 +217,9 @@ async function fetchPageMeta(url: string, strict = false, attemptId?: string): P
     return null;
   }
 }
+
+/** What the server could not read, tried once by the phone. Each platform has its own reader, which leaves the others' links alone. */
+const readOnPhone = async (meta: MetaResult | null) => withPhoneTikTok(await withPhoneProfile(meta));
 
 /** The plain model, with no web search: the cheap first try. */
 export const PLAIN_MODEL = 'openai/gpt-4o-mini';
@@ -446,7 +450,7 @@ const SOCIAL_POST = /(?:tiktok\.com|instagram\.com|facebook\.com|fb\.com|fb\.wat
 const FACEBOOK_POST = /fb\.watch|facebook\.com\/(?:share\/|watch|reel|permalink\.php|story\.php|photo|[^/?#]+\/(?:posts|videos|reels?|photos)\/)/i;
 
 /**
- * A social post (not a profile) is only worth asking the AI about when its caption, or the place the creator tagged, came through.
+ * A social post (not a profile) is only worth asking the AI about when its caption, or a venue the creator tagged, came through.
  * Websites, Google Maps links and profiles are left to the usual steps.
  */
 function readablePost(meta: MetaResult | null, link: string): boolean {
@@ -457,7 +461,8 @@ function readablePost(meta: MetaResult | null, link: string): boolean {
   if (meta && meta.contentType === 'profile' && !facebookPost) return true;
   if (!meta && platform === 'facebook' && !facebookPost) return true;
   if (!meta && /instagram\.com\/(?!p\/|reels?\/|tv\/)[^/?#]+\/?(?:[?#]|$)/i.test(link)) return true;
-  return !!captionPlainText(meta).trim() || !!meta?.location?.name;
+  // A tagged suburb or park says where the creator was, not which venue (24 Dec 2026: the street of a tagged suburb was saved).
+  return !!captionPlainText(meta).trim() || (!!meta?.location?.name && !tagIsOnlyArea(meta.location));
 }
 
 /** Words that say what kind of place it is, not which one: they cannot show that a post names a venue. */
@@ -615,7 +620,7 @@ export function forgetPostRead(progress: VenueExtractionProgress | undefined): v
 export async function readPostCaption(link: string, progress: VenueExtractionProgress, attemptId?: string): Promise<string[]> {
   if (!progress.metadata) {
     try {
-      const fetched = await withPhoneProfile(await fetchPageMeta(link, true, attemptId));
+      const fetched = await readOnPhone(await fetchPageMeta(link, true, attemptId));
       lastRead.set(progress, { link, fetched });
       const meta = withSharedCaption(fetched, progress.sharedText, link);
       if (meta && (meta.fetched || meta.oembedTitle || meta.ogDescription || meta.metaDescription)) progress.metadata = meta;
@@ -687,7 +692,7 @@ export async function extractVenuesFromLink(
     else if (read?.link === link) {
       if (read.error !== undefined) throw read.error;
       fetched = read.fetched;
-    } else fetched = await withPhoneProfile(await fetchPageMeta(link, !!options?.verifySeparately, attemptId));
+    } else fetched = await readOnPhone(await fetchPageMeta(link, !!options?.verifySeparately, attemptId));
   } catch (error) {
     // The server could not read the post, but the phone already has its caption: carry on with that.
     if (captionFromShare(sharedText).length < 3) throw error;

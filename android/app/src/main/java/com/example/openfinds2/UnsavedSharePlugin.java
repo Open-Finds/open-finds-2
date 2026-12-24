@@ -160,6 +160,23 @@ public class UnsavedSharePlugin extends Plugin {
         }, "unsaved-instagram-profile").start();
     }
 
+    /** One public TikTok post page, for AI Save when TikTok refused our server. See TikTokPostPage. */
+    @PluginMethod
+    public void readTikTokPost(PluginCall call) {
+        String handle = call.getString("handle");
+        String kind = call.getString("kind");
+        String id = call.getString("id");
+        new Thread(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("html", TikTokPostPage.read(handle, kind, id));
+                call.resolve(result);
+            } catch (Exception | OutOfMemoryError error) {
+                call.reject("Could not read the TikTok post: " + error.getMessage());
+            }
+        }, "unsaved-tiktok-post").start();
+    }
+
     private static String shrink(ContentResolver resolver, Uri uri) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();

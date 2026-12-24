@@ -19,6 +19,18 @@ export function areaFromLocationTag(location: TagLocation | null | undefined): s
   return area ? area.slice(0, 200) : null;
 }
 
+const STATE_ONWARDS = /[\s,]+(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\b.*$/i;
+
+/**
+ * Whether a location tag names only an area: its kind says so, or its name is just the suburb in its own address
+ * ("Oxley Park" at "Whitcroft Pl, Oxley Park NSW 2760", which TikTok calls a park).
+ */
+export function tagIsOnlyArea(location: TagLocation): boolean {
+  if (AREA_KINDS.test(location.kind.trim())) return true;
+  const name = squash(location.name);
+  return !!name && location.address.split(',').some((part) => squash(part.replace(STATE_ONWARDS, '')) === name);
+}
+
 /** The @handles in a caption (letters, digits, dots, underscores), without the creator's own handle. */
 export function captionHandles(texts: (string | null | undefined)[], skip: (string | null | undefined)[] = []): string[] {
   const skipped = new Set(skip.filter((value): value is string => !!value).map((value) => value.toLowerCase().replace(/^@/, '')));
@@ -74,6 +86,24 @@ export function isWrittenAddress(text: string | null | undefined): boolean {
   const value = (text ?? '').trim();
   return value.length >= 8 && value.length <= 160 && /\d/.test(value) && value.split(',').filter((part) => part.trim()).length >= 2 &&
     !/[#@<>]|https?:/i.test(value);
+}
+
+/** Kinds of road, and how Google shortens them. Squares, malls, arcades and walks are left out: those are places to go. */
+const ROADS: Record<string, string> = {
+  street: 'st', road: 'rd', avenue: 'ave', lane: 'ln', drive: 'dr', place: 'pl', terrace: 'tce', parade: 'pde', crescent: 'cres',
+  highway: 'hwy', boulevard: 'blvd', court: 'ct', close: 'cl', way: 'way',
+};
+const ROAD_ENDINGS = new Set(Object.values(ROADS));
+
+/**
+ * Whether a "venue" is only the street it stands on: "Whitcroft Place" at "Whitcroft Pl, Oxley Park NSW 2760", or
+ * "68 Erskine Street" at "68 Erskine St, Sydney NSW 2000". A few real places are named like this (a laneway), so the screen
+ * asks the user to check it and never refuses it.
+ */
+export function isBareStreet(name: string, address: string): boolean {
+  const words = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').map((word) => ROADS[word] ?? word);
+  const street = words(name);
+  return street.length > 1 && ROAD_ENDINGS.has(street[street.length - 1]) && street.join(' ') === words(address.split(',')[0]).join(' ');
 }
 
 /** The bio part of an Instagram profile description: "5,077 Followers ... on Instagram: \"bio\"" is "bio". */

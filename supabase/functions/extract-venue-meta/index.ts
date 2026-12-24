@@ -8,6 +8,7 @@ import {
   configureStagingProviders, EXTRACT_VENUE_META, isStagingProviderTarget, providerFetch, withStagingProviderControls,
 } from "../_shared/stagingProviders.ts";
 import { instagramProfile } from "./profile.ts";
+import { tiktokPost } from "./tiktok.ts";
 
 // Staging only: requests pass the access/budget/ledger controls and trim retries.
 // Everywhere else this is a pass-through. See _shared/stagingProviders.ts.
@@ -392,13 +393,15 @@ function canonicalTikTokUrl(url: string): string {
  * Staging retries too: without them about one in three TikTok lookups failed in testing.
  */
 async function fetchTikTokOEmbed(
-  videoUrl: string
+  videoUrl: string,
+  captionOnPage: () => Promise<boolean>,
 ): Promise<{ title: string | null; author: string | null; handle: string | null } | null> {
   const url = canonicalTikTokUrl(videoUrl);
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 1000 * attempt));
     const result = await fetchTikTokOEmbedOnce(url);
-    if (result?.title || result?.author) return result;
+    // An answer without a caption (every post since Dec 2026) is still TikTok's answer: asking again changes nothing.
+    if (result || await captionOnPage()) return result;
   }
   return null;
 }
@@ -509,11 +512,6 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       oembedPromises.push(Promise.resolve(null));
     }
 
-    // TikTok oEmbed for TikTok videos
-    const tiktokPromise = platform === "tiktok" && contentType === "video"
-      ? fetchTikTokOEmbed(target)
-      : Promise.resolve(null);
-
     // HTML scrape — try mobile UA first for Instagram reels, desktop for everything else
     const scrapePromise = (async () => {
       if (platform === "instagram" && contentType === "reel") {
@@ -530,9 +528,17 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       }
     })();
 
-    const [metaOembed, tiktokOembed, html] = await Promise.all([
+    // TikTok's caption: from the page we already read, else from oEmbed (which stopped sending captions in Dec 2026).
+    const isTikTokPost = platform === "tiktok" && contentType === "video";
+    const tiktokPagePromise = isTikTokPost ? scrapePromise.then((page) => tiktokPost(page, target)) : Promise.resolve(null);
+    const tiktokPromise = isTikTokPost
+      ? fetchTikTokOEmbed(target, async () => await tiktokPagePromise !== null)
+      : Promise.resolve(null);
+
+    const [metaOembed, tiktokOembed, tiktokPage, html] = await Promise.all([
       oembedPromises[0],
       tiktokPromise,
+      tiktokPagePromise,
       scrapePromise,
     ]);
 
@@ -549,6 +555,10 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     if (tiktokOembed) {
       oembedTitle = tiktokOembed.title || oembedTitle;
       oembedAuthor = tiktokOembed.author || oembedAuthor;
+    }
+    if (tiktokPage) {
+      oembedTitle = tiktokPage.caption;
+      oembedAuthor = oembedAuthor ?? tiktokPage.author;
     }
     // The @handle: from the link itself, else what TikTok says the creator is.
     const creatorHandle = handle || tiktokOembed?.handle || null;
@@ -641,6 +651,7 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     stageLog("extract-venue-meta", "extract", started, finalOgDescription ? "ok" : "no_caption", {
       platform, content: contentType, caption_chars: finalOgDescription?.length ?? 0, has_handle: !!result.handle,
       tiktok_oembed: tiktokOembed !== null, meta_oembed: metaOembed !== null, html: true,
+      tiktok_page: tiktokPage !== null,
     });
     return json(req, result);
   } catch (err) {

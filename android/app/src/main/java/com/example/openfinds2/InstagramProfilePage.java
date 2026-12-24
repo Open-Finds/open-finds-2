@@ -3,13 +3,8 @@ package com.example.openfinds2;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.CookieHandler;
 import java.net.HttpURLConnection;
-import java.net.URI;
 import java.net.URL;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -31,7 +26,7 @@ final class InstagramProfilePage {
     static String read(String handle) throws IOException {
         if (handle == null || !HANDLE.matcher(handle).matches()) throw new IOException("Not an Instagram handle");
         long deadline = System.nanoTime() + TOTAL_MS * 1_000_000;
-        NoInstagramCookies.install();
+        NoSocialCookies.install();
         HttpURLConnection connection = (HttpURLConnection) new URL("https://www.instagram.com/" + handle + "/").openConnection();
         try {
             connection.setConnectTimeout(STEP_MS);
@@ -58,34 +53,6 @@ final class InstagramProfilePage {
             }
         } finally {
             connection.disconnect();
-        }
-    }
-
-    /** Capacitor shares the app's web cookies with every connection. This keeps Instagram's out, and passes the rest on. */
-    static final class NoInstagramCookies extends CookieHandler {
-        private final CookieHandler others;
-
-        private NoInstagramCookies(CookieHandler others) {
-            this.others = others;
-        }
-
-        static synchronized void install() {
-            CookieHandler current = CookieHandler.getDefault();
-            if (!(current instanceof NoInstagramCookies)) CookieHandler.setDefault(new NoInstagramCookies(current));
-        }
-
-        private boolean skip(URI uri) {
-            return others == null || uri == null || "www.instagram.com".equalsIgnoreCase(uri.getHost());
-        }
-
-        @Override
-        public Map<String, List<String>> get(URI uri, Map<String, List<String>> headers) throws IOException {
-            return skip(uri) ? Collections.emptyMap() : others.get(uri, headers);
-        }
-
-        @Override
-        public void put(URI uri, Map<String, List<String>> headers) throws IOException {
-            if (!skip(uri)) others.put(uri, headers);
         }
     }
 }
