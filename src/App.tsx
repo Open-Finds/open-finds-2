@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
-import { useBackHandler, useLastBack } from './lib/back';
+import { closeWindows, useBackHandler, useLastBack } from './lib/back';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
 import { SimplePlanner } from './pages/SimplePlanner';
@@ -188,7 +188,7 @@ function AppInner() {
     })().catch(() => undefined);
   }, [session]);
   const bellCount = unreadCount + aiSaveWaiting + (session ? unseenUpdates(mdSettings).length : 0);
-  const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
+  const { profileLoaded, passwordRecovery, username, premiumUnlocked, role } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
     const consume = () => {
@@ -459,6 +459,11 @@ function AppInner() {
     openDashboard(planId);
   };
 
+  const openQuickFind = () => {
+    // It opens over the page, so a venue page or window still open there would cover it.
+    setLeaveAiSave(count => count + 1);
+    void closeWindows().then(() => setQuickFind(true));
+  };
   const shellProps = {
     view,
     onChangeView: switchView,
@@ -466,7 +471,7 @@ function AppInner() {
     onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
-    onQuickFind: () => customMiddle ? setQuickRequest(count => count + 1) : quickFind ? setStartOver((n) => n + 1) : setQuickFind(true),
+    onQuickFind: () => customMiddle ? setQuickRequest(count => count + 1) : quickFind ? setStartOver((n) => n + 1) : openQuickFind(),
     quickCentre: customMiddle ? quickButtonFace(middle) : undefined,
     quickFindOpen: quickFind,
     menuItems: menuPages(mdSettings, 'bottom'),
@@ -475,10 +480,10 @@ function AppInner() {
       {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
       {!incomingShare && !openAiSave && <MdNewSettings owner={session.user.id} />}
       <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} plan={isOn(mdSettings, 'planAfterSave')} onPlan={venue => { setQuickFind(false); planFromShare(venue); }} />
-      <MdQuickActions request={quickRequest} onQuickFind={() => setQuickFind(true)}
+      <MdQuickActions request={quickRequest} onQuickFind={openQuickFind}
         onSaveLink={() => { switchView('venues'); setOpenSave(true); }} onCreatePlan={() => startPlanner()} onPlan={planFromShare}
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
-      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
+      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
@@ -598,7 +603,7 @@ function AppInner() {
           <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
-            onOpenPage={(page) => { if (page === 'quickfind') setQuickFind(true); else switchView(page); }} />
+            onOpenPage={(page) => { if (page === 'quickfind') openQuickFind(); else switchView(page); }} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} multiActions={isOn(mdSettings, 'multiActions')} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}

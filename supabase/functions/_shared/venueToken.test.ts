@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  categoryFromGoogle, signVenueToken, suburbFromGoogle, VENUE_TOKEN_TTL_SECONDS, verifyVenueToken, type StampedPlace,
+  categoryFromGoogle, signVenueToken, suburbFromGoogle, VENUE_TOKEN_TTL_SECONDS, verifyPhotoToken, verifyVenueToken, type StampedPlace,
 } from './venueToken';
 
 const env: Record<string, string> = {};
@@ -21,6 +21,20 @@ describe('venue stamps', () => {
     const token = await signVenueToken(place, 'user-1', now);
     expect(token).toMatch(/^[\w-]+\.[\w-]+$/);
     expect(await verifyVenueToken(token, 'user-1', now + 1000)).toEqual(place);
+  });
+
+  it('carries the photo only for showing it, never into a save', async () => {
+    const photo = { name: 'places/ChIJtestplace01/photos/AbC_1', by: 'Sam Lee', uri: null };
+    const token = await signVenueToken({ ...place, photo }, 'user-1', now);
+    expect(await verifyPhotoToken(token, 'user-1', now)).toEqual({ ...place, photo });
+    expect(await verifyVenueToken(token, 'user-1', now)).toEqual(place);
+    expect(await verifyPhotoToken(token, 'user-2', now)).toBeNull();
+    expect(await verifyPhotoToken(await signVenueToken({ ...place, photo: null }, 'user-1', now), 'user-1', now)).toEqual({ ...place, photo: null });
+  });
+
+  it('drops a photo name that is not a plain Google photo name', async () => {
+    const token = await signVenueToken({ ...place, photo: { name: 'places/x/photos/../../secret', by: null, uri: null } }, 'user-1', now);
+    expect(await verifyPhotoToken(token, 'user-1', now)).toEqual(place);
   });
 
   it('refuses a stamp issued to someone else', async () => {

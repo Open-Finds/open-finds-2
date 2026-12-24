@@ -23,6 +23,7 @@ import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
 import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
+import { PhotoCredit } from './PhotoCredit';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import { MdVenueShare } from './MdVenueShare';
@@ -49,12 +50,18 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications,
   signedIn = true, asPage = false, onLoginRequired, autoSave = false, onCopied,
-  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, notice, checkAddress = false, friendsSaid,
+  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, shareLink, saveVenue, photoCredit, notice, checkAddress = false, friendsSaid,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
   /** What Share sends, when it isn't this saved venue's own page. */
   shareUrl?: string;
+  /** The same, when the link has to be made first. */
+  shareLink?: () => Promise<string>;
+  /** How Save saves it, when it isn't a copy of what is shown. */
+  saveVenue?: () => Promise<{ venue: SavedVenue; existed: boolean }>;
+  /** Who took the photo, when Google asks for their name beside it. */
+  photoCredit?: { name: string; uri: string | null } | null;
   /** A warning about this venue, shown under its name. */
   notice?: string;
   /** A saved venue's page: ask "Is this address correct?" when Google has not confirmed it (AddressCheck). */
@@ -160,7 +167,7 @@ export function VenueDetails({
       if (layoutShare && !choosingShare) { setSharePage(shareUrl ?? await venueShareUrl(venue)); setChoosingShare(true); return; }
       // Android opens its own share sheet; elsewhere the browser's, or the link is copied.
       // The link alone, so chat apps show just the preview card.
-      if (await shareOrCopy(venue.name, '', shareUrl ?? await venueShareUrl(venue)) === 'copied') setShared(true);
+      if (await shareOrCopy(venue.name, '', shareUrl ?? await (shareLink ? shareLink() : venueShareUrl(venue))) === 'copied') setShared(true);
     } catch { setError('Could not share this venue. Try again.'); }
   };
   const linkShare = async () => {
@@ -231,6 +238,7 @@ export function VenueDetails({
                 <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
                   canFetch={owned} className="absolute inset-0 size-full rounded-none" />
               </div>
+              {photoCredit && <PhotoCredit credit={photoCredit} className="mt-1 px-1" />}
 
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
                 {venue.name}
@@ -384,7 +392,7 @@ export function VenueDetails({
           {choosingShare && <MdVenueShare venue={venue} page={sharePage} settings={md}
             onShareLink={() => void linkShare()} onClose={() => setChoosingShare(false)} />}
           {planning && <AddToPlanDialog venues={[venue]} onClose={() => setPlanning(false)} onNewPlan={() => { setPlanning(false); onPlan(); }} onViewPlan={onClose} />}
-          {saveOpen && <SaveVenueSheet venue={venue} onClose={() => setSaveOpen(false)}
+          {saveOpen && <SaveVenueSheet venue={venue} saveVenue={saveVenue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
           <div aria-hidden={!showDock}
             className={`venue-dock fixed inset-x-0 bottom-0 border-t border-border bg-background/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 transition-transform duration-200 motion-reduce:transition-none ${showDock ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
