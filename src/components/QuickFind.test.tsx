@@ -53,12 +53,18 @@ const queries = () => mocks.search.mock.calls.map((call) => call[0]);
 class TestPointer extends MouseEvent {
   pointerId = 1; isPrimary = true;
 }
-function drag(card: HTMLElement, x: number, y = 0) {
-  const fire = (name: string, clientX: number, clientY: number) => fireEvent(card, new TestPointer(name, { bubbles: true, cancelable: true, button: 0, clientX, clientY }));
-  fire('pointerdown', 200, 200);
-  fire('pointermove', 200 + x / 2, 200 + y / 2);
-  fire('pointermove', 200 + x, 200 + y);
-  fire('pointerup', 200 + x, 200 + y);
+/** A drag, slow unless `ms` (how long each half takes) says otherwise. */
+function drag(card: HTMLElement, x: number, y = 0, ms = 400) {
+  let at = 1000;
+  const fire = (name: string, clientX: number, clientY: number, wait: number) => {
+    const event = new TestPointer(name, { bubbles: true, cancelable: true, button: 0, clientX, clientY });
+    Object.defineProperty(event, 'timeStamp', { value: at += wait });
+    fireEvent(card, event);
+  };
+  fire('pointerdown', 200, 200, 0);
+  fire('pointermove', 200 + x / 2, 200 + y / 2, ms);
+  fire('pointermove', 200 + x, 200 + y, ms);
+  fire('pointerup', 200 + x, 200 + y, 0);
 }
 
 describe('Quick Find', () => {
@@ -205,6 +211,31 @@ describe('Quick Find', () => {
       expect(mocks.save).not.toHaveBeenCalled();
     });
 
+    it('a quick short flick counts, with a light vibration (regression: only a long drag did, so it felt slow)', async () => {
+      const vibrate = vi.fn();
+      Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      drag(card, 40);
+      expect(vibrate).not.toHaveBeenCalled();
+      drag(card, -40, 0, 30);
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      expect(mocks.save).not.toHaveBeenCalled();
+      delete (navigator as { vibrate?: unknown }).vibrate;
+    });
+
+    it('the next card waits behind, drawn but out of reach, and comes forward as the same element', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      const waiting = document.querySelector('article[aria-label="Another New One"]')!;
+      expect(waiting).toHaveAttribute('aria-hidden', 'true');
+      expect(waiting).toHaveAttribute('inert');
+      await press('Skip');
+      expect(await cardNamed('Another New One')).toBe(waiting);
+      expect(waiting).not.toHaveAttribute('inert');
+    });
+
     it('the buttons do the same, and work from the keyboard', async () => {
       show();
       await cardNamed('New Noodle Bar');
@@ -270,6 +301,105 @@ describe('Quick Find', () => {
       mocks.search.mockResolvedValue([]);
       show();
       expect(await screen.findByRole('heading', { name: 'Nothing new found here' })).toBeInTheDocument();
+    });
+  });
+
+  describe('distance', () => {
+    beforeEach(() => known());
+    const open = async () => { await userEvent.click(await screen.findByRole('button', { name: /^Distance:/ })); return screen.findByRole('dialog', { name: 'How far?' }); };
+
+    it('starts on a 10 km drive, and shows a rough time on each card', async () => {
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      expect(screen.getByRole('button', { name: 'Distance: 10 km, Drive' })).toBeInTheDocument();
+      expect(card).toHaveTextContent(/~\d+ min drive/);
+    });
+
+    it('walk, public transport or drive, in 1 km steps; nothing changes or costs until Show is tapped', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Skip');
+      await cardNamed('Another New One');
+      const paid = mocks.photo.mock.calls.length;
+      const box = await open();
+      expect(within(box).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Walk', 'Public transport', 'Drive']);
+      await userEvent.click(within(box).getByRole('radio', { name: 'Walk' }));
+      const slider = within(box).getByRole('slider', { name: 'Distance' });
+      expect(slider).toHaveAttribute('step', '1');
+      expect(slider).toHaveValue('2');
+      expect(within(box).getByRole('button', { name: 'Nothing left this close' })).toBeInTheDocument();
+      await userEvent.click(within(box).getByRole('button', { name: '1 km more' }));
+      expect(slider).toHaveValue('3');
+      fireEvent.change(slider, { target: { value: '4' } });
+      expect(slider).toHaveAttribute('aria-valuetext', 'Within 4 kilometres');
+      await userEvent.click(within(box).getByRole('button', { name: 'Show 1 place' }));
+      expect(await cardNamed('Another New One')).toHaveTextContent(/min walk/);
+      expect(screen.getByRole('button', { name: 'Distance: 4 km, Walk' })).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+      expect(mocks.photo).toHaveBeenCalledTimes(paid);
+    });
+
+    it('closing the window changes nothing', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      const box = await open();
+      await userEvent.click(within(box).getByRole('radio', { name: 'Walk' }));
+      await userEvent.click(within(box).getByRole('button', { name: 'Close' }));
+      expect(screen.getByRole('button', { name: 'Distance: 10 km, Drive' })).toBeInTheDocument();
+    });
+
+    it('when it runs out, offers to look further for free, and remembers the choice', async () => {
+      localStorage.setItem('unsaved:quick-find:reach:other:me', JSON.stringify({ mode: 'walking', km: { walking: 1, transit: 10, driving: 10 } }));
+      const { unmount } = show();
+      await cardNamed('New Noodle Bar');
+      await press('Skip');
+      expect(await screen.findByRole('heading', { name: 'Nothing else within 1 km' })).toBeInTheDocument();
+      expect(screen.getByText('There is 1 more place further away.')).toBeInTheDocument();
+      await press('Look within 4 km');
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+      unmount();
+      show();
+      expect(await screen.findByRole('button', { name: 'Distance: 4 km, Walk' })).toBeInTheDocument();
+      // Nature keeps its own, and starts further out.
+      await press('Nature');
+      expect(screen.getByRole('button', { name: 'Distance: 25 km, Drive' })).toBeInTheDocument();
+    });
+  });
+
+  describe('From Saved', () => {
+    const mine = { ...venue('mine', 'My Old Cafe', 'food'), tags: ['category:cafe'], photo_url: 'https://lh3.example/kept.jpg' };
+    const theirs = { ...mine, id: 'theirs', name: 'Friend Cafe', user_id: 'friend' };
+    beforeEach(() => { known(); mocks.saves.mockResolvedValue([mine, theirs]); mocks.search.mockResolvedValue([NOODLE]); });
+
+    it('shows one of your saves, clearly labelled, with its kept photo and no paid lookup', async () => {
+      show();
+      const first = await cardNamed('New Noodle Bar');
+      expect(within(first).queryByText('From Saved')).toBeNull();
+      await press('Skip');
+      const card = await cardNamed('My Old Cafe');
+      expect(within(card).getByText('From Saved')).toBeInTheDocument();
+      expect(card.querySelector('img')).toHaveAttribute('src', 'https://lh3.example/kept.jpg');
+      expect(mocks.photo.mock.calls).toEqual([['noodle']]);
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+      expect(screen.queryByText('Friend Cafe')).toBeNull();
+    });
+
+    it('right opens your venue page and saves nothing; Undo brings the card back and deletes nothing', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Skip');
+      drag(await cardNamed('My Old Cafe'), 120);
+      expect(await screen.findByRole('dialog', { name: 'Venue page My Old Cafe' })).toHaveAttribute('data-owned', 'true');
+      await press('Rate');
+      await press('Back');
+      await press('Undo');
+      expect(await cardNamed('My Old Cafe')).toBeInTheDocument();
+      expect(mocks.save).not.toHaveBeenCalled();
+      expect(mocks.remove).not.toHaveBeenCalled();
+      // Opened again, it is the edited venue, not the old copy.
+      await press('Open');
+      expect(await screen.findByRole('dialog', { name: 'Venue page My Old Cafe' })).toBeInTheDocument();
     });
   });
 
@@ -576,13 +706,13 @@ describe('Quick Find', () => {
   describe('photos and the venue page', () => {
     beforeEach(() => known());
 
-    it('loads only this card’s photo and the next one, once each, with the photographer’s name', async () => {
-      mocks.search.mockResolvedValue([NOODLE, ANOTHER, { ...ANOTHER, name: 'Third Place', lat: -34, venueToken: 'third' }]);
+    it('loads only this card’s photo and the next two, once each, with the photographer’s name', async () => {
+      mocks.search.mockResolvedValue([NOODLE, ANOTHER, { ...ANOTHER, name: 'Third Place', lat: -33.91, venueToken: 'third' }, { ...ANOTHER, name: 'Fourth Place', lat: -33.92, venueToken: 'fourth' }]);
       show();
       const card = await cardNamed('New Noodle Bar');
       await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', 'https://lh3.example/noodle.jpg'));
       expect(within(card).getByText(/By noodle/)).toBeInTheDocument();
-      expect(mocks.photo.mock.calls.map(([token]) => token).sort()).toEqual(['another', 'noodle']);
+      expect(mocks.photo.mock.calls.map(([token]) => token).sort()).toEqual(['another', 'noodle', 'third']);
       await press('Skip');
       await press('Undo');
       await cardNamed('New Noodle Bar');
