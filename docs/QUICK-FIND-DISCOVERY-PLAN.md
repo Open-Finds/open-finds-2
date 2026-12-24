@@ -1,6 +1,8 @@
 # Quick Find discovery: build plan (step 1)
 
-Status: approved and built on `feature/quick-find-discovery`, 24 December 2026 (v1.13.0). Photo function on staging only. Checked there with 10 real Google searches, a save, an Undo and a share. Not merged, not live, not yet tried on a real phone.
+Status: approved and built on `feature/quick-find-discovery`, 24 December 2026 (v1.13.0). Photo function on staging only. Checked there with 10 real Google searches, a save, an Undo and a share. Merged to staging the same day; not live.
+
+Round 2, after the founder's phone test (v1.14.0): quick flicks count, the card follows the finger directly, the next card waits behind, bigger photo, close walks before far ones (over 25 km says Worth the drive), a light vibration, and **From Saved** cards: one of the user's own saves after every third new place, same category, within the chosen distance, at most six. Right opens it; nothing is saved or deleted. **Distance**: walk (up to 10 km), public transport (30 km) or drive (50 km, then any distance) on a slider in 1 km steps. It filters the places Google already sent, so it is free; times are estimates. Starts on a 10 km drive, 25 km for Nature, and remembers each.
 
 Mock-up: https://claude.ai/artifact/Pb19ZadMG16VR4s5LDbQvD (the "discover and save" version)
 
@@ -61,7 +63,7 @@ Google's list prices in US dollars, after the monthly free amount:
 - 1,000 free photos is about 50 full sets a month across everyone, shared with the rest of the app.
 - Today's limit is 200 photos an hour per person. Swiping makes that easier to reach.
 
-**Proposed limit:** 60 Quick Find photos per person per day. After that, cards show the category icon and still work. Only the current and next photo are loaded.
+**Proposed limit:** 60 Quick Find photos per person per day. After that, cards show the category icon and still work. Only the current photo and the next two are loaded.
 
 Prices: https://developers.google.com/maps/billing-and-pricing/pricing
 

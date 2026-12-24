@@ -1,10 +1,12 @@
 import type { GooglePlaceChoice } from './apiKeys';
 import type { SavedVenue } from './supabase';
 import { distanceKm, savedCandidate, venueKey, type PlannerVenue } from './planner';
-import { Coffee, Compass, IceCream, Mountain, Music2, TreePine, Utensils, Wine, type LucideIcon } from 'lucide-react';
+import { Car, Coffee, Compass, Footprints, IceCream, Mountain, Music2, TrainFront, TreePine, Utensils, Wine, type LucideIcon } from 'lucide-react';
 import { CATEGORY_LABELS, categoryOf, categoryStorage, tagLabel, type Category } from './taxonomy';
 import type { SharedVenue } from './aiSave';
 import type { Coord } from './geolocation';
+import type { TravelMode } from './apiKeys';
+import { estimateSeconds } from './travel';
 
 /** Quick Find: new places from Google near you, one card at a time, to save or skip (founder, 24 Dec 2026). */
 
@@ -216,19 +218,97 @@ export function cardCategory(view: QuickView, place: Pick<GooglePlaceChoice, 'ty
 }
 
 /** One set of cards. Its order is fixed when it arrives, so going back to it finds the same card. */
-export type Decision = { id: number; key: string; action: 'save' | 'skip'; visit: number };
+/** `open`: one of your saved places, looked at and passed. Nothing was saved, so Undo never deletes anything. */
+export type Decision = { id: number; key: string; action: 'save' | 'skip' | 'open'; visit: number };
 export type Deck = { view: QuickView; coord: Coord; places: GooglePlaceChoice[]; seen: Map<string, number>; decided: Decision[]; fetchedAt: number };
 /** A place's stamp lasts 60 minutes; an older set is fetched again so a save still links to the shared venue. */
 export const DECK_MAX_AGE_MS = 50 * 60 * 1000;
 
-/** The cards still to decide, in order. Places already saved are left out, unless someone asked for the place by name. */
-export function deckCards(deck: Deck, saved: SavedVenue[]): GooglePlaceChoice[] {
+/**
+ * How far to look (founder, 24 Dec): walking, public transport or driving, each with its own distance in 1 km steps.
+ * It sorts through the places Google already sent, so changing it is free. Kept on this phone only.
+ */
+export type Reach = { mode: TravelMode; km: Record<TravelMode, number> };
+export const REACH_MODES: { id: TravelMode; label: string; by: string; Icon: LucideIcon; max: number }[] = [
+  { id: 'walking', label: 'Walk', by: 'walk', Icon: Footprints, max: 10 },
+  { id: 'transit', label: 'Public transport', by: 'by public transport', Icon: TrainFront, max: 30 },
+  { id: 'driving', label: 'Drive', by: 'drive', Icon: Car, max: 51 },
+];
+const DRIVE_ANY = 51;
+/** The chosen distance; the far end of the driving slider means any distance. */
+export const reachKm = ({ mode, km }: Reach): number => mode === 'driving' && km.driving >= DRIVE_ANY ? Infinity : km[mode];
+export const reachLabel = (reach: Reach): string => Number.isFinite(reachKm(reach)) ? `${reachKm(reach)} km` : 'Any distance';
+/** A rough time with no lookup: a straight line made longer, at a city speed. Null for a long drive, where motorways make it far too slow. */
+export function reachMinutes(mode: TravelMode, km: number): number | null {
+  if (mode === 'driving' && km > FAR_KM) return null;
+  const minutes = estimateSeconds({ lat: 0, lon: 0 }, { lat: km / 111.195, lon: 0 }, mode) / 60;
+  return minutes < 10 ? Math.max(1, Math.round(minutes)) : Math.round(minutes / 5) * 5;
+}
+/** A good walk is worth more of a trip than a coffee, so Nature starts further out and is remembered by itself. */
+export type ReachFor = 'nature' | 'other';
+export const reachFor = (view: QuickView): ReachFor => view.kind === 'category' && view.id === 'outdoors' ? 'nature' : 'other';
+const reachStore = (userId: string | undefined, what: ReachFor) => `unsaved:quick-find:reach:${what}:${userId ?? 'signed-out'}`;
+export function readReach(userId: string | undefined, what: ReachFor): Reach {
+  const km = { walking: 2, transit: 10, driving: what === 'nature' ? 25 : 10 };
+  try {
+    const kept = JSON.parse(localStorage.getItem(reachStore(userId, what)) ?? 'null') as Partial<Reach> | null;
+    for (const { id, max } of REACH_MODES) {
+      const n = kept?.km?.[id];
+      if (Number.isInteger(n) && n! >= 1 && n! <= max) km[id] = n!;
+    }
+    return { mode: REACH_MODES.find((m) => m.id === kept?.mode)?.id ?? 'driving', km };
+  } catch { return { mode: 'driving', km }; }
+}
+export function rememberReach(userId: string | undefined, what: ReachFor, reach: Reach): void {
+  try { localStorage.setItem(reachStore(userId, what), JSON.stringify(reach)); } catch { /* storage unavailable */ }
+}
+/** The smallest change that reaches a place this far away: the same way of travelling if it can, else driving. */
+export function widen(reach: Reach, km: number): Reach {
+  const need = Math.max(1, Math.ceil(km));
+  const mode = need <= REACH_MODES.find((m) => m.id === reach.mode)!.max ? reach.mode : 'driving';
+  return { mode, km: { ...reach.km, [mode]: Math.min(need, DRIVE_ANY) } };
+}
+
+/** Further than this is a trip, not "near you". */
+export const FAR_KM = 25;
+/** A new place from Google, or one of the user's own saves (`saved`), labelled From Saved. */
+export type QuickCard = GooglePlaceChoice & { saved?: SavedVenue };
+/** One From Saved card after this many new ones, so finding somewhere new stays the point. */
+export const NEW_PER_SAVED = 3;
+export const SAVED_CARDS = 6;
+
+/** The user's own saves that fit what is being looked for, nearest first, ones not shown lately before the rest. They cost nothing. */
+export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], within = Infinity): QuickCard[] {
+  if (view.kind === 'name') return [];
+  const fits = mine.filter((v) => {
+    const km = kmFrom(coord, v);
+    if (km === null || km > within) return false;
+    if (view.kind === 'tag') return !!v.tags?.includes(view.tag);
+    return categoryOf(v) === view.id && (view.id !== 'outdoors' || natureMatch(v, view.nature) < 2);
+  });
+  return freshFirst(byDistance(fits, coord), seen).slice(0, SAVED_CARDS)
+    .map((v) => ({ name: v.name, address: v.address, lat: v.lat!, lon: v.lon!, saved: v }));
+}
+
+/**
+ * The cards still to decide, in order: new places, with one of `mine` (the user's own saves) after every third.
+ * Places already saved are never shown as new, unless someone asked for the place by name.
+ * `within`: the distance chosen, in km. A place asked for by name is shown wherever it is.
+ */
+export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = [], within = Infinity): QuickCard[] {
   const { view } = deck;
-  const googleOrder = view.kind !== 'category' || (view.id === 'outdoors' && view.nature === 'walks');
+  const googleOrder = view.kind !== 'category';
   const picks = googlePicks(deck.places, view.kind === 'name' ? [] : saved, deck.coord, googleOrder ? 'google' : 'nearest');
   const groups = view.kind === 'category' && view.id === 'outdoors' ? googleNature(picks, view.nature) : [picks];
   const done = new Set(deck.decided.map((d) => d.key));
-  return groups.flatMap((group) => view.kind === 'name' ? group : freshFirst(group, deck.seen)).filter((p) => !done.has(placeKey(p)));
+  const far = (p: GooglePlaceChoice) => (kmFrom(deck.coord, p) ?? Infinity) > FAR_KM;
+  // Somewhere close that was shown before still comes ahead of somewhere new an hour away (founder, 24 Dec: a 45 km walk came first).
+  const fresh: QuickCard[] = view.kind === 'name' ? picks : (view.kind === 'tag' ? groups : groups.flatMap((g) => [g.filter((p) => !far(p)), g.filter(far)]))
+    .flatMap((group) => freshFirst(group, deck.seen)).filter((p) => (kmFrom(deck.coord, p) ?? 0) <= within);
+  const own = savedCards(deck, mine, within);
+  // Mixed before the decided ones are taken out, so a swipe never reorders what is left.
+  const mixed = fresh.flatMap((p, i) => (i + 1) % NEW_PER_SAVED === 0 && own.length ? [p, own.shift()!] : [p]);
+  return [...mixed, ...own].filter((p) => !done.has(placeKey(p)));
 }
 
 /** The same places with new stamps. Ones Google left out this time keep their old stamp. */
