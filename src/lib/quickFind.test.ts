@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, recentlySeen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
+import { cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, reachKm, reachMinutes, readReach, recentlySeen, widen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
 import { tagSuggestions } from './taxonomy';
 import type { SavedVenue } from './supabase';
 
@@ -114,6 +114,47 @@ describe('Quick Find', () => {
     // A tag keeps Google's best match first; a place asked for by name is shown even when it is already saved.
     expect(names(deck({ view: { kind: 'tag', tag: 'specialty:matcha' } }))).toEqual(['Far Cafe', 'Near Cafe']);
     expect(names(deck({ view: { kind: 'name', text: 'Near Cafe' } }), [{ ...venue('x', 'food', null, null), name: 'near cafe' }])).toEqual(['Far Cafe', 'Near Cafe']);
+  });
+
+  it('shows close walks before far ones, even when the close ones were seen before (regression: 45 km came first)', () => {
+    const walk = (name: string, lat: number) => ({ name, address: name, lat, lon: 151.21 });
+    const [drive, close, closer] = [walk('Big Lookout', -34.3), walk('River Walk', -33.95), walk('Bay Walk', -33.9)];
+    const walks = deck({ view: { kind: 'category', id: 'outdoors', nature: 'walks' }, places: [drive, close, closer] });
+    expect(deckCards(walks, []).map((p) => p.name)).toEqual(['Bay Walk', 'River Walk', 'Big Lookout']);
+    expect(deckCards({ ...walks, seen: new Map([[placeKey(closer), 0]]) }, []).map((p) => p.name)).toEqual(['River Walk', 'Bay Walk', 'Big Lookout']);
+  });
+
+  it('mixes in one of your own saves after every third new place: right kind, nearby, and never reordered by a swipe', () => {
+    const places = [1, 2, 3, 4].map((n) => ({ name: `New ${n}`, address: `${n}`, lat: -33.87 - n / 1000, lon: 151.21 }));
+    const save = (id: string, category: string, lat: number | null) => ({ ...venue(id, 'food', lat, 151.21), name: id, address: id, tags: [`category:${category}`] });
+    const mine = [save('Saved B', 'cafe', -33.9), save('Saved A', 'cafe', -33.88), save('A bar', 'bar', -33.88), save('Far cafe', 'cafe', -35), save('Nowhere', 'cafe', null)];
+    const names = (d: Deck) => deckCards(d, mine, mine, 25).map((p) => (p.saved ? '*' : '') + p.name);
+    expect(names(deck({ places }))).toEqual(['New 1', 'New 2', 'New 3', '*Saved A', 'New 4', '*Saved B']);
+    expect(names(deck({ places, decided: [{ id: 1, key: placeKey(places[0]), action: 'skip', visit: 1 }] }))).toEqual(['New 2', 'New 3', '*Saved A', 'New 4', '*Saved B']);
+    expect(names(deck({ places, view: { kind: 'name', text: 'New' } })).some((n) => n.startsWith('*'))).toBe(false);
+  });
+
+  it('leaves out anything beyond the chosen distance, unless it was asked for by name', () => {
+    expect(deckCards(deck(), [], [], 5).map((p) => p.name)).toEqual(['Near Cafe']);
+    expect(deckCards(deck({ view: { kind: 'tag', tag: 'specialty:matcha' } }), [], [], 5).map((p) => p.name)).toEqual(['Near Cafe']);
+    expect(deckCards(deck({ view: { kind: 'name', text: 'Cafe' } }), [], [], 5)).toHaveLength(2);
+  });
+
+  it('widens the way someone is travelling, or changes to driving when it is too far for that', () => {
+    const reach = readReach('nobody', 'other');
+    expect(reachKm(reach)).toBe(10);
+    expect(widen({ ...reach, mode: 'walking' }, 3.2)).toMatchObject({ mode: 'walking', km: { walking: 4 } });
+    expect(widen({ ...reach, mode: 'walking' }, 14.1)).toMatchObject({ mode: 'driving', km: { driving: 15, walking: 2 } });
+    expect(reachKm(widen(reach, 80))).toBe(Infinity);
+    // City speeds would call a 45 km motorway drive over two hours, so it gives no time.
+    expect(reachMinutes('driving', 45)).toBeNull();
+    expect(reachMinutes('walking', 1)).toBeGreaterThan(10);
+  });
+
+  it('ignores a damaged saved distance', () => {
+    localStorage.setItem('unsaved:quick-find:reach:other:me', JSON.stringify({ mode: 'rocket', km: { walking: 900, driving: 7 } }));
+    expect(readReach('me', 'other')).toEqual({ mode: 'driving', km: { walking: 2, transit: 10, driving: 7 } });
+    localStorage.clear();
   });
 
   it('new stamps never add, drop or reorder cards', () => {

@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Bookmark, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { BookOpen, Bookmark, ChevronDown, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, X } from 'lucide-react';
 import { StepSlide } from './StepSlide';
 import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 import { Skeleton } from './ui/skeleton';
 import { PhotoCredit } from './PhotoCredit';
+import { ReachDialog } from './ReachDialog';
 import { SwipeCard, type SwipeCardHandle } from './SwipeCard';
 import { fetchQuickFindPhoto, searchGooglePlaces, type GooglePlaceChoice, type PlacePhoto } from '../lib/apiKeys';
 import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import {
-  DECK_MAX_AGE_MS, NATURE_KINDS, QUICK_CATEGORIES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
-  markSeen, pickSuburb, placeKey, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
-  type Decision, type Deck, type NatureKind, type QuickView,
+  DECK_MAX_AGE_MS, FAR_KM, NATURE_KINDS, QUICK_CATEGORIES, REACH_MODES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
+  markSeen, pickSuburb, placeKey, reachFor, reachKm, reachLabel, reachMinutes, readReach, rememberReach, widen, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
+  type Decision, type Deck, type NatureKind, type QuickCard, type QuickView, type Reach,
 } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
 import { useStartOver } from '../lib/useStartOver';
@@ -112,7 +113,8 @@ const tidyLocationError = (e: unknown) =>
 
 /**
  * Quick Find: discover a new place nearby and save it (founder, 24 Dec 2026). One card at a time from Google: right or
- * Save keeps it, left or Skip passes, Undo goes back one. The search bar and the categories never leave the screen.
+ * Save keeps it, left or Skip passes, Undo goes back one. Every so often a card is one of the user's own saves, labelled
+ * From Saved: right opens its page. The search bar and the categories never leave the screen.
  * It is not a planning tool: Add to plan is on the venue page that a card opens.
  *
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
@@ -142,6 +144,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
   const [text, setText] = useState('');
   const [searching, setSearching] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [reachOpen, setReachOpen] = useState(false);
   // The venue page opened from a card, over Quick Find: Back returns to the same card.
   const [detail, setDetail] = useState<Detail | null>(null);
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -186,7 +189,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
 
   useEffect(() => {
     if (!open) {
-      setDetail(null); setSearching(false); setText(''); setListOpen(false); setMessage(null); setVisitSaves([]); setFinding({ status: 'finding' });
+      setDetail(null); setSearching(false); setText(''); setListOpen(false); setReachOpen(false); setMessage(null); setVisitSaves([]); setFinding({ status: 'finding' });
       return;
     }
     visit.current++;
@@ -240,7 +243,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
   useEffect(() => { if (!searching) box.current?.blur(); }, [searching]);
 
   useStartOver(startOver, () => {
-    setDetail(null); setSearching(false); setText(''); setListOpen(false); setMessage(null);
+    setDetail(null); setSearching(false); setText(''); setListOpen(false); setReachOpen(false); setMessage(null);
     if (page.current) page.current.scrollTop = 0;
   });
 
@@ -345,24 +348,34 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
     if (loads.current[id] && loads.current[id] !== 'loading') { delete loads.current[id]; void loadDeck(id, next, origin.coord); }
   };
 
-  const cards = deck ? deckCards(deck, savedAtOpen) : [];
+  const reach = readReach(userId, reachFor(view));
+  const cardsWithin = (km: number) => deck ? deckCards(deck, savedAtOpen, savedAtOpen.filter((v) => v.user_id === userId), km) : [];
+  const cards = cardsWithin(reachKm(reach));
+  // Only once this distance has run out: what is just beyond it.
+  const beyond = deck && !cards.length ? cardsWithin(Infinity).map((c) => kmFrom(deck.coord, c)).filter((km) => km !== null).sort((a, b) => a - b) : [];
+  const further = beyond.length ? widen(reach, beyond[Math.min(4, beyond.length - 1)]) : null;
+  const setReach = (next: Reach) => { rememberReach(userId, reachFor(view), next); setReachOpen(false); setMessage(null); redraw(); };
+  const travel = REACH_MODES.find((m) => m.id === reach.mode)!;
   const card = cards[0];
-  const upNext = cards[1];
-  const category = card ? cardCategory(view, card) : null;
+  const categoryFor = (c: QuickCard): Category => c.saved ? categoryOf(c.saved) : cardCategory(view, c);
+  const category = card ? categoryFor(card) : null;
   const undoable = deck?.decided[deck.decided.length - 1]?.visit === visit.current;
   const skipped = deck?.decided.filter((d) => d.action === 'skip').length ?? 0;
 
-  // One paid lookup per place; the next card's is fetched ahead so it is there at once.
-  const photoOf = (token: string) => {
+  // One paid lookup per place; the next two cards' are fetched ahead so quick swiping doesn't outrun them.
+  const photoOf = useCallback((token: string) => {
     let found = photos.current.get(token);
     if (!found) photos.current.set(token, found = fetchQuickFindPhoto(token).catch(() => null));
     return found;
-  };
+  }, []);
   const cardKey = card && placeKey(card);
   useEffect(() => {
     if (!open || !card) return;
     markSeen(userId, card);
-    if (upNext?.venueToken) void photoOf(upNext.venueToken).then((photo) => { if (photo) { const image = new Image(); image.referrerPolicy = 'no-referrer'; image.src = photo.url; } });
+    for (const next of cards.slice(1, 3)) {
+      const ready = (url: string | null | undefined) => { if (url) { const image = new Image(); image.referrerPolicy = 'no-referrer'; image.src = url; } };
+      if (next.saved) ready(next.saved.photo_url); else if (next.venueToken) void photoOf(next.venueToken).then((photo) => ready(photo?.url));
+    }
   }, [open, cardKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Saves and undos of one place run one after another, so a quick save, undo, save ends saved. */
@@ -384,14 +397,17 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
     return { row, made };
   };
 
-  const decide = (action: Decision['action']) => {
+  const decide = (to: 'left' | 'right') => {
     if (!card || !key || !category) return;
+    const own = card.saved;
+    const action: Decision['action'] = to === 'left' ? 'skip' : own ? 'open' : 'save';
     const place = card, deckId = key, as = category, thisVisit = visit.current;
     const entry: Decision = { id: ++ids.current, key: placeKey(place), action, visit: thisVisit };
-    cardRef.current?.flyOut(action === 'save' ? 'right' : 'left');
+    cardRef.current?.flyOut(to);
     patchDeck(deckId, (d) => ({ ...d, decided: [...d.decided, entry] }));
-    setMessage({ text: action === 'save' ? `Saved ${place.name}` : `Skipped ${place.name}` });
-    if (action === 'skip') return;
+    setMessage({ text: `${{ save: 'Saved', skip: 'Skipped', open: 'Opened' }[action]} ${place.name}` });
+    if (own && action === 'open') openSaved(own);
+    if (action !== 'save') return;
     saves.current.set(entry.id, inTurn(entry.key, () => savePlace(place, as)).then((result) => {
       if (thisVisit === visit.current && decks.current[deckId]?.decided.some((d) => d.id === entry.id)) addRow(result.row);
       else setSaved((rows) => rows.some((r) => r.id === result.row.id) ? rows : [...rows, result.row]);
@@ -409,10 +425,10 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
   const undo = async () => {
     if (!deck || !key || !undoable) return;
     const last = deck.decided[deck.decided.length - 1];
-    const name = deck.places.find((p) => placeKey(p) === last.key)?.name ?? 'That place';
+    const name = [...deck.places, ...savedAtOpen].find((p) => placeKey(p) === last.key)?.name ?? 'That place';
     patchDeck(key, (d) => ({ ...d, decided: d.decided.filter((x) => x.id !== last.id) }));
     setMessage({ text: `${name} is back` });
-    if (last.action === 'skip') return;
+    if (last.action !== 'save') return;
     const job = saves.current.get(last.id);
     const outcome = await inTurn(last.key, async () => {
       const result = await job;
@@ -431,6 +447,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
   const openSaved = (venue: SavedVenue) => { setSearching(false); setListOpen(false); setDetail({ venue, owned: venue.user_id === userId, plan: () => planFromSaved(venue) }); };
   const openCard = async () => {
     if (!card || !key || !category) return;
+    if (card.saved) { openSaved(card.saved); return; }
     const place = card, deckId = key, as = category, mine = visit.current;
     // The photo, if it is already here; the page doesn't wait long for a slow one.
     const photo = place.venueToken ? await Promise.race([photoOf(place.venueToken), new Promise<null>((r) => { setTimeout(() => r(null), 1500); })]) : null;
@@ -453,8 +470,8 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
   // The phone's Back closes what is on top (the venue page, the search list), then Quick Find. One entry for all of
   // them, because the list can open a venue page.
   useBackToClose(open, onClose);
-  useBackToClose(open && (!!detail || searching || listOpen), () => {
-    if (detail) setDetail(null); else { setListOpen(false); setSearching(false); }
+  useBackToClose(open && (!!detail || searching || listOpen || reachOpen), () => {
+    if (detail) setDetail(null); else { setListOpen(false); setReachOpen(false); setSearching(false); }
   });
   const goBack = () => { if (searching) { setSearching(false); setText(''); } else onClose(); };
 
@@ -473,28 +490,29 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
 
   const where = origin?.source === 'suburb' ? `near ${shortPlace(origin.label)}` : 'near you';
   const activeCategory = view.kind === 'category' ? view.id : null;
-  const Icon = category ? CATEGORY_ICONS[category] : MapPin;
   const loading = finding.status === 'finding' || (!!origin && !deck && !(load && load !== 'loading'));
   const nextCategory = QUICK_CATEGORIES[(QUICK_CATEGORIES.findIndex((c) => c.id === activeCategory) + 1) % QUICK_CATEGORIES.length];
-  // As tall as fits with the buttons above the menu; Nature's switch takes some of it.
-  const photoSize = activeCategory === 'outdoors'
-    ? '[--card-photo:clamp(84px,calc(100vh-674px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),360px)] lg:[--card-photo:clamp(130px,calc(100vh-596px),420px)]'
-    : '[--card-photo:clamp(84px,calc(100vh-618px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),360px)] lg:[--card-photo:clamp(130px,calc(100vh-540px),420px)]';
+  // The card fills what is left between the categories and the menu; its photo takes all the words don't need.
+  const cardSize = activeCategory === 'outdoors'
+    ? '[--card-height:clamp(200px,calc(100dvh-498px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-424px),600px)]'
+    : '[--card-height:clamp(200px,calc(100dvh-444px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-370px),600px)]';
   const nature: NatureKind = view.kind === 'category' ? view.nature : 'walks';
   const pickCategory = (id: Category) => show({ kind: 'category', id, nature: view.kind === 'category' ? view.nature : readView(userId).nature });
 
   return (
     <>
     {/* The page. It is not a pop-up, so the menu wheel works on it as on any page. */}
-    <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${photoSize}`}>
+    <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${cardSize}`}>
       <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
         <header className="flex min-h-16 items-center gap-2 pr-14">
           <button type="button" onClick={goBack} className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label={searching ? 'Back to the cards' : 'Close Quick Find'}>
             <ChevronLeft size={24} />
           </button>
-          <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />
+          <BrandWordmark className="block w-[clamp(84px,27vw,130px)] min-w-0" />
           <span className="flex-1" />
+          {visitSaves.length > 0 && !searching && <button type="button" onClick={() => setListOpen(true)} aria-label={`Saved ${visitSaves.length}`}
+            className="btn-ai-soft btn-sm min-h-11 shrink-0 rounded-full px-3 tabular-nums"><Bookmark size={16} aria-hidden /><span className="max-[359px]:hidden">Saved</span> {visitSaves.length}</button>}
           {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 
@@ -541,10 +559,10 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
                 </ul>}
             </section>
           ) : <>
-            <div className="mt-2 grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
               <h1 className="text-heading min-w-0 truncate outline-none">{viewTitle(view)} {view.kind === 'name' ? '' : where}</h1>
-              {visitSaves.length > 0 && <button type="button" onClick={() => setListOpen(true)}
-                className="btn-ai-soft btn-sm min-h-11 rounded-full tabular-nums"><Bookmark size={16} aria-hidden />Saved {visitSaves.length}</button>}
+              {origin && view.kind !== 'name' && <button type="button" onClick={() => setReachOpen(true)} aria-label={`Distance: ${reachLabel(reach)}, ${travel.label}`}
+                className="btn-outline btn-sm min-h-11 shrink-0 rounded-full px-3 tabular-nums text-info"><travel.Icon size={16} aria-hidden />{reachLabel(reach)}<ChevronDown size={16} aria-hidden /></button>}
             </div>
             {activeCategory === 'outdoors' && <SegmentedControl ariaLabel="Kind of nature" tone="brand" value={nature}
               onChange={(next) => show({ kind: 'category', id: 'outdoors', nature: next })}
@@ -554,8 +572,8 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
             {finding.status === 'error' && <p role="alert" className="mb-2 text-small text-destructive-text">{finding.message}</p>}
             {loading ? (
               <div role="status" aria-label={finding.status === 'finding' ? 'Finding where that is' : 'Looking nearby'} className="overflow-hidden rounded-lg border border-border bg-card">
-                <Skeleton className="h-[var(--card-photo)] rounded-none" />
-                <div className="space-y-2 p-4"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
+                <Skeleton className="h-[calc(var(--card-height)-84px)] rounded-none" />
+                <div className="h-[84px] space-y-2 p-4"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
               </div>
             ) : !origin ? (
               <div className="rounded-lg border border-border bg-card p-5 text-center">
@@ -570,37 +588,49 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
                 <button type="button" className="btn-outline mt-4 w-full" onClick={() => show(view)}><RefreshCw size={16} aria-hidden />Try again</button>
               </div>
             ) : card && category ? <>
-              <div className="relative">
-                <SwipeCard key={`${key}|${cardKey}`} ref={cardRef} label={card.name} onSwipe={(to) => decide(to === 'right' ? 'save' : 'skip')} onTap={() => void openCard()}
-                  className="flow-box overflow-hidden border border-border bg-card shadow-1">
-                  <CardPhoto place={card} load={photoOf} fallback={<Icon size={56} strokeWidth={1.5} className="text-info" aria-hidden />}>
-                    {(credit) => <div className="min-h-[9.75rem] p-4">
-                      <h2 className="line-clamp-2 break-words text-heading">{card.name}</h2>
-                      <p className="mt-1 flex min-w-0 items-center gap-1.5 text-small">
-                        <Icon size={16} className="shrink-0 text-info" aria-hidden />
-                        <span className="tabular-nums">{[QUICK_CATEGORIES.find((c) => c.id === category)!.label, origin && distanceLabel(kmFrom(origin.coord, card))].filter(Boolean).join(' · ')}</span>
-                      </p>
-                      <p className="mt-1 line-clamp-1 text-small text-muted-foreground">{card.address}</p>
-                      {credit && <PhotoCredit credit={credit} className="mt-1" />}
-                    </div>}
-                  </CardPhoto>
-                </SwipeCard>
+              {/* The next card waits behind, already drawn: the same element comes forward when this one goes. */}
+              <div className="relative h-[var(--card-height)]">
+                {cards.slice(0, 2).map((c, i) => {
+                  const kind = categoryFor(c);
+                  const Icon = CATEGORY_ICONS[kind];
+                  const km = origin && kmFrom(origin.coord, c);
+                  const minutes = km === null ? null : reachMinutes(reach.mode, km);
+                  return (
+                    <SwipeCard key={`${key}|${placeKey(c)}`} ref={i === 0 ? cardRef : undefined} behind={i > 0} label={c.name} rightLabel={c.saved ? 'Open' : 'Save'} onSwipe={decide} onTap={() => void openCard()}
+                      className="flow-box h-full overflow-hidden border border-border bg-card shadow-1">
+                      <CardPhoto place={c} load={photoOf} fallback={<Icon size={56} strokeWidth={1.5} className="text-info" aria-hidden />}>
+                        {(credit) => <div className="shrink-0 px-4 pb-4 pt-3">
+                          <h2 className="line-clamp-2 break-words text-heading">{c.name}</h2>
+                          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-small">
+                            <Icon size={16} className="shrink-0 text-info" aria-hidden />
+                            <span className="sr-only">{QUICK_CATEGORIES.find((q) => q.id === kind)!.label}</span>
+                            <span className="min-w-0 truncate tabular-nums">{[distanceLabel(km), minutes !== null && `~${minutes} min ${reach.mode === 'transit' ? 'transit' : travel.by}`, suburbOf(c.address)].filter(Boolean).join(' · ')}</span>
+                          </p>
+                          {kind === 'outdoors' && km !== null && km > FAR_KM && <p className="mt-1 text-small font-semibold text-info">Worth the drive</p>}
+                          {credit && <PhotoCredit credit={credit} className="mt-1" />}
+                        </div>}
+                      </CardPhoto>
+                    </SwipeCard>
+                  );
+                })}
               </div>
               {/* Stays above the menu on a short phone, over the end of the card. */}
               <div className="sticky bottom-[calc(96px+env(safe-area-inset-bottom,0px))] z-20 bg-background pb-1 lg:bottom-4">
-                <Message message={message} hint="Swipe right to save, left to skip" />
+                <Message message={message} hint={card.saved ? 'Already saved. Swipe right to open it' : 'Swipe right to save, left to skip'} />
                 <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2">
-                <button type="button" className="btn-ai-soft btn-lg px-3" onClick={() => decide('skip')}><X size={20} aria-hidden />Skip</button>
+                <button type="button" className="btn-ai-soft btn-lg px-3" onClick={() => decide('left')}><X size={20} aria-hidden />Skip</button>
                 <button type="button" className="btn-ghost btn-lg px-3 text-info" disabled={!undoable} onClick={() => void undo()}><Undo2 size={20} aria-hidden />Undo</button>
-                <button type="button" className="btn-primary btn-lg px-3" onClick={() => decide('save')}><Bookmark size={20} aria-hidden />Save</button>
+                <button type="button" className="btn-primary btn-lg px-3" onClick={() => decide('right')}>{card.saved ? <><BookOpen size={20} aria-hidden />Open</> : <><Bookmark size={20} aria-hidden />Save</>}</button>
                 </div>
               </div>
             </> : <>
               <div className="rounded-lg border border-border bg-card p-5 text-center">
-                <h2 className="text-subheading">{decidedCount ? 'That’s everything here' : 'Nothing new found here'}</h2>
-                <p className="mt-1 text-small text-muted-foreground">{decidedCount ? 'Try another kind of place, or search somewhere else.' : 'Try another kind of place, or a bigger suburb nearby.'}</p>
+                <h2 className="text-subheading">{further ? `Nothing ${decidedCount ? 'else ' : ''}within ${reachLabel(reach)}` : decidedCount ? 'That’s everything here' : 'Nothing new found here'}</h2>
+                <p className="mt-1 text-small text-muted-foreground">{further ? `There ${beyond.length === 1 ? 'is 1 more place' : `are ${beyond.length} more places`} further away.` : decidedCount ? 'Try another kind of place, or search somewhere else.' : 'Try another kind of place, or a bigger suburb nearby.'}</p>
                 <div className="mt-4 grid gap-2">
-                  <button type="button" className="btn-primary w-full" onClick={() => pickCategory(nextCategory.id)}><nextCategory.Icon size={18} aria-hidden />Try {nextCategory.label}</button>
+                  {further && <button type="button" className="btn-primary w-full" onClick={() => setReach(further)}>
+                    {(() => { const By = REACH_MODES.find((m) => m.id === further.mode)!.Icon; return <By size={18} aria-hidden />; })()}{Number.isFinite(reachKm(further)) ? `Look within ${reachLabel(further)}` : 'Look any distance'}</button>}
+                  <button type="button" className={`${further ? 'btn-outline' : 'btn-primary'} w-full`} onClick={() => pickCategory(nextCategory.id)}><nextCategory.Icon size={18} aria-hidden />Try {nextCategory.label}</button>
                   <button type="button" className="btn-ai-soft w-full" onClick={() => box.current?.focus()}><Search size={18} aria-hidden />Search somewhere else</button>
                   {skipped > 0 && key && <button type="button" className="btn-ghost w-full text-info" onClick={() => { setMessage(null); patchDeck(key, (d) => ({ ...d, decided: d.decided.filter((x) => x.action !== 'skip') })); }}>
                     <RefreshCw size={18} aria-hidden />See {skipped} skipped again</button>}
@@ -626,6 +656,8 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
       </div></DialogContent>
     </Dialog>
 
+    {reachOpen && !detail && <ReachDialog reach={reach} count={(r) => deck ? cardsWithin(reachKm(r)).length : null} onClose={() => setReachOpen(false)} onDone={setReach} />}
+
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} checkAddress={detail.owned}
       shareLink={detail.google && (() => shareLink(detail.google!))} photoCredit={detail.google?.credit}
       saveVenue={detail.google && (async () => {
@@ -642,7 +674,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
         edited.current.add(updated.id);
         setDetail((d) => d && { ...d, venue: updated });
         const swap = (rows: SavedVenue[]) => rows.map((r) => r.id === updated.id ? updated : r);
-        setSaved(swap); setVisitSaves(swap);
+        setSaved(swap); setSavedAtOpen(swap); setVisitSaves(swap);
       }}
       onCopied={(row) => {
         addRow(row);
@@ -662,9 +694,10 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
 
 /** The place's Google photo over its category icon, which stays if there is no photo. Opens the venue page. */
 function CardPhoto({ place, load, fallback, children }: {
-  place: GooglePlaceChoice; load: (token: string) => Promise<PlacePhoto | null>; fallback: React.ReactNode; children: (credit: PlacePhoto['credit']) => React.ReactNode;
+  place: QuickCard; load: (token: string) => Promise<PlacePhoto | null>; fallback: React.ReactNode; children: (credit: PlacePhoto['credit']) => React.ReactNode;
 }) {
-  const [photo, setPhoto] = useState<PlacePhoto | null>(null);
+  // A saved place's photo is the one kept with it: no lookup, no cost.
+  const [photo, setPhoto] = useState<PlacePhoto | null>(place.saved?.photo_url ? { url: place.saved.photo_url, credit: null } : null);
   const token = place.venueToken;
   // A card is keyed by its place, so a new stamp for the same place doesn't pay for its photo again.
   useEffect(() => {
@@ -675,9 +708,10 @@ function CardPhoto({ place, load, fallback, children }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <>
     <button type="button" aria-label={`Open ${place.name}`}
-      className="relative flex h-[var(--card-photo)] w-full items-center justify-center overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       {fallback}
       {photo && <img src={photo.url} alt="" draggable={false} referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setPhoto(null)} />}
+      {place.saved && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-ai-soft px-3 py-1.5 text-label text-ai-soft-foreground shadow-2"><Bookmark size={16} aria-hidden />From Saved</span>}
     </button>
     {children(photo?.credit ?? null)}
   </>;
