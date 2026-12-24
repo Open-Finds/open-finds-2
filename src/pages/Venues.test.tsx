@@ -52,9 +52,9 @@ beforeEach(() => {
 });
 
 const page = () => render(<VenuesPage onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
-// The venue buttons only, not each row's Edit and Remove.
+// The venue buttons only, not each row's "⋯".
 const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
-  .filter((b) => !/^(Edit|Remove) /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
+  .filter((b) => !/^More for /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
 const order = () => names().map((t) => saves.find((s) => t.startsWith(s.name))?.id);
 
 it('lists newest first, and remembers the view picked', async () => {
@@ -191,32 +191,38 @@ it('opens Save Venues as a window instead of a form above the list', async () =>
   expect(dialog.getByText('Or enter the venue manually')).toBeInTheDocument();
 });
 
-it('your venues have a pencil (the edit window) and a bin (the remove window) in list view', async () => {
+it('the "⋯" on your venues opens Edit and Remove, in list view (founder, 24 Dec)', async () => {
   page();
   await waitFor(() => expect(order()).toHaveLength(4));
-  await userEvent.click(screen.getByRole('button', { name: 'Edit City Pho' }));
+  expect(screen.queryByRole('button', { name: /^(Edit|Remove) / })).not.toBeInTheDocument();
+  const menu = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'More for City Pho' }));
+    return within(await screen.findByRole('dialog', { name: 'City Pho' }));
+  };
+  await userEvent.click((await menu()).getByRole('button', { name: 'Edit venue' }));
   const edit = within(await screen.findByRole('dialog', { name: 'Edit venue' }));
   expect(edit.getByDisplayValue('City Pho')).toBeInTheDocument();
   await userEvent.click(edit.getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit venue' })).not.toBeInTheDocument());
 
-  await userEvent.click(screen.getByRole('button', { name: 'Remove City Pho' }));
+  await userEvent.click((await menu()).getByRole('button', { name: 'Remove venue' }));
+  expect(mocks.deleteVenue).not.toHaveBeenCalled();
   const sure = within(await screen.findByRole('dialog', { name: 'Remove “City Pho”?' }));
   await userEvent.click(sure.getByRole('button', { name: 'Remove venue' }));
   await waitFor(() => expect(mocks.deleteVenue).toHaveBeenCalledWith('b'));
   await waitFor(() => expect(order()).toEqual(['c', 'd', 'a']));
 });
 
-it('grid view has the buttons too; photos view does not', async () => {
-  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view: 'grid' }));
+it.each(['grid', 'large'])('%s view has the "⋯" too; photos view does not', async (view) => {
+  localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view }));
   const first = page();
-  expect(await screen.findByRole('button', { name: 'Remove City Pho' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'More for City Pho' })).toBeInTheDocument();
   first.unmount();
   resetCacheForTests();
   localStorage.setItem('unsaved:saved-venues-view', JSON.stringify({ sort: 'newest', view: 'photo' }));
   page();
   expect(await screen.findByRole('button', { name: 'City Pho' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Remove City Pho' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'More for City Pho' })).not.toBeInTheDocument();
 });
 
 it('chooses several venues in the view they were in, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {

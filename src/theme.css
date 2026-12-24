@@ -244,3 +244,14 @@ button.adventure-card:active { transform:scale(.99); }
 @keyframes quokka-search { 0%,100% { transform:translateX(-7px) rotate(-4deg); } 50% { transform:translateX(7px) rotate(4deg); } }
 @keyframes quokka-late { from { opacity:0; } }
 @media(prefers-reduced-motion:reduce) { .quokka-search,.quokka-late { animation:none; } }
+/* Saved venues (founder, 24 Dec): everything sits on the photo, and the name wears a tilted purple label. */
+.photo-card { border-radius:var(--look-radius,18px); color:hsl(38 54% 96%); background:hsl(var(--ai-soft)); box-shadow:var(--look-shadow,var(--shadow-1)); }
+.photo-card-thumb { background:hsl(var(--ai-soft)); }
+/* The dark fade behind the words, only over a real photo. */
+.photo-card-thumb:has(img)::after { content:''; position:absolute; inset:30% 0 0; background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .92) 78%); }
+.photo-card:not(:has(.photo-card-thumb img)) { color:hsl(var(--ai-soft-foreground)); }
+.photo-chip { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
+.venue-label { display:block; width:fit-content; max-width:100%; padding:2px 8px 3px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:13px; line-height:19px; transform:rotate(-2deg); transform-origin:left center; overflow-wrap:anywhere; }
+.venue-label-small { padding:2px 7px 3px; font-size:12.5px; line-height:16px; }
+.venue-label-large { padding:3px 10px 4px; border-radius:5px 9px 5px 8px; font-size:17px; line-height:22px; }
+.photo-card-choice { border-radius:var(--look-radius,18px); }
