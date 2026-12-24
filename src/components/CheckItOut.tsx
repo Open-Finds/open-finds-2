@@ -12,8 +12,8 @@ export function CheckItOut({
   className,
 }: {
   link: string | null | undefined;
-  /** 'pill' for compact cards; 'button' for stop cards. */
-  variant?: 'button' | 'pill';
+  /** 'pill' for compact cards; 'mini' for two across, with no room for the phone; 'button' for stop cards. */
+  variant?: 'button' | 'pill' | 'mini';
   className?: string;
 }) {
   const href = linkHref(link);
@@ -25,14 +25,14 @@ export function CheckItOut({
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
       className={cn(
-        variant === 'pill'
+        variant !== 'button'
           ? 'inline-flex min-h-7 items-center gap-1 rounded-full border border-info/40 bg-info-soft px-2.5 text-xs font-medium text-info transition-colors hover:bg-info-soft/70'
           : 'btn-sm inline-flex h-9 items-center justify-center gap-2 rounded-md border border-info/40 bg-info-soft px-3 text-sm text-info transition-colors hover:bg-info-soft/70',
         className,
       )}
     >
       {/* A blue phone, drawn like the app's other icons (founder, 8 Dec). */}
-      <Smartphone size={variant === 'pill' ? 14 : 16} aria-hidden className="shrink-0 text-info" /> Check it out
+      {variant !== 'mini' && <Smartphone size={variant === 'pill' ? 14 : 16} aria-hidden className="shrink-0 text-info" />} Check it out
     </a>
   );
 }
