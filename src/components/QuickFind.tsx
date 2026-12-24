@@ -236,6 +236,9 @@ export function QuickFind({ open, startOver = 0, onClose, userId, onPlan, unread
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, userId]);
 
+  // Choosing something ends the typing, so the phone's keyboard gets out of the way of the cards.
+  useEffect(() => { if (!searching) box.current?.blur(); }, [searching]);
+
   useStartOver(startOver, () => {
     setDetail(null); setSearching(false); setText(''); setListOpen(false); setMessage(null);
     if (page.current) page.current.scrollTop = 0;

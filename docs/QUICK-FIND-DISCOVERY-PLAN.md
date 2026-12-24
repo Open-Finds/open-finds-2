@@ -1,6 +1,6 @@
 # Quick Find discovery: build plan (step 1)
 
-Status: approved and built on `feature/quick-find-discovery`, 24 December 2026 (v1.13.0). Not deployed. Real Google results and a real phone are still to be checked.
+Status: approved and built on `feature/quick-find-discovery`, 24 December 2026 (v1.13.0). Photo function on staging only. Checked there with 10 real Google searches, a save, an Undo and a share. Not merged, not live, not yet tried on a real phone.
 
 Mock-up: https://claude.ai/artifact/Pb19ZadMG16VR4s5LDbQvD (the "discover and save" version)
 

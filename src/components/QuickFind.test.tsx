@@ -457,6 +457,18 @@ describe('Quick Find', () => {
       expect(mocks.locate).not.toHaveBeenCalled();
     });
 
+    // An iPhone leaves the search box selected when a button is tapped, which kept its keyboard over the cards.
+    it('puts the phone keyboard away once a choice is tapped', async () => {
+      mocks.search.mockImplementation(async (query: string) => query === 'Newtown' ? [NEWTOWN] : [NOODLE]);
+      show();
+      await cardNamed('New Noodle Bar');
+      await type('Newtown');
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: /^Near “Newtown”/ }));
+      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      expect(screen.getByRole('textbox')).not.toHaveFocus();
+    });
+
     it('remembers a suburb it has found, so the next time costs no lookup', async () => {
       mocks.search.mockImplementation(async (query: string) => query === 'Newtown' ? [NEWTOWN] : [NOODLE]);
       const { unmount } = show();
