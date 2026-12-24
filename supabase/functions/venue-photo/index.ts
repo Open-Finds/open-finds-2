@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
+import { isAdmin } from "../_shared/admin.ts";
 import { getGoogleMapsApiKey } from "../_shared/maps.ts";
 import { isStagingProviderTarget } from "../_shared/stagingProviders.ts";
 import { verifyPhotoToken, verifyVenueToken } from "../_shared/venueToken.ts";
@@ -163,7 +164,7 @@ async function sharePhoto(req: Request, userId: string, id: string, venueToken: 
  * Quick Find: a photo for a Google place the caller was just shown by resolve-place's search, not saved.
  * Only a signed, unexpired place issued to this caller is looked up, so this cannot fetch photos for
  * arbitrary place ids. A Quick Find stamp already names the photo; otherwise, or when that name no longer works, Place
- * Details for `photos` (Google's free tier) is asked. The photo itself is paid, so it shares the hourly cap. Nothing is stored: no database access, no service role.
+ * Details for `photos` (Google's free tier) is asked. The photo itself is paid, so it shares the hourly cap. Nothing is stored.
  *
  * `quickFind`: the app says this is for a Quick Find card, which also has a daily limit. AI Save's few photos use the
  * same lookup and must not run out because someone swiped a lot, so they don't count. The hourly cap covers every call.
@@ -178,7 +179,8 @@ async function placePhoto(req: Request, userId: string, venueToken: unknown, qui
     quickFind ? consumeRateLimit("quick-find-photo", userId, QUICK_FIND_DAILY_LIMIT, DAY_SECONDS, { failClosed: true }) : null,
     photoMapsKey(),
   ]);
-  const refused = !limit.allowed ? limit : daily && !daily.allowed ? daily : null;
+  // Only once the daily limit is reached, so nobody else waits for this check.
+  const refused = !limit.allowed ? limit : daily && !daily.allowed && !(await isAdmin(userId)) ? daily : null;
   if (refused) return json(req, { url: null }, 429, { "Retry-After": String(refused.retryAfter) });
 
   if (place.photo === null) return json(req, { url: null });

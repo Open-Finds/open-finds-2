@@ -9,9 +9,18 @@ import type { SavedVenue } from '../lib/supabase';
 
 const mocks = vi.hoisted(() => ({
   search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn(), quiet: vi.fn(), shared: vi.fn(), remove: vi.fn(), saves: vi.fn(),
+  discover: vi.fn(), suggested: vi.fn(), copy: vi.fn(),
 }));
 vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save, sharedPageLink: mocks.shared, shareRecommendationOrigin: () => null }));
-vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchQuickFindPhoto: mocks.photo, PhotoLimitError: class PhotoLimitError extends Error {} }));
+vi.mock('../lib/apiKeys', () => ({
+  searchGooglePlaces: mocks.search, fetchQuickFindPhoto: mocks.photo, PhotoLimitError: class PhotoLimitError extends Error {},
+  // Every search, whichever way it is asked, is in `search`; what a daily-limited one adds is in `discover`.
+  discoverPlaces: async (query: string, attempt: string, near: unknown, extra: unknown) => {
+    const answer = await mocks.discover(extra);
+    return answer ?? { places: await mocks.search(query, attempt, near, 20), next: null, left: 9 };
+  },
+  SearchLimitError: class SearchLimitError extends Error { retryAfterSeconds = 3600; },
+}));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate, quietLocation: mocks.quiet }));
 // The real venue page has its own tests; here only what Quick Find hands it and does with its buttons.
 vi.mock('./VenueDetails', () => ({
@@ -28,7 +37,7 @@ vi.mock('./VenueDetails', () => ({
     </div>
   ),
 }));
-vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saves, deleteSavedVenue: mocks.remove }));
+vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saves, deleteSavedVenue: mocks.remove, fetchSuggestedVenues: mocks.suggested, copyVenueToLibrary: mocks.copy }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: mocks.attempt, forgetAttempt: mocks.forget }));
 
 const venue = (id: string, name: string, type = 'food', created_at = new Date().toISOString()): SavedVenue => ({
@@ -73,6 +82,7 @@ describe('Quick Find', () => {
     localStorage.clear();
     resetCacheForTests();
     mocks.quiet.mockResolvedValue(null);
+    mocks.suggested.mockResolvedValue([]);
     let attempt = 0;
     mocks.attempt.mockImplementation(async () => `attempt-${attempt}`);
     mocks.forget.mockImplementation(async () => { attempt++; });
@@ -403,40 +413,126 @@ describe('Quick Find', () => {
     });
   });
 
-  describe('five new places a day', () => {
-    const many = Array.from({ length: 8 }, (_, i) => ({ ...NOODLE, name: `Cafe ${i + 1}`, address: `${i + 1} New St`, lat: -33.871 - i / 1000, venueToken: `t${i + 1}` }));
-    const mine = { ...venue('mine', 'My Old Bar', 'bar'), tags: ['category:bar'] };
-    beforeEach(() => { known(); mocks.saves.mockResolvedValue([mine]); mocks.search.mockResolvedValue(many); });
-    const useUp = async () => { for (let i = 1; i <= 5; i++) { await cardNamed(`Cafe ${i}`); await press('Skip'); } };
+  describe('On The Unsaved', () => {
+    const member = { id: 'shared-1', name: 'Member Cafe', address: '5 Old St', type: 'food', link: null, lat: -33.8715, lon: 151.21, tags: ['category:cafe'], photo_url: 'https://lh3.example/member.jpg', is_mine: false };
+    beforeEach(() => { known(); mocks.saves.mockResolvedValue([]); mocks.search.mockResolvedValue([NOODLE]); mocks.suggested.mockResolvedValue([member]); });
 
-    it('counts down, then stops new places; Undo still brings the last one back', async () => {
+    it('mixes in a place other people saved, labelled, with its free photo; saving it links to the shared venue', async () => {
+      mocks.copy.mockResolvedValue({ venue: venue('copied', 'Member Cafe'), existed: false });
+      show();
+      await cardNamed('New Noodle Bar');
+      expect(mocks.suggested).toHaveBeenCalledWith({ lat: -33.87, lon: 151.21 }, 'cafe');
+      await press('Skip');
+      const card = await cardNamed('Member Cafe');
+      expect(within(card).getByText('On The Unsaved')).toBeInTheDocument();
+      expect(card.querySelector('img')).toHaveAttribute('src', 'https://lh3.example/member.jpg');
+      expect(mocks.photo.mock.calls).toEqual([['noodle']]);
+      await press('Save');
+      await screen.findByRole('button', { name: 'Saved 1' });
+      expect(mocks.copy).toHaveBeenCalledWith(expect.objectContaining({ venue_id: 'shared-1' }), null);
+      expect(mocks.save).not.toHaveBeenCalled();
+      await press('Undo');
+      await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('copied'));
+    });
+
+    it('opens its page as a venue not yet saved, and a save there finishes the card', async () => {
+      mocks.search.mockResolvedValue([]);
+      mocks.copy.mockResolvedValue({ venue: venue('copied', 'Member Cafe'), existed: false });
+      show();
+      await cardNamed('Member Cafe');
+      await press('Open Member Cafe');
+      expect(await screen.findByRole('dialog', { name: 'Venue page Member Cafe' })).toHaveAttribute('data-owned', 'false');
+      await press('Save on page');
+      await press('Back');
+      expect(await screen.findByRole('heading', { name: 'That’s everything here' })).toBeInTheDocument();
+    });
+
+    it('goes on without them when they cannot be fetched', async () => {
+      mocks.suggested.mockRejectedValue(new Error('missing'));
+      show();
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+    });
+  });
+
+  describe('ten searches a day', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...NOODLE, name: `Cafe ${i + 1}`, address: `${i + 1} New St`, lat: -33.871 - i / 1000, venueToken: `t${i + 1}` }));
+    const mine = { ...venue('mine', 'My Old Bar', 'bar'), tags: ['category:bar'] };
+    const usedUp = async () => { throw new (await import('../lib/apiKeys')).SearchLimitError(3600); };
+    beforeEach(() => { known(); mocks.saves.mockResolvedValue([mine]); });
+
+    it('swiping is unlimited: only a search is ever counted', async () => {
+      mocks.search.mockResolvedValue(many.slice(0, 20));
+      show();
+      for (let i = 1; i <= 20; i++) { await cardNamed(`Cafe ${i}`); await press('Skip'); }
+      expect(await screen.findByRole('heading', { name: 'That’s everything here' })).toBeInTheDocument();
+      expect(mocks.discover).toHaveBeenCalledTimes(1);
+    });
+
+    it('finds 20 more on request, saying what it uses; Undo still goes back in order', async () => {
+      mocks.discover.mockResolvedValueOnce({ places: [many[0]], next: 'page-2', left: 7 }).mockResolvedValueOnce({ places: [many[0], many[1]], next: null, left: 6 });
       show();
       await cardNamed('Cafe 1');
-      expect(screen.getByText('5 new left · Swipe right to save, left to skip')).toBeInTheDocument();
-      await useUp();
-      expect(await screen.findByRole('heading', { name: 'That’s your 5 new places today' })).toBeInTheDocument();
-      expect(screen.queryByRole('article')).toBeNull();
-      await press('Undo');
-      expect(await cardNamed('Cafe 5')).toBeInTheDocument();
       await press('Skip');
-      expect(await screen.findByRole('heading', { name: 'That’s your 5 new places today' })).toBeInTheDocument();
+      expect(await screen.findByText('This uses 1 of your 7 searches left today.')).toBeInTheDocument();
+      await press('Find 20 more');
+      expect(await cardNamed('Cafe 2')).toBeInTheDocument();
+      expect(mocks.discover).toHaveBeenLastCalledWith({ page: 'page-2' });
+      await press('Skip');
+      expect(await screen.findByRole('heading', { name: 'That’s everything here' })).toBeInTheDocument();
+      await press('Undo');
+      expect(await cardNamed('Cafe 2')).toBeInTheDocument();
     });
 
-    it('then other categories show your saves, with no paid search', async () => {
+    it('a failed "20 more" says so and can be tried again', async () => {
+      mocks.discover.mockResolvedValueOnce({ places: [many[0]], next: 'page-2', left: 7 }).mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ places: [many[1]], next: null, left: 6 });
       show();
-      await useUp();
+      await cardNamed('Cafe 1');
+      await press('Skip');
+      await userEvent.click(await screen.findByRole('button', { name: 'Find 20 more' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Google search is busy');
+      await press('Find 20 more');
+      expect(await cardNamed('Cafe 2')).toBeInTheDocument();
+    });
+
+    it('with none left, shows what is already on The Unsaved and your saves, then says so', async () => {
+      mocks.discover.mockImplementation(usedUp);
+      show();
+      expect(await screen.findByRole('heading', { name: 'You’ve used today’s searches' })).toBeInTheDocument();
       await press('Bar');
       expect(within(await cardNamed('My Old Bar')).getByText('From Saved')).toBeInTheDocument();
-      expect(mocks.search).toHaveBeenCalledTimes(1);
+      expect(mocks.search).not.toHaveBeenCalled();
     });
 
-    it('a place looked up by name still works', async () => {
+    it('tells the server when there are few saves in a category, so its first search always works', async () => {
+      mocks.saves.mockResolvedValue(Array.from({ length: 5 }, (_, i) => ({ ...venue(`c${i}`, `Kept ${i}`), tags: ['category:bar'] })));
+      mocks.search.mockResolvedValue([NOODLE]);
+      const { unmount } = show();
+      await cardNamed('New Noodle Bar');
+      expect(mocks.discover).toHaveBeenLastCalledWith({ first: 'cafe' });
+      unmount();
       show();
-      await useUp();
-      mocks.search.mockResolvedValue([many[6]]);
-      await type('Cafe 7');
+      await press('Bar');
+      await cardNamed('New Noodle Bar');
+      expect(mocks.discover).toHaveBeenLastCalledWith({});
+    });
+
+    it('an admin is never shown a count', async () => {
+      mocks.discover.mockResolvedValue({ places: [many[0]], next: 'page-2', left: 0 });
+      show({ unlimited: true });
+      await cardNamed('Cafe 1');
+      await press('Skip');
+      expect(await screen.findByRole('button', { name: 'Find 20 more' })).toBeInTheDocument();
+      expect(screen.queryByText(/left today/)).toBeNull();
+    });
+
+    it('a place looked up by name still works, and is not counted', async () => {
+      mocks.discover.mockImplementation(usedUp);
+      show();
+      await screen.findByRole('heading', { name: 'You’ve used today’s searches' });
+      mocks.search.mockResolvedValue([many[11]]);
+      await type('Cafe 12');
       await userEvent.click(screen.getByRole('button', { name: /Find a place called/ }));
-      expect(await cardNamed('Cafe 7')).toBeInTheDocument();
+      expect(await cardNamed('Cafe 12')).toBeInTheDocument();
     });
   });
 

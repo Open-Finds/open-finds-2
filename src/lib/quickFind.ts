@@ -220,7 +220,13 @@ export function cardCategory(view: QuickView, place: Pick<GooglePlaceChoice, 'ty
 /** One set of cards. Its order is fixed when it arrives, so going back to it finds the same card. */
 /** `open`: one of your saved places, looked at and passed. Nothing was saved, so Undo never deletes anything. */
 export type Decision = { id: number; key: string; action: 'save' | 'skip' | 'open'; visit: number };
-export type Deck = { view: QuickView; coord: Coord; places: GooglePlaceChoice[]; seen: Map<string, number>; decided: Decision[]; fetchedAt: number };
+export type Deck = { view: QuickView; coord: Coord; places: GooglePlaceChoice[]; seen: Map<string, number>; decided: Decision[]; fetchedAt: number;
+  /** Places other people have saved nearby. */
+  shared?: SavedVenue[];
+  /** Each "20 more", in the order asked for, and what asks for the next. */
+  more?: GooglePlaceChoice[][]; next?: string | null;
+  /** Made with no searches left today, so it has nothing from Google. */
+  limited?: boolean };
 /** A place's stamp lasts 60 minutes; an older set is fetched again so a save still links to the shared venue. */
 export const DECK_MAX_AGE_MS = 50 * 60 * 1000;
 
@@ -271,65 +277,70 @@ export function widen(reach: Reach, km: number): Reach {
 
 /** Further than this is a trip, not "near you". */
 export const FAR_KM = 25;
-/** A new place from Google, or one of the user's own saves (`saved`), labelled From Saved. */
-export type QuickCard = GooglePlaceChoice & { saved?: SavedVenue };
-/** One From Saved card after this many new ones, so finding somewhere new stays the point. */
-export const NEW_PER_SAVED = 3;
+/** A new place from Google, one other people have saved (`shared`, labelled On The Unsaved), or one of the user's own saves (`saved`, labelled From Saved). */
+export type QuickCard = GooglePlaceChoice & { saved?: SavedVenue; shared?: SavedVenue };
 export const SAVED_CARDS = 6;
+/** With fewer saves than this in a category, its first search of the day always works, even past the daily limit. */
+export const FEW_SAVES = 5;
+
+const fitsNature = (view: QuickView, v: SavedVenue) => view.kind !== 'category' || view.id !== 'outdoors' || natureMatch(v, view.nature) < 2;
+const cardOf = (v: SavedVenue, kind: 'saved' | 'shared'): QuickCard => ({ name: v.name, address: v.address, lat: v.lat!, lon: v.lon!, [kind]: v });
 
 /** The user's own saves that fit what is being looked for, nearest first, ones not shown lately before the rest. They cost nothing. */
-export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], within = Infinity, most = SAVED_CARDS): QuickCard[] {
+export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], within = Infinity): QuickCard[] {
   if (view.kind === 'name') return [];
   const fits = mine.filter((v) => {
     const km = kmFrom(coord, v);
     if (km === null || km > within) return false;
-    if (view.kind === 'tag') return !!v.tags?.includes(view.tag);
-    return categoryOf(v) === view.id && (view.id !== 'outdoors' || natureMatch(v, view.nature) < 2);
+    return view.kind === 'tag' ? !!v.tags?.includes(view.tag) : categoryOf(v) === view.id && fitsNature(view, v);
   });
-  return freshFirst(byDistance(fits, coord), seen).slice(0, most)
-    .map((v) => ({ name: v.name, address: v.address, lat: v.lat!, lon: v.lon!, saved: v }));
+  return freshFirst(byDistance(fits, coord), seen).map((v) => cardOf(v, 'saved'));
+}
+
+/** Google and The Unsaved can write one address two ways, so the same name close by is the same place. */
+const samePlace = (a: GooglePlaceChoice, b: SavedVenue) => nameKey(a.name) === nameKey(b.name) && (kmFrom(a, b) ?? Infinity) < 0.3;
+
+/** Spreads each kind evenly through the cards, so none of them comes in a block (founder, 25 Dec: "mix it up"). Somewhere new is always first. */
+function mixUp(...kinds: QuickCard[][]): QuickCard[] {
+  const mixed = kinds.flatMap((cards, kind) => cards.map((card, i) => ({ card, kind, at: (i + 0.5) / cards.length })))
+    .sort((a, b) => a.at - b.at || a.kind - b.kind).map(({ card }) => card);
+  const first = mixed.findIndex((c) => !c.saved);
+  return first > 0 ? [mixed[first], ...mixed.slice(0, first), ...mixed.slice(first + 1)] : mixed;
 }
 
 /**
- * The cards still to decide, in order: new places, with one of `mine` (the user's own saves) after every third.
- * Places already saved are never shown as new, unless someone asked for the place by name.
- * `within`: the distance chosen, in km. A place asked for by name is shown wherever it is.
- * `today`: the new places already gone through today. At the limit only those (Undo brings one back) and saves are left.
+ * The cards still to decide, in order: new places from Google, places other people have saved and `mine` (the user's own
+ * saves), mixed together. Then each "20 more". Places already saved are never shown as new, unless someone asked for the
+ * place by name. `within`: the distance chosen, in km. A place asked for by name is shown wherever it is.
+ * `out`: no searches left today, so all of the user's own saves follow, not only a few.
  */
-export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = [], within = Infinity, today: Set<string> = new Set()): QuickCard[] {
+export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = [], within = Infinity, out = false): QuickCard[] {
   const { view } = deck;
-  const googleOrder = view.kind !== 'category';
-  const picks = googlePicks(deck.places, view.kind === 'name' ? [] : saved, deck.coord, googleOrder ? 'google' : 'nearest');
-  const groups = view.kind === 'category' && view.id === 'outdoors' ? googleNature(picks, view.nature) : [picks];
-  const done = new Set(deck.decided.map((d) => d.key));
+  const byName = view.kind === 'name';
   const far = (p: GooglePlaceChoice) => (kmFrom(deck.coord, p) ?? Infinity) > FAR_KM;
-  // Somewhere close that was shown before still comes ahead of somewhere new an hour away (founder, 24 Dec: a 45 km walk came first).
-  const fresh: QuickCard[] = view.kind === 'name' ? picks : (view.kind === 'tag' ? groups : groups.flatMap((g) => [g.filter((p) => !far(p)), g.filter(far)]))
-    .flatMap((group) => freshFirst(group, deck.seen)).filter((p) => (kmFrom(deck.coord, p) ?? 0) <= within);
-  const full = view.kind !== 'name' && today.size >= NEW_PER_DAY;
-  const own = savedCards(deck, mine, within, full ? Infinity : SAVED_CARDS);
-  // Mixed before the decided ones are taken out, so a swipe never reorders what is left.
-  const mixed = fresh.flatMap((p, i) => (i + 1) % NEW_PER_SAVED === 0 && own.length ? [p, own.shift()!] : [p]);
-  return [...mixed, ...own].filter((p) => !done.has(placeKey(p)) && (!full || !!p.saved || today.has(placeKey(p))));
-}
-
-/**
- * New places a person can go through in a day (founder, 24 Dec 2026); after that the cards are their own saves. One counts
- * when it is swiped or saved, once however often it comes back, so looking through the categories uses none up. A place
- * looked up by name is not counted. Kept on this phone only: it paces discovery, while the photo limit on the server caps cost.
- */
-export const NEW_PER_DAY = 5;
-const newKey = (userId: string | undefined) => `unsaved:quick-find:new:${userId ?? 'signed-out'}`;
-const dayOf = (at: Date) => `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
-export function newToday(userId: string | undefined, at = new Date()): Set<string> {
-  try {
-    const value = JSON.parse(localStorage.getItem(newKey(userId)) ?? 'null') as { day?: unknown; keys?: unknown } | null;
-    if (value?.day === dayOf(at) && Array.isArray(value.keys)) return new Set(value.keys.filter((k): k is string => typeof k === 'string'));
-  } catch { /* unreadable or unavailable storage: a new day */ }
-  return new Set();
-}
-export function countNew(userId: string | undefined, place: { name: string; address: string }, at = new Date()): void {
-  try { localStorage.setItem(newKey(userId), JSON.stringify({ day: dayOf(at), keys: [...newToday(userId, at).add(placeKey(place))] })); } catch { /* storage unavailable */ }
+  const near = (p: GooglePlaceChoice) => byName || (kmFrom(deck.coord, p) ?? 0) <= within;
+  const inOrder = (found: GooglePlaceChoice[]): QuickCard[] => {
+    const picks = googlePicks(found, byName ? [] : saved, deck.coord, view.kind === 'category' ? 'nearest' : 'google');
+    if (byName) return picks;
+    const groups = view.kind === 'category' && view.id === 'outdoors' ? googleNature(picks, view.nature) : [picks];
+    // Somewhere close that was shown before still comes ahead of somewhere new an hour away (founder, 24 Dec: a 45 km walk came first).
+    return (view.kind === 'tag' ? groups : groups.flatMap((g) => [g.filter((p) => !far(p)), g.filter(far)])).flatMap((group) => freshFirst(group, deck.seen));
+  };
+  const others = (deck.shared ?? []).filter((v) => fitsNature(view, v) && !saved.some((s) => s.venue_id === v.id));
+  // The same place from both is one card, with its label and its free photo.
+  const found: QuickCard[] = inOrder(deck.places).map((p) => { const shared = others.find((v) => samePlace(p, v)); return shared ? { ...p, shared } : p; });
+  const members = inOrder(others.filter((v) => !found.some((p) => p.shared === v)).map((v) => cardOf(v, 'shared')));
+  const own = savedCards(deck, mine, within);
+  const cards = [...mixUp(found.filter(near), members.filter(near), own.slice(0, SAVED_CARDS)), ...(out ? own.slice(SAVED_CARDS) : [])];
+  const had = new Set([...found, ...members].map((p) => nameKey(p.name)));
+  for (const more of deck.more ?? []) {
+    const extra = inOrder(more).filter((p) => !had.has(nameKey(p.name)));
+    for (const p of extra) had.add(nameKey(p.name));
+    cards.push(...extra.filter(near));
+  }
+  // Taken out last, so a swipe never reorders what is left.
+  const done = new Set(deck.decided.map((d) => d.key));
+  return cards.filter((p) => !done.has(placeKey(p)));
 }
 
 /** The same places with new stamps. Ones Google left out this time keep their old stamp. */
