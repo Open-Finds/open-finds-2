@@ -2,7 +2,7 @@ import { act, render, renderHook, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
-import { handleBack, useBackHandler, useLastBack } from './back';
+import { closeWindows, handleBack, useBackHandler, useLastBack } from './back';
 
 function Popups() {
   const [open, setOpen] = useState(2);
@@ -24,6 +24,18 @@ it('Back closes pop-ups one at a time, the top one first, before anything else',
   expect(back).not.toHaveBeenCalled();
   expect(handleBack(true)).toBe(true);
   expect(back).toHaveBeenCalledOnce();
+});
+
+it('Quick Find closes every window over the page before it opens, a venue page too', async () => {
+  const leave = vi.fn();
+  const VenuePage = () => {
+    const [open, setOpen] = useState(true);
+    return <Dialog open={open} onOpenChange={(next) => { leave(); setOpen(next); }}><DialogContent aria-describedby={undefined} data-back="page"><DialogTitle>Venue page</DialogTitle></DialogContent></Dialog>;
+  };
+  render(<><VenuePage /><Popups /></>);
+  await closeWindows();
+  for (const title of ['Venue page', 'First', 'Second']) expect(screen.queryByText(title)).not.toBeInTheDocument();
+  expect(leave).toHaveBeenCalledOnce();
 });
 
 it('Back leaves pages to Android, and goes Home only when there is no page left', () => {

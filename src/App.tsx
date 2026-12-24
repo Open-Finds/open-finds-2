@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
-import { useBackHandler, useLastBack } from './lib/back';
+import { closeWindows, useBackHandler, useLastBack } from './lib/back';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
 import { SimplePlanner } from './pages/SimplePlanner';
@@ -144,7 +144,7 @@ function AppInner() {
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
   const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished && !item.doneAt).length;
   const bellCount = unreadCount + aiSaveWaiting;
-  const { profileLoaded, passwordRecovery, username, premiumUnlocked } = useAuth();
+  const { profileLoaded, passwordRecovery, username, premiumUnlocked, role } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
     const consume = () => {
@@ -403,10 +403,15 @@ function AppInner() {
     onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
-    onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
+    onQuickFind: () => {
+      if (quickFind) { setStartOver((n) => n + 1); return; }
+      // It opens over the page, so a venue page or window still open there would cover it.
+      setLeaveAiSave(count => count + 1);
+      void closeWindows().then(() => setQuickFind(true));
+    },
     quickFindOpen: quickFind,
     guard: <>
-      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}
+      <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>

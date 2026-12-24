@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SavedVenue } from '../lib/supabase';
 const update = vi.hoisted(() => vi.fn());
-const api = vi.hoisted(() => ({ deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn().mockResolvedValue([]), fetchFriendsRatings: vi.fn().mockResolvedValue([]), openSharedVenue: vi.fn().mockResolvedValue(null) }));
+const api = vi.hoisted(() => ({ addVenueToCollection: vi.fn(), deleteSavedVenue: vi.fn(), fetchCollections: vi.fn(), copyVenueToLibrary: vi.fn(), createCollection: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn().mockResolvedValue([]), fetchFriendsRatings: vi.fn().mockResolvedValue([]), openSharedVenue: vi.fn().mockResolvedValue(null) }));
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
@@ -227,4 +227,29 @@ it('shows no Switch branch when the chain has no other branch', async () => {
   render(<VenueDetails venue={solo} owned={false} asPage onOpenVenue={vi.fn()} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
   await waitFor(() => expect(api.fetchVenueBranches).toHaveBeenCalled());
   expect(screen.queryByRole('button', { name: /Switch branch/ })).not.toBeInTheDocument();
+});
+
+it('Quick Find saves a venue its own way, then into the chosen collection', async () => {
+  api.copyVenueToLibrary.mockClear();
+  api.fetchCollections.mockResolvedValue([{ id: 'c1', name: 'Sydney cafés' }]);
+  const saveVenue = vi.fn().mockResolvedValue({ venue: { ...someoneElses, id: 'linked' }, existed: false });
+  const onCopied = vi.fn();
+  render(<VenueDetails venue={someoneElses} owned={false} saveVenue={saveVenue} onCopied={onCopied} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await userEvent.click(await screen.findByRole('radio', { name: 'Sydney cafés' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save venue' }));
+  await waitFor(() => expect(onCopied).toHaveBeenCalledWith(expect.objectContaining({ id: 'linked' })));
+  expect(api.addVenueToCollection).toHaveBeenCalledWith('c1', 'linked');
+  expect(api.copyVenueToLibrary).not.toHaveBeenCalled();
+});
+
+it('makes the link only when Share is tapped, and names who took the photo', async () => {
+  share.mockReset(); share.mockResolvedValue('copied');
+  const shareLink = vi.fn().mockResolvedValue('https://staging.example.test/place/shared-1');
+  render(<VenueDetails venue={someoneElses} owned={false} shareLink={shareLink} photoCredit={{ name: 'Sam Lee', uri: 'https://maps.google.com/maps/contrib/1' }}
+    onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  expect(screen.getByRole('link', { name: 'Sam Lee' })).toHaveAttribute('href', 'https://maps.google.com/maps/contrib/1');
+  expect(shareLink).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+  await waitFor(() => expect(share).toHaveBeenCalledWith('Hercules Cafe', '', 'https://staging.example.test/place/shared-1'));
 });
