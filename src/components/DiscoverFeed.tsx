@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, Check, ChevronDown, ChevronUp, EyeOff, Flag, Heart, Loader2, LogOut, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ArrowUp, Bookmark, CalendarDays, Check, ChevronDown, ChevronUp, EyeOff, Flag, Heart, Loader2, LogOut, MapPin, MessageCircle, Star, Tag, Trash2, Users } from 'lucide-react';
 import { ACTIVITY_PAGE, copyVenueToLibrary, deleteFriendPost, fetchDiscoverFeed, fetchMemory, fetchMyMemories, leaveMemory, reportFriendPost, setPostLiked, updateMemory, type FriendActivity, type FriendWithProfile, type MemoryStop, type SavedVenue } from '../lib/supabase';
 import { activityDay, activityVenue, everyoneIn, groupFeed, isMemory, nameList, samePlace, stopVenue, withoutRepeats } from '../lib/friendActivity';
 import { removePostPhotos } from '../lib/postPhotos';
@@ -12,7 +12,7 @@ import { CategoryTag } from './CategoryChips';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FriendEventPage } from './FriendEventPage';
 import { LoadError } from './LoadError';
-import { MemoryActions, MemoryCard, MemoryTile, People } from './Memory';
+import { MemoryActions, MemoryCard, MemoryPictures, MemoryTile, People } from './Memory';
 import { MemoryPage } from './MemoryPage';
 import { PersonInitial } from './PersonInitial';
 import { PostComments } from './PostComments';
@@ -24,6 +24,8 @@ import { VenueSavedDialog } from './VenueSavedDialog';
 import { VenueDetails } from './VenueDetails';
 import { VenueThumb } from './VenueThumb';
 import { QuokkaLoading } from './Quokka';
+import { FeedSkeleton } from './PageSkeleton';
+import { localDate } from '../lib/planner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 const mapsLink = (v: SavedVenue) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${v.name}, ${v.address}` })}`;
@@ -37,6 +39,8 @@ const DID: Record<FriendActivity['kind'], string> = { saved: 'saved a place', vi
 const eventDay = (date: string | null) => (!date || date === NO_DATE ? 'Day to be decided'
   : new Date(`${date}T00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }));
 
+/** Its category, where a place has no photo. */
+function PlaceIcon({ item }: { item: FriendActivity }) { const Icon = CATEGORY_ICONS[categoryOf(item)]; return <Icon size={24} className="text-info" />; }
 /** A memory by its name, an older post by its place. */
 const called = (item: FriendActivity) => item.title ?? `the post about ${item.name}`;
 const shared = (v: Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' | 'lon' | 'tags' | 'venue_id'>) => ({ ...(v.venue_id ? { knownVenueId: v.venue_id } : {}), name: v.name, address: v.address, type: v.type, link: null, lat: v.lat, lon: v.lon, tags: v.tags ?? [] });
@@ -49,11 +53,26 @@ function Comments({ item, change }: { item: FriendActivity; change: (id: string,
     seenBy={item.shared === false ? 'Only the people in this memory see comments.' : `${item.is_own ? 'Your' : `${item.display_name}'s`} friends can see comments.`} />;
 }
 
+/** The buttons over the feed (founder, 25 Dec 2026). */
+type Show = 'all' | 'free' | 'reviews' | 'albums' | 'saves' | 'events';
+const SHOW: { value: Show; label: string; none: string }[] = [
+  { value: 'all', label: 'All', none: '' }, { value: 'free', label: 'Free days', none: 'Nobody has said they are free yet. You could be the first.' },
+  { value: 'reviews', label: 'Reviews', none: 'No reviews yet. Share a photo review of a place you know.' }, { value: 'albums', label: 'Albums', none: 'No albums yet. Share one from a day out.' },
+  { value: 'saves', label: 'Saves', none: 'No saved places yet.' }, { value: 'events', label: 'Open events', none: 'No events to join right now.' },
+];
+/** Stars for one place. An album of several places is an album, whatever was rated in it. */
+const isReview = (item: FriendActivity) => item.kind === 'post' && (!isMemory(item) || (!!item.rating && (item.stops?.length ?? 0) < 2));
+const kindOf = (item: FriendActivity): Show => item.kind === 'event' ? 'events' : item.kind !== 'post' ? 'saves' : isReview(item) ? 'reviews' : 'albums';
+/** A plan whose day has gone is old news. One with no day yet stays. */
+const stillOn = (item: FriendActivity) => item.kind !== 'event' || !item.event_date || item.event_date >= localDate();
+/** A short list under a button looks further back by itself, this many pages at most. */
+const LOOK_BACK = 5;
+
 /**
  * Friends: what they show, save, visit and plan, and my own memories that friends can see, newest first.
  * My memories (`mine`): every album I made or was added to.
  */
-export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications }: {
+export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [], aside }: {
   mine: boolean;
   userId: string;
   friends: FriendWithProfile[];
@@ -66,6 +85,10 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   openId: string | null; onOpen: (id: string | null) => void;
   onFriends: () => void; onPlan: PlanVenues;
   unreadCount?: number; onNotifications?: () => void;
+  /** Friends' free days, put in by when they were shared. */
+  free?: { id: string; at: string; card: ReactNode }[];
+  /** Something of my own, after the second card. */
+  aside?: ReactNode;
 }) {
   const KEY = mine ? 'discover:mine' : 'discover:feed';
   const fetchPage = mine ? fetchMyMemories : fetchDiscoverFeed;
@@ -100,13 +123,28 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const [kept, setKept] = useState<FriendActivity | null>(null);
   // A refresh starts the list again, so an older "Show more" must not add to it.
   const run = useRef(0);
+  const [show, setShow] = useState<Show>('all');
+  /** Pages fetched by themselves for the button chosen. */
+  const lookedBack = useRef(0);
+  /** News that came while they were reading further down: it waits, so the list never jumps. */
+  const [waiting, setWaiting] = useState<FriendActivity[] | null>(null);
+  const latest = useRef(items);
+  latest.current = items;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     const mine = ++run.current;
     setFailed(false);
     try {
       const rows = await fetchPage();
       if (mine !== run.current) return;
+      if (quiet && latest.current.length && window.scrollY > 400) {
+        const now = new Map(rows.map((r) => [r.item_id, r]));
+        const known = new Set(latest.current.map((i) => i.item_id));
+        setItems((old) => old.map((i) => now.get(i.item_id) ?? i));
+        if (rows.some((r) => !known.has(r.item_id))) setWaiting(rows);
+        return;
+      }
+      setWaiting(null);
       setItems(rows);
       setMore(rows.length === ACTIVITY_PAGE);
     } catch {
@@ -120,7 +158,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     void load();
     return () => { latestRun.current++; };
   }, [load, userId, friendIds, refresh]);
-  useRefreshOnReturn(() => void load());
+  useRefreshOnReturn(() => void load(true));
 
   const loadMore = async () => {
     const mine = run.current;
@@ -132,6 +170,17 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
       setMore(rows.length === ACTIVITY_PAGE);
     } catch { if (mine === run.current) setMoreFailed(true); } finally { setLoadingMore(false); }
   };
+
+  const listed = mine ? [] : groupFeed(withoutRepeats(items).filter((i) => stillOn(i) && (show === 'all' || kindOf(i) === show)));
+  const cards: { id: string; at: string; card: ReactNode }[] = [];
+  const looking = !mine && show !== 'all' && show !== 'free' && more && !moreFailed && listed.length < 5;
+  useEffect(() => {
+    if (!looking || loadingMore || lookedBack.current >= LOOK_BACK) return;
+    lookedBack.current++;
+    void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [looking, loadingMore, items.length, show]);
+  const choose = (next: Show) => { lookedBack.current = 0; setMoreFailed(false); setShow(next); };
 
   /** Changes what the list shows, and the memory on screen. */
   const everywhere = useCallback((next: (item: FriendActivity) => FriendActivity) => { setItems((now) => now.map(next)); setKept((now) => now && next(now)); }, [setItems]);
@@ -222,8 +271,9 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     return <>
       {who(item, `saved ${group.length} places`)}
       <ul className="mt-2 divide-y divide-border">{(all ? group : group.slice(0, 3)).map((g) => <li key={g.item_id} className="flex items-center gap-2 py-1">
-        <button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => setDetail(activityVenue(g))}>
-          <span className="look-heading block font-semibold">{g.name}</span><span className="block text-sm text-muted-foreground">{suburbOf(g.address)}</span>
+        <button type="button" className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setDetail(activityVenue(g))}>
+          <VenueThumb venueId={g.item_id} type={g.type} photoUrl={g.photo_url} checked canFetch={false} className="size-12" fallback={<PlaceIcon item={g} />} />
+          <span className="min-w-0"><span className="look-heading block font-semibold">{g.name}</span><span className="block text-sm text-muted-foreground">{suburbOf(g.address)}</span></span>
         </button>
         {g.is_mine
           ? <span className="grid size-11 shrink-0 place-items-center text-success" role="img" aria-label={`${g.name} is in your venues`}><Check size={18} aria-hidden /></span>
@@ -247,12 +297,23 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     </>;
   };
 
+  /** A photo review: pictures, stars, the place, and what they said. */
+  const review = (item: FriendActivity) => <>
+    {who(item, 'shared a review')}
+    <MemoryPictures item={item} onOpen={() => onOpen(item.item_id)} label={`Open the photos of ${item.name}`} />
+    <button type="button" className="mt-3 block min-h-11 w-full text-left" aria-label={item.name} onClick={() => setDetail(activityVenue(item))}>
+      <span className="look-heading block text-title">{item.name}</span><span className="flex items-center gap-1 text-small text-muted-foreground"><MapPin size={13} className="shrink-0" aria-hidden />{suburbOf(item.address)}</span></button>
+    <p className="mt-1 flex items-center gap-0.5 text-primary" role="img" aria-label={`Rated ${item.rating} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={20} fill={n <= item.rating! ? 'currentColor' : 'none'} aria-hidden />)}</p>
+    {item.body && <p className="mt-2 whitespace-pre-line">{item.body}</p>}
+    <div className="mt-3 grid grid-cols-2 gap-2">{keep(item)}</div>
+    {talk(item)}
+  </>;
+
   /** One save or visit: a small card, so memories stand out. */
   const small = (item: FriendActivity) => {
-    const category = categoryOf(item), Icon = CATEGORY_ICONS[category];
     return <>
         <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-3 text-left" aria-label={item.name} onClick={() => setDetail(activityVenue(item))}>
-          <VenueThumb venueId={item.item_id} type={item.type} photoUrl={item.photo_url} checked canFetch={false} fallback={<Icon size={24} className="text-info" />} />
+          <VenueThumb venueId={item.item_id} type={item.type} photoUrl={item.photo_url} checked canFetch={false} fallback={<PlaceIcon item={item} />} />
           <span className="min-w-0"><span className="block text-small"><strong>{item.display_name}</strong> {DID[item.kind]}</span>
             <span className="look-heading block font-semibold">{item.name}</span>
             <span className="block text-small text-muted-foreground"><span>{when(item)}</span>{' · '}{suburbOf(item.address)}{item.rating ? ` · ${item.rating}/5` : ''}</span></span>
@@ -286,6 +347,20 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     {talk(item)}
   </>;
 
+  if (!mine) {
+    for (const group of listed) {
+      const [item] = group;
+      cards.push({ id: item.item_id, at: item.happened_at, card: group.length > 1 ? several(group) : item.kind === 'event' ? event(item) : isMemory(item) ? (isReview(item) ? review(item) : memory(item)) : item.kind === 'post' ? place(item) : small(item) });
+    }
+    if (show === 'all' || show === 'free') for (const day of free) {
+      const older = cards.findIndex((c) => Date.parse(c.at) < Date.parse(day.at));
+      cards.splice(older < 0 ? cards.length : older, 0, day);
+    }
+  }
+  const nothing = mine ? items.length === 0 : cards.length === 0;
+  const asideHere = show === 'all' && aside;
+  const row = ({ id, card }: { id: string; card: ReactNode }) => <li key={id} className="adventure-card flow-box min-w-0 border border-border bg-card p-4 [overflow-wrap:anywhere]">{card}</li>;
+
   const found = items.find((i) => i.item_id === openId && isMemory(i));
   useEffect(() => { if (found) setKept(found); }, [found]);
   const onScreen = found ?? (kept?.item_id === openId ? kept : undefined);
@@ -302,10 +377,15 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   return (
     <div>
       {reported && <p role="status" className="mt-4 text-small text-muted-foreground">Thanks. We'll take a look.</p>}
-      {loading ? <QuokkaLoading label="Loading what friends are up to…" />
-        : failed && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
-        : items.length === 0 ? (
+      {!mine && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
+        className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
+      {waiting && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 min-h-11 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
+      {loading && nothing ? (mine ? <QuokkaLoading label="Loading your memories…" /> : <FeedSkeleton />)
+        : failed && nothing && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
+        : nothing && looking && lookedBack.current < LOOK_BACK ? <FeedSkeleton />
+        : nothing ? (
           mine ? <p className="mt-6 text-center text-small text-muted-foreground">Nothing here yet. Make your first memory above, and add the friends who were there.</p>
+          : show !== 'all' ? <p className="mt-6 text-center text-small text-muted-foreground">{SHOW.find((s) => s.value === show)!.none}</p>
           : <div className="reference-panel mt-6 p-6 text-center">
             <Users size={32} className="mx-auto mb-3 text-muted-foreground" aria-hidden />
             <p className="text-small text-muted-foreground">{hasFriends ? 'Nothing from your friends yet. Be the first: make a memory and show it to them.' : 'Good plans need good company. Add friends to see where they go.'}</p>
@@ -313,15 +393,12 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
           </div>
         ) : <>
           {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item))} onHold={isMemory(item) && (item.is_own || item.is_member) ? () => { setHoldError(''); setHolding(item); } : undefined} /></li>)}</ul>
-          : <ul className="listing-grid mt-5 items-start" aria-label="From your friends">{groupFeed(withoutRepeats(items)).map((group) => {
-            const [item] = group;
-            return <li key={item.item_id} className="adventure-card flow-box min-w-0 border border-border bg-card p-4 [overflow-wrap:anywhere]">
-              {group.length > 1 ? several(group) : item.kind === 'event' ? event(item) : isMemory(item) ? memory(item) : item.kind === 'post' ? place(item) : small(item)}
-            </li>;
-          })}</ul>}
-          {moreFailed && <p role="alert" className="mt-3 text-small text-destructive-text">Could not load more. Try again.</p>}
-          {more && <button type="button" className="btn-outline mt-4 w-full" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
+          : <><ul className="mt-4 grid gap-4" aria-label="From your friends">{cards.slice(0, asideHere ? 2 : undefined).map(row)}</ul>
+            {asideHere && cards.length > 2 && <><div className="my-6">{aside}</div><ul className="grid gap-4" aria-label="More from your friends">{cards.slice(2).map(row)}</ul></>}</>}
         </>}
+      {moreFailed && <p role="alert" className="mt-3 text-small text-destructive-text">Could not load more. Try again.</p>}
+      {more && <button type="button" className="btn-outline mt-4 w-full" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
+      {asideHere && (cards.length <= 2) && <div className="mt-6">{aside}</div>}
 
       {onScreen && <MemoryPage key={onScreen.item_id} item={onScreen} userId={userId} friends={friends} onBack={() => onOpen(null)} onPlace={openStop(onScreen)} onSave={(stop) => setSaving(stopVenue(onScreen, stop))}
         onChanged={async () => { const now = await fetchMemory(onScreen); change(now.item_id, () => now); }} onGone={() => { drop(onScreen); onOpen(null); }} onAddFriends={onFriends}

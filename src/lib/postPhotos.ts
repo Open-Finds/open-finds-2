@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { readyVideo } from './video';
+import { readCached, writeCached } from './cache';
 
 /** Photos and videos on friends' posts and memories: a private bucket, readable only by people who can see the post (20261222120000). */
 const BUCKET = 'post-photos';
@@ -63,16 +64,23 @@ export async function removePostPhotos(names: string[]): Promise<void> {
 }
 
 const HOUR = 3600;
-const links = new Map<string, { url: string; until: number }>();
+/** Kept on the phone with the rest of the last copy, so opening the app shows the same pictures without fetching them again. */
+const LINKS = 'post-photo-links';
+type Links = Record<string, { url: string; until: number }>;
 
 /** Links that work for an hour, in the same order; null for one that can't be shown. */
 export async function postPhotoLinks(names: string[]): Promise<(string | null)[]> {
-  const fresh = (name: string) => { const link = links.get(name); return link && link.until > Date.now() ? link.url : null; };
+  const now = Date.now();
+  let links: Links = readCached<Links>(LINKS) ?? {};
+  const fresh = (name: string) => { const link = links[name]; return link && link.until > now ? link.url : null; };
   const missing = names.filter((name) => !fresh(name));
   if (missing.length) {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(missing, HOUR);
     if (error) throw error;
-    data.forEach(({ signedUrl }, i) => { if (signedUrl) links.set(missing[i], { url: signedUrl, until: Date.now() + (HOUR - 300) * 1000 }); });
+    // Read again: another list may have added its own meanwhile. Links that ran out are dropped.
+    links = Object.fromEntries(Object.entries(readCached<Links>(LINKS) ?? {}).filter(([, link]) => link.until > now));
+    data.forEach(({ signedUrl }, i) => { if (signedUrl) links[missing[i]] = { url: signedUrl, until: now + (HOUR - 300) * 1000 }; });
+    writeCached(LINKS, links);
   }
   return names.map(fresh);
 }

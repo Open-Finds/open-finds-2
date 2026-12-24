@@ -77,6 +77,22 @@ export function hasCached(key: string): boolean {
   return store.has(key);
 }
 
+/** One kept value, outside a screen. Undefined when there is none. */
+export function readCached<T>(key: string): T | undefined {
+  load();
+  return store.get(key) as T | undefined;
+}
+export function writeCached(key: string, value: unknown) {
+  load();
+  store.set(key, value);
+  persist(key);
+}
+/** Whose copy this is. */
+export function cacheOwner(): string | null {
+  load();
+  return owner;
+}
+
 /** Writes are batched off the tap, so saving the copy never makes the screen stutter. */
 const pending = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
