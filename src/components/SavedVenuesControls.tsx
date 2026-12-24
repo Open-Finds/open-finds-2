@@ -11,6 +11,8 @@ import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VI
 import { AppSelect } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { VenueThumb } from './VenueThumb';
+import { VenueLabel, VenueMenu, VenuePhotoCard } from './VenuePhotoCard';
+import { shortPlace } from '../lib/shortPlace';
 import { ConfirmDialog } from './ConfirmDialog';
 export { ConfirmDialog };
 import { cn } from '../lib/utils';
@@ -469,35 +471,15 @@ function CategoryFallback({ venue, size }: { venue: SavedVenue; size: number }) 
   return <Icon size={size} className="text-info" aria-hidden />;
 }
 
-/** Suburb-ish: the address's second-last part ("12 King St, Newtown NSW 2042, Australia" → "Newtown NSW 2042"). */
-function shortPlace(address: string): string {
-  const parts = address.split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length >= 3) return parts[parts.length - 2];
-  return parts[parts.length - 1] ?? address;
-}
-
 type TileProps = {
   venue: SavedVenue;
   distance: string | null;
   onOpen: () => void;
   readOnly?: boolean;
-  /** Your own venues get a pencil and a bin (founder, 14 Dec); someone else's in a shared collection don't. */
+  /** Your own venues get a "⋯" with Edit and Remove (founder, 24 Dec); someone else's in a shared collection don't. */
   onEdit?: () => void;
   onRemove?: () => void;
 };
-
-/** Pencil (edit window) and bin (remove window), the same on every view that has room for them. */
-function VenueActions({ venue, onEdit, onRemove, floating = false }: { venue: SavedVenue; onEdit?: () => void; onRemove?: () => void; floating?: boolean }) {
-  if (!onEdit && !onRemove) return null;
-  const btn = cn('flex size-10 items-center justify-center rounded-full transition-colors',
-    floating ? 'border border-border bg-card/95 shadow-1' : 'hover:bg-muted');
-  return (
-    <span className={cn('flex shrink-0 items-center', floating ? 'absolute right-1.5 top-1.5 gap-1' : 'gap-0.5')}>
-      {onEdit && <button type="button" aria-label={`Edit ${venue.name}`} onClick={onEdit} className={cn(btn, 'text-info')}><Pencil size={17} aria-hidden /></button>}
-      {onRemove && <button type="button" aria-label={`Remove ${venue.name}`} onClick={onRemove} className={cn(btn, 'text-destructive-text')}><Trash2 size={17} aria-hidden /></button>}
-    </span>
-  );
-}
 
 export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }: TileProps) {
   const actions = !!(onEdit || onRemove);
@@ -507,13 +489,13 @@ export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
         <span className="min-w-0 flex-1">
-          <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>
-          <span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
+          <VenueLabel name={venue.name} />
+          <span className="mt-0.5 block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
         </span>
         {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
         {!actions && <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />}
       </button>
-      <VenueActions venue={venue} onEdit={onEdit} onRemove={onRemove} />
+      <VenueMenu venue={venue} onEdit={onEdit} onRemove={onRemove} className="text-muted-foreground transition-colors hover:bg-muted" />
     </li>
   );
 }
@@ -527,23 +509,19 @@ export function VenueSelectItem({ venue, distance, view, canFetch, selected, onT
 }) {
   const thumb = (className: string, size: number) => <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
     canFetch={canFetch && view !== 'list'} className={className} fallback={<CategoryFallback venue={venue} size={size} />} />;
-  const name = <span className="look-heading block truncate text-body font-medium text-foreground">{venue.name}</span>;
   return (
     <li className="min-w-0">
       <label className={cn('relative block cursor-pointer overflow-hidden',
-        view === 'photo' ? 'aspect-square rounded-sm bg-muted' : view === 'list' ? '' : 'rounded-lg border border-border bg-card')}>
+        view === 'photo' ? 'aspect-square rounded-sm bg-muted' : view === 'list' ? '' : 'photo-card-choice')}>
         <input type="checkbox" checked={selected} onChange={onToggle} aria-label={venue.name} className="peer sr-only" />
         {view === 'photo' ? <>
           {thumb('size-full rounded-none', 24)}
           <span className="absolute inset-x-0 bottom-0 truncate bg-card/90 px-1 py-0.5 text-center text-xs text-foreground">{venue.name}</span>
         </> : view === 'list' ? <span className="flex min-w-0 items-center gap-3 px-3 py-2.5">
           {thumb('size-12 rounded-md', 20)}
-          <span className="min-w-0 flex-1">{name}<span className="block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span></span>
+          <span className="min-w-0 flex-1"><VenueLabel name={venue.name} /><span className="mt-0.5 block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span></span>
           {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
-        </span> : <>
-          {thumb('aspect-[4/3] h-auto w-full rounded-none', 32)}
-          <span className="block min-w-0 p-2.5">{name}<span className="block truncate text-small tabular-nums text-muted-foreground">{distance ?? shortPlace(venue.address)}</span></span>
-        </>}
+        </span> : <VenuePhotoCard venue={venue} small={view === 'grid'} canFetch={canFetch} distance={distance} hideLink />}
         <span aria-hidden className={cn('pointer-events-none absolute inset-0 rounded-[inherit] border-[3px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring',
           selected ? 'border-ai bg-ai/20' : 'border-transparent')} />
       </label>
@@ -552,21 +530,7 @@ export function VenueSelectItem({ venue, distance, view, canFetch, selected, onT
 }
 
 export function VenueTile({ venue, distance, onOpen, readOnly, onEdit, onRemove }: TileProps) {
-  return (
-    <div className="relative min-w-0">
-      <button type="button" onClick={onOpen} className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card text-left transition-colors hover:border-input">
-        <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
-          className="aspect-[4/3] h-auto w-full rounded-none" fallback={<CategoryFallback venue={venue} size={32} />} />
-        <span className="min-w-0 p-2.5">
-          <span className="look-heading block truncate text-small font-medium text-foreground">{venue.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {distance ? <span className="tabular-nums">{distance}</span> : shortPlace(venue.address)}
-          </span>
-        </span>
-      </button>
-      <VenueActions venue={venue} onEdit={onEdit} onRemove={onRemove} floating />
-    </div>
-  );
+  return <VenuePhotoCard small venue={venue} distance={distance} canFetch={!readOnly} onOpen={onOpen} onEdit={onEdit} onRemove={onRemove} />;
 }
 
 export function VenuePhoto({ venue, distance, onOpen, readOnly }: TileProps) {
