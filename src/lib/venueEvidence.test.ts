@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  addressFromText, areaFromLocationTag, captionHandles, fillAddressEvidence, handleMatchesName, isWrittenAddress, profileBio,
-} from './venueEvidence';
+  addressFromText, areaFromLocationTag, captionHandles, fillAddressEvidence, handleMatchesName, isWrittenAddress, profileBio, isBareStreet, tagIsOnlyArea } from './venueEvidence';
 
 describe('area from a location tag', () => {
   it('uses a suburb or city tag', () => {
@@ -82,5 +81,22 @@ describe('filling in addresses with free evidence', () => {
     });
     expect(fetchBio).toHaveBeenCalledTimes(2);
     expect(items.every((item) => item.address === base.area)).toBe(true);
+  });
+});
+
+describe('a street or a suburb is not a venue', () => {
+  it('spots a venue that is only the street it stands on', () => {
+    expect(isBareStreet('Whitcroft Place', 'Whitcroft Pl, Oxley Park NSW 2760')).toBe(true);
+    expect(isBareStreet('68 Erskine Street', '68 Erskine St, Sydney NSW 2000')).toBe(true);
+    for (const [name, address] of [['Mix Mex', 'Whitcroft Pl, Oxley Park NSW 2760'], ['George Street', '300 George St, Sydney NSW 2000'],
+      ['Darling Square', 'Darling Square, Haymarket NSW 2000'], ['The Grounds of Alexandria', '7a/2 Huntley St, Alexandria NSW 2015'], ['Lane', 'Lane, Sydney'], ['', '']]) {
+      expect(isBareStreet(name, address)).toBe(false);
+    }
+  });
+
+  it('knows a tag that is only a suburb from a tagged venue', () => {
+    expect(tagIsOnlyArea({ name: 'Oxley Park', address: 'Whitcroft Pl, Oxley Park NSW 2760澳大利亚', kind: 'Park' })).toBe(true);
+    expect(tagIsOnlyArea({ name: 'Chatswood', address: 'New South Wales, Australia', kind: 'Other Places' })).toBe(true);
+    expect(tagIsOnlyArea({ name: 'Ocean Royale', address: 'Auburn NSW', kind: 'Restaurant' })).toBe(false);
   });
 });
