@@ -12,6 +12,8 @@ export const nativeShare = registerPlugin<{
   getImages(options: { id: string }): Promise<{ images: string[] }>;
   /** The public page of one Instagram profile, read by the phone (Instagram refuses our server). Rejects when it gets none. */
   readInstagramProfile(options: { handle: string }): Promise<{ html: string }>;
+  /** The public page of one TikTok post, read by the phone (TikTok sometimes refuses our server). Rejects when it gets none. */
+  readTikTokPost(options: { handle: string; kind: string; id: string }): Promise<{ html: string }>;
   remember(options: { id: string; value: string }): Promise<void>;
   dismiss(options: { id: string }): Promise<void>;
   openPlan(options: { id: string; value: string }): Promise<void>;

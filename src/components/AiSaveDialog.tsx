@@ -10,7 +10,8 @@ import { addVenueToCollection, signOut, updateSavedVenue, type SavedVenue } from
 import { NO_CAPTION_MESSAGE, UserFacingError } from '../lib/openai';
 import { codeForMessage, PROVIDER_CODES, withCode, type AiSaveErrorCode } from '../lib/aiSaveErrors';
 import { ProviderUnavailableError, waitText } from '../lib/providerErrors';
-import { hasStreetNumber, searchGooglePlaces } from '../lib/apiKeys';
+import { hasStreetNumber, isGoogleMapsLink, searchGooglePlaces } from '../lib/apiKeys';
+import { isBareStreet } from '../lib/venueEvidence';
 import { quietLocation } from '../lib/geolocation';
 import { readProgress, writeProgress } from '../lib/progressStore';
 import { fallbackImage } from '../lib/publicRecommendation.js';
@@ -70,10 +71,18 @@ function unverifiedNote(venue: { address: string }): string {
 /** Shown on a venue Google found that the post itself never names: the AI found it somewhere else, so it may be the wrong place. */
 const notMentionedLine = "Not mentioned in the post. Check it's the right place before saving.";
 
-function NotMentionedNote() {
-  return <p className="flex items-start gap-1 text-xs text-warning">
-    <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
-  </p>;
+/** Shown when what was found is only a street (see isBareStreet): the venue on it still needs its name. */
+const bareStreetLine = "This looks like a street, not a venue. Tap Edit to add the venue's name.";
+
+/** What to check before saving a venue AI Save found, if anything. Such a venue never starts ticked. */
+function venueWarning(venue: { name: string; address: string }, mentioned: boolean | undefined): string | undefined {
+  return isBareStreet(venue.name, venue.address) ? bareStreetLine : mentioned === false ? notMentionedLine : undefined;
+}
+
+function WarningNote({ text }: { text: string }) {
+  return <span className="flex items-start gap-1 text-xs text-warning">
+    <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{text}</span>
+  </span>;
 }
 
 export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, compact = false, initialProgress, onProgress, onSaved, onBackground, onReady, onWorking, closeRequest = 0, stored }: {
@@ -307,7 +316,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
       setKnown(!!result.known);
       setKnownHow({ from: result.knownFrom ?? 'account', unsure: !!result.unsure });
       // Venues Google confirmed, and that the post itself names, start ticked; the rest are the user's choice.
-      setTicked(new Set((result.rows ?? []).flatMap((row, index) => row.verified && row.mentioned !== false && row.venue.address.trim() ? [index] : [])));
+      setTicked(new Set((result.rows ?? []).flatMap((row, index) => row.verified && !venueWarning(row.venue, row.mentioned) && row.venue.address.trim() ? [index] : [])));
       setVenue(result.venue);
       setCandidates(result.candidates);
       setPickedPlaces([]);
@@ -879,6 +888,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   /** The venue Quick Share sends: one of the list, or the only one. */
   const shareVenue = sharingRow !== undefined ? rows?.[sharingRow]?.venue : venue;
   /** Ticked and not saved yet. */
+  // A Google Maps link is the place the user chose, street or not.
+  const singleWarning = venue && (isGoogleMapsLink(link) ? undefined : venueWarning(venue, venue.mentioned));
   const toSave = [...ticked].filter(index => !savedRows[index]).length;
   /** The venue being searched for by name, shown in place of the "unsure" line, under the cards. */
   const searchingRow = editingRow !== undefined && rows?.[editingRow] && !hasCard(rows[editingRow], editingRow) ? editingRow : undefined;
@@ -956,6 +967,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             const on = ticked.has(index) || !!done;
             const hasAddress = !!row.venue.address.trim();
             // The whole card is the tap target: the button's `after` layer covers it, and the card's other actions sit above that layer.
+            const warning = venueWarning(row.venue, row.mentioned);
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
             // The overlay stays fast: an unchecked address can be saved as it is. Edit and Create Plan are on every venue
             // (founder, 17 Dec 2026); a plan needs an address.
@@ -976,9 +988,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
                 </span>
               </button>
               <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
-                {!done && row.mentioned === false ? <span className="flex items-start gap-1 text-xs text-warning">
-                  <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" /><span>{notMentionedLine}</span>
-                </span> : <span className="block text-xs text-muted-foreground">{done ? (sharedRows.has(index) ? 'Saved and shared' : 'Saved to My Venues')
+                {!done && warning ? <WarningNote text={warning} /> : <span className="block text-xs text-muted-foreground">{done ? (sharedRows.has(index) ? 'Saved and shared' : 'Saved to My Venues')
                   : row.verified ? 'Confirmed on Google Maps'
                   : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}</span>}
               </AiSaveFeedback>
@@ -1115,7 +1125,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           <AiSaveFeedback venueName={venue.name} value={ratings[0]} onRate={value => rate(0, venue, value)}>
             <p className="flex items-start gap-1 text-sm">{!isVerified(venue) && <UnconfirmedAddressMark />}<span>{venue.address}</span></p>
             {!isVerified(venue) && <p className="text-xs text-muted-foreground">{unverifiedNote(venue)}</p>}
-            {venue.mentioned === false && <NotMentionedNote />}
+            {singleWarning && <WarningNote text={singleWarning} />}
           </AiSaveFeedback>
         </div>
         {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
