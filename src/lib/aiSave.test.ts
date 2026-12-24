@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { guestSave, identifySharedVenue, keepEveryVenue, regionOnly, searchableName, startPointFrom, publishVenue, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
+import { guestSave, identifySharedVenue, keepEveryVenue, regionOnly, searchableName, startPointFrom, publishVenue, sharedPageLink, readGuestSave, saveSharedVenue, sendRecommendation, sendRecommendationLink, sendRecommendationMessage, sourceUrl } from './aiSave';
 import { ProviderUnavailableError } from './providerErrors';
 
 const mocks = vi.hoisted(() => ({
@@ -1149,6 +1149,13 @@ describe('Quick Share sends the one shared page of a Google-confirmed venue', ()
     expect(send.mock.calls[0][0]).toMatch(/\/save-verified-venue$/);
     // Never as venueToken: a server without this option would save the venue.
     expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ shareToken: 'stamp', category: 'food' });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('Quick Find gets the same page, or nothing at all, never a separate link', async () => {
+    await expect(sharedPageLink({ ...venue, venueToken: 'stamp' })).resolves.toBe(page);
+    mocks.openShared.mockResolvedValue(null);
+    await expect(sharedPageLink({ ...venue, venueToken: 'stamp' })).resolves.toBeNull();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

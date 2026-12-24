@@ -33,6 +33,9 @@ async function photoMapsKey(): Promise<string> {
  */
 const RATE_LIMIT = 200;
 const RATE_WINDOW_SECONDS = 60 * 60;
+/** Quick Find photos per person per day (founder, 24 Dec 2026): swiping makes them quick to use up. */
+const QUICK_FIND_DAILY_LIMIT = 60;
+const DAY_SECONDS = 24 * 60 * 60;
 
 /**
  * The Google place a save is linked to (AI Save's confirmed saves), or null.
@@ -50,13 +53,23 @@ async function linkedPlaceId(db: ReturnType<typeof serviceClient>, savedVenueId:
   }
 }
 
+type PlacePhoto = { name: string; authorAttributions?: { displayName?: unknown; uri?: unknown }[] };
+
+/** Who took the photo: Google requires their name wherever it is shown. A link is passed on only when it is Google's own. */
+function photoCredit(photo: PlacePhoto): { name: string; uri: string | null } | null {
+  const author = Array.isArray(photo.authorAttributions) ? photo.authorAttributions[0] : undefined;
+  if (typeof author?.displayName !== "string" || !author.displayName.trim()) return null;
+  const uri = typeof author.uri === "string" ? author.uri.replace(/^\/\//, "https://") : "";
+  return { name: author.displayName.trim().slice(0, 100), uri: /^https:\/\/(?:www\.|maps\.)?google\.com\//.test(uri) ? uri : null };
+}
+
 /**
  * The first photo of a known place. Asking Place Details for `photos` alone is
  * in Google's free "IDs Only" tier, so no search is paid for. Photo names expire
  * and may not be kept, so one is read fresh each time and used straight away.
  * `undefined` means the place could not be read (for example an outdated id).
  */
-async function photoNameForPlace(placeId: string, apiKey: string): Promise<string | null | undefined> {
+async function photoForPlace(placeId: string, apiKey: string): Promise<PlacePhoto | null | undefined> {
   const details = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
     headers: { "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": "photos" },
   });
@@ -64,7 +77,13 @@ async function photoNameForPlace(placeId: string, apiKey: string): Promise<strin
     console.warn("[venue-photo] place details failed", details.status);
     return undefined;
   }
-  return ((await details.json())?.photos?.[0]?.name as string | undefined) ?? null;
+  const photo = (await details.json())?.photos?.[0] as PlacePhoto | undefined;
+  return photo?.name ? photo : null;
+}
+
+async function photoNameForPlace(placeId: string, apiKey: string): Promise<string | null | undefined> {
+  const photo = await photoForPlace(placeId, apiKey);
+  return photo && photo.name;
 }
 
 async function photoNameFromSearch(name: string, address: string, apiKey: string): Promise<string | null> {
@@ -150,20 +169,30 @@ async function sharePhoto(req: Request, userId: string, id: string, venueToken: 
  * Only a signed, unexpired place issued to this caller is looked up, so this cannot fetch photos for
  * arbitrary place ids. Place Details for `photos` is in Google's free tier; the photo itself is paid,
  * so it shares the hourly cap. Nothing is stored: no database access, no service role.
+ *
+ * `quickFind`: the app says this is for a Quick Find card, which also has a daily limit. AI Save's few photos use the
+ * same lookup and must not run out because someone swiped a lot, so they don't count. The hourly cap covers every call.
  */
-async function placePhoto(req: Request, userId: string, venueToken: unknown): Promise<Response> {
+async function placePhoto(req: Request, userId: string, venueToken: unknown, quickFind: boolean): Promise<Response> {
   const place = await verifyVenueToken(venueToken, userId);
   if (!place) return json(req, { error: "Not found" }, 404);
   const limit = await consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS);
   if (!limit.allowed) return json(req, { url: null }, 429, { "Retry-After": String(limit.retryAfter) });
+  if (quickFind) {
+    // A cost limit, so it fails closed: the card shows its category icon instead.
+    const daily = await consumeRateLimit("quick-find-photo", userId, QUICK_FIND_DAILY_LIMIT, DAY_SECONDS, { failClosed: true });
+    if (!daily.allowed) return json(req, { url: null }, 429, { "Retry-After": String(daily.retryAfter) });
+  }
   const apiKey = await photoMapsKey();
-  const photoName = await photoNameForPlace(place.google_place_id, apiKey);
-  if (!photoName) return json(req, { url: null });
-  const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=800&skipHttpRedirect=true`, {
+  const photo = await photoForPlace(place.google_place_id, apiKey);
+  if (!photo) return json(req, { url: null });
+  const media = await fetch(`https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=800&skipHttpRedirect=true`, {
     headers: { "X-Goog-Api-Key": apiKey },
   });
   if (!media.ok) return json(req, { url: null });
-  return json(req, { url: ((await media.json())?.photoUri as string | undefined) ?? null });
+  const url = ((await media.json())?.photoUri as string | undefined) ?? null;
+  const credit = url ? photoCredit(photo) : null;
+  return json(req, { url, ...(credit ? { credit } : {}) });
 }
 
 Deno.serve(async (req: Request) => {
@@ -175,9 +204,9 @@ Deno.serve(async (req: Request) => {
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { venue_id, refresh, recommendation_id, venue_token } = await req.json().catch(() => ({}));
+    const { venue_id, refresh, recommendation_id, venue_token, quick_find } = await req.json().catch(() => ({}));
     if (typeof recommendation_id === "string") return await sharePhoto(req, auth.user.id, recommendation_id, venue_token);
-    if (typeof venue_id !== "string" && typeof venue_token === "string") return await placePhoto(req, auth.user.id, venue_token);
+    if (typeof venue_id !== "string" && typeof venue_token === "string") return await placePhoto(req, auth.user.id, venue_token, quick_find === true);
     if (typeof venue_id !== "string") return json(req, { error: "venue_id is required" }, 400);
 
     const db = serviceClient();

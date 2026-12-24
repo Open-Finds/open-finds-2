@@ -25,7 +25,7 @@ export const DID_YOU_KNOW = [
   'tap the page you are on to go back to its start',
   'give an event its own colour in Calendar',
   'tap the month name in Calendar to see the whole month',
-  'use Quick Find for one saved spot and one new place nearby',
+  'find a new place nearby to save with Quick Find',
   "save or plan a place straight from a friend's post",
   "ask to join a friend's public plan",
   'let friends add their own photos to your album',

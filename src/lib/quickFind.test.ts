@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { distanceLabel, freshFirst, nearbySaves, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, recentlySeen, roughOrigin, savedNature, savedPicks, SEEN_LIMIT } from './quickFind';
+import { cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, recentlySeen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
+import { tagSuggestions } from './taxonomy';
 import type { SavedVenue } from './supabase';
 
 const here = { lat: -33.87, lon: 151.21 };
@@ -9,16 +10,6 @@ const venue = (id: string, type: string, lat: number | null, lon: number | null,
 });
 
 describe('Quick Find', () => {
-  it('shows saved places from the chosen category only, nearest first, unplaced last', () => {
-    const saved = [venue('far', 'food', -33.95, 151.21), venue('none', 'food', null, null), venue('near', 'food', -33.871, 151.21), venue('bar', 'bar', -33.87, 151.21)];
-    expect(savedPicks(saved, 'food', here).map((v) => v.id)).toEqual(['near', 'far', 'none']);
-  });
-
-  it('keeps saved order when location is off', () => {
-    const saved = [venue('a', 'food', -33.95, 151.21), venue('b', 'food', -33.871, 151.21)];
-    expect(savedPicks(saved, 'food', null).map((v) => v.id)).toEqual(['a', 'b']);
-  });
-
   it('never offers a Google place the user already saved, and sorts the rest nearest first', () => {
     const saved = [venue('1', 'food', null, null)];
     const found = [
@@ -41,12 +32,6 @@ describe('Quick Find', () => {
     expect(is('Lane Cove National Park picnic area')).toEqual([0, 0]);
   });
 
-  it('puts clear nature matches first, keeps unclear saves, and leaves the other kind out', () => {
-    const named = (name: string) => ({ ...venue(name, 'activity', null, null, ['category:outdoors']), name });
-    const groups = savedNature([named('Bondi'), named('Hyde Park'), named('Spit Bridge Walk')], 'walks');
-    expect(groups.flat().map((v) => v.name)).toEqual(['Spit Bridge Walk', 'Bondi']);
-  });
-
   it("keeps Google's order for walks, with plain parks last rather than dropped", () => {
     const found = [
       { name: 'Corner Park', address: 'a', lat: -33.87, lon: 151.21 },
@@ -66,17 +51,6 @@ describe('Quick Find', () => {
 
   it('sends Google only a rough position', () => {
     expect(roughOrigin({ lat: -33.868712, lon: 151.209291 })).toEqual({ lat: -33.87, lon: 151.21 });
-  });
-
-  it('with nothing saved in the searched suburb, shows the closest saved place nearby, never a far one first', () => {
-    const liverpoolNsw = { lat: -33.92, lon: 150.92 };
-    const saved = [
-      venue('birmingham', 'food', 52.48, -1.9),
-      venue('bankstown', 'food', -33.917, 151.035),
-      venue('cabramatta', 'food', -33.894, 150.936),
-      venue('no-position', 'food', null, null),
-    ];
-    expect(savedPicks(saved, 'food', liverpoolNsw).map((v) => v.id)).toEqual(['cabramatta', 'bankstown', 'birmingham', 'no-position']);
   });
 
   it('rotates through the last 200 places shown, with no time limit (regression: Collingwood Hotel three times)', () => {
@@ -126,5 +100,57 @@ describe('Quick Find', () => {
     expect(shortPlace('Liverpool NSW 2170, Australia')).toBe('Liverpool');
     expect(shortPlace('Newtown NSW 2042')).toBe('Newtown');
     expect(shortPlace('Anfield Rd, Liverpool L4 0TH, UK')).toBe('Anfield Rd');
+  });
+
+  const near = { name: 'Near Cafe', address: 'n', lat: -33.871, lon: 151.21, venueToken: 'old-n' };
+  const far = { name: 'Far Cafe', address: 'f', lat: -33.95, lon: 151.21, venueToken: 'old-f' };
+  const deck = (over: Partial<Deck> = {}): Deck => ({ view: { kind: 'category', id: 'cafe', nature: 'walks' }, coord: here, places: [far, near], seen: new Map(), decided: [], fetchedAt: 0, ...over });
+
+  it('keeps one steady order of cards, without the ones already decided or saved', () => {
+    const names = (d: Deck, saved: SavedVenue[] = []) => deckCards(d, saved).map((p) => p.name);
+    expect(names(deck())).toEqual(['Near Cafe', 'Far Cafe']);
+    expect(names(deck({ decided: [{ id: 1, key: placeKey(near), action: 'skip', visit: 1 }] }))).toEqual(['Far Cafe']);
+    expect(names(deck(), [{ ...venue('x', 'food', null, null), name: 'near cafe' }])).toEqual(['Far Cafe']);
+    // A tag keeps Google's best match first; a place asked for by name is shown even when it is already saved.
+    expect(names(deck({ view: { kind: 'tag', tag: 'specialty:matcha' } }))).toEqual(['Far Cafe', 'Near Cafe']);
+    expect(names(deck({ view: { kind: 'name', text: 'Near Cafe' } }), [{ ...venue('x', 'food', null, null), name: 'near cafe' }])).toEqual(['Far Cafe', 'Near Cafe']);
+  });
+
+  it('new stamps never add, drop or reorder cards', () => {
+    expect(restamp([far, near], [{ ...near, venueToken: 'new-n' }, { ...near, name: 'Someone New' }]).map((p) => [p.name, p.venueToken]))
+      .toEqual([['Far Cafe', 'old-f'], ['Near Cafe', 'new-n']]);
+  });
+
+  it('Undo may delete only a save that is certainly its own', () => {
+    const at = Date.parse('2026-12-24T10:00:00Z');
+    const row = (created_at: string) => ({ id: 'r', created_at });
+    expect(madeBySave(row('2026-12-24T10:00:01Z'), new Set(), at)).toBe(true);
+    expect(madeBySave(row('2026-12-24T10:00:01Z'), new Set(['r']), at)).toBe(false);
+    expect(madeBySave(row('2026-12-01T10:00:00Z'), new Set(), at)).toBe(false);
+    expect(madeBySave(row('2026-12-24T10:00:01Z'), null, at)).toBe(false);
+    expect(madeBySave(row(''), new Set(), at)).toBe(false);
+  });
+
+  it('asks Google in plain words for a tag, and shares one set of cards within about 1 km', () => {
+    expect(viewSearch({ kind: 'tag', tag: 'cuisine:middle_eastern' }).query).toBe('middle eastern restaurant');
+    expect(viewSearch({ kind: 'tag', tag: 'specialty:ice_cream' }).query).toBe('ice cream');
+    const cafe = deck().view;
+    expect(deckKey(cafe, here)).toBe(deckKey(cafe, { lat: here.lat + 0.001, lon: here.lon }));
+    expect(deckKey(cafe, here)).not.toBe(deckKey(cafe, { lat: here.lat + 0.1, lon: here.lon }));
+  });
+
+  it('saves a tag result under the finer category only when Google agrees', () => {
+    const matcha = { kind: 'tag', tag: 'specialty:matcha' } as const;
+    expect(cardCategory(matcha, { type: 'food' })).toBe('cafe');
+    expect(cardCategory(matcha, { type: 'bar' })).toBe('bar');
+    expect(cardCategory({ kind: 'tag', tag: 'attribute:hike' }, { type: 'activity' })).toBe('outdoors');
+    expect(cardCategory({ kind: 'name', text: 'x' }, { type: null })).toBe('activity');
+  });
+
+  it('suggests known tags as you type, the exact one first', () => {
+    expect(tagSuggestions('mat')).toEqual(['specialty:matcha']);
+    expect(tagSuggestions('walk')[0]).toBe('attribute:walk');
+    expect(tagSuggestions('m')).toEqual([]);
+    expect(tagSuggestions('newtown')).toEqual([]);
   });
 });
