@@ -447,17 +447,27 @@ export async function suggestAddresses(
  */
 const photoQueue: (() => void)[] = [];
 let photoRunning = 0;
-/** Quick Find: a photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
+/** A Google photo and who took it: their name must be shown with it. */
+export type PlacePhoto = { url: string; credit: { name: string; uri: string | null } | null };
+/** A photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
 export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
+  return (await placePhoto({ venue_token: venueToken }))?.url ?? null;
+}
+/** The same for a Quick Find card, with its credit. These also have a daily limit; past it there is no photo. */
+export async function fetchQuickFindPhoto(venueToken: string): Promise<PlacePhoto | null> {
+  return placePhoto({ venue_token: venueToken, quick_find: true });
+}
+async function placePhoto(what: { venue_token: string; quick_find?: true }): Promise<PlacePhoto | null> {
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
-      body: JSON.stringify({ venue_token: venueToken }),
+      body: JSON.stringify(what),
     });
     if (!res.ok) return null;
-    const url = (await res.json())?.url;
-    return typeof url === 'string' && url.startsWith('https://') ? url : null;
+    const { url, credit } = (await res.json()) ?? {};
+    if (typeof url !== 'string' || !url.startsWith('https://')) return null;
+    return { url, credit: typeof credit?.name === 'string' ? { name: credit.name, uri: typeof credit.uri === 'string' && credit.uri.startsWith('https://') ? credit.uri : null } : null };
   } catch {
     return null;
   }

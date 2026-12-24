@@ -2,11 +2,11 @@ import type { GooglePlaceChoice } from './apiKeys';
 import type { SavedVenue } from './supabase';
 import { distanceKm, savedCandidate, venueKey, type PlannerVenue } from './planner';
 import { Coffee, Compass, IceCream, Mountain, Music2, TreePine, Utensils, Wine, type LucideIcon } from 'lucide-react';
-import { CATEGORY_LABELS, categoryOf, categoryStorage, type Category } from './taxonomy';
+import { CATEGORY_LABELS, categoryOf, categoryStorage, tagLabel, type Category } from './taxonomy';
 import type { SharedVenue } from './aiSave';
 import type { Coord } from './geolocation';
 
-/** Quick Find: pick one category, see one saved place and one new Google place side by side. */
+/** Quick Find: new places from Google near you, one card at a time, to save or skip (founder, 24 Dec 2026). */
 
 // The planner's seven categories and icons (founder, 4 Dec: they fit the theme better than emoji).
 export const QUICK_CATEGORIES: { id: Category; label: string; Icon: LucideIcon; search: string }[] = [
@@ -24,9 +24,9 @@ export const QUICK_CATEGORIES: { id: Category; label: string; Icon: LucideIcon; 
  * ("park" alone only ever found the nearest local park).
  */
 export type NatureKind = 'walks' | 'parks';
-export const NATURE_KINDS: { id: NatureKind; label: string; empty: string; Icon: LucideIcon; search: string }[] = [
-  { id: 'walks', label: 'Walks and lookouts', empty: 'walks or lookouts', Icon: Mountain, search: 'hiking trails, walking tracks and scenic lookouts' },
-  { id: 'parks', label: 'Parks and picnics', empty: 'parks or picnic spots', Icon: TreePine, search: 'family parks, playgrounds and picnic areas' },
+export const NATURE_KINDS: { id: NatureKind; label: string; Icon: LucideIcon; search: string }[] = [
+  { id: 'walks', label: 'Walks and lookouts', Icon: Mountain, search: 'hiking trails, walking tracks and scenic lookouts' },
+  { id: 'parks', label: 'Parks and picnics', Icon: TreePine, search: 'family parks, playgrounds and picnic areas' },
 ];
 const WALK_WORDS = /\b(?:hik(?:e|es|ing)|(?:bush)?walk(?:s|ing)?|walkway|trails?|tracks?|trek|look ?outs?|viewpoint|waterfalls?|falls|summit|gorge|canyon|national park|state park)\b/;
 const PARK_WORDS = /\b(?:parks?|parklands?|picnics?|playgrounds?|gardens?|botanic(?:al)?)\b/;
@@ -38,10 +38,6 @@ export function natureMatch(place: { name: string; tags?: string[] | null }, kin
   const park = PARK_WORDS.test(text.replace(/\b(?:national|state) parks?\b/g, ' '));
   if (!walk && !park) return 1;
   return (kind === 'walks' ? walk : park) ? 0 : 2;
-}
-/** Saved nature spots for one kind: clear matches first, then the ones that don't say; the other kind is left out. */
-export function savedNature(list: SavedVenue[], kind: NatureKind): SavedVenue[][] {
-  return [0, 1].map((level) => list.filter((v) => natureMatch(v, kind) === level));
 }
 /** Google's answers for one kind: any that are plainly the other kind go last, never dropped. */
 export function googleNature(list: GooglePlaceChoice[], kind: NatureKind): GooglePlaceChoice[][] {
@@ -62,11 +58,6 @@ function byDistance<T extends { lat: number | null; lon: number | null }>(items:
   return items.map((item, i) => ({ item, i, km: kmFrom(origin, item) }))
     .sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity) || a.i - b.i)
     .map(({ item }) => item);
-}
-
-/** The user's saved places in this category, nearest first. */
-export function savedPicks(saved: SavedVenue[], category: Category, origin: Coord | null): SavedVenue[] {
-  return byDistance(saved.filter((v) => categoryOf(v) === category), origin);
 }
 
 /** Google's places, minus any the user has already saved, nearest first (or in Google's own order: a good walk is worth the drive). */
@@ -100,7 +91,7 @@ export function toSave(place: GooglePlaceChoice, category: Category): { venue: S
   return { venue: { name: place.name, address: place.address, type, link, lat: place.lat, lon: place.lon, tags, venueToken: place.venueToken }, link };
 }
 
-/** A Google place in the shape the venue page takes (not saved: no owner). Share sends its Google Maps link. */
+/** A Google place in the shape the venue page takes (not saved: no owner). `shareUrl`: its Google Maps link, for when it has no shared page. */
 export function googleVenuePage(place: GooglePlaceChoice, category: Category, photoUrl: string | null): { venue: SavedVenue; shareUrl: string } {
   const { venue, link } = toSave(place, category);
   return {
@@ -181,4 +172,72 @@ export function distanceLabel(km: number | null): string | null {
 export function roughOrigin(origin: Coord): Coord {
   const round = (n: number) => Math.round(n * 100) / 100;
   return { lat: round(origin.lat), lon: round(origin.lon) };
+}
+
+/** What the cards show: a category, a tag someone searched, or a place looked up by name. */
+export type QuickView =
+  | { kind: 'category'; id: Category; nature: NatureKind }
+  | { kind: 'tag'; tag: string }
+  | { kind: 'name'; text: string };
+
+/** The words sent to Google for a view, and how many places to ask for. */
+export function viewSearch(view: QuickView): { query: string; limit: number } {
+  if (view.kind === 'name') return { query: view.text, limit: 5 };
+  if (view.kind === 'tag') {
+    const [family, words] = view.tag.split(':');
+    const text = words.replace(/_/g, ' ');
+    return { query: family === 'cuisine' ? `${text} restaurant` : text, limit: 20 };
+  }
+  if (view.id === 'outdoors') return { query: NATURE_KINDS.find((k) => k.id === view.nature)!.search, limit: 20 };
+  return { query: QUICK_CATEGORIES.find((c) => c.id === view.id)!.search, limit: 20 };
+}
+/** The same words near the same rough place are the same set of cards. */
+export function deckKey(view: QuickView, origin: Coord): string {
+  const { query, limit } = viewSearch(view);
+  const { lat, lon } = roughOrigin(origin);
+  return `${query.toLowerCase()}|${limit}|${lat},${lon}`;
+}
+export function viewTitle(view: QuickView): string {
+  if (view.kind === 'name') return `\u201c${view.text}\u201d`;
+  return view.kind === 'tag' ? tagLabel(view.tag) : CATEGORY_LABELS[view.id];
+}
+
+const TAG_CATEGORIES: Record<string, Category> = {
+  matcha: 'cafe', coffee: 'cafe', brunch: 'cafe', bakery: 'cafe', gelato: 'dessert', ice_cream: 'dessert', cocktails: 'bar', craft_beer: 'bar',
+  hike: 'outdoors', walk: 'outdoors', loop_track: 'outdoors', lookout: 'outdoors', waterfall: 'outdoors', beach: 'outdoors',
+  picnic: 'outdoors', coastal_walk: 'outdoors', camping: 'outdoors',
+};
+/** The category a card is saved under: the one tapped, else Google's type, made finer by the tag when the two agree. */
+export function cardCategory(view: QuickView, place: Pick<GooglePlaceChoice, 'type'>): Category {
+  if (view.kind === 'category') return view.id;
+  const fromTag = view.kind === 'tag' ? TAG_CATEGORIES[view.tag.split(':')[1]] ?? (/^(cuisine|specialty):/.test(view.tag) ? 'food' : undefined) : undefined;
+  if (fromTag && (!place.type || categoryStorage(fromTag, []).type === place.type)) return fromTag;
+  return categoryOf({ type: place.type ?? 'activity' });
+}
+
+/** One set of cards. Its order is fixed when it arrives, so going back to it finds the same card. */
+export type Decision = { id: number; key: string; action: 'save' | 'skip'; visit: number };
+export type Deck = { view: QuickView; coord: Coord; places: GooglePlaceChoice[]; seen: Map<string, number>; decided: Decision[]; fetchedAt: number };
+/** A place's stamp lasts 60 minutes; an older set is fetched again so a save still links to the shared venue. */
+export const DECK_MAX_AGE_MS = 50 * 60 * 1000;
+
+/** The cards still to decide, in order. Places already saved are left out, unless someone asked for the place by name. */
+export function deckCards(deck: Deck, saved: SavedVenue[]): GooglePlaceChoice[] {
+  const { view } = deck;
+  const googleOrder = view.kind !== 'category' || (view.id === 'outdoors' && view.nature === 'walks');
+  const picks = googlePicks(deck.places, view.kind === 'name' ? [] : saved, deck.coord, googleOrder ? 'google' : 'nearest');
+  const groups = view.kind === 'category' && view.id === 'outdoors' ? googleNature(picks, view.nature) : [picks];
+  const done = new Set(deck.decided.map((d) => d.key));
+  return groups.flatMap((group) => view.kind === 'name' ? group : freshFirst(group, deck.seen)).filter((p) => !done.has(placeKey(p)));
+}
+
+/** The same places with new stamps. Ones Google left out this time keep their old stamp. */
+export function restamp(places: GooglePlaceChoice[], again: GooglePlaceChoice[]): GooglePlaceChoice[] {
+  const fresh = new Map(again.map((p) => [placeKey(p), p.venueToken]));
+  return places.map((p) => ({ ...p, venueToken: fresh.get(placeKey(p)) ?? p.venueToken }));
+}
+
+/** Whether saving made a new row (Undo may remove it) or found one saved before (Undo never does). When unsure, it was there before. */
+export function madeBySave(row: { id: string; created_at: string }, known: Set<string> | null, startedAt: number): boolean {
+  return !!known && !known.has(row.id) && Date.parse(row.created_at) > startedAt - 5 * 60 * 1000;
 }

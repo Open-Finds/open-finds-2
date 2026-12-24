@@ -23,10 +23,12 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Mark visited', 'Open a place to tick it off.'],
   ] },
   { title: 'Quick Find', page: 'quickfind', lines: [
-    ['Where', 'Use your location, or type a suburb or postcode.'],
-    ['Categories', 'Tap one for a saved spot and a new one nearby.'],
-    ['Another', 'See a different place.'],
-    ['Plan it', 'Start a plan with that place.'],
+    ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
+    ['Categories', 'Tap one to see new places of that kind nearby.'],
+    ['Swipe right, or Save', 'Add the place to your saved venues.'],
+    ['Swipe left, or Skip', 'See the next place.'],
+    ['Undo', 'Go back to the last place, and take back its save.'],
+    ['Tap a place', 'Open its page for directions, sharing and planning.'],
   ] },
   { title: 'Create plans', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
