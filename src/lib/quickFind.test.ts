@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NEW_PER_DAY, countNew, newToday, cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, reachKm, reachMinutes, readReach, recentlySeen, widen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
+import { cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, reachKm, reachMinutes, readReach, recentlySeen, widen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
 import { tagSuggestions } from './taxonomy';
 import type { SavedVenue } from './supabase';
 
@@ -124,14 +124,39 @@ describe('Quick Find', () => {
     expect(deckCards({ ...walks, seen: new Map([[placeKey(closer), 0]]) }, []).map((p) => p.name)).toEqual(['River Walk', 'Bay Walk', 'Big Lookout']);
   });
 
-  it('mixes in one of your own saves after every third new place: right kind, nearby, and never reordered by a swipe', () => {
+  const at = (name: string, lat: number, id = name) => ({ ...venue(id, 'food', lat, 151.21), name, address: name, tags: ['category:cafe'] });
+  const mark = (p: ReturnType<typeof deckCards>[number]) => (p.saved ? '*' : p.shared ? '+' : '') + p.name;
+
+  it('mixes new places, places others saved and your own saves evenly, and a swipe never reorders them', () => {
     const places = [1, 2, 3, 4].map((n) => ({ name: `New ${n}`, address: `${n}`, lat: -33.87 - n / 1000, lon: 151.21 }));
-    const save = (id: string, category: string, lat: number | null) => ({ ...venue(id, 'food', lat, 151.21), name: id, address: id, tags: [`category:${category}`] });
-    const mine = [save('Saved B', 'cafe', -33.9), save('Saved A', 'cafe', -33.88), save('A bar', 'bar', -33.88), save('Far cafe', 'cafe', -35), save('Nowhere', 'cafe', null)];
-    const names = (d: Deck) => deckCards(d, mine, mine, 25).map((p) => (p.saved ? '*' : '') + p.name);
-    expect(names(deck({ places }))).toEqual(['New 1', 'New 2', 'New 3', '*Saved A', 'New 4', '*Saved B']);
-    expect(names(deck({ places, decided: [{ id: 1, key: placeKey(places[0]), action: 'skip', visit: 1 }] }))).toEqual(['New 2', 'New 3', '*Saved A', 'New 4', '*Saved B']);
+    const shared = [at('Member A', -33.88), at('Member B', -33.89), at('Far member', -35)].map((v) => ({ ...v, venue_id: v.id }));
+    const mine = [at('Saved B', -33.9), at('Saved A', -33.88), { ...at('A bar', -33.88), tags: ['category:bar'] }, at('Far cafe', -35), { ...at('Nowhere', 0), lat: null }];
+    const names = (d: Deck, own = mine) => deckCards(d, own, own, 25).map(mark);
+    const order = ['New 1', '+Member A', '*Saved A', 'New 2', 'New 3', '+Member B', '*Saved B', 'New 4'];
+    expect(names(deck({ places, shared }))).toEqual(order);
+    expect(names(deck({ places, shared, decided: [{ id: 1, key: placeKey(places[0]), action: 'skip', visit: 1 }] }))).toEqual(order.slice(1));
+    // The one saved activity problem: a single save comes up once, in the middle, not first or alone.
+    expect(names(deck({ places, shared: [] }), [mine[1]])).toEqual(['New 1', 'New 2', '*Saved A', 'New 3', 'New 4']);
     expect(names(deck({ places, view: { kind: 'name', text: 'New' } })).some((n) => n.startsWith('*'))).toBe(false);
+  });
+
+  it('starts on somewhere new, and shows every save only once the searches are used', () => {
+    const mine = Array.from({ length: 9 }, (_, i) => at(`Saved ${i}`, -33.88 - i / 1000));
+    const d = deck({ places: [near], shared: [] });
+    expect(deckCards(d, mine, mine).map(mark)[0]).toBe('Near Cafe');
+    expect(deckCards(d, mine, mine)).toHaveLength(7);
+    expect(deckCards(d, mine, mine, Infinity, true)).toHaveLength(10);
+  });
+
+  it('shows a place from Google and The Unsaved once, and never one already saved', () => {
+    const shared = [{ ...at('near cafe', -33.8711), address: 'Another way to write it', venue_id: 'v1' }, { ...at('Kept', -33.88, 'v2'), venue_id: 'v2' }];
+    const own = { ...at('Renamed by me', -33.88), venue_id: 'v2' };
+    expect(deckCards(deck({ places: [near], shared }), [own], []).map(mark)).toEqual(['+Near Cafe']);
+  });
+
+  it('puts each 20 more after what came before, without repeats', () => {
+    const extra = { ...near, name: 'Closest of all', address: 'c', lat: -33.8702 };
+    expect(deckCards(deck({ more: [[near, extra]] }), []).map((p) => p.name)).toEqual(['Near Cafe', 'Far Cafe', 'Closest of all']);
   });
 
   it('leaves out anything beyond the chosen distance, unless it was asked for by name', () => {
@@ -193,20 +218,5 @@ describe('Quick Find', () => {
     expect(tagSuggestions('walk')[0]).toBe('attribute:walk');
     expect(tagSuggestions('m')).toEqual([]);
     expect(tagSuggestions('newtown')).toEqual([]);
-  });
-});
-
-describe('new places a day', () => {
-  it('counts each place once and starts again the next day', () => {
-    localStorage.clear();
-    const monday = new Date(2026, 11, 28, 23, 0), tuesday = new Date(2026, 11, 29, 0, 5);
-    const place = (n: number) => ({ name: `Cafe ${n}`, address: `${n} St` });
-    for (const n of [1, 1, 2]) countNew('me', place(n), monday);
-    expect(newToday('me', monday).size).toBe(2);
-    expect(newToday('someone', monday).size).toBe(0);
-    expect(newToday('me', tuesday).size).toBe(0);
-    localStorage.setItem('unsaved:quick-find:new:me', '{oops');
-    expect(newToday('me', monday).size).toBe(0);
-    expect(NEW_PER_DAY).toBe(5);
   });
 });

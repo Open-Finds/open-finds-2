@@ -253,6 +253,16 @@ describe('venue-photo for a Quick Find Google place', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([['admin', 200], ['manager', 429], [null, 429]])('past the daily limit, role %s gets %i', async (role, status) => {
+    quickPlace();
+    mocks.limit.mockImplementation(async (bucket: string) => ({ allowed: bucket !== 'quick-find-photo', retryAfter: 60 }));
+    const query = { eq: vi.fn(() => query), maybeSingle: async () => ({ data: { role } }) };
+    mocks.db.mockReturnValue({ from: () => ({ select: () => query }) });
+    vi.stubGlobal('fetch', google());
+    expect((await request({ venue_token: 't', quick_find: true })).status).toBe(status);
+    expect(query.eq).toHaveBeenCalledWith('id', 'user-1');
+  });
+
   it("leaves AI Save's photos out of Quick Find's daily limit", async () => {
     quickPlace();
     vi.stubGlobal('fetch', google());
