@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HomeDashboard } from './HomeDashboard';
 import { flushCache, resetCacheForTests } from '../lib/cache';
@@ -16,13 +17,16 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../lib/supabase', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'QA', session: { user: { id: 'qa' } } }) }));
+vi.mock('../lib/useFriends', () => ({ useFriends: () => ({ friends: [], loading: false, failed: false, reload: () => {} }) }));
+// The feed has its own tests (Friends.test.tsx); my own places are handed to it.
+vi.mock('../components/DiscoverSection', () => ({ DiscoverSection: ({ aside }: { aside: ReactNode }) => <>{aside}</> }));
 vi.mock('../components/VenueDetails', () => ({ VenueDetails: () => null }));
 vi.mock('../components/SavedVenueCard', () => ({ SavedVenueCard: () => null }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 
 const venue = { id: 'venue-1', name: 'Supper Club', address: '11 Test Street', type: 'food', user_id: 'qa', visited: true, tags: ['casual'] };
 const props = () => ({
-  onPlan: vi.fn(), onVenues: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
+  onPlan: vi.fn(), onVenues: vi.fn(), onEvent: vi.fn(), onPlanDay: vi.fn(), onPlanVenues: vi.fn(), onMemory: vi.fn(),
   onSave: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
 });
 
@@ -61,14 +65,12 @@ it('connects dashboard actions to the selected event, venue and navigation', asy
   await userEvent.click(screen.getByRole('button', { name: /Turned real: 1 of 1/ }));
   expect(actions.onPlan).toHaveBeenCalledWith();
   await userEvent.click(screen.getByRole('button', { name: /Dinner/ }));
-  await userEvent.click(screen.getByRole('button', { name: /Upcoming events/ }));
   await userEvent.click(screen.getByRole('button', { name: /All venues/ }));
   // The picture and the bell stand in the app's corner, not in the page (founder, 16 Dec).
   expect(screen.queryByRole('button', { name: /Your profile|Notifications|Settings/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Plan it at Supper Club' }));
   await userEvent.click(screen.getByRole('button', { name: 'Favourite Supper Club' }));
   expect(actions.onEvent).toHaveBeenCalledWith('event-1');
-  expect(actions.onEvents).toHaveBeenCalledOnce();
   expect(actions.onVenues).toHaveBeenCalledOnce();
   expect(actions.onPlan).toHaveBeenCalledWith('saved', venue);
   expect(api.updateSavedVenue).toHaveBeenCalledWith('venue-1', { tags: ['casual', 'Favourite'] });

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Bookmark, Check, Loader2, Lock, MapPin, Users } from 'lucide-react';
 import type { FriendActivity, MemoryStop } from '../lib/supabase';
 import { memoryContents, memoryCover, memoryPlacePhoto } from '../lib/friendActivity';
@@ -65,21 +65,18 @@ export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivit
   </div>;
 }
 
-/**
- * A memory on the Discover page, the same for every post (founder, 18 Dec): its pictures first (one large, two side by
- * side, or a collage of three with how many more), then its name and the caption under them, then the places.
- * Tapping the pictures opens the album. The caller draws who and the buttons.
- */
-export function MemoryCard({ item, onOpen, onPlace }: { item: FriendActivity; onOpen: () => void; onPlace: (stop: MemoryStop) => void }) {
-  const album = item.album ?? [], stops = item.stops ?? [];
+/** The pictures of a post: one large, two side by side, or a collage of three with how many more. Nothing when it has none. */
+export function MemoryPictures({ item, onOpen, label, children }: { item: FriendActivity; onOpen: () => void; label: string; children?: ReactNode }) {
+  const album = item.album ?? [];
   const own = memoryCover(item);
   // Photos first: a video's first picture is a black square more often than not.
   const shown = album.length ? [...album.filter((p) => !isVideo(p.photo)), ...album.filter((p) => isVideo(p.photo))].slice(0, 3).map((p) => p.photo) : own;
   const { links, failed, retry } = usePostPhotos(shown);
   const placePhoto = shown.length ? null : memoryPlacePhoto(item);
   const more = album.length - shown.length;
+  if (!shown.length && !placePhoto && !children) return null;
   return <>
-    <button type="button" className="-mx-4 mt-3 block w-[calc(100%+2rem)] text-left" aria-label={`Open ${item.title}`} onClick={onOpen}>
+    <button type="button" className="-mx-4 mt-3 block w-[calc(100%+2rem)] text-left" aria-label={label} onClick={onOpen}>
       {shown.length > 1 ? <span className={`grid aspect-[5/4] gap-0.5 overflow-hidden bg-muted ${shown.length > 2 ? 'grid-cols-[2fr_1fr] grid-rows-2' : 'grid-cols-2'}`}>
           {shown.map((name, i) => <span key={name} className={`relative block overflow-hidden bg-muted ${i === 0 && shown.length > 2 ? 'row-span-2' : ''}`}>
             {links?.[i] && <Media name={name} url={links[i]!} className="absolute inset-0 size-full object-cover" />}
@@ -89,9 +86,23 @@ export function MemoryCard({ item, onOpen, onPlace }: { item: FriendActivity; on
         : shown.length || placePhoto ? <span className="relative block aspect-[5/4] overflow-hidden bg-muted">
           {(links?.[0] ?? placePhoto) && <Media name={shown[0] ?? ''} url={(links?.[0] ?? placePhoto)!} className="size-full object-cover" />}
         </span> : null}
-      <span className="block px-4 pt-3"><span className="look-heading block text-title [overflow-wrap:anywhere]">{item.title}</span><span className="block text-small text-muted-foreground">{memoryContents(item)}</span></span>
+      {children}
     </button>
     {failed && <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>}
+  </>;
+}
+
+/**
+ * A memory on the Discover page, the same for every post (founder, 18 Dec): its pictures first (one large, two side by
+ * side, or a collage of three with how many more), then its name and the caption under them, then the places.
+ * Tapping the pictures opens the album. The caller draws who and the buttons.
+ */
+export function MemoryCard({ item, onOpen, onPlace }: { item: FriendActivity; onOpen: () => void; onPlace: (stop: MemoryStop) => void }) {
+  const stops = item.stops ?? [];
+  return <>
+    <MemoryPictures item={item} onOpen={onOpen} label={`Open ${item.title}`}>
+      <span className="block px-4 pt-3"><span className="look-heading block text-title [overflow-wrap:anywhere]">{item.title}</span><span className="block text-small text-muted-foreground">{memoryContents(item)}</span></span>
+    </MemoryPictures>
     {item.body && <p className="mt-2 line-clamp-4 whitespace-pre-line">{item.body}</p>}
     {stops.length > 0 && <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Places in ${item.title}`}>{stops.slice(0, 3).map((stop) => <li key={stop.id} className="max-w-full">
       <button type="button" className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-ai-soft px-3 text-left text-small font-semibold text-ai-soft-foreground" onClick={() => onPlace(stop)}>

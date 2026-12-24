@@ -17,8 +17,8 @@ import { QuokkaLoading } from './Quokka';
  * Add friends, behind the button on Discover (founder, 17 Dec): find, add and remove friends. Sharing a collection
  * with them is on Saved Venues.
  */
-export function FriendsList({ friends: { friends, loading: friendsLoading, failed: friendsFailed, reload: loadFriends }, onInvite, onClose }: {
-  friends: ReturnType<typeof useFriends>; onInvite: () => void; onClose: () => void;
+export function FriendsList({ friends: { friends, loading: friendsLoading, failed: friendsFailed, reload: loadFriends }, notice, onInvite, onClose }: {
+  friends: ReturnType<typeof useFriends>; notice?: string; onInvite: () => void; onClose: () => void;
 }) {
   const { session } = useAuth();
   const currentUserId = session?.user.id;
@@ -162,6 +162,7 @@ export function FriendsList({ friends: { friends, loading: friendsLoading, faile
             </div>
 
             <button type="button" className="btn-outline w-full" onClick={onInvite}><UserPlus size={17} aria-hidden />Invite friends to the app</button>
+            {notice && <p role="status" className="text-small text-primary-text">{notice}</p>}
 
             {/* Pending incoming */}
             {pendingIncoming.length > 0 && (
