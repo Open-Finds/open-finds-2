@@ -278,7 +278,7 @@ export const NEW_PER_SAVED = 3;
 export const SAVED_CARDS = 6;
 
 /** The user's own saves that fit what is being looked for, nearest first, ones not shown lately before the rest. They cost nothing. */
-export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], within = Infinity): QuickCard[] {
+export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], within = Infinity, most = SAVED_CARDS): QuickCard[] {
   if (view.kind === 'name') return [];
   const fits = mine.filter((v) => {
     const km = kmFrom(coord, v);
@@ -286,7 +286,7 @@ export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], with
     if (view.kind === 'tag') return !!v.tags?.includes(view.tag);
     return categoryOf(v) === view.id && (view.id !== 'outdoors' || natureMatch(v, view.nature) < 2);
   });
-  return freshFirst(byDistance(fits, coord), seen).slice(0, SAVED_CARDS)
+  return freshFirst(byDistance(fits, coord), seen).slice(0, most)
     .map((v) => ({ name: v.name, address: v.address, lat: v.lat!, lon: v.lon!, saved: v }));
 }
 
@@ -294,8 +294,9 @@ export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], with
  * The cards still to decide, in order: new places, with one of `mine` (the user's own saves) after every third.
  * Places already saved are never shown as new, unless someone asked for the place by name.
  * `within`: the distance chosen, in km. A place asked for by name is shown wherever it is.
+ * `today`: the new places already gone through today. At the limit only those (Undo brings one back) and saves are left.
  */
-export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = [], within = Infinity): QuickCard[] {
+export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = [], within = Infinity, today: Set<string> = new Set()): QuickCard[] {
   const { view } = deck;
   const googleOrder = view.kind !== 'category';
   const picks = googlePicks(deck.places, view.kind === 'name' ? [] : saved, deck.coord, googleOrder ? 'google' : 'nearest');
@@ -305,10 +306,30 @@ export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = 
   // Somewhere close that was shown before still comes ahead of somewhere new an hour away (founder, 24 Dec: a 45 km walk came first).
   const fresh: QuickCard[] = view.kind === 'name' ? picks : (view.kind === 'tag' ? groups : groups.flatMap((g) => [g.filter((p) => !far(p)), g.filter(far)]))
     .flatMap((group) => freshFirst(group, deck.seen)).filter((p) => (kmFrom(deck.coord, p) ?? 0) <= within);
-  const own = savedCards(deck, mine, within);
+  const full = view.kind !== 'name' && today.size >= NEW_PER_DAY;
+  const own = savedCards(deck, mine, within, full ? Infinity : SAVED_CARDS);
   // Mixed before the decided ones are taken out, so a swipe never reorders what is left.
   const mixed = fresh.flatMap((p, i) => (i + 1) % NEW_PER_SAVED === 0 && own.length ? [p, own.shift()!] : [p]);
-  return [...mixed, ...own].filter((p) => !done.has(placeKey(p)));
+  return [...mixed, ...own].filter((p) => !done.has(placeKey(p)) && (!full || !!p.saved || today.has(placeKey(p))));
+}
+
+/**
+ * New places a person can go through in a day (founder, 24 Dec 2026); after that the cards are their own saves. One counts
+ * when it is swiped or saved, once however often it comes back, so looking through the categories uses none up. A place
+ * looked up by name is not counted. Kept on this phone only: it paces discovery, while the photo limit on the server caps cost.
+ */
+export const NEW_PER_DAY = 5;
+const newKey = (userId: string | undefined) => `unsaved:quick-find:new:${userId ?? 'signed-out'}`;
+const dayOf = (at: Date) => `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
+export function newToday(userId: string | undefined, at = new Date()): Set<string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(newKey(userId)) ?? 'null') as { day?: unknown; keys?: unknown } | null;
+    if (value?.day === dayOf(at) && Array.isArray(value.keys)) return new Set(value.keys.filter((k): k is string => typeof k === 'string'));
+  } catch { /* unreadable or unavailable storage: a new day */ }
+  return new Set();
+}
+export function countNew(userId: string | undefined, place: { name: string; address: string }, at = new Date()): void {
+  try { localStorage.setItem(newKey(userId), JSON.stringify({ day: dayOf(at), keys: [...newToday(userId, at).add(placeKey(place))] })); } catch { /* storage unavailable */ }
 }
 
 /** The same places with new stamps. Ones Google left out this time keep their old stamp. */

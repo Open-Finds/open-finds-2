@@ -453,24 +453,26 @@ export type PlacePhoto = { url: string; credit: { name: string; uri: string | nu
 export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
   return (await placePhoto({ venue_token: venueToken }))?.url ?? null;
 }
-/** The same for a Quick Find card, with its credit. These also have a daily limit; past it there is no photo. */
+/** The photo limit is reached: asking again today is pointless. */
+export class PhotoLimitError extends Error {}
+/** The same for a Quick Find card, with its credit. Null: Google has no photo. Throws when it couldn't be asked, so a slip isn't taken for "no photo". */
 export async function fetchQuickFindPhoto(venueToken: string): Promise<PlacePhoto | null> {
-  return placePhoto({ venue_token: venueToken, quick_find: true });
+  return askPlacePhoto({ venue_token: venueToken, quick_find: true });
 }
-async function placePhoto(what: { venue_token: string; quick_find?: true }): Promise<PlacePhoto | null> {
-  try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
-      method: 'POST',
-      headers: await edgeAuthHeaders(),
-      body: JSON.stringify(what),
-    });
-    if (!res.ok) return null;
-    const { url, credit } = (await res.json()) ?? {};
-    if (typeof url !== 'string' || !url.startsWith('https://')) return null;
-    return { url, credit: typeof credit?.name === 'string' ? { name: credit.name, uri: typeof credit.uri === 'string' && credit.uri.startsWith('https://') ? credit.uri : null } : null };
-  } catch {
-    return null;
-  }
+async function placePhoto(what: { venue_token: string }): Promise<PlacePhoto | null> {
+  try { return await askPlacePhoto(what); } catch { return null; }
+}
+async function askPlacePhoto(what: { venue_token: string; quick_find?: true }): Promise<PlacePhoto | null> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+    method: 'POST',
+    headers: await edgeAuthHeaders(),
+    body: JSON.stringify(what),
+  });
+  if (res.status === 429) throw new PhotoLimitError();
+  if (!res.ok) throw new Error(`Photo lookup returned ${res.status}`);
+  const { url, credit } = (await res.json()) ?? {};
+  if (typeof url !== 'string' || !url.startsWith('https://')) return null;
+  return { url, credit: typeof credit?.name === 'string' ? { name: credit.name, uri: typeof credit.uri === 'string' && credit.uri.startsWith('https://') ? credit.uri : null } : null };
 }
 
 export async function fetchVenuePhoto(venueId: string, refresh = false): Promise<string | null> {

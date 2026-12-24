@@ -4,6 +4,8 @@ Status: approved and built on `feature/quick-find-discovery`, 24 December 2026 (
 
 Round 2, after the founder's phone test (v1.14.0): quick flicks count, the card follows the finger directly, the next card waits behind, bigger photo, close walks before far ones (over 25 km says Worth the drive), a light vibration, and **From Saved** cards: one of the user's own saves after every third new place, same category, within the chosen distance, at most six. Right opens it; nothing is saved or deleted. **Distance**: walk (up to 10 km), public transport (30 km) or drive (50 km, then any distance) on a slider in 1 km steps. It filters the places Google already sent, so it is free; times are estimates. Starts on a 10 km drive, 25 km for Nature, and remembers each.
 
+**1.15.0 (phone test, 24 Dec):** photos ran out after about 60 cards, so the daily limit goes to 150 a person (founder approved); the photo's name now comes with the search, which saves one lookup per photo at no extra cost; a failed photo is tried again; opening waits 0.8 s for the phone's position instead of 2 s; Quick Find closes a venue page left open under it. **Five new places a day** (founder): counted when swiped or saved, on the phone; then only saved places, with no paid search. Looking a place up by name is not counted.
+
 Mock-up: https://claude.ai/artifact/Pb19ZadMG16VR4s5LDbQvD (the "discover and save" version)
 
 ## Goal
