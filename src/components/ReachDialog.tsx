@@ -30,7 +30,7 @@ export function ReachDialog({ reach, count, onClose, onDone }: {
           className="mt-3 grid w-full grid-cols-3 [&>button]:min-h-14 [&>button]:min-w-0 [&>button]:flex-col [&>button]:gap-0.5 [&>button]:whitespace-normal [&>button]:px-1" />
         <div className="mt-5 flex items-baseline justify-between gap-3">
           <label htmlFor="quick-find-km" className="text-label">Distance</label>
-          <span className="text-subheading tabular-nums text-primary-text">{any ? 'Any distance' : `Within ${km} km`}</span>
+          <span className="text-body font-semibold tabular-nums text-primary-text">{any ? 'Any distance' : `Within ${km} km`}</span>
         </div>
         <div className="mt-1 flex items-center gap-1">
           <button type="button" className={step} aria-label="1 km less" disabled={km <= 1} onClick={() => set(km - 1)}><Minus size={20} aria-hidden /></button>

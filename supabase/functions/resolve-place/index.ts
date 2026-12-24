@@ -3,7 +3,7 @@ import { json, preflight } from "../_shared/cors.ts";
 import { requireUser } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { stageLog } from "../_shared/stagelog.ts";
-import { categoryFromGoogle, signVenueToken, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
+import { categoryFromGoogle, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
 import { type Coord, geocodeAU, getGoogleMapsApiKey, logGoogleError } from "../_shared/maps.ts";
 import {
   configureStagingProviders, isStagingProviderTarget, providerFetch, RESOLVE_PLACE, withStagingProviderControls,
@@ -247,6 +247,8 @@ type Place = {
   outdoor: boolean;
   suburb: string | null;
   category: VenueCategory | null;
+  /** Only when the search asked for photos. */
+  photo?: StampedPhoto | null;
 };
 
 const OUTDOOR_TYPES = ["hiking_area", "park", "national_park", "beach"];
@@ -261,14 +263,23 @@ type PlacesApiResult = {
   primaryType?: string;
   addressComponents?: unknown;
   googleMapsUri?: string;
+  photos?: { name?: unknown; authorAttributions?: { displayName?: unknown; uri?: unknown }[] }[];
 };
+
+/** Google's first photo of a place and who took it; null when it has none. */
+function firstPhoto(photos: PlacesApiResult["photos"]): StampedPhoto | null {
+  const photo = photos?.[0];
+  if (typeof photo?.name !== "string") return null;
+  const author = photo.authorAttributions?.[0];
+  return { name: photo.name, by: typeof author?.displayName === "string" ? author.displayName : null, uri: typeof author?.uri === "string" ? author.uri : null };
+}
 
 /**
  * Places API (New) Text Search: up to `pageSize` candidates with the real
  * name, address, pin, kind of place and Google place id.
  */
 async function searchPlaces(
-  query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null = "AU", radius = 500,
+  query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null = "AU", radius = 500, withPhotos = false,
 ): Promise<Place[]> {
   // The region only biases the ranking; it is left off for places outside Australia.
   const body: Record<string, unknown> = { textQuery: query, languageCode: "en", ...(region ? { regionCode: region } : {}), pageSize };
@@ -280,7 +291,9 @@ async function searchPlaces(
     headers: {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
-      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.addressComponents,places.googleMapsUri",
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.addressComponents,places.googleMapsUri" +
+        // Photo names are in the same price tier as the rest of this list, so asking for them adds no cost.
+        (withPhotos ? ",places.photos.name,places.photos.authorAttributions" : ""),
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
@@ -299,6 +312,7 @@ async function searchPlaces(
     outdoor: [p.primaryType, ...(Array.isArray(p.types) ? p.types : [])].some((type) => OUTDOOR_TYPES.includes(type)),
     suburb: suburbFromGoogle(p.addressComponents),
     category: categoryFromGoogle([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
+    ...(withPhotos ? { photo: firstPhoto(p.photos) } : {}),
   }));
 }
 
@@ -455,7 +469,7 @@ type VerifyDiagnostics = {
 export type Candidate = {
   name: string; address: string; lat: number; lon: number; type: VenueType | null; placeId?: string;
   /** Kept server-side for the venue stamp; never sent to the app. */
-  suburb?: string | null; category?: VenueCategory | null;
+  suburb?: string | null; category?: VenueCategory | null; photo?: StampedPhoto | null;
 };
 /** Why a name+address check did not verify, and the Google places the user can choose from instead. */
 export type VerifyOutcome = { reason?: "ambiguous" | "no_match"; candidates?: Candidate[]; weak?: boolean };
@@ -511,6 +525,7 @@ function toCandidates(places: Place[], limit = 3): Candidate[] {
     .map((place) => ({
       name: place.name, address: place.address, lat: place.lat, lon: place.lon, type: place.type,
       ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category,
+      ...(place.photo !== undefined ? { photo: place.photo } : {}),
     }));
 }
 
@@ -758,16 +773,16 @@ async function resolve(url: string, apiKey: string): Promise<PlaceResult> {
 }
 
 /**
- * Replaces the server-only suburb and category with a signed venue stamp for this user, so a later save can link the
+ * Replaces the server-only suburb, category and photo with a signed venue stamp for this user, so a later save can link the
  * shared venue with Google's own details (save-verified-venue). No stamp when the place has no Google id or no key is set.
  */
 async function stamped<T extends { name?: string | null; address?: string | null; lat?: number | null; lon?: number | null;
-  placeId?: string; suburb?: string | null; category?: VenueCategory | null }>(place: T, userId: string): Promise<Omit<T, "suburb" | "category"> & { venueToken?: string }> {
-  const { suburb, category, ...rest } = place;
+  placeId?: string; suburb?: string | null; category?: VenueCategory | null; photo?: StampedPhoto | null }>(place: T, userId: string): Promise<Omit<T, "suburb" | "category" | "photo"> & { venueToken?: string }> {
+  const { suburb, category, photo, ...rest } = place;
   if (!place.placeId || !place.name || !place.address || place.lat == null || place.lon == null) return rest;
   const venueToken = await signVenueToken({
     google_place_id: place.placeId, name: place.name, address: place.address, suburb: suburb ?? null,
-    lat: place.lat, lon: place.lon, category: category ?? null,
+    lat: place.lat, lon: place.lon, category: category ?? null, ...(photo !== undefined ? { photo } : {}),
   }, userId);
   return venueToken ? { ...rest, venueToken } : rest;
 }
@@ -830,7 +845,9 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
       // Five by default (AI Save's "Change location" list); Quick Find asks for up to 20 so Another has more to show.
       // Google charges per search, not per place, so a longer list costs the same.
       const size = Number.isInteger(wanted) && wanted >= 1 && wanted <= 20 ? wanted : 5;
-      const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000);
+      // Quick Find is the only search that asks for a number of places, and the only one whose cards show photos.
+      const quickFind = wanted !== undefined;
+      const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, quickFind);
       stageLog("resolve-place", "search", started, places.length ? "found" : "none", { count: places.length });
       return json(req, { candidates: await stampAll(toCandidates(places, size), auth.user.id) }, 200, { "Cache-Control": "no-store" });
     }

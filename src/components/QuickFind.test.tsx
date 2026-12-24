@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn(), quiet: vi.fn(), shared: vi.fn(), remove: vi.fn(), saves: vi.fn(),
 }));
 vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save, sharedPageLink: mocks.shared, shareRecommendationOrigin: () => null }));
-vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchQuickFindPhoto: mocks.photo }));
+vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchQuickFindPhoto: mocks.photo, PhotoLimitError: class PhotoLimitError extends Error {} }));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate, quietLocation: mocks.quiet }));
 // The real venue page has its own tests; here only what Quick Find hands it and does with its buttons.
 vi.mock('./VenueDetails', () => ({
@@ -403,6 +403,43 @@ describe('Quick Find', () => {
     });
   });
 
+  describe('five new places a day', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ ...NOODLE, name: `Cafe ${i + 1}`, address: `${i + 1} New St`, lat: -33.871 - i / 1000, venueToken: `t${i + 1}` }));
+    const mine = { ...venue('mine', 'My Old Bar', 'bar'), tags: ['category:bar'] };
+    beforeEach(() => { known(); mocks.saves.mockResolvedValue([mine]); mocks.search.mockResolvedValue(many); });
+    const useUp = async () => { for (let i = 1; i <= 5; i++) { await cardNamed(`Cafe ${i}`); await press('Skip'); } };
+
+    it('counts down, then stops new places; Undo still brings the last one back', async () => {
+      show();
+      await cardNamed('Cafe 1');
+      expect(screen.getByText('5 new left · Swipe right to save, left to skip')).toBeInTheDocument();
+      await useUp();
+      expect(await screen.findByRole('heading', { name: 'That’s your 5 new places today' })).toBeInTheDocument();
+      expect(screen.queryByRole('article')).toBeNull();
+      await press('Undo');
+      expect(await cardNamed('Cafe 5')).toBeInTheDocument();
+      await press('Skip');
+      expect(await screen.findByRole('heading', { name: 'That’s your 5 new places today' })).toBeInTheDocument();
+    });
+
+    it('then other categories show your saves, with no paid search', async () => {
+      show();
+      await useUp();
+      await press('Bar');
+      expect(within(await cardNamed('My Old Bar')).getByText('From Saved')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('a place looked up by name still works', async () => {
+      show();
+      await useUp();
+      mocks.search.mockResolvedValue([many[6]]);
+      await type('Cafe 7');
+      await userEvent.click(screen.getByRole('button', { name: /Find a place called/ }));
+      expect(await cardNamed('Cafe 7')).toBeInTheDocument();
+    });
+  });
+
   describe('undo', () => {
     beforeEach(() => known());
 
@@ -720,12 +757,22 @@ describe('Quick Find', () => {
     });
 
     it('past the photo limit the card still works, with its category icon', async () => {
-      mocks.photo.mockResolvedValue(null);
+      const { PhotoLimitError } = await import('../lib/apiKeys');
+      mocks.photo.mockRejectedValue(new PhotoLimitError());
       show();
       const card = await cardNamed('New Noodle Bar');
       expect(card.querySelector('img')).toBeNull();
+      expect(await within(card).findByText('Photo limit reached for now')).toBeInTheDocument();
       await press('Save');
       expect(mocks.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('a photo that failed to load is asked for once more', async () => {
+      mocks.photo.mockRejectedValueOnce(new Error('weak signal'));
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', 'https://lh3.example/noodle.jpg'), { timeout: 3000 });
+      expect(within(card).queryByText(/Photo limit/)).toBeNull();
     });
 
     it('a tap opens the venue page with the photo and credit, storing nothing; Back returns to the same card', async () => {

@@ -16,10 +16,25 @@ const OPEN = ['dialog', 'alertdialog', 'menu', 'listbox']
   // A venue's own page is a dialog too, but a real page: Back goes to the page before it.
   .map((role) => `[role="${role}"][data-state="open"]:not([data-back="page"])`).join(',');
 
+const press = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+/**
+ * Closes everything open over the page, a venue page included, top first. For Quick Find, which opens over the page: a
+ * window left open would sit on top of it (founder phone test, 24 Dec 2026). One that won't close is left after a few tries.
+ */
+export async function closeWindows(): Promise<void> {
+  for (let tries = 0; tries < 10; tries++) {
+    // First a moment for any that are closing by themselves (AI Save, which keeps searching).
+    await new Promise((done) => { setTimeout(done, 0); });
+    if (!document.querySelector(`${OPEN},[data-back="page"][data-state="open"]`)) return;
+    press();
+  }
+}
+
 /** True: dealt with. False: the Android side goes back a page, or leaves the app. */
 export function handleBack(canGoBack: boolean): boolean {
   if (document.querySelector(OPEN)) {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    press();
     return true;
   }
   const handler: Handler | undefined = screens[screens.length - 1] ?? (canGoBack ? undefined : fallbacks[fallbacks.length - 1]);
