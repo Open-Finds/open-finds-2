@@ -59,6 +59,36 @@ describe('extract-venue-meta location and keywords', () => {
   });
 });
 
+describe('extract-venue-meta TikTok captions', () => {
+  beforeEach(() => boot());
+  const post = 'https://www.tiktok.com/@lillatatiana_/video/7704909244373454100';
+  const page = `<title>TikTok - Make Your Day</title><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({ __DEFAULT_SCOPE__: {
+    'webapp.video-detail': { itemInfo: { itemStruct: { id: '7704909244373454100', desc: 'Go now 📍 Mix Mex, Oxley Park', author: { uniqueId: 'lillatatiana_', nickname: 'LILLA' } } } } } })}</script>`;
+  const oembeds = () => fetched().filter((url) => url.includes('tiktok.com/oembed')).length;
+
+  // 24 Dec 2026: TikTok's caption service answers without a title, and a street was saved instead of Mix Mex.
+  it('reads the caption from the page when oEmbed answers without one, and does not ask oEmbed again', async () => {
+    answer({ 'tiktok.com/oembed': () => Response.json({ version: '1.0', type: 'video' }), 'tiktok.com/@': () => html(page) });
+    const body = await (await request(post)).json();
+    expect(body).toMatchObject({ ogDescription: 'Go now 📍 Mix Mex, Oxley Park', oembedTitle: 'Go now 📍 Mix Mex, Oxley Park', oembedAuthor: 'LILLA', handle: 'lillatatiana_' });
+    expect(oembeds()).toBe(1);
+  });
+
+  it('does not wait for oEmbed retries when the page already gave the caption', async () => {
+    answer({ 'tiktok.com/oembed': () => new Response('Forbidden', { status: 403 }), 'tiktok.com/@': () => html(page) });
+    expect(await (await request(post)).json()).toMatchObject({ oembedTitle: 'Go now 📍 Mix Mex, Oxley Park' });
+    expect(oembeds()).toBe(1);
+  });
+
+  it('still uses an oEmbed caption when TikTok shows the page as a robot check, and has none when both fail', async () => {
+    const check = () => html('<script id="slardar-config">{}</script>');
+    answer({ 'tiktok.com/oembed': () => Response.json({ title: 'Lunch at Mix Mex' }), 'tiktok.com/@': check });
+    expect(await (await request(post)).json()).toMatchObject({ oembedTitle: 'Lunch at Mix Mex' });
+    answer({ 'tiktok.com/oembed': () => Response.json({ type: 'video' }), 'tiktok.com/@': check });
+    expect(await (await request(post)).json()).toMatchObject({ oembedTitle: null, ogDescription: null, url: post });
+  });
+});
+
 describe('extract-venue-meta', () => {
   beforeEach(() => boot());
 
