@@ -671,6 +671,16 @@ async function sharedPage(venue: PublicVenue & Pick<SharedVenue, 'venueToken' | 
 }
 
 /**
+ * The link to a Google place's one shared page, made if nobody has saved or shared it yet (Quick Find's Share).
+ * Null when it has no page that can be opened.
+ */
+export async function sharedPageLink(venue: PublicVenue & Pick<SharedVenue, 'venueToken'>): Promise<string | null> {
+  const origin = shareRecommendationOrigin();
+  const page = origin && await sharedPage(venue);
+  return page ? origin + page : null;
+}
+
+/**
  * The public link for a venue. A Google-confirmed venue sends its one shared page (sharedPage); anything else keeps a
  * link of its own, so a wrong address can't spread. `unverified` adds a flag the public page reads to say Google has not confirmed the address;
  * the flag only changes a label, never what is shown about the venue.

@@ -207,6 +207,46 @@ describe('venue-photo for a Quick Find Google place', () => {
     expect(mocks.limit).not.toHaveBeenCalled();
   });
 
+  const quickPlace = () => mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
+
+  it('counts Quick Find cards against a daily limit of 60 that fails closed', async () => {
+    quickPlace();
+    vi.stubGlobal('fetch', google());
+    expect((await request({ venue_token: 't', quick_find: true })).status).toBe(200);
+    expect(mocks.limit).toHaveBeenCalledWith('venue-photo', 'user-1', 200, 3600);
+    expect(mocks.limit).toHaveBeenCalledWith('quick-find-photo', 'user-1', 60, 86400, { failClosed: true });
+  });
+
+  it('calls Google for nothing once the daily limit is reached', async () => {
+    quickPlace();
+    mocks.limit.mockImplementation(async (bucket: string) => ({ allowed: bucket !== 'quick-find-photo', retryAfter: 60 }));
+    vi.stubGlobal('fetch', vi.fn());
+    const response = await request({ venue_token: 't', quick_find: true });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ url: null });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("leaves AI Save's photos out of Quick Find's daily limit", async () => {
+    quickPlace();
+    vi.stubGlobal('fetch', google());
+    await request({ venue_token: 't' });
+    expect(mocks.limit.mock.calls.map(([bucket]) => bucket)).toEqual(['venue-photo']);
+  });
+
+  it("returns the photographer's name, with a link only when it is Google's", async () => {
+    const taken = (uri: string) => vi.fn()
+      .mockResolvedValueOnce(Response.json({ photos: [{ name: 'places/p1/photos/x', authorAttributions: [{ displayName: 'Sam Lee', uri }] }] }))
+      .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' }));
+    quickPlace();
+    vi.stubGlobal('fetch', taken('//maps.google.com/maps/contrib/123'));
+    expect(await (await request({ venue_token: 't' })).json()).toEqual({
+      url: 'https://lh3.example/photo.jpg', credit: { name: 'Sam Lee', uri: 'https://maps.google.com/maps/contrib/123' },
+    });
+    vi.stubGlobal('fetch', taken('https://google.com.evil.example/x'));
+    expect((await (await request({ venue_token: 't' })).json()).credit).toEqual({ name: 'Sam Lee', uri: null });
+  });
+
   it('stops at the hourly limit', async () => {
     mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
     mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });

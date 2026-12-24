@@ -4,537 +4,677 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickFind } from './QuickFind';
+import { resetCacheForTests } from '../lib/cache';
 import type { SavedVenue } from '../lib/supabase';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn(), quiet: vi.fn() }));
-vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save }));
-vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: mocks.photo }));
+const mocks = vi.hoisted(() => ({
+  search: vi.fn(), locate: vi.fn(), photo: vi.fn(), attempt: vi.fn(), forget: vi.fn(), save: vi.fn(), quiet: vi.fn(), shared: vi.fn(), remove: vi.fn(), saves: vi.fn(),
+}));
+vi.mock('../lib/aiSave', () => ({ saveSharedVenue: mocks.save, sharedPageLink: mocks.shared, shareRecommendationOrigin: () => null }));
+vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchQuickFindPhoto: mocks.photo }));
 vi.mock('../lib/geolocation', () => ({ locateUser: mocks.locate, quietLocation: mocks.quiet }));
-vi.mock('./VenueThumb', () => ({ VenueThumb: () => null }));
 // The real venue page has its own tests; here only what Quick Find hands it and does with its buttons.
 vi.mock('./VenueDetails', () => ({
-  VenueDetails: ({ venue, owned, shareUrl, onClose, onPlan }: { venue: SavedVenue; owned: boolean; shareUrl?: string; onClose: () => void; onPlan: () => void }) => (
-    <div role="dialog" aria-label={`Venue page ${venue.name}`} data-owned={String(owned)} data-share={shareUrl ?? ''} data-photo={venue.photo_url ?? ''}>
+  VenueDetails: ({ venue, owned, photoCredit, shareLink, saveVenue, onClose, onPlan, onCopied, onSaved }: {
+    venue: SavedVenue; owned: boolean; photoCredit?: { name: string } | null; shareLink?: () => Promise<string>;
+    saveVenue?: () => Promise<{ venue: SavedVenue; existed: boolean }>; onClose: () => void; onPlan: () => void; onCopied: (v: SavedVenue) => void; onSaved: (v: SavedVenue) => void;
+  }) => (
+    <div role="dialog" aria-label={`Venue page ${venue.name}`} data-owned={String(owned)} data-photo={venue.photo_url ?? ''} data-credit={photoCredit?.name ?? ''}>
       <button type="button" onClick={onClose}>Back</button>
       <button type="button" onClick={onPlan}>Add to plan</button>
+      <button type="button" onClick={() => onSaved({ ...venue, rating: 5 })}>Rate</button>
+      <button type="button" onClick={async (e) => { const at = e.currentTarget; at.dataset.link = await shareLink!(); }}>Share</button>
+      <button type="button" onClick={async () => onCopied((await saveVenue!()).venue)}>Save on page</button>
     </div>
   ),
 }));
-vi.mock('../lib/supabase', () => ({ fetchSavedVenues: async () => saved }));
+vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saves, deleteSavedVenue: mocks.remove }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: mocks.attempt, forgetAttempt: mocks.forget }));
 
-const venue = (id: string, name: string, type: string, lat: number, lon: number): SavedVenue => ({
-  id, name, address: `${id} Street`, type: type as SavedVenue['type'], link: null, user_id: 'me', created_at: '',
-  lat, lon, tags: [], collection: null, visited: false, personal_note: null, rating: null,
+const venue = (id: string, name: string, type = 'food', created_at = new Date().toISOString()): SavedVenue => ({
+  id, name, address: `${id} Street`, type: type as SavedVenue['type'], link: null, user_id: 'me', created_at,
+  lat: -33.871, lon: 151.21, tags: [], collection: null, visited: false, personal_note: null, rating: null,
 });
-const saved: SavedVenue[] = [venue('a', 'Old Faithful', 'food', -33.88, 151.21), venue('b', 'Closer Diner', 'food', -33.871, 151.21), venue('c', 'Sweet Spot', 'dessert', -33.87, 151.21)];
+const NOODLE = { name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' };
+const ANOTHER = { name: 'Another New One', address: '10 New St', lat: -33.9, lon: 151.21, venueToken: 'another' };
+const NEWTOWN = { name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 };
+const PLACE = 'unsaved:quick-find:place:me';
+const HERE = { source: 'suburb', query: 'Sydney', label: 'Sydney NSW 2000', coord: { lat: -33.8701, lon: 151.2101 } };
+const known = (value: unknown = HERE) => localStorage.setItem(PLACE, JSON.stringify(value));
 
-function show(onPlan = vi.fn()) {
-  render(<QuickFind open onClose={() => {}} userId="me" onPlan={onPlan} />);
-  return onPlan;
+const props = { userId: 'me', onClose: () => {}, onPlan: () => {} };
+const show = (over: Partial<Parameters<typeof QuickFind>[0]> = {}) => render(<QuickFind open {...props} {...over} />);
+const cardNamed = (name: string) => screen.findByRole('article', { name });
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const type = (text: string) => userEvent.type(screen.getByLabelText('Search a suburb, tag or venue'), text);
+const queries = () => mocks.search.mock.calls.map((call) => call[0]);
+
+/** The test browser has no pointer events of its own. */
+class TestPointer extends MouseEvent {
+  pointerId = 1; isPrimary = true;
+}
+function drag(card: HTMLElement, x: number, y = 0) {
+  const fire = (name: string, clientX: number, clientY: number) => fireEvent(card, new TestPointer(name, { bubbles: true, cancelable: true, button: 0, clientX, clientY }));
+  fire('pointerdown', 200, 200);
+  fire('pointermove', 200 + x / 2, 200 + y / 2);
+  fire('pointermove', 200 + x, 200 + y);
+  fire('pointerup', 200 + x, 200 + y);
 }
 
-describe('QuickFind overlay', () => {
+describe('Quick Find', () => {
   beforeEach(() => {
-    mocks.search.mockReset();
-    mocks.locate.mockReset();
-    mocks.photo.mockReset();
+    for (const mock of Object.values(mocks)) mock.mockReset();
     localStorage.clear();
-    mocks.quiet.mockReset();
+    resetCacheForTests();
     mocks.quiet.mockResolvedValue(null);
     let attempt = 0;
-    mocks.attempt.mockReset();
     mocks.attempt.mockImplementation(async () => `attempt-${attempt}`);
-    mocks.forget.mockReset();
     mocks.forget.mockImplementation(async () => { attempt++; });
-    mocks.photo.mockImplementation(async (token: string) => `https://lh3.example/${token}.jpg`);
+    mocks.photo.mockImplementation(async (token: string) => ({ url: `https://lh3.example/${token}.jpg`, credit: { name: `By ${token}`, uri: null } }));
     mocks.locate.mockResolvedValue({ lat: -33.8701, lon: 151.2101 });
-    mocks.search.mockResolvedValue([
-      { name: 'Closer Diner', address: 'already saved', lat: -33.871, lon: 151.21 },
-      { name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' },
-      { name: 'Another New One', address: '10 New St', lat: -33.9, lon: 151.21, venueToken: 'another' },
-    ]);
+    mocks.saves.mockResolvedValue([venue('b', 'Closer Diner')]);
+    mocks.save.mockImplementation(async (place: { name: string }) => venue(`saved-${place.name}`, place.name));
+    mocks.remove.mockResolvedValue(undefined);
+    mocks.shared.mockResolvedValue('https://theunsaved.app/place/shared-1');
+    mocks.search.mockResolvedValue([{ name: 'Closer Diner', address: 'already saved', lat: -33.871, lon: 151.21 }, ANOTHER, NOODLE]);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  describe('opening', () => {
+    it('opens straight on the nearest new cafe by the last place used, leaving out what is already saved', async () => {
+      known();
+      show();
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Cafe near Sydney' })).toHaveFocus();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+      expect(mocks.search).toHaveBeenCalledWith('cafe', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
+      expect(mocks.locate).not.toHaveBeenCalled();
+      expect(screen.queryByText('Closer Diner')).toBeNull();
+    });
+
+    it('asks where to look when it has no place yet, and searches only once told', async () => {
+      show();
+      expect(await screen.findByRole('heading', { name: 'Where should we look?' })).toBeInTheDocument();
+      expect(mocks.search).not.toHaveBeenCalled();
+      expect(mocks.locate).not.toHaveBeenCalled();
+      await press('Use my location');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Cafe near you' })).toBeInTheDocument();
+    });
+
+    it('says so when location is refused, and still offers a suburb', async () => {
+      mocks.locate.mockRejectedValue(new Error('Location permission denied. Enter a suburb or postcode instead.'));
+      show();
+      await press('Use my location');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Location permission denied. Search a suburb instead.');
+      expect(screen.getByRole('heading', { name: 'Where should we look?' })).toBeInTheDocument();
+    });
+
+    it('opens on the last category used', async () => {
+      known();
+      const { unmount } = show();
+      await cardNamed('New Noodle Bar');
+      await press('Bar');
+      unmount();
+      show();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Bar near Sydney' })).toBeInTheDocument();
+    });
+
+    it("opens on a different place than last time's", async () => {
+      known();
+      const { unmount } = show();
+      await cardNamed('New Noodle Bar');
+      unmount();
+      show();
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+    });
+
+    it('opening it again in the same session is free, and still moves on to another place', async () => {
+      known();
+      const { rerender } = show();
+      await cardNamed('New Noodle Bar');
+      rerender(<QuickFind {...props} open={false} />);
+      rerender(<QuickFind {...props} open />);
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('with current location remembered, a slow phone only delays it a moment', async () => {
+      known({ source: 'device', coord: { lat: -33.87, lon: 151.21 } });
+      mocks.locate.mockImplementation(() => new Promise(() => {}));
+      show();
+      expect(await screen.findByRole('article', { name: 'New Noodle Bar' }, { timeout: 4000 })).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledWith('cafe', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
+    });
+
+    it('with current location remembered, pays for one search where the phone is now, not where it was', async () => {
+      known({ source: 'device', coord: { lat: -33.5, lon: 151 } });
+      show();
+      await cardNamed('New Noodle Bar');
+      expect(mocks.search.mock.calls.map((call) => call[2])).toEqual([{ lat: -33.87, lon: 151.21 }]);
+    });
+
+    it('does not open the keyboard (regression)', async () => {
+      known();
+      show();
+      await cardNamed('New Noodle Bar');
+      expect(screen.getByLabelText('Search a suburb, tag or venue')).not.toHaveFocus();
+    });
+
+    it('is not a pop-up, so the menu wheel works over it', async () => {
+      known();
+      show();
+      await cardNamed('New Noodle Bar');
+      expect(screen.getByRole('region', { name: 'Quick Find' }).closest('[role=dialog]')).toBeNull();
+      expect(document.body.style.pointerEvents).not.toBe('none');
+    });
+
+    it('the Android app declares location, so the phone can ask for it (regression: Quick Find had no way to get location)', () => {
+      const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+      expect(manifest).toContain('android.permission.ACCESS_COARSE_LOCATION');
+      expect(manifest).toContain('android.permission.ACCESS_FINE_LOCATION');
+    });
   });
 
-  it('shows one saved and one new place side by side for the chosen category', async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const mine = screen.getByRole('region', { name: 'From your saved places' });
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    expect(await within(mine).findByRole('heading', { name: 'Closer Diner' })).toBeInTheDocument();
-    expect(await within(fresh).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
+  describe('swiping', () => {
+    beforeEach(() => known());
+
+    it('right saves and left skips', async () => {
+      show();
+      drag(await cardNamed('New Noodle Bar'), 120);
+      const next = await cardNamed('Another New One');
+      expect(screen.getByRole('status')).toHaveTextContent('Saved New Noodle Bar');
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      const [place, link] = mocks.save.mock.calls[0];
+      expect(place).toMatchObject({ name: 'New Noodle Bar', address: '9 New St', type: 'food', tags: ['category:cafe'], venueToken: 'noodle' });
+      expect(link).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
+      drag(next, -120);
+      expect(await screen.findByRole('heading', { name: 'That’s everything here' })).toBeInTheDocument();
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('a small drag, or an up-and-down one, does nothing: no save, no skip, no page opened', async () => {
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      drag(card, 60);
+      fireEvent.click(card); // the click a browser sends after a drag
+      drag(card, 30, 200);
+      expect(screen.getByRole('article', { name: 'New Noodle Bar' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it('the buttons do the same, and work from the keyboard', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      screen.getByRole('button', { name: 'Save' }).focus();
+      await userEvent.keyboard('{Enter}');
+      await cardNamed('Another New One');
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      await press('Skip');
+      expect(await screen.findByRole('heading', { name: 'That’s everything here' })).toBeInTheDocument();
+    });
+
+    it('sends no moving picture of the card when the phone asks for less motion', async () => {
+      const animate = vi.fn(() => ({}));
+      Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+      const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Skip');
+      await cardNamed('Another New One');
+      expect(animate).not.toHaveBeenCalled();
+      media.mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+      await press('Skip');
+      expect(animate).toHaveBeenCalledTimes(1);
+      media.mockRestore();
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    });
+
+    it('a failed save brings the card back with a message, and can be tried again', async () => {
+      mocks.save.mockRejectedValueOnce(new Error('down'));
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save New Noodle Bar, so it's back. Try again.");
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Saved/ })).toBeNull();
+      await press('Save');
+      expect(await screen.findByRole('button', { name: 'Saved 1' })).toBeInTheDocument();
+    });
+
+    it('lists what was saved this visit, and opens it', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await userEvent.click(await screen.findByRole('button', { name: 'Saved 1' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Saved this visit' })).getByRole('button', { name: /New Noodle Bar/ }));
+      expect(await screen.findByRole('dialog', { name: 'Venue page New Noodle Bar' })).toHaveAttribute('data-owned', 'true');
+    });
+
+    it('the end offers another category and the skipped places again', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Skip');
+      await press('Save');
+      await userEvent.click(await screen.findByRole('button', { name: 'See 1 skipped again' }));
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+      await press('Skip');
+      await press('Try Bar');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Bar near Sydney' })).toBeInTheDocument();
+    });
+
+    it('says so when there is nothing new', async () => {
+      mocks.search.mockResolvedValue([]);
+      show();
+      expect(await screen.findByRole('heading', { name: 'Nothing new found here' })).toBeInTheDocument();
+    });
   });
 
-  it('tapping Quick Find in the menu goes back to the first step, even mid-search', async () => {
-    const user = userEvent.setup();
-    let answer: (places: unknown[]) => void = () => {};
-    mocks.search.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
-    const { rerender } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    await waitFor(() => expect(mocks.search).toHaveBeenCalled());
-    rerender(<QuickFind open startOver={1} onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await act(async () => answer([]));
-    expect(await screen.findByRole('heading', { name: 'Quick Find' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'New from Google' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Close Quick Find' })).toBeInTheDocument();
+  describe('undo', () => {
+    beforeEach(() => known());
+
+    it('waits for something to undo, then brings a skipped card back', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+      await press('Skip');
+      await cardNamed('Another New One');
+      await press('Undo');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(mocks.remove).not.toHaveBeenCalled();
+    });
+
+    it('removes the save that swipe made', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await screen.findByRole('button', { name: 'Saved 1' });
+      await press('Undo');
+      await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('saved-New Noodle Bar'));
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Saved 1' })).toBeNull());
+    });
+
+    it('never deletes a venue that was saved before', async () => {
+      mocks.save.mockResolvedValue(venue('old', 'New Noodle Bar', 'food', '2026-01-01T00:00:00Z'));
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await screen.findByRole('button', { name: 'Saved 1' });
+      await press('Undo');
+      expect(await screen.findByText('New Noodle Bar stays in your saved venues')).toBeInTheDocument();
+      expect(mocks.remove).not.toHaveBeenCalled();
+    });
+
+    it('never deletes when the saved list could not be checked', async () => {
+      mocks.saves.mockRejectedValue(new Error('offline'));
+      mocks.search.mockResolvedValue([ANOTHER, NOODLE]);
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await screen.findByRole('button', { name: 'Saved 1' });
+      await press('Undo');
+      expect(await screen.findByText('New Noodle Bar stays in your saved venues')).toBeInTheDocument();
+      expect(mocks.remove).not.toHaveBeenCalled();
+    });
+
+    it('never deletes a save that has been rated or changed since', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await userEvent.click(await screen.findByRole('button', { name: 'Saved 1' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Saved this visit' })).getByRole('button', { name: /New Noodle Bar/ }));
+      await press('Rate');
+      await press('Back');
+      await press('Undo');
+      expect(await screen.findByText('New Noodle Bar stays in your saved venues')).toBeInTheDocument();
+      expect(mocks.remove).not.toHaveBeenCalled();
+    });
+
+    it('waits for a save still in progress, then removes it', async () => {
+      let finish: (row: SavedVenue) => void = () => {};
+      mocks.save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await press('Undo');
+      expect(mocks.remove).not.toHaveBeenCalled();
+      await act(async () => finish(venue('late', 'New Noodle Bar')));
+      await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('late'));
+      expect(screen.queryByRole('button', { name: /^Saved/ })).toBeNull();
+    });
+
+    it('save, undo, save again ends saved', async () => {
+      const order: string[] = [];
+      mocks.save.mockImplementation(async (place: { name: string }) => { order.push('save'); return venue(`row-${order.length}`, place.name); });
+      mocks.remove.mockImplementation(async () => { order.push('remove'); });
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await press('Undo');
+      await press('Save');
+      expect(await screen.findByRole('button', { name: 'Saved 1' })).toBeInTheDocument();
+      expect(order).toEqual(['save', 'remove', 'save']);
+    });
+
+    it('says so when the save could not be removed', async () => {
+      mocks.remove.mockRejectedValue(new Error('down'));
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Save');
+      await screen.findByRole('button', { name: 'Saved 1' });
+      await press('Undo');
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't undo the save. New Noodle Bar is still in your saved venues.");
+    });
   });
 
-  it('steps to the next place on each side without another Google search', async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
-    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
-    expect(within(fresh).getByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
-    const mine = screen.getByRole('region', { name: 'From your saved places' });
-    await within(mine).findByRole('heading', { name: 'Closer Diner' });
-    await user.click(within(mine).getByRole('button', { name: 'Another' }));
-    expect(within(mine).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Change search' }));
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(mocks.search).toHaveBeenCalledTimes(1);
-  });
+  describe('categories', () => {
+    beforeEach(() => known());
 
-  it('still shows saved spots when location is refused', async () => {
-    const user = userEvent.setup();
-    mocks.locate.mockRejectedValue(new Error('Location permission denied. Enter a suburb or postcode instead.'));
-    show();
-    await user.click(screen.getByRole('button', { name: /Dessert/ }));
-    expect(await within(screen.getByRole('region', { name: 'From your saved places' })).findByRole('heading', { name: 'Sweet Spot' })).toBeInTheDocument();
-    expect(await screen.findByText('Choose a suburb or turn on location to find new places near you.')).toBeInTheDocument();
-    expect(mocks.search).not.toHaveBeenCalled();
-  });
+    it('all seven stay on screen while swiping, searching and at the end', async () => {
+      const seven = () => { for (const name of ['Food', 'Dessert', 'Cafe', 'Bar', 'Nightlife', 'Activity', 'Nature']) expect(screen.getByRole('button', { name })).toBeInTheDocument(); };
+      show();
+      await cardNamed('New Noodle Bar');
+      seven();
+      await type('glebe');
+      seven();
+      await press('Clear search');
+      await press('Skip');
+      await press('Skip');
+      await screen.findByRole('heading', { name: 'That’s everything here' });
+      seven();
+    });
 
-  it('says so when there is no saved place in that category', async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(screen.getByRole('button', { name: /Cafe/ }));
-    expect(await screen.findByText('No saved cafe spots yet.')).toBeInTheDocument();
-  });
+    it('each keeps its place, so going back to one costs nothing', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Skip');
+      await cardNamed('Another New One');
+      await press('Food');
+      await cardNamed('New Noodle Bar');
+      await press('Cafe');
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(queries()).toEqual(['cafe', 'restaurant']);
+    });
 
-  it('Plan it hands the saved place to the planner', async () => {
-    const user = userEvent.setup();
-    const onPlan = show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const mine = screen.getByRole('region', { name: 'From your saved places' });
-    await user.click(await within(mine).findByRole('button', { name: /Plan it/ }));
-    expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'b', name: 'Closer Diner', source: 'saved' }));
-  });
-
-  it('shows the Google place photo, fetched once per place', async () => {
-    const user = userEvent.setup();
-    const { container } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
-    await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/noodle.jpg'));
-    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
-    await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/another.jpg'));
-    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
-    await waitFor(() => expect(fresh.querySelector('img')?.getAttribute('src')).toBe('https://lh3.example/noodle.jpg'));
-    expect(mocks.photo).toHaveBeenCalledTimes(2);
-    expect(container).toBeTruthy();
-  });
-
-  it('the Android app declares location, so the phone can ask for it (regression: Quick Find had no way to get location)', () => {
-    const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
-    expect(manifest).toContain('android.permission.ACCESS_COARSE_LOCATION');
-    expect(manifest).toContain('android.permission.ACCESS_FINE_LOCATION');
-  });
-
-  it('searches near a suburb instead of the phone, without asking for location', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockImplementation(async (query: string) => query === 'Newtown NSW'
-      ? [{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 }]
-      : [{ name: 'Inner West Diner', address: '1 King St', lat: -33.898, lon: 151.18, venueToken: 'iw' }]);
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown NSW');
-    await user.click(screen.getByRole('button', { name: 'Search suburb' }));
-    expect(await screen.findByText('Near Newtown NSW 2042')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenLastCalledWith('restaurant', 'attempt-0', { lat: -33.9, lon: 151.18 }, 20);
-    expect(mocks.locate).not.toHaveBeenCalled();
-  });
-
-  it('uses the current location when asked', async () => {
-    const user = userEvent.setup();
-    show();
-    // Small, beside the suburb box (founder, 5 Dec), not a full-width button above it.
-    expect(screen.getByRole('button', { name: 'Use my current location' }).closest('form')).toBe(screen.getByLabelText('Suburb or postcode').closest('form'));
-    await user.click(screen.getByRole('button', { name: 'Use my current location' }));
-    expect(await screen.findByText('Near Your current location')).toBeInTheDocument();
-    expect(mocks.locate).toHaveBeenCalledTimes(1);
-  });
-
-  it('says so when a suburb cannot be found', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockResolvedValue([]);
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Nowhereville{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't find \"Nowhereville\"");
-  });
-
-  it('sends a staging attempt id with every Google search, and replaces a spent one once (regression: staging refused searches without one)', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockRejectedValueOnce(new ProviderUnavailableError('limit', 429, 'attempt_request_limit'));
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(mocks.search.mock.calls.map((call) => call[1])).toEqual(['attempt-0', 'attempt-1']);
-    expect(mocks.forget).toHaveBeenCalledWith('quick-find');
-  });
-
-  it('explains the staging testing limit', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockRejectedValue(new ProviderUnavailableError('testing_limit', 429, 'testing_limit', undefined, 600));
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await screen.findByText(/testing limit for Google searches. Try again in 10 min/)).toBeInTheDocument();
-  });
-
-  it("offers the planner's seven categories", () => {
-    show();
-    for (const name of ['Food', 'Dessert', 'Cafe', 'Bar', 'Nightlife', 'Activity', 'Nature']) {
-      expect(screen.getByRole('button', { name: new RegExp(`^${name}$`) })).toBeInTheDocument();
-    }
-  });
-
-  describe('Nature: walks or parks (regression: it only searched for "park")', () => {
-    const nature = (id: string, name: string) => ({ ...venue(id, name, 'activity', -33.88, 151.21), tags: ['category:outdoors'] });
-    beforeEach(() => {
-      saved.push(nature('w', 'Saved Cliff Walk'), nature('p', 'Saved Corner Park'));
+    it('Nature opens on walks, with a switch to parks; back again is free', async () => {
       mocks.search.mockImplementation(async (query: string) => /hiking/.test(query)
         ? [{ name: 'New Falls Track', address: '1 Bush Rd', lat: -33.9, lon: 151.21 }]
         : [{ name: 'New Playground', address: '2 Park Rd', lat: -33.88, lon: 151.21 }]);
-    });
-    afterEach(() => { saved.splice(-2); });
-
-    it('opens straight on walks, with no page asking which kind (founder, 16 Dec); the switch shows parks, and back again is free', async () => {
-      const user = userEvent.setup();
       show();
-      await user.click(screen.getByRole('button', { name: /^Nature$/ }));
-      expect(screen.getByRole('heading', { level: 1, name: 'Nature near you' })).toBeInTheDocument();
-      expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Saved Cliff Walk' })).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Walks and lookouts' })).toBeChecked();
-      await user.click(screen.getByRole('radio', { name: 'Parks and picnics' }));
-      expect(await screen.findByRole('heading', { name: 'New Playground' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Saved Corner Park' })).toBeInTheDocument();
-      await user.click(screen.getByRole('radio', { name: 'Walks and lookouts' }));
-      expect(await screen.findByRole('heading', { name: 'New Falls Track' })).toBeInTheDocument();
-      expect(mocks.search).toHaveBeenCalledTimes(2);
-    });
-
-    it('the other categories have no switch', async () => {
-      const user = userEvent.setup();
-      show();
-      await user.click(screen.getByRole('button', { name: /^Food$/ }));
-      expect(await screen.findByRole('heading', { name: 'Food near you' })).toBeInTheDocument();
+      await press('Nature');
+      expect(await cardNamed('New Falls Track')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('radio', { name: 'Parks and picnics' }));
+      expect(await cardNamed('New Playground')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('radio', { name: 'Walks and lookouts' }));
+      expect(await cardNamed('New Falls Track')).toBeInTheDocument();
+      expect(queries().filter((q) => /hiking/.test(q))).toHaveLength(1);
+      await press('Food');
       expect(screen.queryByRole('radiogroup')).toBeNull();
     });
+
+    it('a slow answer for one category never shows under another', async () => {
+      let answer: (places: unknown[]) => void = () => {};
+      mocks.search.mockImplementation((query: string) => query === 'cafe' ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve([ANOTHER]));
+      show();
+      await press('Food');
+      await cardNamed('Another New One');
+      await act(async () => answer([NOODLE]));
+      expect(screen.getByRole('article', { name: 'Another New One' })).toBeInTheDocument();
+      await press('Cafe');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+    });
+
+    it('tapping Quick Find in the menu returns to the cards, even mid-search', async () => {
+      const { rerender } = show();
+      await cardNamed('New Noodle Bar');
+      await type('gle');
+      rerender(<QuickFind open {...props} startOver={1} />);
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(screen.getByLabelText('Search a suburb, tag or venue')).toHaveValue('');
+    });
   });
 
-  it('the arrow at the top leaves Quick Find before a category is picked', async () => {
-    const onClose = vi.fn();
-    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Close Quick Find' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
+  describe('search', () => {
+    beforeEach(() => known());
+
+    it('asks Google for nothing while typing, only when a choice is tapped', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      mocks.search.mockClear();
+      await type('Newtown{Enter}');
+      await new Promise((resolve) => { setTimeout(resolve, 900); });
+      expect(mocks.search).not.toHaveBeenCalled();
+      mocks.search.mockImplementation(async (query: string) => query === 'Newtown' ? [NEWTOWN] : [NOODLE]);
+      await press(/^Near “Newtown”/);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' })).toBeInTheDocument();
+      await cardNamed('New Noodle Bar');
+      expect(queries()).toEqual(['Newtown', 'cafe']);
+      expect(mocks.search).toHaveBeenLastCalledWith('cafe', 'attempt-0', { lat: -33.9, lon: 151.18 }, 20);
+      expect(mocks.locate).not.toHaveBeenCalled();
+    });
+
+    // An iPhone leaves the search box selected when a button is tapped, which kept its keyboard over the cards.
+    it('puts the phone keyboard away once a choice is tapped', async () => {
+      mocks.search.mockImplementation(async (query: string) => query === 'Newtown' ? [NEWTOWN] : [NOODLE]);
+      show();
+      await cardNamed('New Noodle Bar');
+      await type('Newtown');
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: /^Near “Newtown”/ }));
+      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      expect(screen.getByRole('textbox')).not.toHaveFocus();
+    });
+
+    it('remembers a suburb it has found, so the next time costs no lookup', async () => {
+      mocks.search.mockImplementation(async (query: string) => query === 'Newtown' ? [NEWTOWN] : [NOODLE]);
+      const { unmount } = show();
+      await cardNamed('New Noodle Bar');
+      await type('Newtown');
+      await press(/^Near “Newtown”/);
+      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      unmount();
+      known();
+      mocks.search.mockClear();
+      show();
+      await type('newtown');
+      await press(/^Near “newtown”/);
+      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      await cardNamed('New Noodle Bar');
+      expect(queries()).not.toContain('newtown');
+    });
+
+    it('a known tag is one search near the chosen place, in Google’s order', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await type('matcha');
+      await press(/^Matcha/);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Matcha near Sydney' })).toBeInTheDocument();
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenLastCalledWith('matcha', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
+    });
+
+    it('one of your saved venues opens its page for free', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await type('closer');
+      await press(/^Closer Diner/);
+      expect(await screen.findByRole('dialog', { name: 'Venue page Closer Diner' })).toHaveAttribute('data-owned', 'true');
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('finds a place by name, even one already saved', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await type('Closer Diner');
+      await press(/^Find a place called/);
+      expect(await cardNamed('Closer Diner')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenLastCalledWith('Closer Diner', 'attempt-0', { lat: -33.87, lon: 151.21 }, 5);
+    });
+
+    it('says so when a suburb cannot be found, and keeps the cards', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      mocks.search.mockResolvedValueOnce([]);
+      await type('Nowhereville');
+      await press(/^Near/);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t find "Nowhereville"');
+      expect(screen.getByRole('article', { name: 'New Noodle Bar' })).toBeInTheDocument();
+    });
+
+    it('finds the suburb nearest you, not a famous one far away (regression: Liverpool went to the UK)', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      mocks.search.mockResolvedValueOnce([
+        { name: 'Liverpool', address: 'Liverpool, UK', lat: 53.41, lon: -2.98 },
+        { name: 'Liverpool', address: 'Liverpool NSW 2170, Australia', lat: -33.92, lon: 150.92 },
+      ]);
+      await type('Liverpool');
+      await press(/^Near/);
+      await screen.findByRole('heading', { level: 1, name: 'Cafe near Liverpool' });
+      expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
+      expect(JSON.parse(localStorage.getItem(PLACE)!).label).toBe('Liverpool NSW 2170, Australia');
+    });
+
+    it('sends a staging attempt id with every Google search, and replaces a spent one once (regression: staging refused searches without one)', async () => {
+      mocks.search.mockRejectedValueOnce(new ProviderUnavailableError('limit', 429, 'attempt_request_limit'));
+      show();
+      await cardNamed('New Noodle Bar');
+      expect(mocks.search.mock.calls.map((call) => call[1])).toEqual(['attempt-0', 'attempt-1']);
+      expect(mocks.forget).toHaveBeenCalledWith('quick-find');
+    });
+
+    it('explains the staging testing limit, and tries again when asked, not by itself', async () => {
+      mocks.search.mockRejectedValueOnce(new ProviderUnavailableError('testing_limit', 429, 'testing_limit', undefined, 600));
+      show();
+      expect(await screen.findByText(/testing limit for Google searches. Try again in 10 min/)).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+      await press('Try again');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+    });
+
+    it('fetches an old set again so its stamps still work, keeping the same card', async () => {
+      const now = vi.spyOn(Date, 'now');
+      show();
+      await cardNamed('New Noodle Bar');
+      const later = Date.parse(new Date().toISOString()) + 51 * 60 * 1000;
+      now.mockReturnValue(later);
+      mocks.search.mockResolvedValue([{ ...NOODLE, venueToken: 'noodle-2' }, { ...ANOTHER, venueToken: 'another-2' }]);
+      await press('Skip');
+      await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(2));
+      await cardNamed('Another New One');
+      await press('Save');
+      expect(mocks.save.mock.calls[0][0]).toMatchObject({ venueToken: 'another-2' });
+      expect(mocks.search).toHaveBeenCalledTimes(2);
+      now.mockRestore();
+    });
   });
 
-  it('opens without the keyboard: the suburb box waits for a tap (regression)', () => {
-    show();
-    expect(screen.getByRole('heading', { level: 1, name: 'Quick Find' })).toHaveFocus();
-    expect(screen.getByLabelText('Suburb or postcode')).not.toHaveFocus();
-  });
+  describe('photos and the venue page', () => {
+    beforeEach(() => known());
 
-  it('Plan it on the Google card hands the new place to the planner (regression: only the saved card had it)', async () => {
-    const user = userEvent.setup();
-    const onPlan = show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
-    await user.click(within(fresh).getByRole('button', { name: /Plan it/ }));
-    expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'New Noodle Bar', address: '9 New St', category: 'food', source: 'external', lat: -33.872, lon: 151.21,
-    }));
-  });
+    it('loads only this card’s photo and the next one, once each, with the photographer’s name', async () => {
+      mocks.search.mockResolvedValue([NOODLE, ANOTHER, { ...ANOTHER, name: 'Third Place', lat: -34, venueToken: 'third' }]);
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', 'https://lh3.example/noodle.jpg'));
+      expect(within(card).getByText(/By noodle/)).toBeInTheDocument();
+      expect(mocks.photo.mock.calls.map(([token]) => token).sort()).toEqual(['another', 'noodle']);
+      await press('Skip');
+      await press('Undo');
+      await cardNamed('New Noodle Bar');
+      expect(mocks.photo.mock.calls.filter(([token]) => token === 'noodle')).toHaveLength(1);
+    });
 
-  it('uses what is typed in the suburb box when a category is tapped, without pressing search', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockImplementation(async (query: string) => query === 'Newtown'
-      ? [{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 }]
-      : [{ name: 'Inner West Diner', address: '1 King St', lat: -33.898, lon: 151.18, venueToken: 'iw' }]);
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown');
-    expect(screen.getByText('Tap a category to search near “Newtown”.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
-    expect(screen.getByText('Near Newtown NSW 2042')).toBeInTheDocument();
-    expect(mocks.search.mock.calls.map((call) => call[0])).toEqual(['Newtown', 'restaurant']);
-    expect(mocks.locate).not.toHaveBeenCalled();
-  });
+    it('past the photo limit the card still works, with its category icon', async () => {
+      mocks.photo.mockResolvedValue(null);
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      expect(card.querySelector('img')).toBeNull();
+      await press('Save');
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+    });
 
-  it('remembers the last suburb as the default next time, without searching it again', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockResolvedValueOnce([{ name: 'Bankstown', address: 'Bankstown NSW 2200', lat: -33.917, lon: 151.035 }]);
-    const { unmount } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Bankstown{Enter}');
-    await screen.findByText('Near Bankstown NSW 2200');
-    unmount();
-    mocks.search.mockClear();
-    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    expect(await screen.findByText('Near Bankstown NSW 2200')).toBeInTheDocument();
-    expect(screen.getByLabelText('Suburb or postcode')).toHaveValue('Bankstown');
-    expect(screen.queryByText(/Tap a category to search near/)).not.toBeInTheDocument();
-    expect(mocks.search).not.toHaveBeenCalled();
-  });
+    it('a tap opens the venue page with the photo and credit, storing nothing; Back returns to the same card', async () => {
+      show();
+      const card = await cardNamed('New Noodle Bar');
+      await waitFor(() => expect(card.querySelector('img')).not.toBeNull());
+      await press('Open New Noodle Bar');
+      const page = await screen.findByRole('dialog', { name: 'Venue page New Noodle Bar' });
+      expect(page).toHaveAttribute('data-owned', 'false');
+      expect(page).toHaveAttribute('data-photo', 'https://lh3.example/noodle.jpg');
+      expect(page).toHaveAttribute('data-credit', 'By noodle');
+      expect(mocks.save).not.toHaveBeenCalled();
+      expect(mocks.shared).not.toHaveBeenCalled();
+      await press('Back');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+    });
 
-  it('labels the cards Your saved venues and The Unsaved', async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(screen.getByText('Your saved venues')).toBeInTheDocument();
-    expect(screen.getByText('The Unsaved')).toBeInTheDocument();
-  });
+    it('Share sends the shared page, made once; or the Maps link when it cannot be made', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Open New Noodle Bar');
+      const share = await screen.findByRole('button', { name: 'Share' });
+      mocks.shared.mockRejectedValueOnce(new Error('down'));
+      await userEvent.click(share);
+      await waitFor(() => expect(share.dataset.link).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//));
+      await userEvent.click(share);
+      await waitFor(() => expect(share.dataset.link).toBe('https://theunsaved.app/place/shared-1'));
+      await userEvent.click(share);
+      expect(mocks.shared).toHaveBeenCalledTimes(2);
+      expect(mocks.shared).toHaveBeenCalledWith(expect.objectContaining({ venueToken: 'noodle' }));
+    });
 
-  it('saves the new place with the orange + beside its name, and keeps it on the card', async () => {
-    const user = userEvent.setup();
-    mocks.save.mockImplementation(async (place: { name: string; address: string }) => place.name === 'New Noodle Bar'
-      ? venue("n1", 'New Noodle Bar', 'food', -33.872, 151.21) : null);
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
-    const plus = within(fresh).getByRole('button', { name: 'Save New Noodle Bar' });
-    expect(plus.closest('div')).toContainElement(within(fresh).getByRole('heading', { name: 'New Noodle Bar' }));
-    await user.click(plus);
-    expect(await within(fresh).findByRole('status', { name: 'New Noodle Bar saved' })).toBeInTheDocument();
-    expect(within(fresh).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    const [saved, link] = mocks.save.mock.calls[0];
-    expect(saved).toMatchObject({ name: 'New Noodle Bar', address: '9 New St', type: 'food', tags: ['category:food'], venueToken: 'noodle' });
-    expect(link).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
-  });
+    it('saving on the page links it like a swipe, moves to the next card, and Undo keeps it', async () => {
+      show();
+      await cardNamed('New Noodle Bar');
+      await press('Open New Noodle Bar');
+      await userEvent.click(await screen.findByRole('button', { name: 'Save on page' }));
+      expect(mocks.save.mock.calls[0][0]).toMatchObject({ name: 'New Noodle Bar', venueToken: 'noodle' });
+      await press('Back');
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Saved 1' })).toBeInTheDocument();
+      await press('Undo');
+      expect(await screen.findByText('New Noodle Bar stays in your saved venues')).toBeInTheDocument();
+      expect(mocks.remove).not.toHaveBeenCalled();
+    });
 
-  it('lets you try saving again when it fails', async () => {
-    const user = userEvent.setup();
-    mocks.save.mockRejectedValue(new Error('down'));
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await user.click(await within(fresh).findByRole('button', { name: 'Save New Noodle Bar' }));
-    expect(await within(fresh).findByRole('button', { name: "Couldn't save New Noodle Bar. Try again" })).toBeEnabled();
-  });
+    it('Add to plan is on the venue page', async () => {
+      const onPlan = vi.fn();
+      show({ onPlan });
+      await cardNamed('New Noodle Bar');
+      await press('Open New Noodle Bar');
+      await userEvent.click(await screen.findByRole('button', { name: 'Add to plan' }));
+      expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Noodle Bar', source: 'external', category: 'cafe' }));
+    });
 
-  it('finds the suburb nearest you, not a famous one far away (regression: Liverpool went to the UK)', async () => {
-    const user = userEvent.setup();
-    mocks.quiet.mockResolvedValue({ lat: -33.92, lon: 151.04 });
-    mocks.search.mockResolvedValueOnce([{ name: 'Liverpool', address: 'Liverpool NSW 2170', lat: -33.92, lon: 150.92 }]);
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Liverpool{Enter}');
-    expect(await screen.findByText('Near Liverpool NSW 2170')).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.04 }, undefined);
-  });
+    it("the phone's Back closes the venue page first, then Quick Find (regression: Back left the app)", async () => {
+      const onClose = vi.fn();
+      show({ onClose });
+      await cardNamed('New Noodle Bar');
+      await press('Open New Noodle Bar');
+      await screen.findByRole('dialog', { name: 'Venue page New Noodle Bar' });
+      const top = (window.history.state as { overlayDepth: number }).overlayDepth;
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
+      expect(screen.queryByRole('dialog', { name: /Venue page/ })).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 2 } })); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
 
-  it('without location, ranks the suburb near the last place used', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('unsaved:quick-find:place:me', JSON.stringify({ source: 'suburb', query: 'Bankstown', label: 'Bankstown NSW 2200', coord: { lat: -33.9171, lon: 151.0346 } }));
-    mocks.search.mockResolvedValueOnce([{ name: 'Liverpool', address: 'Liverpool NSW 2170', lat: -33.92, lon: 150.92 }]);
-    show();
-    const box = await screen.findByDisplayValue('Bankstown');
-    await user.clear(box);
-    await user.type(box, 'Liverpool{Enter}');
-    await screen.findByText('Near Liverpool NSW 2170');
-    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.92, lon: 151.03 }, undefined);
-  });
-
-  it('tapping a saved photo opens its venue page; Back returns to the same suggestions without searching again', async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
-    await user.click(within(fresh).getByRole('button', { name: 'Another' }));
-    await user.click(screen.getByRole('button', { name: 'Open Closer Diner' }));
-    const page = screen.getByRole('dialog', { name: 'Venue page Closer Diner' });
-    expect(page).toHaveAttribute('data-owned', 'true');
-    // Quick Find steps aside so the venue page is the normal full page (regression: it was cut off and wouldn't scroll).
-    expect(screen.queryByRole('region', { name: 'New from Google' })).not.toBeInTheDocument();
-    await user.click(within(page).getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('dialog', { name: /Venue page/ })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'New from Google' })).getByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledTimes(1);
-  });
-
-  it('tapping a Google photo opens a venue page for it, with its photo and a Maps link to share; Add to plan plans it', async () => {
-    const user = userEvent.setup();
-    const onPlan = show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    await within(fresh).findByRole('heading', { name: 'New Noodle Bar' });
-    await waitFor(() => expect(fresh.querySelector('img')).not.toBeNull());
-    await user.click(within(fresh).getByRole('button', { name: 'Open New Noodle Bar' }));
-    const page = await screen.findByRole('dialog', { name: 'Venue page New Noodle Bar' });
-    expect(page).toHaveAttribute('data-owned', 'false');
-    expect(page).toHaveAttribute('data-photo', 'https://lh3.example/noodle.jpg');
-    expect(page.getAttribute('data-share')).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
-    await user.click(within(page).getByRole('button', { name: 'Add to plan' }));
-    expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Noodle Bar', source: 'external', category: 'food' }));
-  });
-
-  it("opens on a different place than last time's first pick", async () => {
-    const user = userEvent.setup();
-    const { unmount } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    await screen.findByRole('heading', { name: 'New Noodle Bar' });
-    unmount();
-    render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const fresh = screen.getByRole('region', { name: 'New from Google' });
-    expect(await within(fresh).findByRole('heading', { name: 'Another New One' })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('heading', { name: 'Old Faithful' })).toBeInTheDocument();
-  });
-
-  it("the phone's Back closes the venue page first, then Quick Find (regression: Back left the app)", async () => {
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-    render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    await user.click(await screen.findByRole('button', { name: 'Open Closer Diner' }));
-    expect(screen.getByRole('dialog', { name: 'Venue page Closer Diner' })).toBeInTheDocument();
-    // Two entries: Quick Find, then the venue page on top.
-    const top = (window.history.state as { overlayDepth: number }).overlayDepth;
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
-    expect(screen.queryByRole('dialog', { name: /Venue page/ })).not.toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 2 } })); });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('finds Liverpool NSW even when Google lists the UK first and location is off, using the last place you were', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('unsaved:quick-find:place:me', JSON.stringify({ source: 'device', coord: { lat: -33.87, lon: 151.21 } }));
-    mocks.search.mockResolvedValueOnce([
-      { name: 'Liverpool', address: 'Liverpool, UK', lat: 53.41, lon: -2.98 },
-      { name: 'Liverpool', address: 'Liverpool NSW 2170, Australia', lat: -33.92, lon: 150.92 },
-    ]);
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Liverpool{Enter}');
-    expect(await screen.findByText('Near Liverpool NSW 2170, Australia')).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
-  });
-
-  it('opens on the choices with no pop-up, and slides to the result and back (founder, 16 Dec)', async () => {
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-    const { container } = render(<QuickFind open onClose={onClose} userId="me" onPlan={vi.fn()} />);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    const page = screen.getByRole('region', { name: 'Quick Find' });
-    expect(within(page).queryByText(/Your saved venues/)).toBeNull();
-    expect(container.querySelector('.animate-slide-right')).not.toBeNull();
-    await user.click(within(page).getByRole('button', { name: /^Food$/ }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(container.querySelector('.animate-slide-right')).not.toBeNull();
-    expect(within(page).queryByLabelText('Suburb or postcode')).toBeNull();
-    expect(await within(page).findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(within(page).getByRole('heading', { level: 1, name: /Food near you/ })).toBeInTheDocument();
-    // Change search slides back to the choices; the arrow at the top returns to the same result.
-    await user.click(within(page).getByRole('button', { name: 'Change search' }));
-    expect(container.querySelector('.animate-slide-left')).not.toBeNull();
-    expect(within(page).getByLabelText('Suburb or postcode')).toBeInTheDocument();
-    await user.click(within(page).getByRole('button', { name: 'Back to results' }));
-    expect(within(page).getByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(mocks.search).toHaveBeenCalledTimes(1);
-  });
-
-  it('the slide ends for good, so coming back from a venue page does not replay it', () => {
-    const { container } = render(<QuickFind open onClose={vi.fn()} userId="me" onPlan={vi.fn()} />);
-    const sliding = container.querySelector('.animate-slide-right')!;
-    // The test browser has no AnimationEvent, so React listens for the prefixed name here.
-    for (const name of ['animationend', 'webkitAnimationEnd']) fireEvent(sliding, new Event(name, { bubbles: true }));
-    expect(container.querySelector('[class*=animate-slide]')).toBeNull();
-  });
-
-  it('the page is not a pop-up, so the menu wheel works over it', async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    const page = screen.getByRole('region', { name: 'Quick Find' });
-    expect(page.closest('[role=dialog]')).toBeNull();
-    expect(document.body.style.pointerEvents).not.toBe('none');
-  });
-
-  it('starts finding the suburb while you type, so tapping a category needs just the one search', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockImplementation(async (query: string) => query === 'Newtown'
-      ? [{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.8978, lon: 151.1793 }]
-      : [{ name: 'Inner West Diner', address: '1 King St', lat: -33.898, lon: 151.18, venueToken: 'iw' }]);
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Newtown');
-    await waitFor(() => expect(mocks.search).toHaveBeenCalledWith('Newtown', 'attempt-0', undefined, undefined), { timeout: 2000 });
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await screen.findByRole('heading', { name: 'Inner West Diner' })).toBeInTheDocument();
-    expect(mocks.search.mock.calls.map((c) => c[0])).toEqual(['Newtown', 'restaurant']);
-  });
-
-  it('remembers suburbs it has found, so the same suburb next time costs no lookup', async () => {
-    const user = userEvent.setup();
-    mocks.search.mockResolvedValueOnce([{ name: 'Glebe', address: 'Glebe NSW 2037', lat: -33.88, lon: 151.18 }]);
-    const { unmount } = render(<QuickFind open onClose={() => {}} userId="me" onPlan={vi.fn()} />);
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'Glebe{Enter}');
-    await screen.findByText('Near Glebe NSW 2037');
-    unmount();
-    localStorage.removeItem('unsaved:quick-find:place:me');
-    mocks.search.mockClear();
-    show();
-    await user.type(screen.getByLabelText('Suburb or postcode'), 'glebe{Enter}');
-    expect(await screen.findByText('Near Glebe NSW 2037')).toBeInTheDocument();
-    expect(mocks.search).not.toHaveBeenCalled();
-  });
-
-  it('shows a searching quokka and bar on each card on its own (founder, 12 and 16 Dec)', async () => {
-    const user = userEvent.setup();
-    let finish: (v: unknown) => void = () => {};
-    mocks.search.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await within(screen.getByRole('region', { name: 'New from Google' })).findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'From your saved places' })).getByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
-    expect(screen.queryByText(/One of yours, one new/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Change search' })).toHaveClass('btn-add');
-    const title = screen.getByRole('heading', { level: 1 });
-    expect(title.lastElementChild?.tagName.toLowerCase()).toBe('svg'); // the category icon sits after "… near you"
-    // While loading: no saved venue yet and no coloured card edges (founder, 14 Dec).
-    const mine = screen.getByRole('region', { name: 'From your saved places' });
-    expect(within(mine).queryByRole('heading')).toBeNull();
-    expect(mine).not.toHaveClass('flow-box');
-    finish([{ name: 'New Noodle Bar', address: '9 New St', lat: -33.872, lon: 151.21, venueToken: 'noodle' }]);
-    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' }, { timeout: 5000 })).toBeInTheDocument();
-    expect(within(mine).getByRole('heading')).toBeInTheDocument();
-    expect(mine).toHaveClass('flow-box');
-    expect(screen.getByRole('region', { name: 'New from Google' })).toHaveClass('flow-box');
-  });
-
-  it('shows the searching quokka while finding your location', async () => {
-    const user = userEvent.setup();
-    mocks.locate.mockImplementation(() => new Promise(() => {}));
-    show();
-    await user.click(screen.getByRole('button', { name: 'Use my current location' }));
-    expect(await screen.findByRole('progressbar', { name: 'Quick Find progress' })).toBeInTheDocument();
-  });
-
-
-  it('with current location remembered, searches from it at once instead of waiting for the phone', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('unsaved:quick-find:place:me', JSON.stringify({ source: 'device', coord: { lat: -33.87, lon: 151.21 } }));
-    mocks.locate.mockImplementation(() => new Promise(() => {}));
-    show();
-    await user.click(screen.getByRole('button', { name: /^Food$/ }));
-    expect(await screen.findByRole('heading', { name: 'New Noodle Bar' })).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledWith('restaurant', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
+    it('the arrow at the top closes the search list first, then Quick Find', async () => {
+      const onClose = vi.fn();
+      show({ onClose });
+      await cardNamed('New Noodle Bar');
+      await type('gle');
+      await press('Back to the cards');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      await press('Close Quick Find');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 });
