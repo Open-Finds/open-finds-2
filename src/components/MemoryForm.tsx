@@ -14,12 +14,14 @@ const chip = 'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full 
 const opener = 'inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info';
 
 /** Save a memory (founder, 17 Dec): photos, a name, a caption, who was there and where. One page, no windows. */
-export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMade }: {
+export function MemoryForm({ userId, friends, showFriends = false, onBack, onAddFriends, onOpen, onMade }: {
   userId: string; friends: FriendWithProfile[]; onBack: () => void; onAddFriends: () => void;
+  /** Started from the feed: showing it to friends is already on. */
+  showFriends?: boolean;
   /** Go and add to one I already have. */
   onOpen: (id: string) => void;
   /** placesKept false: made, but some places could not be added to my venues. */
-  onMade: (id: string, placesKept: boolean) => void;
+  onMade: (id: string, placesKept: boolean, shared: boolean) => void;
 }) {
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [adding, setAdding] = useState(false);
@@ -27,7 +29,7 @@ export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMa
   const [body, setBody] = useState('');
   const [people, setPeople] = useState<string[]>([]);
   const [places, setPlaces] = useState<MemoryPlace[]>([]);
-  const [shared, setShared] = useState(false);
+  const [shared, setShared] = useState(showFriends);
   const [open, setOpen] = useState<'people' | 'places' | null>(null);
   const [mine, setMine] = useState<FriendActivity[]>([]);
   const [busy, setBusy] = useState(false);
@@ -77,7 +79,7 @@ export function MemoryForm({ userId, friends, onBack, onAddFriends, onOpen, onMa
       setBusy(false);
       return;
     }
-    onMade(id, await keepPlaces(places));
+    onMade(id, await keepPlaces(places), shared);
   };
 
   return <FullPage title="Save a memory" onBack={() => { if (busy) return; if (started) setLeaving(true); else onBack(); }}

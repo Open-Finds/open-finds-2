@@ -35,7 +35,7 @@ import { ProfileButton } from './components/ProfileButton';
 import { CORNER_TOP, NotificationBell } from './components/NotificationBell';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { placeToRestore, rememberPlace } from './lib/lastPlace';
-import { QuokkaLoading } from './components/Quokka';
+import { PageSkeleton } from './components/PageSkeleton';
 
 /*
   Pages most people rarely open (admin, venue portal, subscription and its
@@ -120,6 +120,8 @@ function AppInner() {
   const [homeResetKey, setHomeResetKey] = useState(0);
   /** The memory a notification was about, until they go somewhere else. */
   const [openMemory, setOpenMemory] = useState<string | null>(null);
+  /** A friend request was tapped: the first page opens on the list of friends. */
+  const [openPeople, setOpenPeople] = useState(false);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
   // The calendar day a plan was started from.
   const [plannerDate, setPlannerDate] = useState<string | undefined>();
@@ -294,7 +296,7 @@ function AppInner() {
   }
   // While the session loads — avoids flash of login page for returning users
   if (authLoading) {
-    return <QuokkaLoading page />;
+    return <PageSkeleton />;
   }
 
   // A venue's page from a shared link: open to everyone.
@@ -314,7 +316,7 @@ function AppInner() {
 
   // Wait for the profile, so nobody who has a username is asked to pick one.
   if (!profileLoaded) {
-    return <QuokkaLoading page />;
+    return <PageSkeleton />;
   }
 
   // Anyone without a username (a first Google sign-in, or an older email
@@ -325,6 +327,7 @@ function AppInner() {
 
   const applyView = (v: View) => {
     setOpenMemory(null);
+    setOpenPeople(false);
     setEditPlanId(null);
     setDashboardId(null);
     setShowNotifications(false);
@@ -459,7 +462,7 @@ function AppInner() {
       <Shell {...shellProps}>
         <NotificationsPage
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
-          onOpenFriends={(memory) => { switchView('friends'); setOpenMemory(memory ?? null); refreshUnread(); }}
+          onOpenFriends={(memory, people) => { switchView(memory ? 'friends' : 'home'); setOpenMemory(memory ?? null); setOpenPeople(!!people); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}
         />
       </Shell>
@@ -511,7 +514,7 @@ function AppInner() {
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
-            onEvents={() => switchView('events')}
+            onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onPlanVenues={planFromShare} onMemory={(id) => { switchView('friends'); setOpenMemory(id); }} friendsFirst={openPeople}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
@@ -564,7 +567,7 @@ function App() {
     <div className="app-shell">
       <AuthProvider>
         {/* Shown for the moment a page that loads on demand is downloading. */}
-        <Suspense fallback={<QuokkaLoading page />}>
+        <Suspense fallback={<PageSkeleton />}>
           <AppInner />
         </Suspense>
         {/* Offers a credit for one more AI use once today's free ones are gone. */}

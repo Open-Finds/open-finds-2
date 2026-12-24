@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { MainNavigation, type AppView } from './MainNavigation';
 
-const ALL = ['Home', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Discover', 'Settings'];
-const WHEEL = ['Discover', 'Create plans', 'Calendar', 'Home', 'Quick Find', 'Saved', 'Settings'];
+const ALL = ['Discover', 'Saved', 'Quick Find', 'Calendar', 'Create plans', 'Memories', 'Settings'];
+const WHEEL = ['Memories', 'Create plans', 'Calendar', 'Discover', 'Quick Find', 'Saved', 'Settings'];
 /** `stay`: the app refuses to change page, as it does when a plan is unsaved. */
 function setup({ start = 'home' as AppView, stay = false } = {}) {
   const onChange = vi.fn();
@@ -35,8 +35,8 @@ it('puts all seven pages on the phone wheel, with this page in the middle', () =
   expect(phone.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((name) => ALL.includes(name!))).toEqual(WHEEL);
   const left = WHEEL.map((name) => parseFloat(phone.getByRole('button', { name }).style.left));
   expect([...left].sort((a, b) => a - b)).toEqual(left);
-  expect(middle(nav)).toBe('Home');
-  expect(phone.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  expect(middle(nav)).toBe('Discover');
+  expect(phone.getByRole('button', { name: 'Discover' })).toHaveAttribute('aria-current', 'page');
 });
 
 it('tapping a page spins it to the middle and opens it', async () => {
@@ -90,12 +90,12 @@ it('closing Quick Find spins back to the page underneath', async () => {
   await waitFor(() => expect(onQuickFind).toHaveBeenCalledOnce());
   await waitFor(() => expect(middle(nav)).toBe('Quick Find'));
   await user.click(screen.getByText('Close Quick Find'));
-  await waitFor(() => expect(middle(nav)).toBe('Home'));
+  await waitFor(() => expect(middle(nav)).toBe('Discover'));
 });
 
 it('spins back when the page did not change', async () => {
   const { user, nav, phone, onChange } = setup({ start: 'planner', stay: true });
-  await user.click(phone.getByRole('button', { name: 'Discover' }));
+  await user.click(phone.getByRole('button', { name: 'Memories' }));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith('friends'));
   await waitFor(() => expect(middle(nav)).toBe('Create plans'), { timeout: 2000 });
 });

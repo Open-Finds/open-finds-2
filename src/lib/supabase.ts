@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import { normalizeTags } from './taxonomy';
 import { NO_DATE } from './noDate';
 import { existingPlanKey, planKey } from './myRsvp';
@@ -91,6 +91,19 @@ async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): P
       outer?.removeEventListener('abort', stop);
     }
   }
+}
+
+/**
+ * The sign-in kept on this device, read straight away: the app can draw its last copy before the client has checked it
+ * over the network (founder, 25 Dec 2026: no loading screen on opening). Only for what is on screen: every request
+ * still waits for the client's own, checked sign-in. Null when the page was opened from a sign-in or password link.
+ */
+export function keptSession(): Session | null {
+  if (authRedirect.type || authRedirect.error || /access_token=/.test(window.location.hash)) return null;
+  try {
+    const kept = JSON.parse(safeStorage.getItem(`sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`) ?? 'null') as Session | null;
+    return kept?.access_token && kept.refresh_token && kept.user?.id ? kept : null;
+  } catch { return null; }
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -1540,6 +1553,40 @@ const memoryCall = async (name: string, args: Record<string, unknown>) => {
 export async function createMemory({ title, body, shared, photos, places, people }: { title: string; body: string; shared: boolean; photos: string[]; places: MemoryPlace[]; people: string[] }): Promise<string> {
   return await memoryCall('create_memory', { p_title: title, p_body: body, p_shared: shared, p_photos: photos, p_places: places.map(placeCopy), p_people: people }) as string;
 }
+export const REVIEW_PHOTOS_MAX = 8;
+/** A photo review: one place with stars. Every friend sees it, and it is an album of mine like any other post. */
+export async function createReview({ place, rating, body, photos }: { place: MemoryPlace; rating: number; body: string; photos: string[] }): Promise<void> {
+  const stop = placeCopy(place);
+  const { error } = await supabase.from('friend_posts').insert({ ...stop, title: stop.name.slice(0, 80), stops: [stop], rating, body: body.trim(), photos, needs_sharing: false });
+  if (error) throw error;
+}
+
+/* ── "I'm free this day" (20270102120000) ── */
+
+export const FREE_NOTE_MAX = 100;
+export type FreePart = 'any' | 'morning' | 'afternoon' | 'evening';
+export type FreeDay = {
+  id: string; user_id: string; display_name: string;
+  /** YYYY-MM-DD */
+  day: string; part: FreePart; note: string; created_at: string;
+  is_own: boolean;
+  /** I said I'm keen. */
+  is_keen: boolean;
+  keen_count: number;
+  /** Who is keen: only on my own days. */
+  keen: { id: string; name: string }[];
+};
+/** Mine and my friends', soonest first. */
+export async function fetchFreeDays(): Promise<FreeDay[]> {
+  const { data, error } = await supabase.rpc('friends_free');
+  if (error) throw error;
+  return (data ?? []) as FreeDay[];
+}
+/** Adds a day, or changes the one I have. */
+export const saveFreeDay = (day: string, part: FreePart, note: string) => memoryCall('save_free_day', { p_day: day, p_part: part, p_note: note });
+export const removeFreeDay = (id: string) => memoryCall('remove_free_day', { p_id: id });
+export const setFreeDayKeen = (id: string, keen: boolean) => memoryCall('set_free_day_keen', { p_id: id, p_keen: keen });
+
 export const addMemoryPhotos = (id: string, photos: string[]) => memoryCall('add_memory_photos', { p_post_id: id, p_photos: photos });
 export const addMemoryPlace = (id: string, place: MemoryPlace) => memoryCall('add_memory_place', { p_post_id: id, p_place: placeCopy(place) });
 /** A photo or a place: mine, or any in a memory I made. */

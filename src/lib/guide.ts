@@ -6,7 +6,16 @@ export type GuidePage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' |
 
 /** `page`: where its Open button goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
-  { title: 'Home', page: 'home', lines: [
+  { title: 'Discover', page: 'home', lines: [
+    ["I'm free", 'Pick a day, and friends can say they are keen to catch up.'],
+    ['Circles at the top', 'Friends who are free soon; tap one to answer or make a plan.'],
+    ['Photo review', 'Share photos, stars and a few words about one place.'],
+    ['Album', 'Share a day out: photos, short videos and places.'],
+    ['Buttons over the feed', 'Show only free days, reviews, albums, saves or open events.'],
+    ['Person with a plus', 'Add friends and answer requests.'],
+    ["A friend's plan", 'Open it to see where they are going, and ask to join.'],
+    ['Heart and speech bubble', "Like a friend's post, or comment on it."],
+    ['Save and Plan It', "Keep a friend's place, or plan a visit."],
     ['Quokka', 'Tap it for a tip.'],
     ['Menu', 'Swipe or tap to swap pages; tap the page you are on to go back to its start.'],
     ['Bell', 'Your notifications and finished saves.'],
@@ -47,19 +56,14 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Add all to my calendar', 'One file with every upcoming event.'],
     ['New', 'Start a plan.'],
   ] },
-  { title: 'Discover', page: 'friends', lines: [
-    ['Person with a plus', 'Add friends and answer requests.'],
+  { title: 'Memories', page: 'friends', lines: [
     ['Save a memory', 'An album of photos, short videos and places you went.'],
     ['Who was there?', 'Add friends to an album, and they can add to it too.'],
-    ['My memories', 'Every album you made or were added to.'],
     ['Press and hold an album', 'Hide it from friends, delete it, or leave it.'],
     ['Squares in an album', 'Show its photos 2 or 3 across.'],
     ['An open photo', 'Swipe for the next one, and comment on that photo.'],
     ['Show to all my friends', 'Off, only the people in the album see it.'],
     ['Save all and Plan this', 'Keep the places in an album, or plan the same day out.'],
-    ["A friend's plan", 'Open it to see where they are going, and ask to join.'],
-    ['Heart and speech bubble', "Like a friend's post, or comment on it."],
-    ['Save and Plan It', "Keep a friend's place, or plan a visit."],
   ] },
   { title: 'Event page', lines: [
     ['Pencil', 'Change the date and time.'],
