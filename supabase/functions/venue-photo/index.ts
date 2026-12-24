@@ -4,7 +4,7 @@ import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { getGoogleMapsApiKey } from "../_shared/maps.ts";
 import { isStagingProviderTarget } from "../_shared/stagingProviders.ts";
-import { verifyVenueToken } from "../_shared/venueToken.ts";
+import { verifyPhotoToken, verifyVenueToken } from "../_shared/venueToken.ts";
 
 /**
  * Staging reads the Google key from this function's own environment, as
@@ -33,8 +33,8 @@ async function photoMapsKey(): Promise<string> {
  */
 const RATE_LIMIT = 200;
 const RATE_WINDOW_SECONDS = 60 * 60;
-/** Quick Find photos per person per day (founder, 24 Dec 2026): swiping makes them quick to use up. */
-const QUICK_FIND_DAILY_LIMIT = 60;
+/** Quick Find photos per person per day (24 Dec 2026): 60 at first, which one short session of swiping used up. */
+const QUICK_FIND_DAILY_LIMIT = 150;
 const DAY_SECONDS = 24 * 60 * 60;
 
 /**
@@ -105,12 +105,7 @@ async function findPhoto(
   let photoName = placeId ? await photoNameForPlace(placeId, apiKey) : undefined;
   if (photoName === undefined) photoName = await photoNameFromSearch(venue.name, venue.address, apiKey);
   if (!photoName) return null;
-  // The key goes in a header, not the URL, so it is never written into a URL or a log line.
-  const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=800&skipHttpRedirect=true`, {
-    headers: { "X-Goog-Api-Key": apiKey },
-  });
-  if (!media.ok) return null;
-  return ((await media.json())?.photoUri as string | undefined) ?? null;
+  return photoUrl(photoName, apiKey);
 }
 
 /** Whether a stored photo address still answers. Google's expire. Only its photo server is asked. */
@@ -167,32 +162,44 @@ async function sharePhoto(req: Request, userId: string, id: string, venueToken: 
 /**
  * Quick Find: a photo for a Google place the caller was just shown by resolve-place's search, not saved.
  * Only a signed, unexpired place issued to this caller is looked up, so this cannot fetch photos for
- * arbitrary place ids. Place Details for `photos` is in Google's free tier; the photo itself is paid,
- * so it shares the hourly cap. Nothing is stored: no database access, no service role.
+ * arbitrary place ids. A Quick Find stamp already names the photo; otherwise, or when that name no longer works, Place
+ * Details for `photos` (Google's free tier) is asked. The photo itself is paid, so it shares the hourly cap. Nothing is stored: no database access, no service role.
  *
  * `quickFind`: the app says this is for a Quick Find card, which also has a daily limit. AI Save's few photos use the
  * same lookup and must not run out because someone swiped a lot, so they don't count. The hourly cap covers every call.
  */
 async function placePhoto(req: Request, userId: string, venueToken: unknown, quickFind: boolean): Promise<Response> {
-  const place = await verifyVenueToken(venueToken, userId);
+  const place = await verifyPhotoToken(venueToken, userId);
   if (!place) return json(req, { error: "Not found" }, 404);
-  const limit = await consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS);
-  if (!limit.allowed) return json(req, { url: null }, 429, { "Retry-After": String(limit.retryAfter) });
-  if (quickFind) {
+  // Asked side by side: a card is waiting for its photo.
+  const [limit, daily, apiKey] = await Promise.all([
+    consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS),
     // A cost limit, so it fails closed: the card shows its category icon instead.
-    const daily = await consumeRateLimit("quick-find-photo", userId, QUICK_FIND_DAILY_LIMIT, DAY_SECONDS, { failClosed: true });
-    if (!daily.allowed) return json(req, { url: null }, 429, { "Retry-After": String(daily.retryAfter) });
+    quickFind ? consumeRateLimit("quick-find-photo", userId, QUICK_FIND_DAILY_LIMIT, DAY_SECONDS, { failClosed: true }) : null,
+    photoMapsKey(),
+  ]);
+  const refused = !limit.allowed ? limit : daily && !daily.allowed ? daily : null;
+  if (refused) return json(req, { url: null }, 429, { "Retry-After": String(refused.retryAfter) });
+
+  if (place.photo === null) return json(req, { url: null });
+  let photo: PlacePhoto | null | undefined = place.photo &&
+    { name: place.photo.name, authorAttributions: [{ displayName: place.photo.by, uri: place.photo.uri }] };
+  let url = photo ? await photoUrl(photo.name, apiKey) : null;
+  if (!url) {
+    photo = await photoForPlace(place.google_place_id, apiKey);
+    url = photo ? await photoUrl(photo.name, apiKey) : null;
   }
-  const apiKey = await photoMapsKey();
-  const photo = await photoForPlace(place.google_place_id, apiKey);
-  if (!photo) return json(req, { url: null });
-  const media = await fetch(`https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=800&skipHttpRedirect=true`, {
+  const credit = url && photo ? photoCredit(photo) : null;
+  return json(req, { url, ...(credit ? { credit } : {}) });
+}
+
+/** A photo's temporary address on Google's photo server, or null. The key goes in a header, never the URL. */
+async function photoUrl(photoName: string, apiKey: string): Promise<string | null> {
+  const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=800&skipHttpRedirect=true`, {
     headers: { "X-Goog-Api-Key": apiKey },
   });
-  if (!media.ok) return json(req, { url: null });
-  const url = ((await media.json())?.photoUri as string | undefined) ?? null;
-  const credit = url ? photoCredit(photo) : null;
-  return json(req, { url, ...(credit ? { credit } : {}) });
+  if (!media.ok) return null;
+  return ((await media.json())?.photoUri as string | undefined) ?? null;
 }
 
 Deno.serve(async (req: Request) => {

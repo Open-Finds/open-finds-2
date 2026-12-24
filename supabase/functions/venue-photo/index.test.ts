@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), db: vi.fn(), token: vi.fn(), env: {} as Record<string, string> }));
-vi.mock('../_shared/venueToken.ts', () => ({ verifyVenueToken: mocks.token }));
+vi.mock('../_shared/venueToken.ts', () => ({ verifyVenueToken: mocks.token, verifyPhotoToken: mocks.token }));
 vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: () => mocks.db() }));
 vi.mock('../_shared/ratelimit.ts', () => ({ consumeRateLimit: mocks.limit }));
 vi.mock('../_shared/maps.ts', () => ({ getGoogleMapsApiKey: mocks.key }));
@@ -209,12 +209,38 @@ describe('venue-photo for a Quick Find Google place', () => {
 
   const quickPlace = () => mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
 
-  it('counts Quick Find cards against a daily limit of 60 that fails closed', async () => {
+  it('counts Quick Find cards against a daily limit of 150 that fails closed', async () => {
     quickPlace();
     vi.stubGlobal('fetch', google());
     expect((await request({ venue_token: 't', quick_find: true })).status).toBe(200);
     expect(mocks.limit).toHaveBeenCalledWith('venue-photo', 'user-1', 200, 3600);
-    expect(mocks.limit).toHaveBeenCalledWith('quick-find-photo', 'user-1', 60, 86400, { failClosed: true });
+    expect(mocks.limit).toHaveBeenCalledWith('quick-find-photo', 'user-1', 150, 86400, { failClosed: true });
+  });
+
+  const stamped = (photo: unknown) => mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St', photo });
+
+  it('uses the photo named in the stamp, skipping the place lookup', async () => {
+    stamped({ name: 'places/p1/photos/stamped', by: 'Sam Lee', uri: '//maps.google.com/maps/contrib/123' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' })));
+    expect(await (await request({ venue_token: 't', quick_find: true })).json()).toEqual({
+      url: 'https://lh3.example/photo.jpg', credit: { name: 'Sam Lee', uri: 'https://maps.google.com/maps/contrib/123' },
+    });
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([expect.stringContaining('/places/p1/photos/stamped/media')]);
+  });
+
+  it('looks the place up when the stamped photo name no longer works', async () => {
+    stamped({ name: 'places/p1/photos/old', by: 'Sam Lee', uri: null });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(null, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ photos: [{ name: 'places/p1/photos/new', authorAttributions: [{ displayName: 'Ana' }] }] }))
+      .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/new.jpg' })));
+    expect(await (await request({ venue_token: 't', quick_find: true })).json()).toEqual({ url: 'https://lh3.example/new.jpg', credit: { name: 'Ana', uri: null } });
+  });
+
+  it('asks Google nothing for a place already known to have no photo', async () => {
+    stamped(null);
+    vi.stubGlobal('fetch', vi.fn());
+    expect(await (await request({ venue_token: 't', quick_find: true })).json()).toEqual({ url: null });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('calls Google for nothing once the daily limit is reached', async () => {

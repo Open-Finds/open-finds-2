@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
-import { useBackHandler, useLastBack } from './lib/back';
+import { closeWindows, useBackHandler, useLastBack } from './lib/back';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
 import { SimplePlanner } from './pages/SimplePlanner';
@@ -403,7 +403,12 @@ function AppInner() {
     onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
-    onQuickFind: () => { if (quickFind) setStartOver((n) => n + 1); else setQuickFind(true); },
+    onQuickFind: () => {
+      if (quickFind) { setStartOver((n) => n + 1); return; }
+      // It opens over the page, so a venue page or window still open there would cover it.
+      setLeaveAiSave(count => count + 1);
+      void closeWindows().then(() => setQuickFind(true));
+    },
     quickFindOpen: quickFind,
     guard: <>
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id}

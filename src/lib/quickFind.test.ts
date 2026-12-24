@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, reachKm, reachMinutes, readReach, recentlySeen, widen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
+import { NEW_PER_DAY, countNew, newToday, cardCategory, deckCards, deckKey, distanceLabel, freshFirst, madeBySave, nearbySaves, placeKey, restamp, shortPlace, googleNature, googlePicks, markSeen, natureMatch, pickSuburb, reachKm, reachMinutes, readReach, recentlySeen, widen, roughOrigin, SEEN_LIMIT, viewSearch, type Deck } from './quickFind';
 import { tagSuggestions } from './taxonomy';
 import type { SavedVenue } from './supabase';
 
@@ -193,5 +193,20 @@ describe('Quick Find', () => {
     expect(tagSuggestions('walk')[0]).toBe('attribute:walk');
     expect(tagSuggestions('m')).toEqual([]);
     expect(tagSuggestions('newtown')).toEqual([]);
+  });
+});
+
+describe('new places a day', () => {
+  it('counts each place once and starts again the next day', () => {
+    localStorage.clear();
+    const monday = new Date(2026, 11, 28, 23, 0), tuesday = new Date(2026, 11, 29, 0, 5);
+    const place = (n: number) => ({ name: `Cafe ${n}`, address: `${n} St` });
+    for (const n of [1, 1, 2]) countNew('me', place(n), monday);
+    expect(newToday('me', monday).size).toBe(2);
+    expect(newToday('someone', monday).size).toBe(0);
+    expect(newToday('me', tuesday).size).toBe(0);
+    localStorage.setItem('unsaved:quick-find:new:me', '{oops');
+    expect(newToday('me', monday).size).toBe(0);
+    expect(NEW_PER_DAY).toBe(5);
   });
 });

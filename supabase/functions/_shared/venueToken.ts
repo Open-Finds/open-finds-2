@@ -26,7 +26,14 @@ export type StampedPlace = {
   lon: number;
   /** Null when Google's place types say nothing usable; the saver's category is used then. */
   category: VenueCategory | null;
+  /**
+   * Google's first photo of the place, from the same search, so a Quick Find card's photo needs no second lookup.
+   * Null: Google has none. Missing: not asked. Only carried here for the stamp's hour, never stored: verifyVenueToken
+   * leaves it out, because saves write what that returns; verifyPhotoToken is for showing the photo.
+   */
+  photo?: StampedPhoto | null;
 };
+export type StampedPhoto = { name: string; by: string | null; uri: string | null };
 
 type Payload = StampedPlace & { v: 1; uid: string; exp: number };
 
@@ -61,6 +68,16 @@ async function signingKey(): Promise<CryptoKey | null> {
   return crypto.subtle.importKey("raw", material, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
+const PHOTO_NAME = /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/;
+
+/** A photo that is safe to carry and look up; undefined (not asked) for anything else. */
+function validPhoto(photo: unknown): StampedPhoto | null | undefined {
+  if (photo === null) return null;
+  const { name, by, uri } = (photo ?? {}) as Partial<StampedPhoto>;
+  if (typeof name !== "string" || name.length > 1000 || !PHOTO_NAME.test(name)) return undefined;
+  return { name, by: typeof by === "string" ? by.slice(0, 100) : null, uri: typeof uri === "string" ? uri.slice(0, 300) : null };
+}
+
 function validPlace(place: Partial<StampedPlace> | null | undefined): place is StampedPlace {
   return !!place &&
     typeof place.google_place_id === "string" && PLACE_ID.test(place.google_place_id) &&
@@ -77,18 +94,26 @@ export async function signVenueToken(place: StampedPlace, userId: string, now = 
   if (!validPlace(place) || !userId) return null;
   const key = await signingKey();
   if (!key) return null;
+  const photo = validPhoto(place.photo);
   const payload: Payload = {
     v: 1, uid: userId, exp: Math.floor(now / 1000) + VENUE_TOKEN_TTL_SECONDS,
     google_place_id: place.google_place_id, name: place.name, address: place.address, suburb: place.suburb,
-    lat: place.lat, lon: place.lon, category: place.category,
+    lat: place.lat, lon: place.lon, category: place.category, ...(photo !== undefined ? { photo } : {}),
   };
   const body = toBase64Url(encoder.encode(JSON.stringify(payload)));
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(body)));
   return `${body}.${toBase64Url(signature)}`;
 }
 
-/** The place in a stamp, only if it is genuine, unexpired and was issued to `userId`. */
+/** The place in a stamp, only if it is genuine, unexpired and was issued to `userId`. Without its photo. */
 export async function verifyVenueToken(token: unknown, userId: string, now = Date.now()): Promise<StampedPlace | null> {
+  const place = await verifyPhotoToken(token, userId, now);
+  if (place) delete place.photo;
+  return place;
+}
+
+/** The same, with the photo the stamp carries, if any. */
+export async function verifyPhotoToken(token: unknown, userId: string, now = Date.now()): Promise<StampedPlace | null> {
   if (typeof token !== "string" || token.length > MAX_TOKEN_LENGTH || !userId) return null;
   const [body, signature, extra] = token.split(".");
   if (!body || !signature || extra !== undefined) return null;
@@ -106,9 +131,11 @@ export async function verifyVenueToken(token: unknown, userId: string, now = Dat
     return null;
   }
   if (payload.v !== 1 || payload.uid !== userId || typeof payload.exp !== "number" || payload.exp * 1000 <= now) return null;
+  const photo = validPhoto(payload.photo);
   const place: Partial<StampedPlace> = {
     google_place_id: payload.google_place_id, name: payload.name, address: payload.address, suburb: payload.suburb ?? null,
     lat: payload.lat, lon: payload.lon, category: payload.category ?? null,
+    ...(photo !== undefined ? { photo } : {}),
   };
   return validPlace(place) ? place : null;
 }

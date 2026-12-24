@@ -361,6 +361,19 @@ describe('resolve-place Phase 4 verification', () => {
     }
   });
 
+  it('asks for photo names only for Quick Find, and never sends them outside the stamp', async () => {
+    const mask = () => new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('X-Goog-FieldMask');
+    const withPhoto = () => places(park({ photos: [{ name: 'places/p/photos/one', authorAttributions: [{ displayName: 'Sam' }] }] }));
+    withPhoto();
+    const body = await (await request({ search: true, query: 'park', limit: 20 })).json();
+    expect(mask()).toContain('places.photos.name');
+    expect(body.candidates[0]).not.toHaveProperty('photo');
+    vi.mocked(fetch).mockClear();
+    withPhoto();
+    await request({ search: true, query: 'park' });
+    expect(mask()).not.toContain('photos');
+  });
+
   it('ranks a search near the phone (rounded to about 1 km) instead of Australia when a position is sent', async () => {
     places(place());
     await request({ search: true, query: 'boulangerie de saigon', near: { lat: 52.953123, lon: -1.149876 } });
