@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRanking', 'setAlbumRanking',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -34,7 +34,7 @@ beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset().mockResolvedValue([])); [...Object.values(photos), ...Object.values(share)].forEach((f) => f.mockReset().mockResolvedValue(undefined));
   photos.postPhotoLinks.mockImplementation(async (names: string[]) => names.map((n) => `https://x.example/${n}`)); photos.readyMedia.mockResolvedValue(new Blob(['x'])); photos.uploadPostPhotos.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([{ friendship_id: 'f', user_id: 'mia', display_name: 'Mia Chen', username: 'mia', status: 'accepted', direction: 'incoming', created_at: '2026-01-01' }]);
-  api.fetchMyMemories.mockResolvedValue([album()]); api.fetchMemory.mockResolvedValue(album());
+  api.fetchMyMemories.mockResolvedValue([album()]); api.fetchMemory.mockResolvedValue(album()); api.fetchAlbumRanking.mockResolvedValue(null);
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1', place_name: 'Ramen Lane', comments: 1, said_by: 'You', said: 'That broth' }), photo('b')]);
 });
 
@@ -110,6 +110,56 @@ it('gives each photo its own shop, one after the other, saved or not (founder, 2
   await userEvent.click(within(ask).getByRole('button', { name: 'Skip this one' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Which shop is this?' })).toBeNull());
   expect(api.tagAlbumPhoto).toHaveBeenCalledTimes(2);
+});
+
+it('whoever made the album swaps photos, so the best one gets the big space (founder, 25 Dec)', async () => {
+  const mine = album({ is_own: true, is_member: false, user_id: 'me', stops: [] });
+  api.fetchMyMemories.mockResolvedValue([mine]); api.fetchMemory.mockResolvedValue(mine); api.fetchAlbumPhotos.mockResolvedValue([photo('a'), photo('b')]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(within(page).getByRole('button', { name: 'Move photos' }));
+  await userEvent.click(within(page).getByRole('button', { name: 'Move photo 2 of 2, a big space' }));
+  await userEvent.click(within(page).getByRole('button', { name: 'Swap photo 2 with photo 1' }));
+  api.setAlbumOrder.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(within(page).getByRole('button', { name: 'Save order' }));
+  // Not saved: the new order is still there to try again.
+  expect(await within(page).findByRole('alert')).toBeInTheDocument();
+  await userEvent.click(within(page).getByRole('button', { name: 'Save order' }));
+  expect(api.setAlbumOrder).toHaveBeenLastCalledWith('o1', ['b', 'a']);
+  expect(await within(page).findByText('Saved.')).toBeInTheDocument();
+});
+
+it('ranks the shops only when whoever made the album wants to, as letters or numbers', async () => {
+  const mine = album({ is_own: true, is_member: false, user_id: 'me' });
+  api.fetchMyMemories.mockResolvedValue([mine]); api.fetchMemory.mockResolvedValue(mine);
+  open();
+  const page = await openAlbum();
+  expect(within(page).queryByText('The ranking')).toBeNull();
+  await userEvent.click(within(page).getByRole('button', { name: 'Rank the shops' }));
+  expect(api.setAlbumRanking).toHaveBeenCalledWith('o1', true);
+  const put = async (shop: string, tier: string) => { await userEvent.click(await screen.findByRole('button', { name: `Rank ${shop}` })); await userEvent.click(await screen.findByRole('button', { name: `Put ${shop} in ${tier}` })); };
+  await put('Ramen Lane', 'A'); await put('The Back Room', 'S');
+  await waitFor(() => expect(api.setAlbumRanking).toHaveBeenLastCalledWith('o1', true, [{ id: 's2', tier: 'S' }, { id: 's1', tier: 'A' }]));
+  await userEvent.click(screen.getByRole('radio', { name: '1 2 3' }));
+  // Not saved: it goes back to what is saved, and says so.
+  api.setAlbumRanking.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(screen.getByRole('button', { name: 'Move The Back Room down' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(within(screen.getByRole('list', { name: 'Ranking' })).getAllByRole('listitem')[0]).toHaveTextContent('The Back Room');
+  await userEvent.click(screen.getByRole('button', { name: "Don't rank this album" }));
+  await waitFor(() => expect(screen.queryByText('The ranking')).toBeNull());
+  expect(api.setAlbumRanking).toHaveBeenLastCalledWith('o1', false);
+});
+
+it('mates see the ranking, and can change neither it nor the order', async () => {
+  api.fetchAlbumRanking.mockResolvedValue([{ id: 's1', tier: 'S' }]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(await within(page).findByRole('button', { name: /The ranking/ }));
+  expect(await screen.findByText('Ranked by Mia Chen.')).toBeInTheDocument();
+  for (const name of [/^Rank /, /^Move /, /^Put /, /Don't rank/]) expect(screen.queryByRole('button', { name })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(within(page).queryByRole('button', { name: 'Move photos' })).toBeNull();
 });
 
 it('opens on the photo that was tapped, not the first one', async () => {

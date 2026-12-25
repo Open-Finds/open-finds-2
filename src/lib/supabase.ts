@@ -1627,6 +1627,12 @@ export const describeAlbumPhotos = (files: string[], taken: (string | null)[], p
 export const moveAlbumPhoto = (id: string, placeId: string | null) => memoryCall('move_album_photo', { p_photo_id: id, p_place_id: placeId });
 /** Any place on one photo; it joins the album when it isn't there yet. Returns its id in the album. */
 export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await memoryCall('tag_album_photo', { p_photo_id: id, p_place: placeCopy(place) })) as string;
+/** Whoever made the album: these photos, in this order. */
+export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
+/** The album's places from best to last; null when it isn't ranked. */
+export const fetchAlbumRanking = async (postId: string) => (await memoryCall('album_ranking', { p_post_id: postId }) ?? null) as { id: string; tier: 'S' | 'A' | 'B' | 'C' | 'D' }[] | null;
+/** Whoever made the album. Without a list, the one it had stays. */
+export const setAlbumRanking = (postId: string, on: boolean, list: { id: string; tier: string }[] | null = null) => memoryCall('set_album_ranking', { p_post_id: postId, p_on: on, p_list: list });
 export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
 export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
 /** A plan that ended in the last week and has no album yet: its places, and my friends who came. */
