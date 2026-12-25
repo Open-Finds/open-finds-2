@@ -255,3 +255,9 @@ button.adventure-card:active { transform:scale(.99); }
 .venue-label-small { padding:2px 7px 3px; font-size:12.5px; line-height:16px; }
 .venue-label-large { padding:3px 10px 4px; border-radius:5px 9px 5px 8px; font-size:17px; line-height:22px; }
 .photo-card-choice { border-radius:var(--look-radius,18px); }
+/* Album photos that can be moved: they wiggle until it is done, and the one in hand sways (founder, 25 Dec 2026). */
+.photo-wiggle { animation:photo-wiggle .3s ease-in-out infinite alternate; }
+.photo-lifted { animation:photo-sway .4s ease-in-out infinite alternate; }
+@keyframes photo-wiggle { from { transform:rotate(-.9deg) scale(.97); } to { transform:rotate(.9deg) scale(.97); } }
+@keyframes photo-sway { from { transform:rotate(-2.5deg) scale(1.04); } to { transform:rotate(2.5deg) scale(1.04); } }
+@media(prefers-reduced-motion:reduce) { .photo-wiggle,.photo-lifted { animation:none; } }
