@@ -4,17 +4,19 @@ import { ALBUM_PLACES_MAX, moveAlbumPhoto, setPhotoLiked, tagAlbumPhoto, type Me
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { clock, shortDay, type Shot } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
+import { putIn, TIER_LOOK, type Ranked } from '../lib/ranking';
 import { sharePhoto } from '../lib/sharePicture';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { FullPage } from './FullPage';
 import { Media, VideoPlayer } from './Media';
 import { PlaceSearch } from './PlaceSearch';
+import { TierButtons } from './RankPage';
 import { PostComments } from './PostComments';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /** One album photo, large: where, who and when, hearts, and what mates said (founder, 25 Dec 2026). Swipe for the next. */
-export function AlbumPhotoPage({ shots, link, start, stops = [], only, naming = 0, onPatch, onRemove, onPlaces, onAlbum, onClose }: {
+export function AlbumPhotoPage({ shots, link, start, stops = [], only, naming = 0, rank, onPatch, onRemove, onPlaces, onAlbum, onClose }: {
   shots: Shot[]; link: (photo: string) => string | null | undefined; start: string;
   /** The album's places, to say or change where a photo is from. */
   stops?: MemoryStop[];
@@ -22,6 +24,8 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, naming = 
   only?: MemoryStop;
   /** Straight to choosing a shop, then on to the next photo without one: how many there are. */
   naming?: number;
+  /** A ranked album: where a shop is, and, for its maker, where it should go. */
+  rank?: { list: Ranked[]; error: string; onChange?: (list: Ranked[]) => void };
   /** Something about one photo changed. */
   onPatch: (id: string, next: Partial<Shot>) => void;
   onRemove: (id: string) => Promise<void>;
@@ -83,6 +87,7 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, naming = 
   const place = stops.find((s) => s.id === shot.place_id) ?? only, placeName = place?.name ?? shot.place_name;
   // Kept the same for each photo: a new one each time would load the comments again and again.
   if (!counter.has(shot.id)) counter.set(shot.id, (n) => onPatch(shot.id, { comments: n }));
+  const ranked = rank && place ? rank.list.findIndex((r) => r.id === place.id) : -1;
   const canMove = shot.can_remove && shot.likes !== null;
   const like = async () => {
     if (liking || shot.likes === null) return;
@@ -159,6 +164,11 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, naming = 
         className={`inline-flex min-h-11 min-w-14 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 font-bold tabular-nums ${shot.liked ? 'bg-destructive-soft text-destructive-text' : 'bg-muted'}`}><Heart size={20} fill={shot.liked ? 'currentColor' : 'none'} aria-hidden />{shot.likes > 0 && shot.likes}</button>}
     </div>
     {note && <p role={note.bad ? 'alert' : 'status'} className={`mt-2 text-small ${note.bad ? 'text-destructive-text' : 'text-muted-foreground'}`}>{note.text}</p>}
+    {rank && place && (rank.onChange || ranked >= 0) && <div className="mt-3">
+      <p className="mb-2 flex items-center gap-2 text-small font-semibold">{ranked >= 0 ? <><span className={`look-heading grid size-7 place-items-center rounded-sm ${TIER_LOOK[rank.list[ranked].tier]}`}>{rank.list[ranked].tier}</span>Number {ranked + 1} of {rank.list.length}: {place.name}</> : `Where does ${place.name} go?`}</p>
+      {rank.onChange && <TierButtons value={ranked >= 0 ? rank.list[ranked].tier : null} name={place.name} onChoose={(t) => rank.onChange!(putIn(rank.list, place.id, t))} />}
+      {rank.error && <p role="alert" className="mt-2 text-small text-destructive-text">{rank.error}</p>}
+    </div>}
     {onAlbum && <button type="button" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-left text-small font-semibold text-info" onClick={() => onAlbum(shot)}>Open {shot.title}<ArrowRight size={16} className="shrink-0" aria-hidden /></button>}
     <div className="mt-2"><PostComments key={shot.id} bubbles postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counter.get(shot.id)!}
       seenBy={shot.shared ? `${shot.maker === 'You' || (shot.is_own && shot.maker === shot.by_name) ? 'Your' : `${shot.maker}'s`} friends can see comments.` : 'Only the people in this album see comments.'} /></div>

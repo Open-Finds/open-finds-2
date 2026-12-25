@@ -13,7 +13,8 @@ const FEW: Record<number, number[][]> = {
   3: [[330, 790, 540, 620, -8], [740, 960, 560, 640, 6], [430, 1290, 520, 560, -3]],
 };
 
-const picture = async (url: string) => {
+/** A photo ready to draw. */
+export const fetchPicture = async (url: string) => {
   // Fetched first: a picture drawn straight from another address would lock the canvas.
   const answer = await fetch(url);
   if (!answer.ok) throw new Error('A photo could not be fetched');
@@ -22,7 +23,7 @@ const picture = async (url: string) => {
 
 /** The month as one tall picture to share, in the app's own colours and lettering. */
 export async function drawRecap(recap: Recap, urls: string[]): Promise<Blob> {
-  const loaded = (await Promise.allSettled(urls.map(picture))).flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  const loaded = (await Promise.allSettled(urls.map(fetchPicture))).flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   if (!loaded.length) throw new Error('The photos could not be fetched');
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => `hsl(${css.getPropertyValue(name).trim()})`;
