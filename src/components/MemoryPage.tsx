@@ -261,7 +261,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
       {canAdd && stops.some((s) => !s.is_mine) && <MemoryActions item={item} onSaveAll={onSaveAll} />}
     </FullPage>}
     {open === 'comments' && <AlbumCommentsPage shots={shots} link={link} talk={talk} onOpen={(id) => setViewing({ id, among: shots.filter((p) => p.comments > 0).map((p) => p.id) })} onBack={() => show(null)} />}
-    {open === 'ranking' && rankList && <RankPage title={item.title!} stops={stops} list={rankList} waiting={waitingShops} photoOf={shopPhoto} host={item.is_own ? null : item.display_name} error={rankError} onBack={() => show(null)}
+    {open === 'ranking' && rankList && <RankPage title={item.title!} stops={stops} list={rankList} waiting={waitingShops} photoOf={shopPhoto} shotsOf={(id) => known && from(id)} link={link} onComments={(id, comments) => patch(id, { comments })} host={item.is_own ? null : item.display_name} error={rankError} onBack={() => show(null)}
       onChange={item.is_own ? (list) => void rank(list) : undefined} toName={toName} onName={startNaming} onWrong={setWrong} onRemove={removeShop} onOff={item.is_own ? stopRanking : undefined} />}
     {naming && <AlbumTagPage ids={naming} shots={shots} stops={stops} fresh={fresh} link={link} notice={notice} onName={nameShop} onBack={() => setNaming(null)}
       onRank={item.is_own && ranking && open !== 'ranking' ? () => { setNaming(null); show('ranking'); } : undefined} />}
