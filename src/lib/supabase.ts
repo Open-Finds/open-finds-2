@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { normalizeTags } from './taxonomy';
 import { NO_DATE } from './noDate';
@@ -92,6 +92,19 @@ async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): P
       outer?.removeEventListener('abort', stop);
     }
   }
+}
+
+/**
+ * The sign-in kept on this device, read straight away: the app can draw its last copy before the client has checked it
+ * over the network (founder, 25 Dec 2026: no loading screen on opening). Only for what is on screen: every request
+ * still waits for the client's own, checked sign-in. Null when the page was opened from a sign-in or password link.
+ */
+export function keptSession(): Session | null {
+  if (authRedirect.type || authRedirect.error || /access_token=/.test(window.location.hash)) return null;
+  try {
+    const kept = JSON.parse(safeStorage.getItem(`sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`) ?? 'null') as Session | null;
+    return kept?.access_token && kept.refresh_token && kept.user?.id ? kept : null;
+  } catch { return null; }
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -1546,6 +1559,40 @@ const memoryCall = async (name: string, args: Record<string, unknown>) => {
 export async function createMemory({ title, body, shared, photos, places, people }: { title: string; body: string; shared: boolean; photos: string[]; places: MemoryPlace[]; people: string[] }): Promise<string> {
   return await memoryCall('create_memory', { p_title: title, p_body: body, p_shared: shared, p_photos: photos, p_places: places.map(placeCopy), p_people: people }) as string;
 }
+export const REVIEW_PHOTOS_MAX = 8;
+/** A photo review: one place with stars. Every friend sees it, and it is an album of mine like any other post. */
+export async function createReview({ place, rating, body, photos }: { place: MemoryPlace; rating: number; body: string; photos: string[] }): Promise<void> {
+  const stop = placeCopy(place);
+  const { error } = await supabase.from('friend_posts').insert({ ...stop, title: stop.name.slice(0, 80), stops: [stop], rating, body: body.trim(), photos, needs_sharing: false });
+  if (error) throw error;
+}
+
+/* ── "I'm free this day" (20270102120000) ── */
+
+export const FREE_NOTE_MAX = 100;
+export type FreePart = 'any' | 'morning' | 'afternoon' | 'evening';
+export type FreeDay = {
+  id: string; user_id: string; display_name: string;
+  /** YYYY-MM-DD */
+  day: string; part: FreePart; note: string; created_at: string;
+  is_own: boolean;
+  /** I said I'm keen. */
+  is_keen: boolean;
+  keen_count: number;
+  /** Who is keen: only on my own days. */
+  keen: { id: string; name: string }[];
+};
+/** Mine and my friends', soonest first. */
+export async function fetchFreeDays(): Promise<FreeDay[]> {
+  const { data, error } = await supabase.rpc('friends_free');
+  if (error) throw error;
+  return (data ?? []) as FreeDay[];
+}
+/** Adds a day, or changes the one I have. */
+export const saveFreeDay = (day: string, part: FreePart, note: string) => memoryCall('save_free_day', { p_day: day, p_part: part, p_note: note });
+export const removeFreeDay = (id: string) => memoryCall('remove_free_day', { p_id: id });
+export const setFreeDayKeen = (id: string, keen: boolean) => memoryCall('set_free_day_keen', { p_id: id, p_keen: keen });
+
 export const addMemoryPhotos = (id: string, photos: string[]) => memoryCall('add_memory_photos', { p_post_id: id, p_photos: photos });
 export const addMemoryPlace = (id: string, place: MemoryPlace) => memoryCall('add_memory_place', { p_post_id: id, p_place: placeCopy(place) });
 /** A photo or a place: mine, or any in a memory I made. */
@@ -1554,6 +1601,63 @@ export const setMemoryPeople = (id: string, people: string[]) => memoryCall('set
 export const updateMemory = (id: string, { title, body, shared }: { title: string; body: string; shared: boolean }) => memoryCall('update_memory', { p_post_id: id, p_title: title, p_body: body, p_shared: shared });
 /** Takes my photos out with me, and returns their files. */
 export const leaveMemory = async (id: string) => (await memoryCall('leave_memory', { p_post_id: id }) ?? []) as string[];
+
+/* ── The shared albums page (20270103120000) ── */
+
+/** One photo or video of an album, with everything said and loved about it. */
+export type AlbumPhoto = {
+  id: string; post_id: string; title: string; photo: string; user_id: string; by_name: string; is_own: boolean;
+  /** When it was taken: null when nothing says. */
+  taken_at: string | null;
+  added_at: string;
+  place_id: string | null; place_name: string | null; place_address: string | null;
+  likes: number; liked: boolean; comments: number;
+  /** The newest comment, and whose it is ("You" for mine). */
+  said_by: string | null; said: string | null;
+  can_remove: boolean;
+  /** Every friend of whoever made the album (`maker`) can see it. */
+  shared: boolean; maker: string;
+};
+export const ALBUM_PHOTOS_PAGE = 200;
+/** As many as photos; a new album starts with up to MEMORY_PLACES_MAX. */
+export const ALBUM_PLACES_MAX = 50;
+/** One album's photos in order; without an album, the ones I added to any, newest first. */
+export const fetchAlbumPhotos = async (postId: string | null, skip = 0) =>
+  (await memoryCall('album_photos', { p_post_id: postId, p_skip: skip, p_limit: ALBUM_PHOTOS_PAGE }) ?? []) as AlbumPhoto[];
+/** The day each of my albums is from, by its photos, and the plan it was made from. */
+export type AlbumFact = { post_id: string; day: string; plan_id: string | null };
+export const fetchAlbumFacts = async () => (await memoryCall('album_facts', {}) ?? []) as AlbumFact[];
+/** When, and where, photos I just added were taken. */
+export const describeAlbumPhotos = (files: string[], taken: (string | null)[], placeId: string | null = null) =>
+  memoryCall('describe_album_photos', { p_files: files, p_taken: taken, p_place_id: placeId });
+export const moveAlbumPhoto = (id: string, placeId: string | null) => memoryCall('move_album_photo', { p_photo_id: id, p_place_id: placeId });
+/** Any place on one photo; it joins the album when it isn't there yet. Returns its id in the album. */
+export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await memoryCall('tag_album_photo', { p_photo_id: id, p_place: placeCopy(place) })) as string;
+/** The wrong place becomes the right one, keeping its photos and rank. Whoever added it, or whoever made the album. */
+export const changeMemoryPlace = async (id: string, place: MemoryPlace) => (await memoryCall('change_memory_place', { p_place_id: id, p_place: placeCopy(place) })) as string;
+/** Whoever made the album: these photos, in this order. */
+export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
+/** Which lists a ranked album shows, and everyone's own; null when it isn't ranked. */
+export type AlbumRankings = { tiers: boolean; numbers: boolean; lists: { id: string; list: { id: string; tier: 'S' | 'A' | 'B' | 'C' | 'D' }[] }[] };
+export const fetchAlbumRankings = async (postId: string) => (await memoryCall('album_rankings', { p_post_id: postId }) ?? null) as AlbumRankings | null;
+/** Mine only, best first. Anyone in the album. */
+export const saveAlbumRanks = (postId: string, list: { id: string; tier: string }[]) => memoryCall('save_album_ranks', { p_post_id: postId, p_list: list });
+/** Whoever made the album: S A B C D, 1 2 3, both, or neither. Everyone's list is kept while they are off. */
+export const setAlbumLists = (postId: string, tiers: boolean, numbers: boolean) => memoryCall('set_album_lists', { p_post_id: postId, p_tiers: tiers, p_numbers: numbers });
+/** Who is tagged on each of an album's photos (20270109120000); photos with nobody on them are left out. */
+export const fetchAlbumPeople = async (postId: string) => (await memoryCall('album_people', { p_post_id: postId }) ?? []) as { photo_id: string; people: string[] }[];
+/** Anyone in the album, and only people who are in it. */
+export const tagPhotoMate = (photoId: string, userId: string, on: boolean) => memoryCall('tag_photo_mate', { p_photo_id: photoId, p_user_id: userId, p_on: on });
+/** The photos I am tagged in, newest first. */
+export const fetchPhotosOfMe = async () => (await memoryCall('photos_of_me', {}) ?? []) as AlbumPhoto[];
+/** For the card of each album I am in: its newest comment ("You" for mine) and up to three best shops, null when it isn't ranked or nobody has yet. */
+export type AlbumHighlight = { post_id: string; said_by: string | null; said: string | null; /** Its ranking shows letters. */ tiers: boolean; best: { name: string; tier: 'S' | 'A' | 'B' | 'C' | 'D'; photo: string | null; photo_url: string | null }[] | null };
+export const fetchAlbumHighlights = async () => (await memoryCall('album_highlights', {}) ?? []) as AlbumHighlight[];
+export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
+export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
+/** A plan that ended in the last week and has no album yet: its places, and my friends who came. */
+export type ReadyPlan = { plan_id: string; title: string; /** YYYY-MM-DD */ day: string; places: MemoryPlace[]; people: string[] };
+export const fetchReadyPlans = async (today: string) => (await memoryCall('plans_without_album', { p_today: today }) ?? []) as ReadyPlan[];
 
 export const BIO_MAX = 160;
 /** Kept with the account, like the profile photo. Only I see it for now. */
@@ -1572,7 +1676,7 @@ export async function setPostLiked(postId: string, liked: boolean): Promise<void
 }
 
 export const COMMENT_MAX = 300;
-export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean };
+export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean; edited?: boolean };
 /** The whole post's comments, or with `photoId` one photo's (20261226120000). */
 export async function fetchPostComments(postId: string, photoId?: string): Promise<PostComment[]> {
   const { data, error } = photoId ? await supabase.rpc('photo_comments', { p_photo_id: photoId }) : await supabase.rpc('post_comments', { p_post_id: postId });
@@ -1581,6 +1685,11 @@ export async function fetchPostComments(postId: string, photoId?: string): Promi
 }
 export async function addPostComment(postId: string, body: string, photoId?: string): Promise<void> {
   const { error } = await supabase.from('friend_post_comments').insert({ post_id: postId, body: body.trim(), ...(photoId ? { photo_id: photoId } : {}) });
+  if (error) throw error;
+}
+/** Only my own. Others see that it was edited. */
+export async function editPostComment(id: string, body: string): Promise<void> {
+  const { error } = await supabase.rpc('edit_friend_comment', { p_comment_id: id, p_body: body.trim() });
   if (error) throw error;
 }
 export async function deletePostComment(id: string): Promise<void> {

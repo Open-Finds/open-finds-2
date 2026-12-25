@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'r
  * person's plans.
  */
 const PREFIX = 'unsaved-cache:v1:';
+/** Whole videos, too big for the rest: see videoStore. */
+export const VIDEO_CACHE = 'unsaved-videos';
 const OWNER_KEY = `${PREFIX}owner`;
 /** Bigger copies are kept in memory only, so they cannot fill the phone's storage. */
 const MAX_CHARS = 1_500_000;
@@ -54,6 +56,7 @@ export function clearCache() {
   store.clear();
   pending.clear();
   removeStored();
+  try { if (typeof caches !== 'undefined') void caches.delete(VIDEO_CACHE).catch(() => {}); } catch { /* not allowed here */ }
   owner = null;
 }
 
@@ -75,6 +78,22 @@ export function setCacheOwner(userId: string | null) {
 export function hasCached(key: string): boolean {
   load();
   return store.has(key);
+}
+
+/** One kept value, outside a screen. Undefined when there is none. */
+export function readCached<T>(key: string): T | undefined {
+  load();
+  return store.get(key) as T | undefined;
+}
+export function writeCached(key: string, value: unknown) {
+  load();
+  store.set(key, value);
+  persist(key);
+}
+/** Whose copy this is. */
+export function cacheOwner(): string | null {
+  load();
+  return owner;
 }
 
 /** Writes are batched off the tap, so saving the copy never makes the screen stutter. */

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { FRIENDS_FEED } from '../lib/features';
 import { parseLocalDate } from '../lib/time';
 import {
   fetchPlan,
@@ -362,7 +363,7 @@ export function DashboardPage({
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
         <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
           trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
-        {isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
+        {FRIENDS_FEED && isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
         {passwordHelp && isHost && !isPublic && !plan.canceled && <MdShowPassword planId={plan.id} onSetOne={() => setAskPassword(true)} />}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 

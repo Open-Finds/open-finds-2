@@ -10,7 +10,9 @@ import { putInInbox, useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
 import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
+import { FRIENDS_FEED } from './lib/features';
 import { FriendsPage } from './pages/Friends';
+import { AlbumsPage } from './pages/Albums';
 import { ActivityNotice } from './components/ActivityNotice';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
@@ -43,7 +45,7 @@ import { ProfileButton } from './components/ProfileButton';
 import { CORNER_TOP, NotificationBell } from './components/NotificationBell';
 import { pendingVenueAction } from './lib/pendingVenue';
 import { placeToRestore, rememberPlace } from './lib/lastPlace';
-import { QuokkaLoading } from './components/Quokka';
+import { PageSkeleton } from './components/PageSkeleton';
 
 /*
   Pages most people rarely open (admin, venue portal, subscription and its
@@ -140,6 +142,8 @@ function AppInner() {
   const [homeResetKey, setHomeResetKey] = useState(0);
   /** The memory a notification was about, until they go somewhere else. */
   const [openMemory, setOpenMemory] = useState<string | null>(null);
+  /** A friend request was tapped: Discover opens on the list of friends. */
+  const [openPeople, setOpenPeople] = useState(false);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
   // The calendar day a plan was started from.
   const [plannerDate, setPlannerDate] = useState<string | undefined>();
@@ -349,7 +353,7 @@ function AppInner() {
   }
   // While the session loads — avoids flash of login page for returning users
   if (authLoading) {
-    return <QuokkaLoading page />;
+    return <PageSkeleton />;
   }
 
   // A venue's page from a shared link: open to everyone.
@@ -369,7 +373,7 @@ function AppInner() {
 
   // Wait for the profile, so nobody who has a username is asked to pick one.
   if (!profileLoaded) {
-    return <QuokkaLoading page />;
+    return <PageSkeleton />;
   }
 
   // Anyone without a username (a first Google sign-in, or an older email
@@ -381,6 +385,7 @@ function AppInner() {
   const applyView = (v: View) => {
     backTo.current = null;
     setOpenMemory(null);
+    setOpenPeople(false);
     setEditPlanId(null);
     setDashboardId(null);
     setShowNotifications(false);
@@ -533,7 +538,7 @@ function AppInner() {
       <Shell {...shellProps}>
         <NotificationsPage
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
-          onOpenFriends={(memory) => { switchView('friends'); setOpenMemory(memory ?? null); refreshUnread(); }}
+          onOpenFriends={(memory, people) => { switchView('friends'); setOpenMemory(memory ?? null); setOpenPeople(!!people); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}
           onTryUpdate={update => { setTesting(update); switchView(update.page); refreshUnread(); }}
         />
@@ -599,8 +604,10 @@ function AppInner() {
             date={view === 'discover' ? undefined : plannerDate} startOver={startOver} onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} currentFirst={isOn(mdSettings, 'currentEvents')} />
+        ) : view === 'friends' && !FRIENDS_FEED ? (
+          <AlbumsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'friends' ? (
-          <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+          <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
             onOpenPage={(page) => { if (page === 'quickfind') openQuickFind(); else switchView(page); }} />
@@ -644,7 +651,7 @@ function App() {
     <div className="app-shell">
       <AuthProvider>
         {/* Shown for the moment a page that loads on demand is downloading. */}
-        <Suspense fallback={<QuokkaLoading page />}>
+        <Suspense fallback={<PageSkeleton />}>
           <AppInner />
         </Suspense>
         {/* Offers a credit for one more AI use once today's free ones are gone. */}

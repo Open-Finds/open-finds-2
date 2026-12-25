@@ -141,7 +141,7 @@ export const MD_FEATURES: readonly MdFeature[] = [
 
 /** The pages either menu can show (tracker 15), in the phone menu's usual order. */
 export const NAV_PAGES = [
-  { id: 'friends', label: 'Discover' },
+  { id: 'friends', label: 'Albums' },
   { id: 'planner', label: 'Create plans' },
   { id: 'events', label: 'Calendar' },
   { id: 'home', label: 'Home' },

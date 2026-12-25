@@ -2,6 +2,7 @@ package com.example.openfinds2;
 
 import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.Intent;
@@ -398,6 +399,48 @@ public class UnsavedSharePlugin extends Plugin {
                 call.resolve(result);
             } catch (IOException | RuntimeException error) {
                 call.reject("Could not open the calendar file", error);
+            }
+        });
+    }
+
+    /** One picture (an album photo or a monthly recap) into the phone's share menu. */
+    @PluginMethod
+    public void sharePicture(PluginCall call) {
+        String data = call.getString("data");
+        String name = call.getString("name", "photo.jpg");
+        if (data == null || data.isEmpty() || data.length() > 12_000_000) {
+            call.reject("No picture");
+            return;
+        }
+        String cleaned = name == null ? "" : name.replaceAll("[^A-Za-z0-9 ._-]", "").trim();
+        String safe = cleaned.isEmpty() || !cleaned.endsWith(".jpg") ? "photo.jpg" : cleaned;
+        // Written off the main thread: a big picture would freeze the screen.
+        execute(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "pictures");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("No folder for the picture");
+                File file = new File(dir, safe);
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(Base64.decode(data, Base64.DEFAULT));
+                }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        keepInRecents();
+                        Intent share = new Intent(Intent.ACTION_SEND);
+                        share.setType("image/jpeg");
+                        share.putExtra(Intent.EXTRA_STREAM, uri);
+                        // The share menu shows the picture only when it is in the clip data too.
+                        share.setClipData(ClipData.newRawUri(null, uri));
+                        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        getActivity().startActivity(Intent.createChooser(share, null));
+                        call.resolve();
+                    } catch (RuntimeException error) {
+                        call.reject("Could not share the picture", error);
+                    }
+                });
+            } catch (IOException | RuntimeException error) {
+                call.reject("Could not share the picture", error);
             }
         });
     }
