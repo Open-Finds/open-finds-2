@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRanking', 'setAlbumRanking',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRanking', 'setAlbumRanking', 'changeMemoryPlace', 'editPostComment',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -128,7 +128,10 @@ it('whoever made the album holds a photo, and drags it to the big space (founder
   const done = await within(page).findByRole('button', { name: 'Done' });
   fireEvent.pointerMove(window, { clientX: 50, clientY: 50, pointerType: 'touch' });
   await waitFor(() => expect(within(page).getAllByRole('button', { name: /^Move photo/ })[0].closest('li')).toHaveAttribute('data-photo', 'b'));
+  expect(page.querySelectorAll('.photo-wiggle')).toHaveLength(1);
   fireEvent.pointerUp(window, { clientX: 50, clientY: 50, pointerType: 'touch' }); fireEvent.click(second);
+  // They only wiggle while one is in hand.
+  expect(page.querySelectorAll('.photo-wiggle')).toHaveLength(0);
   expect(screen.queryByRole('button', { name: /^Love this/ })).toBeNull();
   api.setAlbumOrder.mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(done);
@@ -175,6 +178,51 @@ it('ranks the shops only when whoever made the album wants to, as letters or num
   await userEvent.click(screen.getByRole('button', { name: "Don't rank this album" }));
   await waitFor(() => expect(screen.queryByText('The ranking')).toBeNull());
   expect(api.setAlbumRanking).toHaveBeenLastCalledWith('o1', false);
+});
+
+it('in a ranking every photo has its own shop, and a wrong one can be changed (founder, 25 Dec)', async () => {
+  const mine = album({ is_own: true, is_member: false, user_id: 'me', stops: [stop('s1', 'Wrong Cafe')] });
+  api.fetchMyMemories.mockResolvedValue([mine]); api.fetchMemory.mockResolvedValue(mine); api.fetchAlbumRanking.mockResolvedValue([{ id: 's1', tier: 'S' }]);
+  api.fetchAlbumPhotos.mockResolvedValue([photo('a', { can_remove: true }), photo('b', { place_id: null })]);
+  api.fetchSavedVenues.mockResolvedValue([{ id: 'v1', name: 'Matcha Kobo', address: '5 Ash St, Sydney NSW 2000', type: 'food', lat: null, lon: null, tags: [], photo_url: null, visited: true }]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(await within(page).findByRole('button', { name: /The ranking/ }));
+  // One shop in the album does not put it on every photo.
+  await userEvent.click(await screen.findByRole('button', { name: 'Add the shop for photo 2 of 2' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Wrong Cafe' }));
+  expect(api.moveAlbumPhoto).toHaveBeenCalledWith('b', 's1');
+  await userEvent.click(await screen.findByRole('button', { name: 'Photo 2, Wrong Cafe. Change the shop' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'No shop' }));
+  expect(api.moveAlbumPhoto).toHaveBeenLastCalledWith('b', null);
+  // The shop itself was wrong.
+  await userEvent.click(await screen.findByRole('button', { name: 'Rank Wrong Cafe' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Wrong shop? Change it' }));
+  api.changeMemoryPlace.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(await screen.findByRole('button', { name: /Matcha Kobo/ }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: /Matcha Kobo/ }));
+  expect(api.changeMemoryPlace).toHaveBeenLastCalledWith('s1', expect.objectContaining({ name: 'Matcha Kobo' }));
+  await waitFor(() => expect(screen.queryByText('Which shop should it be?')).toBeNull());
+});
+
+it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () => {
+  const said = (id: string, is_own: boolean, body: string) => ({ id, user_id: is_own ? 'me' : 'mia', display_name: is_own ? 'Robin' : 'Mia Chen', body, created_at: '2026-12-21T00:00:00Z', is_own, can_delete: is_own, edited: false });
+  api.fetchPostComments.mockResolvedValue([said('c1', false, 'So good'), said('c2', true, 'Best machta')]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(await within(page).findByRole('button', { name: /^Open photo 1 of 1, added by you/ }));
+  // Only mine has a pencil.
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit your comment' }));
+  const box = screen.getByRole('textbox', { name: 'Edit your comment' });
+  await userEvent.clear(box); await userEvent.type(box, 'Best matcha');
+  api.editPostComment.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  // Not saved: my words are still there to try again.
+  expect(await screen.findByRole('alert')).toBeInTheDocument(); expect(box).toHaveValue('Best matcha');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(api.editPostComment).toHaveBeenLastCalledWith('c2', 'Best matcha');
+  expect(await screen.findByText('Best matcha')).toBeInTheDocument(); expect(screen.getByText(/· edited/)).toBeInTheDocument();
 });
 
 it('mates see the ranking, and can change neither it nor the order', async () => {

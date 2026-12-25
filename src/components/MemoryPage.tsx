@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Bookmark, Check, ChevronRight, ImagePlus, Loader2, Lock, LogOut, MapPin, Move, Pencil, Plus, RotateCw, Trash2, Trophy, Users, X } from 'lucide-react';
 import {
-  addMemoryPhotos, addMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, fetchAlbumRanking, leaveMemory, moveAlbumPhoto, tagAlbumPhoto, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setAlbumOrder, setAlbumRanking, setMemoryPeople, updateMemory,
+  addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, fetchAlbumRanking, leaveMemory, moveAlbumPhoto, tagAlbumPhoto, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setAlbumOrder, setAlbumRanking, setMemoryPeople, updateMemory,
   type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
 } from '../lib/supabase';
 import { everyoneIn, memoryContents, memoryCover, memoryPlacePhoto, nameList } from '../lib/friendActivity';
@@ -14,6 +14,7 @@ import { usePostPhotos } from '../lib/usePostPhotos';
 import { suburbOf } from '../lib/venuePage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FriendPicker } from './FriendPicker';
+import { ChangeShop } from './ChangeShop';
 import { FullPage } from './FullPage';
 import { Face } from './Face';
 import { Media } from './Media';
@@ -79,12 +80,11 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const shots = by ? everyShot.filter((p) => p.user_id ? p.user_id === by.id : by.me ? p.is_own : p.by_name === by.name) : everyShot;
   const link = (name: string) => links?.[photos.indexOf(name)];
   // With one place every photo is from there, until someone gives a photo its own.
-  const only = stops.length === 1 && !everyShot.some((p) => p.place_id) ? stops[0] : undefined;
+  // Not in a ranking: there it would put one shop's name on photos of all the others (founder, 25 Dec 2026).
+  const only = !ranking && stops.length === 1 && !everyShot.some((p) => p.place_id) ? stops[0] : undefined;
   const placeOf = (p: Shot) => only ? only.id : stops.some((s) => s.id === p.place_id) ? p.place_id : null;
   const loose = shots.filter((p) => !placeOf(p));
   const nameless = known && !only ? loose.filter((p) => p.can_remove) : [];
-  // For ranking, a photo only has a shop once someone said so: an album with one shop could never get its second otherwise.
-  const unnamed = known ? everyShot.filter((p) => p.can_remove && !stops.some((s) => s.id === p.place_id)) : [];
   const day = everyShot.map((p) => p.taken_at).filter(Boolean).sort()[0] ?? item.happened_at;
   const toggle = (what: NonNullable<typeof open>) => { setError(''); setStatus(''); setOpen(open === what ? null : what); };
 
@@ -114,10 +114,19 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     catch { nextRank.current = null; setRanking(savedRank.current); setRankError('That could not be saved. Check your connection and try again.'); }
     saving.current = false;
   };
+  /** The wrong shop: another one takes its photos and its rank. */
+  const [wrong, setWrong] = useState<MemoryStop | null>(null);
+  const changeShop = async (stop: MemoryStop, to: MemoryPlace) => {
+    await changeMemoryPlace(stop.id, to);
+    // It is saved, whatever happens to reading it again.
+    await Promise.all([onChanged(), read(), ranking && fetchAlbumRanking(item.item_id).then((list) => { savedRank.current = list; setRanking(list); })]).catch(() => {});
+    void keepPlaces([to]);
+  };
   const startRanking = () => void change('rank', async () => { await setAlbumRanking(item.item_id, true); const list = await fetchAlbumRanking(item.item_id) ?? []; savedRank.current = list; setRanking(list); setRankError(''); setRankOpen(true); });
   const stopRanking = async () => { try { await setAlbumRanking(item.item_id, false); setRankOpen(false); setRanking(null); } catch { setRankError('That could not be saved. Check your connection and try again.'); } };
   /** A photo's shop, from the ranking: one of the album's, or any other. Returns its id in the album. */
-  const nameShop = async (photo: string, to: MemoryStop | MemoryPlace) => {
+  const nameShop = async (photo: string, to: MemoryStop | MemoryPlace | null) => {
+    if (!to) { await moveAlbumPhoto(photo, null); patch(photo, { place_id: null, place_name: null, place_address: null }); return null; }
     const inside = 'id' in to ? to.id : null;
     if (inside) await moveAlbumPhoto(photo, inside);
     const id = inside ?? await tagAlbumPhoto(photo, to as MemoryPlace);
@@ -181,6 +190,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
         <span className="block text-small text-muted-foreground">{[time && clock(time), suburbOf(stop.address)].filter(Boolean).join(' · ')}</span>
         {stop.note && <span className="block text-small">{stop.note}</span>}</span>
     </button>
+    {open === 'places' && stop.can_remove && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-info" aria-label={`Change ${stop.name}`} disabled={!!busy} onClick={() => setWrong(stop)}><Pencil size={18} aria-hidden /></button>}
     {open === 'places' && stop.can_remove ? <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-destructive-text" aria-label={`Remove ${stop.name}`} disabled={!!busy} onClick={() => void change('places', () => removeMemoryItem(stop.id))}><X size={19} aria-hidden /></button>
       : stop.is_mine ? <span className="inline-flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-small font-semibold text-success" role="img" aria-label={`${stop.name} is in your venues`}><Check size={18} aria-hidden />Saved</span>
       : <button type="button" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-info-soft px-4 text-small font-semibold text-info" aria-label={`Save ${stop.name}`} onClick={() => onSave(stop)}><Bookmark size={17} aria-hidden />Save</button>}
@@ -193,7 +203,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     </div>
     {item.is_own && !order && <button type="button" className="reference-bell rounded-full border border-border bg-card text-foreground" style={{ position: 'absolute', right: '1rem', top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }} aria-label="Edit album" onClick={startEdit}><Pencil size={19} aria-hidden /></button>}
     <span aria-hidden className="absolute inset-x-0 -bottom-px block h-5 rounded-t-lg bg-background" /></>}
-    footer={order ? <><p className="mb-2 text-center text-small">Drag a photo to the space it should have.</p>
+    footer={order ? <><p className="mb-2 text-center text-small">Hold and drag any photo, then tap Done.</p>
       <div className="flex gap-2"><button type="button" className="btn-outline min-h-12 flex-1" disabled={!!busy} onClick={() => setOrder(null)}>Cancel</button>
         <button type="button" className="btn-primary min-h-12 flex-[1.4]" disabled={!!busy} onClick={() => void saveOrder()}>{busy === 'order' && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy === 'order' ? 'Saving…' : 'Done'}</button></div>
       {error && <p role="alert" className="mt-2 text-center text-small text-destructive-text">{error}</p>}</>
@@ -236,7 +246,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
       {nameless.length > 0 && <button type="button" className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" onClick={() => { setNaming(nameless.map((p) => p.id)); setViewing(nameless[0].id); }}><MapPin size={16} aria-hidden />{nameless.length === 1 ? 'Add its shop' : `Add shops to ${nameless.length} photos`}</button>}
       <PhotoMosaic shots={loose} link={link} label="Photos" onOpen={setViewing} moving={moving} /></section>}
     {canAdd && !order && <div className="mt-4">
-      <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" aria-expanded={open === 'places'} onClick={() => toggle('places')}>{open === 'places' ? 'Done' : <><Plus size={17} aria-hidden />{stops.length ? 'Add or remove a place' : 'Add a place'}</>}</button>
+      <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" aria-expanded={open === 'places'} onClick={() => toggle('places')}>{open === 'places' ? 'Done' : <><Plus size={17} aria-hidden />{stops.length ? 'Add or change a place' : 'Add a place'}</>}</button>
       {open === 'places' && stops.length < ALBUM_PLACES_MAX && <div className="mt-2 rounded-lg border border-border bg-card p-3"><PlaceSearch chosen={stops} disabled={!!busy} onAdd={(place) => void addPlace(place)} /></div>}
     </div>}
     {(!canAdd || stops.some((s) => !s.is_mine)) && <MemoryActions item={item} onSaveAll={onSaveAll} onPlan={canAdd ? undefined : onPlan} />}
@@ -266,8 +276,9 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
       <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{waiting?.length === 1 ? 'Where was this?' : 'Where were these?'}</DialogTitle><DialogDescription>You can change it for each photo later.</DialogDescription></DialogHeader>
         <PlaceChoice stops={stops} none="Different shops, or not sure" onChoose={(stop) => { if (waiting) void addPhotos(waiting, stop); }} /></DialogContent>
     </Dialog>
+    <ChangeShop stop={wrong} onChange={changeShop} onClose={() => setWrong(null)} />
     {rankOpen && rankList && <RankPage title={item.title!} stops={stops} list={rankList} photoOf={shopPhoto} host={item.is_own ? null : item.display_name} error={rankError} onBack={() => { setRankOpen(false); setRankError(''); }}
-      onChange={item.is_own ? (list) => void rank(list) : undefined} nameless={item.is_own ? unnamed.map((p) => ({ id: p.id, photo: p.photo, url: link(p.photo) ?? null })) : []} onName={nameShop} onOff={item.is_own ? stopRanking : undefined} />}
+      onChange={item.is_own ? (list) => void rank(list) : undefined} photos={item.is_own && known ? everyShot.filter((p) => p.can_remove).map((p) => ({ id: p.id, photo: p.photo, url: link(p.photo) ?? null, place: placeOf(p) })) : []} onName={nameShop} onShop={changeShop} onOff={item.is_own ? stopRanking : undefined} />}
     {viewing !== null && <AlbumPhotoPage rank={rankList ? { list: rankList, error: rankError, onChange: item.is_own ? (list) => void rank(list) : undefined } : undefined} only={only} naming={naming?.length} shots={naming ? shots.filter((s) => naming.includes(s.id)) : shots} link={link} start={viewing} stops={stops} onPatch={patch} onRemove={removePhoto} onPlaces={onChanged}
       onClose={() => { setViewing(null); setNaming(null); void read(); void onChanged().catch(() => {}); }} />}
     <ConfirmDialog open={ask === 'delete'} onOpenChange={(o) => { if (!o) setAsk(null); }} title="Delete this album?" body={`It goes for everyone in it, photos included. This can't be undone.`} confirm="Delete album"

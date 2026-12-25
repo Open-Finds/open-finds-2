@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   createMemory: vi.fn(), fetchMyMemories: vi.fn(), fetchMemory: vi.fn(), addMemoryPhotos: vi.fn(), addMemoryPlace: vi.fn(), removeMemoryItem: vi.fn(), setMemoryPeople: vi.fn(), updateMemory: vi.fn(), leaveMemory: vi.fn(), saveBio: vi.fn(),
   fetchFreeDays: vi.fn(), saveFreeDay: vi.fn(), removeFreeDay: vi.fn(), setFreeDayKeen: vi.fn(), createReview: vi.fn(),
   fetchFriendEvent: vi.fn(), askToJoin: vi.fn(), insertSavedVenue: vi.fn(), deleteFriendPost: vi.fn(), reportFriendPost: vi.fn(),
-  setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(),
+  setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), editPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(),
   fetchAlbumPhotos: vi.fn(), describeAlbumPhotos: vi.fn(), moveAlbumPhoto: vi.fn(), setPhotoLiked: vi.fn(),
 }));
 const photos = vi.hoisted(() => ({ smallerPhoto: vi.fn(), readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
