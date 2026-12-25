@@ -6,7 +6,7 @@ import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRanking', 'setAlbumRanking', 'changeMemoryPlace', 'editPostComment',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
-const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
+const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), smallerPhoto: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
 const share = vi.hoisted(() => ({ sharePhoto: vi.fn(), sharePicture: vi.fn(), drawRecap: vi.fn() }));
 vi.mock('../lib/postPhotos', () => ({ PHOTOS_AT_ONCE: 20, isVideo: (name: string) => /\.mp4$/.test(name), ...photos }));
 vi.mock('../lib/sharePicture', () => ({ sharePhoto: share.sharePhoto, sharePicture: share.sharePicture }));
@@ -15,7 +15,7 @@ vi.mock('../lib/photoTime', () => ({ takenAt: async () => '2026-12-20T08:10:00.0
 vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, ALBUM_PHOTOS_PAGE: 200, POST_MAX: 1000, MEMORY_TITLE_MAX: 80, MEMORY_PLACES_MAX: 12, ALBUM_PLACES_MAX: 50, MEMORY_PHOTOS_MAX: 50, COMMENT_MAX: 300, ...api }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me', user_metadata: {} } }, displayName: 'Robin' }) }));
 import { AlbumsPage } from './Albums';
-import { resetCacheForTests } from '../lib/cache';
+import { resetCacheForTests, writeCached } from '../lib/cache';
 
 const stop = (id: string, name: string, is_mine = false) => ({ id, can_remove: true, place_id: null, name, address: '1 King St, Newtown NSW 2042', type: 'food' as const, lat: null, lon: null, tags: [], photo_url: null, note: null, is_mine });
 const album = (over: Partial<FriendActivity> = {}): FriendActivity => ({
@@ -106,9 +106,35 @@ it('asks where new photos were taken, and sends when and where with them', async
   const page = await openAlbum();
   await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), [new File(['x'], 'c.jpg', { type: 'image/jpeg' })]);
   expect(api.addMemoryPhotos).not.toHaveBeenCalled();
-  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Where was this?' })).getByRole('button', { name: 'The Back Room' }));
+  const look = await screen.findByRole('dialog', { name: 'Add photos' });
+  await userEvent.click(within(look).getByRole('button', { name: 'The Back Room' }));
+  await userEvent.click(await within(look).findByRole('button', { name: 'Add it to the album' }));
   await waitFor(() => expect(api.describeAlbumPhotos).toHaveBeenCalledWith(['me/c.jpg'], ['2026-12-20T08:10:00.000Z'], 's2'));
   expect(await within(page).findByText('Added.')).toBeInTheDocument();
+});
+
+it('a photo can be cropped or left out before it goes in (founder, 25 Dec)', async () => {
+  photos.uploadPostPhotos.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(['me/c.jpg']);
+  const small = new Blob(['cropped']); photos.smallerPhoto.mockResolvedValue(small);
+  open();
+  const page = await openAlbum();
+  await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), ['c.jpg', 'd.jpg'].map((n) => new File(['x'], n, { type: 'image/jpeg' })));
+  const look = await screen.findByRole('dialog', { name: 'Add photos' });
+  await userEvent.click(await within(look).findByRole('button', { name: 'Remove photo 2' }));
+  await userEvent.click(within(look).getByRole('button', { name: 'Crop photo 1' }));
+  const crop = await screen.findByRole('dialog', { name: 'Crop photo' }), img = crop.querySelector('img')!;
+  Object.defineProperty(img, 'naturalWidth', { value: 400 }); Object.defineProperty(img, 'naturalHeight', { value: 200 }); fireEvent.load(img);
+  await userEvent.click(within(crop).getByRole('button', { name: 'Square' }));
+  await userEvent.click(within(crop).getByRole('button', { name: 'Use this' }));
+  // The middle square of a wide photo, from the original.
+  expect(photos.smallerPhoto).toHaveBeenCalledWith(expect.objectContaining({ name: 'c.jpg' }), expect.objectContaining({ x: .25, y: 0, w: .5, h: 1 }));
+  await waitFor(() => expect(within(look).getByText('Cropped')).toBeInTheDocument());
+  await userEvent.click(within(look).getByRole('button', { name: 'Add it to the album' }));
+  // Not sent: nothing chosen is lost.
+  expect(await within(look).findByRole('alert')).toBeInTheDocument();
+  await userEvent.click(within(look).getByRole('button', { name: 'Add it to the album' }));
+  await waitFor(() => expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/c.jpg']));
+  expect(photos.uploadPostPhotos).toHaveBeenLastCalledWith('me', [small]);
 });
 
 it('loves a photo, takes it back when it can’t be saved, and moves mine to its place', async () => {
@@ -229,6 +255,7 @@ it('whoever made the album holds a shop and drags it where it goes (founder, 25 
   const at = (el: Element) => Array.from(el.parentElement!.children).indexOf(el), box = (x: number, y: number, w: number, h: number) => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h, x, y, toJSON: () => ({}) }) as DOMRect;
   const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this instanceof HTMLElement && this.dataset.tier) return box(0, 100 * at(this), 300, 100);
+    if (this instanceof HTMLElement && this.dataset.shop && !this.closest('[data-tier]')) return box(0, 100 * at(this), 300, 100);
     if (this instanceof HTMLElement && this.dataset.shop) return box(60 * at(this), 100 * at(this.closest('[data-tier]')!), 60, 90);
     return box(0, 0, 300, 600);
   });
@@ -250,7 +277,23 @@ it('whoever made the album holds a shop and drags it where it goes (founder, 25 
   const calls = api.setAlbumRanking.mock.calls.length, first = within(rank).getByRole('button', { name: 'Rank Ramen Lane' });
   fireEvent.pointerDown(first, { button: 0, clientX: 10, clientY: 10, pointerType: 'touch' }); fireEvent.pointerMove(window, { clientX: 10, clientY: 60 }); fireEvent.pointerMove(window, { clientX: 10, clientY: 450 }); fireEvent.pointerUp(window, { clientX: 10, clientY: 450 });
   expect(api.setAlbumRanking).toHaveBeenCalledTimes(calls);
+  // In the 1, 2, 3 list the whole row is in hand, with its number and letter, and the others wiggle (founder, 25 Dec).
+  await userEvent.click(within(rank).getByRole('radio', { name: '1 2 3' }));
+  const row = within(rank).getByRole('button', { name: /^Rank Matcha Kobo/ });
+  fireEvent.pointerDown(row, { button: 0, clientX: 10, clientY: 290, pointerType: 'touch' });
+  await waitFor(() => expect(document.querySelector('.photo-lifted-card')).toHaveTextContent(/^3Matcha Kobo.*B$/));
+  expect(rank.querySelectorAll('[data-shop] .photo-wiggle')).toHaveLength(2);
+  fireEvent.pointerCancel(window); expect(document.querySelector('.photo-lifted-card')).toBeNull(); expect(rank.querySelector('.photo-wiggle')).toBeNull();
   rects.mockRestore();
+});
+
+it('a shop with only a video shows a still of it in the ranking (founder, 25 Dec)', async () => {
+  writeCached('video-stills', { 'me/v.mp4': 'data:image/jpeg;base64,STILL' });
+  use(album({ is_own: true, is_member: false, user_id: 'me', photos: ['me/v.mp4'], album: [{ id: 'v', photo: 'me/v.mp4', by: 'You', can_remove: true }] }));
+  api.fetchAlbumPhotos.mockResolvedValue([photo('v', { photo: 'me/v.mp4', place_id: 's1' })]); api.fetchAlbumRanking.mockResolvedValue([{ id: 's1', tier: 'S' }]);
+  open();
+  const rank = await go(await openAlbum(), /The ranking/, 'The ranking');
+  expect(within(rank).getByRole('button', { name: 'Rank Ramen Lane' }).querySelector('img')).toHaveAttribute('src', 'data:image/jpeg;base64,STILL');
 });
 
 it('a shop on the ranking that was the wrong one is changed there (founder, 25 Dec)', async () => {
