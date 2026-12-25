@@ -300,9 +300,9 @@ it('a long list stops at five until all of it is asked for, and a swipe changes 
   use(album({ stops: shops })); api.fetchAlbumRankings.mockResolvedValue(ranks({ mia: shops.map((s) => `A ${s.id}`).join(', ') }));
   open();
   const page = await ranking(await openAlbum()), row = await within(page).findByRole('list', { name: 'Ranking' });
-  fireEvent.touchStart(row, { touches: [{ clientX: 250, clientY: 100 }] }); fireEvent.touchEnd(row, { changedTouches: [{ clientX: 240, clientY: 300 }] });
+  fireEvent.touchStart(row, { touches: [{ clientX: 250, clientY: 100 }], changedTouches: [{ clientX: 250, clientY: 100 }] }); fireEvent.touchEnd(row, { changedTouches: [{ clientX: 240, clientY: 300 }] });
   expect(within(page).getByRole('radio', { name: 'S A B C D' })).toBeChecked();
-  fireEvent.touchStart(row, { touches: [{ clientX: 250, clientY: 100 }] }); fireEvent.touchEnd(row, { changedTouches: [{ clientX: 90, clientY: 110 }] });
+  fireEvent.touchStart(row, { touches: [{ clientX: 250, clientY: 100 }], changedTouches: [{ clientX: 250, clientY: 100 }] }); fireEvent.touchEnd(row, { changedTouches: [{ clientX: 90, clientY: 110 }] });
   const all = within(page).getByRole('list', { name: "Everyone's ranking" });
   expect(within(all).getAllByRole('listitem')).toHaveLength(5);
   await userEvent.click(within(page).getByRole('button', { name: 'See all 7' })); expect(within(all).getAllByRole('listitem')).toHaveLength(7);
