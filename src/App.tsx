@@ -10,7 +10,9 @@ import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
 import { VenuesPage } from './pages/Venues';
 import { LoginPage } from './pages/Login';
 import { SettingsPage } from './pages/Settings';
+import { FRIENDS_FEED } from './lib/features';
 import { FriendsPage } from './pages/Friends';
+import { AlbumsPage } from './pages/Albums';
 import { ActivityNotice } from './components/ActivityNotice';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
@@ -522,6 +524,8 @@ function AppInner() {
             date={view === 'discover' ? undefined : plannerDate} startOver={startOver} onDirty={setPlannerDirty} onDone={(id) => { setPlannerDirty(false); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
+        ) : view === 'friends' && !FRIENDS_FEED ? (
+          <AlbumsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'friends' ? (
           <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (

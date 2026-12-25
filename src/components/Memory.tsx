@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowRight, Bookmark, Check, Loader2, Lock, MapPin, Users } from 'lucide-react';
 import type { FriendActivity, MemoryStop } from '../lib/supabase';
 import { memoryContents, memoryCover, memoryPlacePhoto } from '../lib/friendActivity';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { isVideo } from '../lib/postPhotos';
+import { useHold } from '../lib/useHold';
 import { Media } from './Media';
 import { PersonInitial } from './PersonInitial';
 
@@ -19,22 +20,8 @@ export function MemoryTile({ item, onOpen, onHold }: { item: FriendActivity; onO
   const { links } = usePostPhotos(own);
   const url = links?.[0] ?? (own.length ? null : memoryPlacePhoto(item) ?? item.photo_url);
   const others = item.people?.length ?? 0;
-  const timer = useRef<number>();
-  const from = useRef<{ x: number; y: number } | null>(null);
-  /** The hold opened the menu, so the tap that ends it must not open the album too. */
-  const held = useRef(false);
-  const stop = () => { window.clearTimeout(timer.current); from.current = null; };
-  // A phone's long press can bring both the timer and a context menu: opening the same menu twice is harmless.
-  const hold = () => { if (!onHold) return; if (!held.current) navigator.vibrate?.(15); held.current = true; stop(); onHold(); };
   return <button type="button" className="relative block aspect-[4/5] w-full select-none overflow-hidden rounded-lg bg-primary-soft text-left shadow-1 [-webkit-touch-callout:none]"
-    aria-label={`Open ${item.title ?? item.name}`} aria-keyshortcuts={onHold ? 'Shift+F10' : undefined}
-    onPointerDown={(e) => { if (!onHold) return; held.current = false; from.current = { x: e.clientX, y: e.clientY }; window.clearTimeout(timer.current); timer.current = window.setTimeout(hold, 500); }}
-    // Scrolling the list is not holding.
-    onPointerMove={(e) => { if (from.current && Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > 10) stop(); }}
-    onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-    onContextMenu={(e) => { if (!onHold) return; e.preventDefault(); if (!from.current) held.current = false; hold(); }}
-    onKeyDown={(e) => { if (onHold && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); held.current = false; hold(); } }}
-    onClick={() => { if (held.current) { held.current = false; return; } onOpen(); }}>
+    aria-label={`Open ${item.title ?? item.name}`} {...useHold(onOpen, onHold)}>
     {url && <Media name={own[0] ?? ''} url={url} className="absolute inset-0 size-full object-cover" />}
     <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-card px-2 py-1 text-xs font-semibold text-foreground">
       {others ? <><Users size={13} aria-hidden /><span className="sr-only">People: </span>{others + 1}</> : item.shared ? <><Users size={13} aria-hidden />Friends</> : <><Lock size={13} aria-hidden />Only you</>}</span>
@@ -43,7 +30,7 @@ export function MemoryTile({ item, onOpen, onHold }: { item: FriendActivity; onO
 }
 
 /** Save every place I don't have yet, or plan the same day out. */
-export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivity; onSaveAll: () => Promise<void>; onPlan: () => void }) {
+export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivity; onSaveAll: () => Promise<void>; /** Left out: only saving. */ onPlan?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const stops = item.stops ?? [], left = stops.filter((s) => !s.is_mine).length;
@@ -53,13 +40,13 @@ export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivit
     try { await onSaveAll(); } catch { setFailed(true); } finally { setBusy(false); }
   };
   return <div className="mt-3">
-    <div className="grid grid-cols-2 gap-2">
+    <div className={`grid gap-2 ${onPlan ? 'grid-cols-2' : ''}`}>
       {left
         ? <button type="button" className="btn-outline btn-sm min-h-11 text-info" disabled={busy} aria-label={`Save the places in ${item.title}`} onClick={() => void save()}>
           {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Bookmark size={16} aria-hidden />}{busy ? 'Saving…' : left === 1 ? 'Save' : left === stops.length ? `Save all ${left}` : `Save ${left} more`}</button>
         : <span role="status" className="inline-flex min-h-11 items-center justify-center gap-1.5 text-small font-semibold text-success"><Check size={16} aria-hidden />In your venues</span>}
-      <button type="button" aria-label={`Plan ${item.title}`} onClick={onPlan}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">Plan this <ArrowRight size={16} aria-hidden /></button>
+      {onPlan && <button type="button" aria-label={`Plan ${item.title}`} onClick={onPlan}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">Plan this <ArrowRight size={16} aria-hidden /></button>}
     </div>
     {failed && <p role="alert" className="mt-2 text-small text-destructive-text">Some places could not be saved. Try again.</p>}
   </div>;

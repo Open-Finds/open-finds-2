@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Home, CalendarDays, Bookmark, Compass, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, Compass, Images, Settings, Zap, type LucideIcon } from 'lucide-react';
 import { drawDot, drawTrail, routeThrough } from '../lib/edgeTrail';
 import { EdgeCanvas, type Moment } from './EdgeCanvas';
 import { PlanIcon } from './PlanIcon';
+import { FRIENDS_FEED } from '../lib/features';
 import { useKeyboardOpen } from '../lib/keyboard';
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 // Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
@@ -20,8 +21,8 @@ const tabs: Tab[] = [
   { id: 'planner', label: 'Create plans', short: 'Create', Icon: PlanIcon },
 ];
 const extras: Tab[] = [
-  // Discover is the friends feed (founder, 17 Dec); its id stays 'friends' because old 'discover' links open the planner.
-  { id: 'friends', label: 'Discover', Icon: Compass },
+  // Shared albums (founder, 25 Dec 2026), or the friends feed; its id stays 'friends' because old 'discover' links open the planner.
+  FRIENDS_FEED ? { id: 'friends', label: 'Discover', Icon: Compass } : { id: 'friends', label: 'Albums', Icon: Images },
   { id: 'settings', label: 'Settings', Icon: Settings },
 ];
 // Phones (founder, 11 Dec): every page on one arc that spins; the page you're on sits in the orange circle.
