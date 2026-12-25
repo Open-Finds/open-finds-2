@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { CalendarDays, Bookmark, Compass, Images, Settings, Zap, type LucideIcon } from 'lucide-react';
+import { Home, CalendarDays, Bookmark, Compass, Settings, Zap, type LucideIcon } from 'lucide-react';
 import { drawDot, drawTrail, routeThrough } from '../lib/edgeTrail';
 import { EdgeCanvas, type Moment } from './EdgeCanvas';
 import { PlanIcon } from './PlanIcon';
@@ -11,8 +11,7 @@ type TabId = AppView | 'quickfind';
 /** `short` is the name on the phone wheel, where seven have to fit side by side. */
 type Tab = { id: TabId; label: string; short?: string; Icon: LucideIcon | typeof PlanIcon };
 const tabs: Tab[] = [
-  // Home and Discover became one page (founder, 25 Dec 2026); its id stays 'home'.
-  { id: 'home', label: 'Discover', Icon: Compass },
+  { id: 'home', label: 'Home', Icon: Home },
   { id: 'venues', label: 'Saved', Icon: Bookmark },
   { id: 'quickfind', label: 'Quick Find', short: 'Find', Icon: Zap },
   // "Calendar", not Plans, next to Create plans (founder, 8 Dec).
@@ -21,13 +20,13 @@ const tabs: Tab[] = [
   { id: 'planner', label: 'Create plans', short: 'Create', Icon: PlanIcon },
 ];
 const extras: Tab[] = [
-  // My own albums. Its id stays 'friends', like its address.
-  { id: 'friends', label: 'Memories', short: 'Memory', Icon: Images },
+  // Discover is the friends feed (founder, 17 Dec); its id stays 'friends' because old 'discover' links open the planner.
+  { id: 'friends', label: 'Discover', Icon: Compass },
   { id: 'settings', label: 'Settings', Icon: Settings },
 ];
 // Phones (founder, 11 Dec): every page on one arc that spins; the page you're on sits in the orange circle.
 // Pop Market joins here later.
-// Left to right, in the founder's order: Discover starts in the middle, with three pages either side.
+// Left to right, in the founder's order: Home starts in the middle, with three pages either side.
 const ORDER: TabId[] = ['friends', 'planner', 'events', 'home', 'quickfind', 'venues', 'settings'];
 const wheel: Tab[] = ORDER.map((id) => [...tabs, ...extras].find((tab) => tab.id === id)!);
 const COUNT = wheel.length;

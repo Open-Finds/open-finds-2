@@ -1,11 +1,10 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { Camera, Hand, Images, type LucideIcon } from 'lucide-react';
 import { useFreeDays } from '../lib/freeDays';
 import { activityDay } from '../lib/friendActivity';
-import type { useFriends } from '../lib/useFriends';
+import type { FriendWithProfile } from '../lib/supabase';
 import { DiscoverFeed } from './DiscoverFeed';
 import { FreeCard, FreeDayDialog, FreePersonDialog, FreeTray } from './FreeDays';
-import { FriendsButton } from './FriendsButton';
 import { MemoryForm } from './MemoryForm';
 import { PlanIcon } from './PlanIcon';
 import { PersonInitial } from './PersonInitial';
@@ -13,25 +12,19 @@ import { ReviewForm } from './ReviewForm';
 import type { PlanVenues } from './PlanVenuesDialog';
 
 /**
- * What Discover is made of under my next plan (founder, 25 Dec 2026): who is free, the box to share from, and the feed
- * of what friends share, save and plan.
+ * The Discover side of the Discover page (founder, 25 Dec 2026): who is free, the box to share from, and the feed of
+ * what friends share, save and plan.
  */
-export function DiscoverSection({ userId, name, list, friendsFirst = false, aside, onPlanDay, onNewPlan, onPlan, onMemory, unreadCount, onNotifications }: {
-  userId: string; name: string; list: ReturnType<typeof useFriends>;
-  /** Opened from a friend request: the list of friends comes first. */
-  friendsFirst?: boolean;
-  /** Something of mine, a few cards into the feed. */
-  aside?: ReactNode;
+export function DiscoverSection({ userId, name, friends, onFriends, onPlanDay, onNewPlan, onPlan, onMemory, unreadCount, onNotifications }: {
+  userId: string; name: string; friends: FriendWithProfile[]; onFriends: () => void;
   /** A plan on the day someone is free. */
   onPlanDay: (day: string) => void; onNewPlan: () => void; onPlan: PlanVenues;
-  /** An album only its people see: it is on Memories, not here. */
+  /** An album only its people see: it is on My memories, not here. */
   onMemory: (id: string) => void;
   unreadCount?: number; onNotifications?: () => void;
 }) {
-  const friends = list.friends.filter((f) => f.status === 'accepted');
   const friendIds = friends.map((f) => f.user_id).sort().join();
   const free = useFreeDays(friendIds);
-  const [friendsOpen, setFriendsOpen] = useState(friendsFirst);
   const [making, setMaking] = useState<'free' | 'review' | 'album' | null>(null);
   const [personId, setPersonId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -57,17 +50,14 @@ export function DiscoverSection({ userId, name, list, friendsFirst = false, asid
     </section>
     {status && <p role="status" className="mt-3 text-small font-semibold text-success">{status}</p>}
     {free.problem && !personId && <p role="alert" className="mt-3 text-small text-destructive-text">{free.problem}</p>}
-    <div className="mt-6 flex min-h-11 items-center justify-between gap-3">
-      <h2 className="look-heading min-w-0 text-heading">What friends are up to</h2>
-      <FriendsButton list={list} open={friendsOpen} onOpen={setFriendsOpen} />
-    </div>
+    <h2 className="look-heading mt-6 text-heading">What friends are up to</h2>
     <DiscoverFeed mine={false} userId={userId} friends={friends} friendIds={friendIds} hasFriends={friends.length > 0} refresh={made} openId={openId} onOpen={setOpenId}
-      onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} aside={aside}
+      onFriends={onFriends} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications}
       free={free.days.map((d) => ({ id: d.id, at: d.created_at, card: <FreeCard item={d} posted={activityDay(d.created_at)} {...does} /> }))} />
     {making === 'free' && <FreeDayDialog onClose={() => setMaking(null)} onSaved={() => { setMaking(null); setStatus('Your friends can see it now.'); void free.reload(); }} />}
     {making === 'review' && <ReviewForm userId={userId} onBack={() => setMaking(null)}
       onShared={(kept) => shared(kept ? 'Shared with your friends.' : 'Shared. The place could not be added to your venues.')} />}
-    {making === 'album' && <MemoryForm userId={userId} friends={friends} showFriends onBack={() => setMaking(null)} onAddFriends={() => setFriendsOpen(true)} onOpen={onMemory}
+    {making === 'album' && <MemoryForm userId={userId} friends={friends} showFriends onBack={() => setMaking(null)} onAddFriends={onFriends} onOpen={onMemory}
       onMade={(id, kept, forFriends) => { if (forFriends) shared(kept ? 'Shared with your friends.' : 'Shared. Some places could not be added to your venues.'); else { setMaking(null); onMemory(id); } }} />}
     {personId && <FreePersonDialog days={free.days.filter((d) => d.user_id === personId)} problem={free.problem} onClose={closePerson} onAdd={() => { setPersonId(null); start('free'); }} {...does} />}
   </>;
