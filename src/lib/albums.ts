@@ -50,12 +50,13 @@ export function shotsOf(item: FriendActivity, known: AlbumPhoto[] | null): Shot[
 
 /* ── New photos ── */
 
-type Seen = Record<string, { last: string | null; others: number }>;
+/** `ids`: the photos there were. Older phones only kept the last one, which says nothing once photos can be moved. */
+type Seen = Record<string, { last: string | null; others: number; ids?: string[] }>;
 const SEEN = 'albums:seen';
 const others = (item: FriendActivity) => (item.album ?? []).filter((p) => p.by !== 'You');
 /** I have looked at it: nothing in it is new any more. */
 export function markSeen(item: FriendActivity) {
-  writeCached(SEEN, { ...readCached<Seen>(SEEN), [item.item_id]: { last: item.album?.[item.album.length - 1]?.id ?? null, others: others(item).length } });
+  writeCached(SEEN, { ...readCached<Seen>(SEEN), [item.item_id]: { last: item.album?.[item.album.length - 1]?.id ?? null, others: others(item).length, ids: (item.album ?? []).map((p) => p.id) } });
 }
 /** The first time this page is used nothing counts as new, or every old album would. */
 export function startSeen(items: FriendActivity[]) { if (!readCached<Seen>(SEEN)) { writeCached(SEEN, {}); items.forEach(markSeen); } }
@@ -65,6 +66,7 @@ export function newPhotos(item: FriendActivity): number {
   if (!seen) return 0;
   const was = seen[item.item_id];
   if (!was) return others(item).length;
+  if (was.ids) { const ids = new Set(was.ids); return others(item).filter((p) => !ids.has(p.id)).length; }
   const at = (item.album ?? []).findIndex((p) => p.id === was.last);
   return at >= 0 ? item.album!.slice(at + 1).filter((p) => p.by !== 'You').length : Math.max(0, others(item).length - was.others);
 }

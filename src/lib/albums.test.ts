@@ -26,6 +26,8 @@ it('counts what mates added since I looked, and nothing the first time the page 
   expect(newPhotos(album('b', ['Mia']))).toBe(1);
   markSeen(grown);
   expect(newPhotos(grown)).toBe(0);
+  // The host moved the photos: nothing in it is new (25 Dec 2026).
+  expect(newPhotos({ ...grown, album: [...grown.album!].reverse() })).toBe(0);
   // The last one I saw was removed: counted instead.
   expect(newPhotos(album('a', ['Mia', 'You', 'Mia']))).toBe(0);
 });
