@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { MapPin } from 'lucide-react';
 import { ALBUM_PLACES_MAX, type MemoryPlace, type MemoryStop } from '../lib/supabase';
 import type { Shot } from '../lib/albums';
 import type { NameShop } from '../lib/nameShops';
@@ -7,6 +6,7 @@ import { samePlace } from '../lib/friendActivity';
 import { useUndoNote } from '../lib/undoNote';
 import { FullPage } from './FullPage';
 import { Media } from './Media';
+import { PlaceChoice } from './PlaceChoice';
 import { PlaceSearch } from './PlaceSearch';
 
 /** The photos without a shop, one after the other. One tap and the next one is there: saving never holds it up (founder, 25 Dec 2026). */
@@ -20,10 +20,13 @@ export function AlbumTagPage({ ids, shots, stops, fresh, link, notice, onName, o
   const { node, say, clear } = useUndoNote();
   const shot = shots.find((s) => s.id === queue[at]), left = queue.length - at, url = shot && link(shot.photo);
   const missed = shots.filter((s) => queue.includes(s.id) && !s.place_id);
-  const shops: (MemoryStop | MemoryPlace)[] = [...stops, ...fresh.filter((f) => !stops.some((s) => samePlace(s, f)))];
+  // The one used last comes first: photos from one shop are usually together.
+  const [used, setUsed] = useState<MemoryPlace[]>([]);
+  const lately = (s: MemoryPlace) => { const n = used.findIndex((u) => samePlace(u, s)); return n < 0 ? used.length : n; };
+  const shops = [...stops, ...fresh.filter((f) => !stops.some((s) => samePlace(s, f)))].sort((a, b) => lately(a) - lately(b));
   const choose = (to: MemoryStop | MemoryPlace) => {
     const was = shot!, spot = at;
-    void onName(was, to); setAt(at + 1);
+    void onName(was, to); setAt(at + 1); setUsed([to, ...used.filter((u) => !samePlace(u, to))]);
     say(to.name, () => { void onName(was, null); setAt(spot); });
   };
   const alert = notice && <p role={notice.bad ? 'alert' : 'status'} className={`mt-3 text-small ${notice.bad ? 'text-destructive-text' : 'text-muted-foreground'}`}>{notice.text}</p>;
@@ -31,10 +34,8 @@ export function AlbumTagPage({ ids, shots, stops, fresh, link, notice, onName, o
     {shot ? <>
       <span className="relative mt-3 block h-[36dvh] w-full overflow-hidden rounded-lg bg-muted" role="img" aria-label={`Photo ${at + 1} of ${queue.length}`}>{url && <Media key={shot.id} name={shot.photo} url={url} className="size-full object-cover" />}</span>
       {alert}
-      {shops.length > 0 && <><h2 className="mb-2 mt-4 text-label">In this album</h2>
-        <div role="group" aria-label="In this album" className="flex flex-wrap gap-2">{shops.map((s) => <button key={`${s.name}|${s.address}`} type="button" onClick={() => choose(s)}
-          className="inline-flex min-h-12 max-w-full items-center gap-2 rounded-md border border-border bg-card px-4 text-left font-semibold"><MapPin size={16} className="shrink-0 text-primary-text" aria-hidden /><span className="min-w-0">{s.name}</span></button>)}</div></>}
-      {shops.length < ALBUM_PLACES_MAX && <><h2 className="mb-2 mt-4 text-label">{shops.length ? 'Somewhere else' : 'Find the shop'}</h2><PlaceSearch chosen={shops} onAdd={choose} /></>}
+      {shops.length > 0 && <div className="mt-3"><h2 className="text-label">In this album</h2><PlaceChoice stops={shops} onChoose={(s) => { if (s) choose(s); }} /></div>}
+      {shops.length < ALBUM_PLACES_MAX && <><h2 className="mb-2 mt-3 text-label">{shops.length ? 'Somewhere else' : 'Find the shop'}</h2><PlaceSearch chosen={shops} onAdd={choose} /></>}
       <button type="button" className="btn-ghost mt-3 min-h-11 w-full" onClick={() => { clear(); setAt(at + 1); }}>Skip this photo</button>
     </> : <div className="py-10 text-center">
       <h2 className="look-heading text-title">{missed.length ? `${missed.length} ${missed.length === 1 ? 'photo' : 'photos'} left` : 'Every photo has its shop'}</h2>{alert}
