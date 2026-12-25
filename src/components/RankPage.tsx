@@ -1,107 +1,186 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2, MapPin, Share2 } from 'lucide-react';
-import { ALBUM_PLACES_MAX, type MemoryPlace, type MemoryStop } from '../lib/supabase';
-import { memoryProblem } from '../lib/memoryPlaces';
-import { moveOne, putIn, takeOut, TIER_LOOK, TIERS, type Ranked, type Tier } from '../lib/ranking';
+import { useEffect, useRef, useState, type PointerEvent as Press } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowDown, ArrowUp, Loader2, Move, Pencil, Share2, Trash2, X } from 'lucide-react';
+import type { MemoryStop } from '../lib/supabase';
+import { dropAt, dropIn, moveOne, putIn, sameRanking, takeOut, TIER_LOOK, TIERS, type Ranked, type Tier } from '../lib/ranking';
 import { drawRanking } from '../lib/rankingPicture';
 import { sharePicture } from '../lib/sharePicture';
+import { useUndoNote } from '../lib/undoNote';
 import { suburbOf } from '../lib/venuePage';
-import { ChangeShop } from './ChangeShop';
+import { ToName } from './AlbumPlaces';
 import { FullPage } from './FullPage';
-import { Media } from './Media';
-import { PlaceChoice } from './AlbumPhotoPage';
-import { PlaceSearch } from './PlaceSearch';
+import { QuickRank } from './QuickRank';
+import { ShopPicture } from './ShopPicture';
+import { TierButtons } from './TierButtons';
 import { SegmentedControl } from './ui/segmented-control';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
-type PhotoOf = (id: string) => string | null;
+/** How long a finger holds a shop before it comes loose, so scrolling never starts it. */
+const HOLD = 260;
+/** This close to the top or bottom, a dragged shop scrolls the list. */
+const EDGE = 80;
+type Hand = { id: string; x: number; y: number; fromX: number; fromY: number; mouse: boolean; on: boolean; /** It has been away from the edges, so they scroll now: not on its way up from the bar. */ inside?: boolean; el: Element; timer?: number };
 
-/** S to D as buttons: where a shop goes. */
-export function TierButtons({ value, name, onChoose }: { value: Tier | null; name: string; onChoose: (tier: Tier) => void }) {
-  return <div role="group" aria-label={`Rank ${name}`} className="grid grid-cols-5 gap-2">{TIERS.map((t) => <button key={t} type="button" aria-pressed={value === t} aria-label={`Put ${name} in ${t}`} onClick={() => onChoose(t)}
-    className={`look-heading grid min-h-12 place-items-center rounded-md text-heading ${TIER_LOOK[t]} ${value === t ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''}`}>{t}</button>)}</div>;
-}
-
-export function ShopPicture({ url, className }: { url: string | null; className: string }) {
-  return <span className={`block shrink-0 overflow-hidden rounded-md bg-muted ${className}`}>{url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-muted-foreground"><MapPin size={22} aria-hidden /></span>}</span>;
-}
-
-/** An album's shops, best first: the same list as S to D or as 1, 2, 3. Only whoever made the album changes it (founder, 25 Dec 2026). */
-export function RankPage({ title, stops, list, photoOf, host, error, photos, onName, onShop, onChange, onOff, onBack }: {
-  title: string; stops: MemoryStop[]; list: Ranked[]; photoOf: PhotoOf;
+/**
+ * An album's shops, best first: the same list as S to D or as 1, 2, 3. Whoever made the album holds a shop and drags it, or
+ * ranks them one at a time (founder, 25 Dec 2026).
+ */
+export function RankPage({ title, stops, list, waiting, photoOf, host, error, toName, onName, onWrong, onRemove, onChange, onOff, onBack }: {
+  title: string; stops: MemoryStop[]; list: Ranked[];
+  /** The shops with photos and no rank yet. */
+  waiting: MemoryStop[]; photoOf: (id: string) => string | null;
   /** Whoever made the album, when it isn't me. */
   host: string | null; error: string;
-  /** Every photo and the shop it is from: naming it is how it joins the ranking. */
-  photos: { id: string; photo: string; url: string | null; place: string | null }[]; onName: (photo: string, to: MemoryStop | MemoryPlace | null) => Promise<string | null>;
-  /** The wrong shop was added: it becomes another one. */
-  onShop: (stop: MemoryStop, to: MemoryPlace) => Promise<void>;
+  /** Photos I can still give a shop: that is how it joins the ranking. */
+  toName: { count: number; picture: string | null }; onName: () => void;
+  onWrong: (stop: MemoryStop) => void; onRemove: (stop: MemoryStop) => void;
   onChange?: (list: Ranked[]) => void; onOff?: () => Promise<void>; onBack: () => void;
 }) {
   const [view, setView] = useState<'tiers' | 'numbers'>('tiers');
   const [asked, setAsked] = useState<string | null>(null);
-  /** The photo whose shop is being chosen. */
-  const [naming, setNaming] = useState<typeof photos[number] | null>(null);
-  const [wrong, setWrong] = useState<MemoryStop | null>(null);
-  const [nameError, setNameError] = useState('');
-  const [busy, setBusy] = useState<'share' | 'off' | 'name' | null>(null);
-  const [note, setNote] = useState('');
+  /** Going through these, one at a time. */
+  const [quick, setQuick] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState<'share' | 'off' | null>(null);
+  const { node, say, clear } = useUndoNote();
   const byId = new Map(stops.map((s) => [s.id, s]));
-  const waiting = stops.filter((s) => !list.some((r) => r.id === s.id));
-  const chosen = asked ? byId.get(asked) : undefined, now = list.find((r) => r.id === asked)?.tier ?? null;
+  const chosen = asked ? byId.get(asked) : undefined, spot = list.findIndex((r) => r.id === asked), now = list[spot]?.tier ?? null;
   const share = async () => {
-    setBusy('share'); setNote('');
-    try { if (await sharePicture(await drawRanking(title, list, (id) => ({ name: byId.get(id)!.name, url: photoOf(id) })), title) === 'saved') setNote('Saved to your downloads.'); }
-    catch { setNote('That could not be shared. Try again.'); }
+    setBusy('share'); clear();
+    try { if (await sharePicture(await drawRanking(title, list, (id) => ({ name: byId.get(id)!.name, url: photoOf(id) })), title) === 'saved') say('Saved to your downloads.'); }
+    catch { say('That could not be shared. Try again.'); }
     setBusy(null);
   };
-  // Its shop first, then straight on to where that goes, unless it is ranked already.
-  const name = async (to: MemoryStop | MemoryPlace | null) => {
-    setBusy('name'); setNameError('');
-    try { const id = await onName(naming!.id, to); setNaming(null); if (id && !list.some((r) => r.id === id)) setAsked(id); } catch (e) { setNameError(memoryProblem(e, 'That could not be saved. Check your connection and try again.')); }
-    setBusy(null);
+  /** Every change can be taken back. */
+  const change = (next: Ranked[], id: string) => {
+    if (sameRanking(next, list)) return;
+    const before = list, at = next.findIndex((r) => r.id === id), name = byId.get(id)!.name;
+    onChange!(next); say(at < 0 ? `${name} is off the ranking` : `${name} is number ${at + 1}, in ${next[at].tier}`, () => onChange!(before));
   };
-  const cup = (stop: MemoryStop) => {
-    const inside = <><ShopPicture url={photoOf(stop.id)} className="aspect-square w-full" /><span className="mt-1 line-clamp-2 text-small font-semibold leading-tight">{stop.name}</span></>;
-    return <li key={stop.id} className="min-w-0">{onChange ? <button type="button" className="block w-full text-center" aria-label={`Rank ${stop.name}`} onClick={() => setAsked(stop.id)}>{inside}</button> : <div className="text-center">{inside}</div>}</li>;
+
+  /* ── Hold and drag ── */
+  const root = useRef<HTMLElement | null>(null), ghost = useRef<HTMLDivElement>(null), hand = useRef<Hand | null>(null);
+  /** The tap that ends a hold must not open the shop. */
+  const wasHeld = useRef(false);
+  const [held, setHeld] = useState<string | null>(null);
+  /** The list as it would be, if it were let go here. */
+  const [preview, setPreview] = useState<Ranked[] | null>(null);
+  const latest = useRef({ list, view, preview, change });
+  latest.current = { list, view, preview, change };
+  // While dragging, the page underneath stays still. On the shop itself: it is drawn again in another row, and a touch
+  // keeps talking to the one it began on.
+  const [still] = useState(() => (e: Event) => { if (hand.current?.on && e.cancelable) e.preventDefault(); });
+  const lift = useRef(() => {});
+  const grab = (id: string) => (e: Press<HTMLElement>) => {
+    wasHeld.current = false;
+    if (!onChange || e.button || hand.current) return;
+    const mouse = e.pointerType === 'mouse', el = e.target as Element;
+    el.addEventListener('touchmove', still, { passive: false });
+    hand.current = { id, x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, mouse, on: false, el, timer: mouse ? undefined : window.setTimeout(() => lift.current(), HOLD) };
   };
-  return <FullPage title={title} onBack={onBack} footer={list.length > 0 && <>
-      {note && <p role="status" className="mb-2 text-center text-small text-muted-foreground">{note}</p>}
-      <button type="button" className="btn-primary btn-lg w-full" disabled={!!busy} onClick={() => void share()}>{busy === 'share' ? <Loader2 size={19} className="animate-spin" aria-hidden /> : <Share2 size={19} aria-hidden />}Share ranking</button></>}>
-    <p className="mt-3 text-small text-muted-foreground">{onChange ? stops.length ? 'Tap a shop to say where it goes. Only you can change this.' : 'Tap a photo below, say which shop it is, then rank it. Only you can change this.' : `Ranked by ${host}.`}</p>
-    {error && <p role="alert" className="mt-2 text-small text-destructive-text">{error}</p>}
+  const tap = (act: () => void) => () => { if (wasHeld.current) { wasHeld.current = false; return; } act(); };
+  const canDrag = !!onChange;
+  useEffect(() => {
+    if (!canDrag) return;
+    let frame = 0;
+    const show = (next: Ranked[] | null) => { const was = latest.current.preview; if (next && was ? sameRanking(next, was) : next === was) return; latest.current.preview = next; setPreview(next); };
+    const aim = () => {
+      const h = hand.current!, el = root.current, box = el?.closest('.overflow-y-auto')?.getBoundingClientRect(), { list: base } = latest.current;
+      if (ghost.current) ghost.current.style.transform = `translate(${h.x}px, ${h.y}px)`;
+      if (!el || !box) return;
+      // Let go outside the list: nothing changes.
+      if (h.y > box.bottom || h.y < box.top) { show(null); return; }
+      const others = (from: Element) => Array.from(from.querySelectorAll<HTMLElement>('[data-shop]')).filter((s) => s.dataset.shop !== h.id);
+      if (latest.current.view === 'numbers') {
+        const before = others(el).find((s) => { const r = s.getBoundingClientRect(); return h.y < r.top + r.height / 2; });
+        show(dropAt(base, h.id, before?.dataset.shop ?? null)); return;
+      }
+      const row = Array.from(el.querySelectorAll<HTMLElement>('[data-tier]')).find((t) => { const r = t.getBoundingClientRect(); return h.y >= r.top - 4 && h.y <= r.bottom + 4; });
+      if (!row) return;
+      const before = others(row).find((s) => { const r = s.getBoundingClientRect(); return h.y < r.top || (h.y <= r.bottom && h.x < r.left + r.width / 2); });
+      show(dropIn(base, h.id, row.dataset.tier as Tier, before?.dataset.shop ?? null));
+    };
+    const follow = () => {
+      const h = hand.current, scroller = root.current?.closest('.overflow-y-auto');
+      if (!h?.on) return;
+      const box = scroller?.getBoundingClientRect();
+      const by = !box ? 0 : h.y < box.top + EDGE ? h.y - box.top - EDGE : h.y > box.bottom - EDGE && h.y <= box.bottom ? h.y - box.bottom + EDGE : 0;
+      if (box && !by && h.y < box.bottom) h.inside = true;
+      if (by && h.inside) scroller!.scrollTop += Math.max(-10, Math.min(10, by / 6));
+      aim();
+      frame = requestAnimationFrame(follow);
+    };
+    lift.current = () => { const h = hand.current; if (!h || h.on) return; h.on = true; wasHeld.current = true; navigator.vibrate?.(12); clear(); setHeld(h.id); frame = requestAnimationFrame(follow); };
+    const move = (e: globalThis.PointerEvent) => {
+      const h = hand.current;
+      if (!h) return;
+      h.x = e.clientX; h.y = e.clientY;
+      if (h.on) { aim(); return; }
+      if (Math.hypot(h.x - h.fromX, h.y - h.fromY) < 9) return;
+      // A finger that moves first is scrolling. A mouse is dragging.
+      if (h.mouse) lift.current(); else drop();
+    };
+    const drop = () => {
+      const h = hand.current;
+      if (!h) return;
+      window.clearTimeout(h.timer); cancelAnimationFrame(frame); h.el.removeEventListener('touchmove', still); hand.current = null;
+      if (h.on) { window.setTimeout(() => { wasHeld.current = false; }, 80); setHeld(null); }
+    };
+    const end = (e: Event) => {
+      const h = hand.current, { preview: next, change: keep } = latest.current;
+      drop();
+      if (h?.on && next && e.type === 'pointerup') keep(next, h.id);
+      show(null);
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    return () => { drop(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+  }, [canDrag, clear, still]);
+
+  const shown = preview ?? list, over = held && preview?.find((r) => r.id === held)?.tier;
+  const loose = onChange ? 'select-none [-webkit-touch-callout:none]' : '', faded = (id: string) => held === id ? 'rounded-md opacity-40 outline-dashed outline-2 outline-offset-2 outline-primary' : '';
+  const cup = ({ id }: Ranked) => {
+    const stop = byId.get(id)!, inside = <><ShopPicture url={photoOf(id)} className="aspect-square w-full" /><span className="mt-1 line-clamp-2 text-xs font-semibold leading-tight">{stop.name}</span></>;
+    return <li key={id} data-shop={id} className={`w-16 ${faded(id)}`}>{onChange ? <button type="button" className={`block w-full text-center ${loose}`} aria-label={`Rank ${stop.name}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="text-center">{inside}</div>}</li>;
+  };
+  const line = ({ id, tier }: Ranked, i: number) => {
+    const stop = byId.get(id)!, inside = <><span className="look-heading w-8 shrink-0 text-center text-title tabular-nums">{i + 1}</span><ShopPicture url={photoOf(id)} className="size-14" />
+      <span className="min-w-0 flex-1"><span className="block font-semibold leading-tight">{stop.name}</span><span className="block text-small text-muted-foreground">{suburbOf(stop.address)}</span></span>
+      <span aria-hidden={!!onChange} className={`look-heading grid size-8 shrink-0 place-items-center rounded-sm ${TIER_LOOK[tier]}`}>{tier}</span></>;
+    return <li key={id} data-shop={id} className={`border-b border-border ${faded(id)}`}>{onChange ? <button type="button" className={`flex w-full items-center gap-3 py-2 text-left ${loose}`} aria-label={`Rank ${stop.name}, number ${i + 1}, in ${tier}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="flex items-center gap-3 py-2">{inside}</div>}</li>;
+  };
+  const act = (what: string, Icon: typeof X, go: () => void, danger = false) => <button type="button" className={`flex min-h-12 items-center gap-3 rounded-md border border-border bg-card px-4 text-left font-semibold ${danger ? 'text-destructive-text' : ''}`} onClick={() => { setAsked(null); go(); }}><Icon size={18} className={`shrink-0 ${danger ? '' : 'text-info'}`} aria-hidden />{what}</button>;
+  const lifted = held ? byId.get(held) : undefined;
+
+  return <FullPage title="The ranking" onBack={onBack} note={node}
+    action={list.length > 0 && <button type="button" className="grid size-11 place-items-center rounded-full border border-border bg-card" disabled={!!busy} aria-label="Share ranking" onClick={() => void share()}>{busy === 'share' ? <Loader2 size={19} className="animate-spin" aria-hidden /> : <Share2 size={19} aria-hidden />}</button>}
+    footer={onChange && waiting.length > 0 && <div role="group" aria-label="Not ranked yet" className="flex items-center gap-2">
+      {waiting.slice(0, 3).map((s) => <button key={s.id} type="button" className={`size-12 shrink-0 ${loose} ${held === s.id ? 'opacity-40' : ''}`} aria-label={`Rank ${s.name}`} onPointerDown={grab(s.id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => { clear(); setQuick([s.id]); })}><ShopPicture url={photoOf(s.id)} className="size-12" /></button>)}
+      <span className="min-w-0 flex-1 text-small font-semibold leading-tight">{waiting.length} to rank</span>
+      <button type="button" className="btn-primary min-h-12 shrink-0 px-5" onClick={() => { clear(); setQuick(waiting.map((s) => s.id)); }}>Rank now</button></div>}>
+    {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
     <SegmentedControl tone="brand" className="mt-3 w-full auto-cols-fr" ariaLabel="How to show the ranking" value={view} onChange={setView} options={[{ value: 'tiers', label: 'S A B C D' }, { value: 'numbers', label: '1 2 3' }]} />
-    {view === 'tiers' ? <ul className="mt-4 grid gap-2" aria-label="Ranking">{TIERS.map((t) => { const here = list.filter((r) => r.tier === t); return <li key={t} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-2">
-        <span className={`look-heading grid place-items-center rounded-md text-title ${TIER_LOOK[t]}`}>{t}</span>
-        <div className="min-h-20 rounded-md border border-border bg-card p-2">{here.length ? <ul aria-label={`In ${t}`} className="grid grid-cols-3 gap-2 sm:grid-cols-5">{here.map((r) => cup(byId.get(r.id)!))}</ul> : <p className="grid min-h-16 items-center pl-2 text-small text-muted-foreground">Nothing here yet</p>}</div></li>; })}</ul>
-      : list.length ? <ol className="mt-3" aria-label="Ranking">{list.map((r, i) => { const stop = byId.get(r.id)!; return <li key={r.id} className="flex items-center gap-3 border-b border-border py-2">
-          <span className="look-heading w-9 shrink-0 text-center text-title tabular-nums">{i + 1}</span>
-          <ShopPicture url={photoOf(r.id)} className="size-14" />
-          <div className="min-w-0 flex-1"><p className="font-semibold leading-tight">{stop.name}</p><p className="text-small text-muted-foreground">{[suburbOf(stop.address), r.tier].filter(Boolean).join(' · ')}</p></div>
-          {onChange && ([-1, 1] as const).map((by) => <button key={by} type="button" className="grid size-11 shrink-0 place-items-center rounded-md bg-info-soft text-info disabled:opacity-40" disabled={!list[i + by]} aria-label={`Move ${stop.name} ${by < 0 ? 'up' : 'down'}`} onClick={() => onChange(moveOne(list, r.id, by))}>{by < 0 ? <ArrowUp size={19} aria-hidden /> : <ArrowDown size={19} aria-hidden />}</button>)}
-        </li>; })}</ol> : <p className="mt-6 text-center text-small text-muted-foreground">Nothing ranked yet.</p>}
-    {onChange && waiting.length > 0 && <section aria-label="Not ranked yet" className="mt-5"><h2 className="look-heading mb-2 text-heading">Not ranked yet</h2><ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">{waiting.map(cup)}</ul></section>}
-    {onChange && photos.length > 0 && <section aria-label="Every photo's shop" className="mt-5"><h2 className="look-heading text-heading">Which shop is each photo?</h2><p className="mb-2 text-small text-muted-foreground">Tap a photo to add or change its shop.</p>
-      <ul className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-5">{photos.map((p, i) => ({ ...p, n: i + 1, shop: byId.get(p.place ?? '')?.name })).sort((a, b) => Number(!!a.shop) - Number(!!b.shop)).map((p) => <li key={p.id} className="min-w-0"><button type="button" className="block w-full text-left"
-        aria-label={p.shop ? `Photo ${p.n}, ${p.shop}. Change the shop` : `Add the shop for photo ${p.n} of ${photos.length}`} onClick={() => { setNameError(''); setNaming(p); }}>
-        <span className="relative block aspect-square w-full overflow-hidden rounded-md bg-muted">{p.url && <Media name={p.photo} url={p.url} className="size-full object-cover" />}</span>
-        <span className={`mt-1 line-clamp-2 text-small font-semibold leading-tight ${p.shop ? '' : 'text-info'}`}>{p.shop ?? 'Add shop'}</span></button></li>)}</ul></section>}
+    {onChange ? list.length + waiting.length > 0 && <p className="mt-2 flex items-center gap-1.5 text-small text-muted-foreground"><Move size={15} className="shrink-0" aria-hidden />Hold a shop, then drag it where you want.</p>
+      : <p className="mt-2 text-small text-muted-foreground">Ranked by {host}.</p>}
+    {view === 'tiers' ? <ul ref={(el) => { root.current = el; }} className="mt-3 grid gap-1.5" aria-label="Ranking">{TIERS.map((t) => { const here = shown.filter((r) => r.tier === t); return <li key={t} data-tier={t} className={`grid min-h-12 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-md border bg-card ${over === t ? 'border-primary ring-2 ring-primary' : 'border-border'}`}>
+        <span className={`look-heading grid place-items-center text-title ${TIER_LOOK[t]}`}>{t}</span>
+        {here.length > 0 && <ul aria-label={`In ${t}`} className="flex flex-wrap gap-2 p-2">{here.map(cup)}</ul>}</li>; })}</ul>
+      : shown.length ? <ol ref={(el) => { root.current = el; }} className="mt-2" aria-label="Ranking">{shown.map(line)}</ol> : <p className="mt-6 text-center text-small text-muted-foreground">Nothing ranked yet.</p>}
+    {onChange && toName.count > 0 && <ToName {...toName} onClick={onName} />}
+    {onChange && !list.length && !waiting.length && !toName.count && <p className="mt-4 text-center text-small text-muted-foreground">A shop can be ranked once a photo is from there.</p>}
     {onOff && <><button type="button" className="btn-ghost mt-6 w-full text-muted-foreground" disabled={!!busy} onClick={() => { setBusy('off'); void onOff().finally(() => setBusy(null)); }}>{busy === 'off' && <Loader2 size={16} className="animate-spin" aria-hidden />}Don't rank this album</button>
       <p className="text-center text-small text-muted-foreground">Your list is kept if you turn it back on.</p></>}
 
-    <ChangeShop stop={wrong} onChange={onShop} onClose={() => setWrong(null)} />
-    <Dialog open={!!naming} onOpenChange={(o) => { if (!o && !busy) setNaming(null); }}>
-      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Which shop is this?</DialogTitle><DialogDescription>Search for it, or choose one from the album.</DialogDescription></DialogHeader>
-        {naming && <>{naming.url && <span className="relative mx-auto block size-28 overflow-hidden rounded-md bg-muted"><Media name={naming.photo} url={naming.url} className="size-full object-cover" /></span>}
-          {stops.length < ALBUM_PLACES_MAX && <PlaceSearch chosen={stops} disabled={!!busy} onAdd={(to) => void name(to)} />}
-          {stops.length > 0 && <div className="max-h-[32dvh] overflow-y-auto"><p className="mb-2 text-label">In this album</p><PlaceChoice stops={stops} chosen={naming.place} disabled={!!busy} none={naming.place ? 'No shop' : undefined} onChoose={(to) => void name(to)} /></div>}
-          {nameError && <p role="alert" className="text-small text-destructive-text">{nameError}</p>}</>}</DialogContent>
-    </Dialog>
+    {lifted && createPortal(<div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[70]" style={hand.current ? { transform: `translate(${hand.current.x}px, ${hand.current.y}px)` } : undefined}>
+      <div className="size-20 -translate-x-1/2 -translate-y-[60%] rounded-lg border-2 border-primary shadow-3"><ShopPicture url={photoOf(lifted.id)} className="size-full" /></div></div>, document.body)}
+    {quick && onChange && <QuickRank ids={quick} stops={stops} list={list} photoOf={photoOf} onChange={onChange} onBack={() => setQuick(null)} onDone={() => setQuick(null)} />}
     <Dialog open={!!chosen} onOpenChange={(o) => { if (!o) setAsked(null); }}>
-      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{chosen?.name}</DialogTitle><DialogDescription>Where does it go?</DialogDescription></DialogHeader>
-        {chosen && <><ShopPicture url={photoOf(chosen.id)} className="mx-auto size-28" />
-          <TierButtons value={now} name={chosen.name} onChoose={(t) => { onChange?.(putIn(list, chosen.id, t)); setAsked(null); }} />
-          <button type="button" className="btn-outline min-h-11 w-full" onClick={() => { setAsked(null); setWrong(chosen); }}>Wrong shop? Change it</button>
-          {now && <button type="button" className="btn-ghost min-h-11 w-full text-destructive-text" onClick={() => { onChange?.(takeOut(list, chosen.id)); setAsked(null); }}>Take it off the ranking</button>}</>}</DialogContent>
+      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle className="pr-8">{chosen?.name}</DialogTitle><DialogDescription>{now ? `Number ${spot + 1} of ${list.length}` : 'Where does it go?'}</DialogDescription></DialogHeader>
+        {chosen && <><TierButtons value={now} name={chosen.name} onChoose={(t) => { setAsked(null); change(putIn(list, chosen.id, t), chosen.id); }} />
+          <div className="grid gap-2">
+            {spot > 0 && act('Move up one', ArrowUp, () => change(moveOne(list, chosen.id, -1), chosen.id))}
+            {spot >= 0 && spot < list.length - 1 && act('Move down one', ArrowDown, () => change(moveOne(list, chosen.id, 1), chosen.id))}
+            {chosen.can_remove && act('Wrong shop? Change it', Pencil, () => onWrong(chosen))}
+            {act('Take off the ranking', X, () => change(takeOut(list, chosen.id), chosen.id))}
+            {chosen.can_remove && act('Remove from this album', Trash2, () => onRemove(chosen), true)}</div></>}</DialogContent>
     </Dialog>
   </FullPage>;
 }
