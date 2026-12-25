@@ -1596,6 +1596,39 @@ export const updateMemory = (id: string, { title, body, shared }: { title: strin
 /** Takes my photos out with me, and returns their files. */
 export const leaveMemory = async (id: string) => (await memoryCall('leave_memory', { p_post_id: id }) ?? []) as string[];
 
+/* ── The shared albums page (20270103120000) ── */
+
+/** One photo or video of an album, with everything said and loved about it. */
+export type AlbumPhoto = {
+  id: string; post_id: string; title: string; photo: string; user_id: string; by_name: string; is_own: boolean;
+  /** When it was taken: null when nothing says. */
+  taken_at: string | null;
+  added_at: string;
+  place_id: string | null; place_name: string | null; place_address: string | null;
+  likes: number; liked: boolean; comments: number;
+  /** The newest comment, and whose it is ("You" for mine). */
+  said_by: string | null; said: string | null;
+  can_remove: boolean;
+  /** Every friend of whoever made the album (`maker`) can see it. */
+  shared: boolean; maker: string;
+};
+export const ALBUM_PHOTOS_PAGE = 200;
+/** One album's photos in order; without an album, the ones I added to any, newest first. */
+export const fetchAlbumPhotos = async (postId: string | null, skip = 0) =>
+  (await memoryCall('album_photos', { p_post_id: postId, p_skip: skip, p_limit: ALBUM_PHOTOS_PAGE }) ?? []) as AlbumPhoto[];
+/** The day each of my albums is from, by its photos, and the plan it was made from. */
+export type AlbumFact = { post_id: string; day: string; plan_id: string | null };
+export const fetchAlbumFacts = async () => (await memoryCall('album_facts', {}) ?? []) as AlbumFact[];
+/** When, and where, photos I just added were taken. */
+export const describeAlbumPhotos = (files: string[], taken: (string | null)[], placeId: string | null = null) =>
+  memoryCall('describe_album_photos', { p_files: files, p_taken: taken, p_place_id: placeId });
+export const moveAlbumPhoto = (id: string, placeId: string | null) => memoryCall('move_album_photo', { p_photo_id: id, p_place_id: placeId });
+export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
+export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
+/** A plan that ended in the last week and has no album yet: its places, and my friends who came. */
+export type ReadyPlan = { plan_id: string; title: string; /** YYYY-MM-DD */ day: string; places: MemoryPlace[]; people: string[] };
+export const fetchReadyPlans = async (today: string) => (await memoryCall('plans_without_album', { p_today: today }) ?? []) as ReadyPlan[];
+
 export const BIO_MAX = 160;
 /** Kept with the account, like the profile photo. Only I see it for now. */
 export async function saveBio(bio: string): Promise<void> {
