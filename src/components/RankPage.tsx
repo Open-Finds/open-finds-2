@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent as Press } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as Click, type PointerEvent as Press } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Loader2, Move, Pencil, Share2, Trash2, X } from 'lucide-react';
+import type { Shot } from '../lib/albums';
 import type { MemoryStop } from '../lib/supabase';
 import { dropAt, dropIn, moveOne, putIn, sameRanking, takeOut, TIER_LOOK, TIERS, type Ranked, type Tier } from '../lib/ranking';
 import { drawRanking } from '../lib/rankingPicture';
@@ -10,11 +11,13 @@ import { suburbOf } from '../lib/venuePage';
 import { wiggleWithSpeed } from '../lib/wiggle';
 import { ToName } from './AlbumPlaces';
 import { FullPage } from './FullPage';
+import { MoreMenu } from './MoreMenu';
 import { QuickRank } from './QuickRank';
 import { ShopPicture } from './ShopPicture';
+import { ShopWindow } from './ShopWindow';
 import { TierButtons } from './TierButtons';
 import { SegmentedControl } from './ui/segmented-control';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { Dialog, DialogContent } from './ui/dialog';
 
 /** How long a finger holds a shop before it comes loose, so scrolling never starts it. */
 const HOLD = 260;
@@ -26,10 +29,12 @@ type Hand = { id: string; x: number; y: number; fromX: number; fromY: number; mo
  * An album's shops, best first: the same list as S to D or as 1, 2, 3. Whoever made the album holds a shop and drags it, or
  * ranks them one at a time (founder, 25 Dec 2026).
  */
-export function RankPage({ title, stops, list, waiting, photoOf, host, error, toName, onName, onWrong, onRemove, onChange, onOff, onBack }: {
+export function RankPage({ title, stops, list, waiting, photoOf, shotsOf, link, onComments, host, error, toName, onName, onWrong, onRemove, onChange, onOff, onBack }: {
   title: string; stops: MemoryStop[]; list: Ranked[];
   /** The shops with photos and no rank yet. */
   waiting: MemoryStop[]; photoOf: (id: string) => string | null;
+  /** A shop's photos, to look at and talk about; null until they are known. */
+  shotsOf: (id: string) => Shot[] | null; link: (photo: string) => string | null | undefined; onComments: (id: string, count: number) => void;
   /** Whoever made the album, when it isn't me. */
   host: string | null; error: string;
   /** Photos I can still give a shop: that is how it joins the ranking. */
@@ -38,7 +43,9 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
   onChange?: (list: Ranked[]) => void; onOff?: () => Promise<void>; onBack: () => void;
 }) {
   const [view, setView] = useState<'tiers' | 'numbers'>('tiers');
-  const [asked, setAsked] = useState<string | null>(null);
+  /** The shop in the window, kept while it closes, and the small picture it grew from. */
+  const [asked, setAsked] = useState<string | null>(null), [up, setUp] = useState(false), from = useRef<DOMRect | null>(null);
+  const look = (id: string) => (e: Click<HTMLElement>) => { if (wasHeld.current) { wasHeld.current = false; return; } clear(); from.current = e.currentTarget.querySelector('[data-picture]')?.getBoundingClientRect() ?? null; setAsked(id); setUp(true); };
   /** Going through these, one at a time. */
   const [quick, setQuick] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<'share' | 'off' | null>(null);
@@ -150,16 +157,15 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
   const wiggles = (id: string) => heldId && heldId !== id ? 'photo-wiggle' : '', late = (id: string) => heldId ? { animationDelay: `${(stops.findIndex((s) => s.id === id) % 5) * -70}ms` } : undefined;
   const cup = ({ id }: Ranked) => {
     const stop = byId.get(id)!, inside = <><ShopPicture url={photoOf(id)} className="aspect-square w-full" /><span className="mt-1 line-clamp-2 text-xs font-semibold leading-tight">{stop.name}</span></>;
-    return <li key={id} data-shop={id} className={`w-16 ${faded(id)}`}>{onChange ? <button type="button" className={`block w-full text-center ${loose} ${wiggles(id)}`} style={late(id)} aria-label={`Rank ${stop.name}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="text-center">{inside}</div>}</li>;
+    return <li key={id} data-shop={id} className={`w-16 ${faded(id)}`}>{onChange ? <button type="button" className={`block w-full text-center ${loose} ${wiggles(id)}`} style={late(id)} aria-label={`Rank ${stop.name}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={look(id)}>{inside}</button> : <button type="button" className="block w-full text-center" aria-label={`Open ${stop.name}`} onClick={look(id)}>{inside}</button>}</li>;
   };
   const words = ({ id, tier }: Ranked, i: number) => { const stop = byId.get(id)!; return <><span className="look-heading w-8 shrink-0 text-center text-title tabular-nums">{i + 1}</span><ShopPicture url={photoOf(id)} className="size-14" />
       <span className="min-w-0 flex-1"><span className="block font-semibold leading-tight">{stop.name}</span><span className="block text-small text-muted-foreground">{suburbOf(stop.address)}</span></span>
       <span aria-hidden={!!onChange} className={`look-heading grid size-8 shrink-0 place-items-center rounded-sm ${TIER_LOOK[tier]}`}>{tier}</span></>; };
   const line = (r: Ranked, i: number) => {
     const { id, tier } = r, stop = byId.get(id)!, inside = words(r, i);
-    return <li key={id} data-shop={id} className={`border-b border-border ${faded(id)}`}>{onChange ? <button type="button" className={`flex w-full items-center gap-3 py-2 text-left ${loose} ${wiggles(id)}`} style={late(id)} aria-label={`Rank ${stop.name}, number ${i + 1}, in ${tier}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="flex items-center gap-3 py-2">{inside}</div>}</li>;
+    return <li key={id} data-shop={id} className={`border-b border-border ${faded(id)}`}>{onChange ? <button type="button" className={`flex w-full items-center gap-3 py-2 text-left ${loose} ${wiggles(id)}`} style={late(id)} aria-label={`Rank ${stop.name}, number ${i + 1}, in ${tier}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={look(id)}>{inside}</button> : <button type="button" className="flex w-full items-center gap-3 py-2 text-left" aria-label={`Open ${stop.name}, number ${i + 1}, in ${tier}`} onClick={look(id)}>{inside}</button>}</li>;
   };
-  const act = (what: string, Icon: typeof X, go: () => void, danger = false) => <button type="button" className={`flex min-h-12 items-center gap-3 rounded-md border border-border bg-card px-4 text-left font-semibold ${danger ? 'text-destructive-text' : ''}`} onClick={() => { setAsked(null); go(); }}><Icon size={18} className={`shrink-0 ${danger ? '' : 'text-info'}`} aria-hidden />{what}</button>;
   const lifted = heldId ? byId.get(heldId) : undefined, liftedAt = shown.findIndex((r) => r.id === heldId);
 
   return <FullPage title="The ranking" onBack={onBack} note={node}
@@ -170,7 +176,7 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
       <button type="button" className="btn-primary min-h-12 shrink-0 px-5" onClick={() => { clear(); setQuick(waiting.map((s) => s.id)); }}>Rank now</button></div>}>
     {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
     <SegmentedControl tone="brand" className="mt-3 w-full auto-cols-fr" ariaLabel="How to show the ranking" value={view} onChange={setView} options={[{ value: 'tiers', label: 'S A B C D' }, { value: 'numbers', label: '1 2 3' }]} />
-    {onChange ? list.length + waiting.length > 0 && <p className="mt-2 flex items-center gap-1.5 text-small text-muted-foreground"><Move size={15} className="shrink-0" aria-hidden />Hold a shop, then drag it where you want.</p>
+    {onChange ? list.length + waiting.length > 0 && <p className="mt-2 flex items-center gap-1.5 text-small text-muted-foreground"><Move size={15} className="shrink-0" aria-hidden />Hold a shop to drag it. Tap it for photos and comments.</p>
       : <p className="mt-2 text-small text-muted-foreground">Ranked by {host}.</p>}
     {view === 'tiers' ? <ul ref={(el) => { root.current = el; }} className="mt-3 grid gap-1.5" aria-label="Ranking">{TIERS.map((t) => { const here = shown.filter((r) => r.tier === t); return <li key={t} data-tier={t} className={`grid min-h-12 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-md border bg-card ${over === t ? 'border-primary ring-2 ring-primary' : 'border-border'}`}>
         <span className={`look-heading grid place-items-center text-title ${TIER_LOOK[t]}`}>{t}</span>
@@ -186,15 +192,16 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
         {liftedAt >= 0 ? words(shown[liftedAt], liftedAt) : <><span className="w-8 shrink-0" /><ShopPicture url={photoOf(lifted.id)} className="size-14" /><span className="font-semibold">{lifted.name}</span></>}</div></div>
       : <div className="size-20 -translate-x-1/2 -translate-y-[60%] "><div className="photo-lifted size-full overflow-hidden rounded-lg border-2 border-primary shadow-3"><ShopPicture url={photoOf(lifted.id)} className="size-full" /></div></div>}</div>, document.body)}
     {quick && onChange && <QuickRank ids={quick} stops={stops} list={list} photoOf={photoOf} onChange={onChange} onBack={() => setQuick(null)} onDone={() => setQuick(null)} />}
-    <Dialog open={!!chosen} onOpenChange={(o) => { if (!o) setAsked(null); }}>
-      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle className="pr-8">{chosen?.name}</DialogTitle><DialogDescription>{now ? `Number ${spot + 1} of ${list.length}` : 'Where does it go?'}</DialogDescription></DialogHeader>
-        {chosen && <><TierButtons value={now} name={chosen.name} onChoose={(t) => { setAsked(null); change(putIn(list, chosen.id, t), chosen.id); }} />
-          <div className="grid gap-2">
-            {spot > 0 && act('Move up one', ArrowUp, () => change(moveOne(list, chosen.id, -1), chosen.id))}
-            {spot >= 0 && spot < list.length - 1 && act('Move down one', ArrowDown, () => change(moveOne(list, chosen.id, 1), chosen.id))}
-            {chosen.can_remove && act('Wrong shop? Change it', Pencil, () => onWrong(chosen))}
-            {act('Take off the ranking', X, () => change(takeOut(list, chosen.id), chosen.id))}
-            {chosen.can_remove && act('Remove from this album', Trash2, () => onRemove(chosen), true)}</div></>}</DialogContent>
+    <Dialog open={up && !!chosen} onOpenChange={(o) => { if (!o) setUp(false); }}>
+      <DialogContent>{chosen && <ShopWindow key={chosen.id} stop={chosen} shots={shotsOf(chosen.id)} link={link} picture={photoOf(chosen.id)} grewFrom={from.current} place={now ? `Number ${spot + 1} of ${list.length}` : ''} onComments={onComments}
+        menu={onChange && <MoreMenu label={`More for ${chosen.name}`} title={chosen.name} about={now ? `Number ${spot + 1} of ${list.length}, in ${now}` : 'Not ranked yet'} actions={[
+          ...(spot > 0 ? [{ label: 'Move up one', icon: ArrowUp, onChoose: () => change(moveOne(list, chosen.id, -1), chosen.id) }] : []),
+          ...(spot >= 0 && spot < list.length - 1 ? [{ label: 'Move down one', icon: ArrowDown, onChoose: () => change(moveOne(list, chosen.id, 1), chosen.id) }] : []),
+          ...(chosen.can_remove ? [{ label: 'Wrong shop? Change it', icon: Pencil, onChoose: () => { setUp(false); onWrong(chosen); } }] : []),
+          { label: 'Take off the ranking', icon: X, onChoose: () => { setUp(false); change(takeOut(list, chosen.id), chosen.id); } },
+          ...(chosen.can_remove ? [{ label: 'Remove from this album', icon: Trash2, danger: true, onChoose: () => { setUp(false); onRemove(chosen); } }] : [])]} />}>
+        {onChange && <TierButtons compact value={now} name={chosen.name} onChoose={(t) => change(putIn(list, chosen.id, t), chosen.id)} />}
+        {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}</ShopWindow>}</DialogContent>
     </Dialog>
   </FullPage>;
 }

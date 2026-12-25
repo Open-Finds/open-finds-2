@@ -92,3 +92,6 @@ export function latestRecap(items: FriendActivity[], facts: AlbumFact[], me: str
     mates: new Set(these.flatMap(({ item }) => [item.user_id, ...(item.people ?? []).map((p) => p.id)]).filter((id) => id !== me)).size,
   };
 }
+
+/** Who can read the comments on a photo. */
+export const seenBy = (shot: Shot) => shot.shared ? `${shot.maker === 'You' || (shot.is_own && shot.maker === shot.by_name) ? 'Your' : `${shot.maker}'s`} friends can see comments.` : 'Only the people in this album see comments.';
