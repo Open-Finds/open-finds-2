@@ -59,6 +59,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['All photos', "Tap a face to see only that person's photos, or a shop to see only the photos from there."],
     ['Hold a photo', 'In All photos of your own album, hold a photo until they wiggle, then drag it to the space it should have.'],
     ['Rank the shops', 'In your own album, tap Rank now to go one at a time, or hold a shop and drag it where you want.'],
+    ['Photos in the ranking', 'Tap a shop to see its photos large and comment on them.'],
     ['Places in an album', 'Give each photo its shop, one after another, or remove a shop you added by mistake.'],
     ['Go again', 'Plan the same places another day.'],
     ['An open photo', 'Swipe for the next one, love it, share it, comment, or tap the three dots to edit your comment.'],

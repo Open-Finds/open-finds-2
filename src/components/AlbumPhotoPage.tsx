@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, Heart, Loader2, MapPin, Share2, Trash2 } from 'lucide-react';
 import { ALBUM_PLACES_MAX, setPhotoLiked, type MemoryPlace, type MemoryStop } from '../lib/supabase';
 import type { NameShop } from '../lib/nameShops';
-import { clock, shortDay, type Shot } from '../lib/albums';
+import { clock, seenBy, shortDay, type Shot } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
 import { putIn, TIER_LOOK, type Ranked } from '../lib/ranking';
 import { sharePhoto } from '../lib/sharePicture';
@@ -150,7 +150,7 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, rank, not
     </div>}
     {onAlbum && <button type="button" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-left text-small font-semibold text-info" onClick={() => onAlbum(shot)}>Open {shot.title}<ArrowRight size={16} className="shrink-0" aria-hidden /></button>}
     <div className="mt-2"><PostComments key={shot.id} bubbles postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counter.get(shot.id)!}
-      seenBy={shot.shared ? `${shot.maker === 'You' || (shot.is_own && shot.maker === shot.by_name) ? 'Your' : `${shot.maker}'s`} friends can see comments.` : 'Only the people in this album see comments.'} /></div>
+      seenBy={seenBy(shot)} /></div>
 
     <Dialog open={ask === 'place'} onOpenChange={(o) => { if (!o) setAsk(null); }}>
       <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Which shop is this?</DialogTitle><DialogDescription>{stops.length ? 'Choose one from the album, or search for it.' : 'Search for it.'}</DialogDescription></DialogHeader>
