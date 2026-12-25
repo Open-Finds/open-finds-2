@@ -284,9 +284,9 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   const box = await form();
   await userEvent.click(await within(box).findByRole('button', { name: 'Saturday in Newtown' }));
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  expect(within(page).getByText('Mia Chen', { selector: 'strong' })).toBeInTheDocument();
-  expect(within(page).getByText(/with you/)).toBeInTheDocument();
-  expect(within(page).getByText(/^Private/)).toBeInTheDocument();
+  await userEvent.click(within(page).getByRole('button', { name: /^About this album. Private/ }));
+  const about = (await screen.findByText('Mia Chen', { selector: 'strong' })).closest<HTMLElement>('[role=dialog]')!; expect(about).toHaveTextContent('Made by Mia Chen with you');
+  await userEvent.click(within(about).getByRole('button', { name: 'Close' }));
   // Only its maker changes who is in it, its name, and who sees it.
   await userEvent.click(within(page).getByRole('button', { name: 'Album options' }));
   const options = await screen.findByRole('dialog', { name: 'Album options' });
@@ -295,18 +295,20 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   // Back from choosing photos the list loads again, without it: the page stays.
   api.fetchMyMemories.mockResolvedValue([]);
   document.dispatchEvent(new Event('visibilitychange'));
-  await userEvent.click(within(page).getByRole('radio', { name: /^All photos/ }));
-  await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
+  await userEvent.click(within(page).getByRole('button', { name: /^All photos/ }));
+  const all = await screen.findByRole('dialog', { name: 'All photos' });
+  await userEvent.upload(within(all).getByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
   await userEvent.click(await screen.findByRole('button', { name: 'Add it to the album' }));
-  expect(await within(page).findByRole('button', { name: /^Open photo 2 of 2, added by you/ })).toBeInTheDocument();
+  expect(await within(all).findByRole('button', { name: /^Open photo 2 of 2, added by you/ })).toBeInTheDocument();
   expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/b.jpg']);
   // Mine can come out again; Mia's can't.
-  await userEvent.click(within(page).getByRole('button', { name: /^Open photo 1/ }));
+  await userEvent.click(within(all).getByRole('button', { name: /^Open photo 1/ }));
   await userEvent.click(await screen.findByRole('button', { name: 'More for this photo' }));
-  expect(screen.queryByRole('button', { name: 'Remove this photo' })).toBeNull(); await userEvent.click(screen.getAllByRole('button', { name: 'Close' }).slice(-1)[0]);
+  expect(screen.queryByRole('button', { name: 'Remove this photo' })).toBeNull(); await userEvent.click(screen.getByRole('button', { name: 'Close more for this photo' }));
   // No Next button: swipe, or the arrow keys; the small pictures show there are more (founder, 18 Dec).
   expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   // Each photo has its own comments.
+  await userEvent.click(screen.getByRole('button', { name: /^Comments, / }));
   expect(screen.getByRole('region', { name: 'Comments on this photo' })).toBeInTheDocument();
   expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'a');
   screen.getByRole('region', { name: /Swipe or use the arrow keys/ }).focus();
@@ -395,16 +397,17 @@ it('opens a memory, saves the places I don’t have, and plans all of them', asy
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
   expect(screen.queryByRole('button', { name: 'Plan it at Books' })).toBeNull();
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  expect(within(page).getByText('Get the spicy one')).toBeInTheDocument();
-  expect(within(page).getByRole('img', { name: 'in your venues' })).toBeInTheDocument();
-  const save = within(page).getByRole('button', { name: 'Save the places in Saturday in Newtown' });
+  await userEvent.click(within(page).getByRole('button', { name: 'Places, 3' })); const list = await screen.findByRole('dialog', { name: 'Places' });
+  expect(within(list).getByText('Get the spicy one')).toBeInTheDocument();
+  expect(within(list).getByRole('img', { name: 'in your venues' })).toBeInTheDocument();
+  const save = within(list).getByRole('button', { name: 'Save the places in Saturday in Newtown' });
   expect(save).toHaveTextContent('Save 2 more');
   await userEvent.click(save);
-  expect(await within(page).findByText(/Some places could not be saved/)).toBeInTheDocument();
+  expect(await within(list).findByText(/Some places could not be saved/)).toBeInTheDocument();
   await userEvent.click(save);
-  expect(await within(page).findByText('In your venues')).toBeInTheDocument();
+  expect(await within(list).findByText('In your venues')).toBeInTheDocument();
   expect(api.copyVenueToLibrary.mock.calls.map(([v]) => v.name)).toEqual(['Ramen', 'Books', 'Books']);
-  await userEvent.click(within(page).getByRole('button', { name: 'Plan Saturday in Newtown' }));
+  await userEvent.click(within(list).getByRole('button', { name: 'Plan Saturday in Newtown' }));
   expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ramen' }), [expect.objectContaining({ name: 'Books' }), expect.objectContaining({ name: 'Bar' })]);
 });
 
@@ -489,8 +492,8 @@ it('an album with several photos shows a collage, and opens with all of them (fo
   expect(await screen.findByText('+2')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Open Saturday in Newtown' }));
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  await userEvent.click(within(page).getByRole('radio', { name: 'All photos 5' }));
-  expect(within(page).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(5);
+  await userEvent.click(within(page).getByRole('button', { name: 'All photos, 5' }));
+  expect(within(await screen.findByRole('dialog', { name: 'All photos' })).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(5);
 });
 
 it('pressing and holding an album hides it from friends, or deletes it (founder, 18 Dec)', async () => {

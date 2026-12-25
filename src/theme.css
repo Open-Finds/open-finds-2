@@ -255,6 +255,21 @@ button.adventure-card:active { transform:scale(.99); }
 .venue-label-small { padding:2px 7px 3px; font-size:12.5px; line-height:16px; }
 .venue-label-large { padding:3px 10px 4px; border-radius:5px 9px 5px 8px; font-size:17px; line-height:22px; }
 .photo-card-choice { border-radius:var(--look-radius,18px); }
+/* An album fits one screen: its name top right on the purple label, over a photo (founder, 26 Dec 2026). */
+.album-name { position:absolute; right:16px; top:calc(env(safe-area-inset-top,0px) + 16px); max-width:60%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
+.album-line, .photo-info { color:hsl(38 54% 96%); }
+.album-room { padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)); }
+/* Dark at the top and bottom, so words can sit on any photo. */
+.photo-fades { background:linear-gradient(hsl(20 30% 6% / .45), hsl(20 30% 6% / 0) 24%, hsl(20 30% 6% / 0) 42%, hsl(20 30% 6% / .82) 92%); }
+.album-hero .photo-fades { background:linear-gradient(hsl(20 30% 6% / .4), hsl(20 30% 6% / 0) 30%, hsl(20 30% 6% / 0) 62%, hsl(20 30% 6% / .8)); }
+/* Comments unfold under the square photo. While typing, the photo makes room for the keyboard. */
+.photo-unfolds { height:clamp(180px, calc(100dvh - 100vw - 7.5rem), 270px); animation:photo-unfold .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes photo-unfold { from { height:0; padding-bottom:0; } }
+@media(min-width:480px) { .photo-unfolds { height:clamp(180px, calc(100dvh - 32rem), 270px); } }
+@media(prefers-reduced-motion:reduce) { .photo-unfolds { animation:none; } }
+[data-keyboard] .photo-window { max-width:28rem; }
+[data-keyboard] .photo-window:has(.photo-unfolds) .photo-stage { aspect-ratio:auto; height:max(88px, calc(100dvh - 14rem)); max-height:28rem; }
+[data-keyboard] .photo-window:has(.photo-unfolds) :is(.photo-info,.photo-fades) { display:none; }
 /* Album photos wiggle while one of them is in hand. That one is a small rounded square, and takes the shape of the space it is over (founder, 25 Dec 2026). */
 .photo-wiggle { animation:photo-wiggle .3s ease-in-out infinite alternate; }
 .photo-shape { transition:width .24s cubic-bezier(.2,.8,.2,1),height .24s cubic-bezier(.2,.8,.2,1),transform .24s cubic-bezier(.2,.8,.2,1); }

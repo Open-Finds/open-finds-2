@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Flag, Loader2, Pencil, Send, Trash2 } from 'lucide-react';
 import { addPostComment, COMMENT_MAX, deletePostComment, editPostComment, fetchPostComments, reportPostComment, type PostComment } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
@@ -14,7 +14,7 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
   /** One photo's comments instead of the whole post's. */
   photoId?: string;
   label?: string;
-  /** Like a chat, under a photo in an album. */
+  /** Like a chat, under a photo in an album: only the list scrolls, and the box to write in stays. */
   bubbles?: boolean;
   /** Who can read them. */
   seenBy: string;
@@ -40,6 +40,9 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
     try { show(await fetchPostComments(postId, photoId)); } catch { setFailed(true); }
   }, [postId, photoId, show]);
   useEffect(() => { void load(); }, [load]);
+  // A chat shows what was said last.
+  const list = useRef<HTMLUListElement>(null), count = comments?.length ?? 0;
+  useEffect(() => { if (bubbles && list.current) list.current.scrollTop = list.current.scrollHeight; }, [bubbles, count]);
 
   const send = async () => {
     if (!body.trim() || busy) return;
@@ -69,10 +72,12 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
   };
   const drop = (comment: PostComment) => show((comments ?? []).filter((c) => c.id !== comment.id));
 
-  return <section aria-label={label} className={bubbles ? '' : 'mt-1 border-t border-border pt-2'}>
-      {failed && !comments ? <LoadError onRetry={() => void load()} /> : !comments ? <QuokkaLoading label="Loading comments…" />
+  return <section aria-label={label} className={bubbles ? 'flex min-h-0 flex-1 flex-col' : 'mt-1 border-t border-border pt-2'}>
+      {bubbles && <p id={hint} className="shrink-0 text-xs text-muted-foreground">{seenBy}</p>}
+      {bubbles && !count && <div className="flex-1 py-3">{failed && !comments ? <LoadError onRetry={() => void load()} /> : !comments ? <p role="status" className="text-small text-muted-foreground">Loading comments…</p> : <p className="text-small text-muted-foreground">No comments yet. Say something nice.</p>}</div>}
+      {bubbles && !count ? null : failed && !comments ? <LoadError onRetry={() => void load()} /> : !comments ? <QuokkaLoading label="Loading comments…" />
         : !comments.length ? <p className="text-small text-muted-foreground">No comments yet. Say something nice.</p>
-        : <ul className={bubbles ? '' : 'divide-y divide-border'}>{comments.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">
+        : <ul ref={list} className={bubbles ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'divide-y divide-border'}>{comments.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">
           {bubbles && <Face name={c.is_own ? 'You' : c.display_name} className="mt-1 size-8" />}
           <div className={`min-w-0 ${bubbles ? `${editing?.id === c.id ? 'flex-1' : 'mr-auto'} rounded-lg rounded-tl-sm bg-muted px-3 py-2` : 'flex-1 py-1'}`}>
             <p className="text-small"><strong>{c.is_own ? 'You' : c.display_name}</strong> <span className="text-muted-foreground">· {activityDay(c.created_at)}{c.edited && ' · edited'}</span></p>
@@ -88,12 +93,12 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
             ...(c.can_delete ? [{ label: 'Delete comment', icon: Trash2, danger: true, onChoose: () => setDeleting(c) }] : [])]} />}
         </li>)}</ul>}
       {status && <p role="status" className="text-small text-muted-foreground">{status}</p>}
-      <form className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <form className="mt-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <input className={`ux-field w-full ${bubbles ? 'rounded-full px-5' : ''}`} aria-label="Add a comment" placeholder={bubbles ? 'Say something…' : 'Add a comment'} maxLength={COMMENT_MAX} value={body} onChange={(e) => setBody(e.target.value)} aria-describedby={hint} />
         {bubbles ? <button type="submit" className="grid size-12 place-items-center rounded-full bg-primary-gradient text-primary-foreground disabled:opacity-50" aria-label="Send" disabled={busy || !body.trim()}>{busy ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Send size={20} aria-hidden />}</button>
         : <button type="submit" className="btn-outline" disabled={busy || !body.trim()}>{busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{busy ? 'Sending…' : 'Send'}</button>}
       </form>
-      <p id={hint} className="mt-1 text-small text-muted-foreground">{seenBy}</p>
+      {!bubbles && <p id={hint} className="mt-1 text-small text-muted-foreground">{seenBy}</p>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title="Delete this comment?" body="It disappears for everyone. This can't be undone." confirm="Delete comment"
         onConfirm={async () => { if (deleting) { await deletePostComment(deleting.id); drop(deleting); } }} />

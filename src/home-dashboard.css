@@ -100,7 +100,7 @@
 @media(max-width:1023px) {
   :root:not([data-keyboard]) body:has(.arc-nav) .dialog-room { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
   :root:not([data-keyboard]) body:has(.arc-nav) .venue-room { padding-bottom:calc(14rem + env(safe-area-inset-bottom,0px)); }
-  :root:not([data-keyboard]) body:has(.arc-nav) .venue-dock { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
+  :root:not([data-keyboard]) body:has(.arc-nav) :is(.venue-dock,.album-room) { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
 }
 /* The little space above the keyboard is for what's being typed: no menu (founder, 17 Dec; lib/keyboard). */
 [data-keyboard] .arc-nav { display:none; }

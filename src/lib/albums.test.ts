@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import type { FriendActivity } from './supabase';
-import { latestRecap, markSeen, mosaic, newPhotos, startSeen } from './albums';
+import { daySpan, latestRecap, markSeen, mosaic, newPhotos, startSeen } from './albums';
 import { cameraTime, takenAt } from './photoTime';
 import { resetCacheForTests } from './cache';
 
@@ -59,4 +59,13 @@ it('reads when a photo was taken, and says nothing rather than guess', async () 
   const now = Date.now();
   expect(await takenAt(new File(['x'], 'a.png', { type: 'image/png', lastModified: now - 5000 }), now)).toBeNull();
   expect(await takenAt(new File(['x'], 'a.png', { type: 'image/png', lastModified: now - 9e6 }), now)).toBe(new Date(now - 9e6).toISOString());
+});
+
+it('says the days an album covers in as few words as it can', () => {
+  const now = new Date('2026-12-26T12:00:00'), span = (...days: string[]) => daySpan(days.map((d) => `${d}T12:00:00`), now);
+  expect(span('2026-12-11')).toBe('Fri 11 Dec');
+  expect(span('2026-12-20', '2026-12-11')).toBe('11 to 20 Dec');
+  expect(span('2026-11-28', '2026-12-03')).toBe('28 Nov to 3 Dec');
+  expect(span('2025-12-30', '2026-01-02')).toBe('30 Dec 2025 to 2 Jan 2026');
+  expect(span('2025-03-01', '2025-03-04')).toBe('1 to 4 Mar 2025');
 });

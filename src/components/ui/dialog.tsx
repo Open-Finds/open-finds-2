@@ -30,8 +30,8 @@ const DialogContent = React.forwardRef<
    * Every pop-up is a window in the middle of the screen with an X, on phones too (founder, 8 and 11 Dec).
    * A window taller than the screen scrolls from anywhere, the dark area round it too (founder, 11 Dec).
    */
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onOpenAutoFocus, onFocus, onPointerDownOutside, onInteractOutside, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { /** The X, where the window needs another look for it: over a photo. */ closeClassName?: string }
+>(({ className, closeClassName, children, onOpenAutoFocus, onFocus, onPointerDownOutside, onInteractOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className="overflow-y-auto overscroll-contain">
     <div className="dialog-room grid min-h-full grid-cols-1 place-items-center p-4 pt-[max(1rem,env(safe-area-inset-top,0px))]">
@@ -66,7 +66,7 @@ const DialogContent = React.forwardRef<
     >
       {/* Sticks to the top corner, so the X is still there after scrolling down a long window. */}
       <div className="sticky top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-10 -mb-4 h-0 self-end">
-        <DialogPrimitive.Close className="-mr-3 -mt-3 flex size-11 items-center justify-center rounded-full bg-popover text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
+        <DialogPrimitive.Close className={cn('-mr-3 -mt-3 flex size-11 items-center justify-center rounded-full bg-popover text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none', closeClassName)}>
           <X className="size-5" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
