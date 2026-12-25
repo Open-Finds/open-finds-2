@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Bookmark, Check, ChevronRight, ImagePlus, Loader2, Lock, LogOut, MapPin, Move, Pencil, Plus, RotateCw, Trash2, Trophy, Users, X } from 'lucide-react';
 import {
-  addMemoryPhotos, addMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, fetchAlbumRanking, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setAlbumOrder, setAlbumRanking, setMemoryPeople, updateMemory,
+  addMemoryPhotos, addMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, fetchAlbumRanking, leaveMemory, moveAlbumPhoto, tagAlbumPhoto, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setAlbumOrder, setAlbumRanking, setMemoryPeople, updateMemory,
   type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
 } from '../lib/supabase';
 import { everyoneIn, memoryContents, memoryCover, memoryPlacePhoto, nameList } from '../lib/friendActivity';
@@ -19,7 +19,6 @@ import { Face } from './Face';
 import { Media } from './Media';
 import { MemoryActions } from './Memory';
 import { AlbumPhotoPage, PlaceChoice } from './AlbumPhotoPage';
-import { ArrangePhotos } from './ArrangePhotos';
 import { PhotoMosaic } from './PhotoMosaic';
 import { RankPage } from './RankPage';
 import { PlaceSearch } from './PlaceSearch';
@@ -84,6 +83,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const placeOf = (p: Shot) => only ? only.id : stops.some((s) => s.id === p.place_id) ? p.place_id : null;
   const loose = shots.filter((p) => !placeOf(p));
   const nameless = known && !only ? loose.filter((p) => p.can_remove) : [];
+  // For ranking, a photo only has a shop once someone said so: an album with one shop could never get its second otherwise.
+  const unnamed = known ? everyShot.filter((p) => p.can_remove && !stops.some((s) => s.id === p.place_id)) : [];
   const day = everyShot.map((p) => p.taken_at).filter(Boolean).sort()[0] ?? item.happened_at;
   const toggle = (what: NonNullable<typeof open>) => { setError(''); setStatus(''); setOpen(open === what ? null : what); };
 
@@ -98,7 +99,9 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     return true;
   };
   const swapPhotos = (a: string, b: string) => setOrder((now) => now && now.map((id) => id === a ? b : id === b ? a : id));
-  const saveOrder = async () => { if (await change('order', () => setAlbumOrder(item.item_id, order!))) { setOrder(null); setStatus('Saved.'); } };
+  // Not while one person's photos show: their order is the whole album's.
+  const moving = item.is_own && !by && !busy ? { on: !!order, onStart: () => { setOpen(null); setOrder(everyShot.map((p) => p.id)); }, onSwap: swapPhotos } : undefined;
+  const saveOrder = async () => { if (order!.join() === album.map((p) => p.id).join()) { setOrder(null); return; } if (await change('order', () => setAlbumOrder(item.item_id, order!))) { setOrder(null); setStatus('Saved.'); } };
 
   useEffect(() => { let live = true; fetchAlbumRanking(item.item_id).then((list) => { if (live) { setRanking(list); savedRank.current = list; } }, () => {}); return () => { live = false; }; }, [item.item_id]);
   const savedRank = useRef<Ranked[] | null>(null), nextRank = useRef<Ranked[] | null>(null), saving = useRef(false);
@@ -113,6 +116,15 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   };
   const startRanking = () => void change('rank', async () => { await setAlbumRanking(item.item_id, true); const list = await fetchAlbumRanking(item.item_id) ?? []; savedRank.current = list; setRanking(list); setRankError(''); setRankOpen(true); });
   const stopRanking = async () => { try { await setAlbumRanking(item.item_id, false); setRankOpen(false); setRanking(null); } catch { setRankError('That could not be saved. Check your connection and try again.'); } };
+  /** A photo's shop, from the ranking: one of the album's, or any other. Returns its id in the album. */
+  const nameShop = async (photo: string, to: MemoryStop | MemoryPlace) => {
+    const inside = 'id' in to ? to.id : null;
+    if (inside) await moveAlbumPhoto(photo, inside);
+    const id = inside ?? await tagAlbumPhoto(photo, to as MemoryPlace);
+    patch(photo, { place_id: id, place_name: to.name, place_address: to.address });
+    if (!inside) { await onChanged().catch(() => {}); void keepPlaces([to as MemoryPlace]); }
+    return id;
+  };
   // Places can leave the album after they were ranked.
   const rankList = ranking?.filter((r) => stops.some((s) => s.id === r.id)) ?? null;
   const shopPhoto = (id: string) => { const shot = everyShot.find((p) => placeOf(p) === id && !isVideo(p.photo)); return (shot && link(shot.photo)) ?? stops.find((s) => s.id === id)?.photo_url ?? null; };
@@ -181,9 +193,9 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     </div>
     {item.is_own && !order && <button type="button" className="reference-bell rounded-full border border-border bg-card text-foreground" style={{ position: 'absolute', right: '1rem', top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }} aria-label="Edit album" onClick={startEdit}><Pencil size={19} aria-hidden /></button>}
     <span aria-hidden className="absolute inset-x-0 -bottom-px block h-5 rounded-t-lg bg-background" /></>}
-    footer={order ? <><p className="mb-2 text-center text-small">Tap a photo, then the space it should have. Or hold and drag it.</p>
+    footer={order ? <><p className="mb-2 text-center text-small">Drag a photo to the space it should have.</p>
       <div className="flex gap-2"><button type="button" className="btn-outline min-h-12 flex-1" disabled={!!busy} onClick={() => setOrder(null)}>Cancel</button>
-        <button type="button" className="btn-primary min-h-12 flex-[1.4]" disabled={!!busy} onClick={() => void saveOrder()}>{busy === 'order' && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy === 'order' ? 'Saving…' : 'Save order'}</button></div>
+        <button type="button" className="btn-primary min-h-12 flex-[1.4]" disabled={!!busy} onClick={() => void saveOrder()}>{busy === 'order' && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy === 'order' ? 'Saving…' : 'Done'}</button></div>
       {error && <p role="alert" className="mt-2 text-center text-small text-destructive-text">{error}</p>}</>
       : canAdd && <div className="flex gap-2">
       {stops.length > 0 && <button type="button" className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border-2 border-accent-highlight bg-card px-3 font-bold text-accent-highlight" aria-label={`Go again: plan ${item.title}`} onClick={onPlan}><RotateCw size={18} aria-hidden />Go again</button>}
@@ -191,7 +203,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
       {busy === 'photos' ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <ImagePlus size={20} aria-hidden />}{busy === 'photos' ? 'Adding…' : 'Add photos'}
       <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos to this memory" disabled={!!busy} onChange={choosePhotos} /></label>}
     </div>}>
-    {people.length > 1 && !order && <div role="group" aria-label="Whose photos" className="-mx-4 flex gap-1 overflow-x-auto px-3 pt-1 [scrollbar-width:none] sm:-mx-6 sm:px-5">
+    {people.length > 1 && <div role="group" aria-label="Whose photos" className="-mx-4 flex gap-1 overflow-x-auto px-3 pt-1 [scrollbar-width:none] sm:-mx-6 sm:px-5">
       {[null, ...faces].map((f) => { const on = who === (f?.id ?? null), label = !f ? 'All' : f.me ? 'You' : f.name.trim().split(/\s+/)[0];
         return <button key={f?.id ?? 'all'} type="button" aria-pressed={on} aria-label={f ? `Photos by ${f.me ? 'you' : f.name}` : 'All photos'} className="grid w-[4.5rem] shrink-0 justify-items-center gap-1 py-1" onClick={() => setWho(f?.id ?? null)}>
           <span className={`rounded-full border-[3px] p-0.5 ${on ? 'border-primary' : 'border-transparent'}`}>{f ? <Face name={f.me ? 'You' : f.name} className="size-10" /> : <span aria-hidden className="grid size-10 place-items-center rounded-full bg-foreground text-small font-bold text-background">{everyShot.length}</span>}</span>
@@ -204,11 +216,9 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     {status && <p role="status" className="mt-3 text-small text-muted-foreground">{status}</p>}
 
     {linksFailed && <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>}
-    {item.is_own && !order && (everyShot.length > 1 || (!ranking && stops.length > 1)) && <div className="mt-3 flex flex-wrap gap-2">
-      {everyShot.length > 1 && <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" disabled={!!busy} onClick={() => { setWho(null); setOpen(null); setStatus(''); setError(''); setOrder(everyShot.map((p) => p.id)); }}><Move size={16} aria-hidden />Move photos</button>}
-      {!ranking && stops.length > 1 && <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" disabled={!!busy} onClick={startRanking}>{busy === 'rank' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Trophy size={16} aria-hidden />}Rank the shops</button>}
-    </div>}
-    {rankList && !order && !by && (item.is_own || rankList.length > 0) && <button type="button" className="mt-4 flex w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left" onClick={() => setRankOpen(true)}>
+    {item.is_own && !ranking && everyShot.length > 0 && <div className="mt-3"><button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" disabled={!!busy} onClick={startRanking}>{busy === 'rank' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Trophy size={16} aria-hidden />}Rank the shops</button></div>}
+    {item.is_own && !by && everyShot.length > 1 && <p className="mt-2 flex items-center gap-1.5 text-small text-muted-foreground"><Move size={15} className="shrink-0" aria-hidden />Hold a photo to move it.</p>}
+    {rankList && !by && (item.is_own || rankList.length > 0) && <button type="button" className="mt-4 flex w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left" onClick={() => setRankOpen(true)}>
       <Trophy size={22} className="shrink-0 text-primary-text" aria-hidden />
       <span className="min-w-0 flex-1"><span className="look-heading block text-heading">The ranking</span>
         {rankList.length ? <span className="mt-1.5 grid gap-1.5">{rankList.slice(0, 3).map((r, i) => <span key={r.id} className="flex min-w-0 items-center gap-2 text-small"><span className="w-4 shrink-0 font-bold tabular-nums">{i + 1}</span><span className={`look-heading grid size-6 shrink-0 place-items-center rounded-sm ${TIER_LOOK[r.tier]}`}>{r.tier}</span><span className="truncate font-semibold">{stops.find((s) => s.id === r.id)!.name}</span></span>)}</span>
@@ -219,12 +229,12 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
       const here = shots.filter((p) => placeOf(p) === stop.id);
       if (by && !here.length) return null;
       return <section key={stop.id} aria-label={stop.name} className="mt-5">{heading(stop, here.map((p) => p.taken_at).filter((t): t is string => !!t).sort()[0])}
-        {here.length > 0 && <div className="mt-1.5">{order ? <ArrangePhotos shots={here} link={link} label={`Photos of ${stop.name}`} onSwap={swapPhotos} /> : <PhotoMosaic shots={here} link={link} label={`Photos of ${stop.name}`} onOpen={setViewing} />}</div>}</section>;
+        {here.length > 0 && <div className="mt-1.5"><PhotoMosaic shots={here} link={link} label={`Photos of ${stop.name}`} onOpen={setViewing} moving={moving} /></div>}</section>;
     })}
     {loose.length > 0 && <section aria-label={stops.length ? 'More photos' : 'Photos'} className="mt-5">
       {stops.length > 0 && <h2 className="look-heading mb-1.5 text-heading">{loose.length === shots.length ? 'Photos' : 'More photos'}</h2>}
-      {nameless.length > 0 && !order && <button type="button" className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" onClick={() => { setNaming(nameless.map((p) => p.id)); setViewing(nameless[0].id); }}><MapPin size={16} aria-hidden />{nameless.length === 1 ? 'Add its shop' : `Add shops to ${nameless.length} photos`}</button>}
-      {order ? <ArrangePhotos shots={loose} link={link} label="Photos" onSwap={swapPhotos} /> : <PhotoMosaic shots={loose} link={link} label="Photos" onOpen={setViewing} />}</section>}
+      {nameless.length > 0 && <button type="button" className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" onClick={() => { setNaming(nameless.map((p) => p.id)); setViewing(nameless[0].id); }}><MapPin size={16} aria-hidden />{nameless.length === 1 ? 'Add its shop' : `Add shops to ${nameless.length} photos`}</button>}
+      <PhotoMosaic shots={loose} link={link} label="Photos" onOpen={setViewing} moving={moving} /></section>}
     {canAdd && !order && <div className="mt-4">
       <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" aria-expanded={open === 'places'} onClick={() => toggle('places')}>{open === 'places' ? 'Done' : <><Plus size={17} aria-hidden />{stops.length ? 'Add or remove a place' : 'Add a place'}</>}</button>
       {open === 'places' && stops.length < ALBUM_PLACES_MAX && <div className="mt-2 rounded-lg border border-border bg-card p-3"><PlaceSearch chosen={stops} disabled={!!busy} onAdd={(place) => void addPlace(place)} /></div>}
@@ -257,7 +267,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
         <PlaceChoice stops={stops} none="Different shops, or not sure" onChoose={(stop) => { if (waiting) void addPhotos(waiting, stop); }} /></DialogContent>
     </Dialog>
     {rankOpen && rankList && <RankPage title={item.title!} stops={stops} list={rankList} photoOf={shopPhoto} host={item.is_own ? null : item.display_name} error={rankError} onBack={() => { setRankOpen(false); setRankError(''); }}
-      onChange={item.is_own ? (list) => void rank(list) : undefined} onOff={item.is_own ? stopRanking : undefined} />}
+      onChange={item.is_own ? (list) => void rank(list) : undefined} nameless={item.is_own ? unnamed.map((p) => ({ id: p.id, photo: p.photo, url: link(p.photo) ?? null })) : []} onName={nameShop} onOff={item.is_own ? stopRanking : undefined} />}
     {viewing !== null && <AlbumPhotoPage rank={rankList ? { list: rankList, error: rankError, onChange: item.is_own ? (list) => void rank(list) : undefined } : undefined} only={only} naming={naming?.length} shots={naming ? shots.filter((s) => naming.includes(s.id)) : shots} link={link} start={viewing} stops={stops} onPatch={patch} onRemove={removePhoto} onPlaces={onChanged}
       onClose={() => { setViewing(null); setNaming(null); void read(); void onChanged().catch(() => {}); }} />}
     <ConfirmDialog open={ask === 'delete'} onOpenChange={(o) => { if (!o) setAsk(null); }} title="Delete this album?" body={`It goes for everyone in it, photos included. This can't be undone.`} confirm="Delete album"
