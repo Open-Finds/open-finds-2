@@ -7,10 +7,11 @@ import {
 import { everyoneIn, memoryPlacePhoto, nameList } from '../lib/friendActivity';
 import { facesOf, shortDay, shotsOf, type Shot } from '../lib/albums';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
+import { useVideosAhead, useVideoStills } from '../lib/videoStill';
 import { useNameShops } from '../lib/nameShops';
-import { takenAt } from '../lib/photoTime';
+import type { Picked } from '../lib/pickedPhotos';
 import { TIER_LOOK, type Ranked } from '../lib/ranking';
-import { isVideo, PHOTOS_AT_ONCE, readyMedia, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
+import { isVideo, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { useUndoNote } from '../lib/undoNote';
 import { AlbumCollage } from './AlbumCollage';
@@ -24,12 +25,13 @@ import { ChangeShop } from './ChangeShop';
 import { FullPage } from './FullPage';
 import { MoreMenu } from './MoreMenu';
 import { MemoryActions } from './Memory';
-import { AlbumPhotoPage, PlaceChoice } from './AlbumPhotoPage';
+import { AddPhotosPage } from './AddPhotosPage';
+import { AlbumPhotoPage } from './AlbumPhotoPage';
 import { RankPage } from './RankPage';
 import { PlaceSearch } from './PlaceSearch';
 import { ShopPicture } from './ShopPicture';
 import { ShowToFriends } from './ShowToFriends';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 
 /**
  * One album, like a phone's home screen (founder, 25 Dec 2026): its photos first, then a tile each for the ranking, the
@@ -59,7 +61,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const [editing, setEditing] = useState(false);
   /** Hearts, places and comments: the photos show without them until they load. */
   const [known, setKnown] = useState<AlbumPhoto[] | null>(null);
-  /** Chosen, waiting for where they were taken. */
+  /** Chosen, being looked over before they go in. */
   const [waiting, setWaiting] = useState<File[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -151,36 +153,37 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   };
   // Places can leave the album after they were ranked.
   const rankList = ranking?.filter((r) => stops.some((s) => s.id === r.id)) ?? null;
+  // A shop with only a video wears a still of it (founder, 25 Dec 2026).
+  const videos = shots.filter((p) => isVideo(p.photo)).map((p) => ({ name: p.photo, url: link(p.photo) })), stillOf = useVideoStills(videos);
+  useVideosAhead(videos);
+  const pictureOf = (p: Shot) => isVideo(p.photo) ? stillOf(p.photo) : link(p.photo);
   const from = (id: string) => shots.filter((p) => placeOf(p) === id);
-  const shopPhoto = (id: string) => { const shot = from(id).find((p) => !isVideo(p.photo)); return (shot && link(shot.photo)) ?? stops.find((s) => s.id === id)?.photo_url ?? null; };
+  const shopPhoto = (id: string) => { const here = from(id), shot = here.find((p) => !isVideo(p.photo)) ?? here[0]; return (shot && pictureOf(shot)) ?? stops.find((s) => s.id === id)?.photo_url ?? null; };
   const ranked = (id: string) => !!rankList?.some((r) => r.id === id);
   // Not known until the photos are.
   const idle = (id: string) => !!known && !from(id).length && !ranked(id);
   const waitingShops = known && rankList ? stops.filter((s) => !ranked(s.id) && from(s.id).length > 0) : [];
   const said = [...shots].reverse().find((p) => p.said), comments = shots.reduce((n, p) => n + p.comments, 0) + (item.comment_count ?? 0);
   const startNaming = () => { setError(''); setStatus(''); setNaming(nameless.map((p) => p.id)); };
-  const toName = { count: nameless.length, picture: nameless.map((p) => isVideo(p.photo) ? null : link(p.photo)).find(Boolean) ?? null };
+  const toName = { count: nameless.length, picture: nameless.map(pictureOf).find(Boolean) ?? null };
   const choosePhotos = (e: ChangeEvent<HTMLInputElement>) => {
     const chosen = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (!chosen.length) return;
-    if (stops.length > 1) setWaiting(chosen); else void addPhotos(chosen, null);
+    setError(''); setStatus(''); setWaiting(chosen);
   };
-  const addPhotos = async (chosen: File[], place: MemoryStop | null) => {
-    const files = chosen.slice(0, PHOTOS_AT_ONCE);
-    setWaiting(null);
-    let bad = 0, why = '';
+  const addPhotos = async (chosen: Picked[], place: MemoryStop | null) => {
+    let why: string | null = null;
     const done = await change('photos', async () => {
-      const ready: { blob: Blob; taken: string | null }[] = [];
-      // One at a time: several big photos at once can be too much for a phone.
-      for (const file of files) { try { ready.push({ blob: await readyMedia(file), taken: await takenAt(file) }); } catch (problem) { bad++; why = (problem as Error).message; } }
-      if (!ready.length) throw new Error(why);
-      const names = await uploadPostPhotos(userId, ready.map((r) => r.blob));
-      try { await addMemoryPhotos(item.item_id, names); } catch (problem) { void removePostPhotos(names); throw problem; }
-      // They are in, even when this last part fails: then they show without a time and place.
-      await describeAlbumPhotos(names, ready.map((r) => r.taken), place?.id ?? null).catch(() => {});
-    }, 'They could not be added. Check your connection and try again.');
-    if (done) setStatus(bad ? `${bad} could not be added: ${why} The rest are in.` : chosen.length > files.length ? `The first ${files.length} are in. You can add more.` : 'Added.');
+      try {
+        const names = await uploadPostPhotos(userId, chosen.map((p) => p.blob));
+        try { await addMemoryPhotos(item.item_id, names); } catch (problem) { void removePostPhotos(names); throw problem; }
+        // They are in, even when this last part fails: then they show without a time and place.
+        await describeAlbumPhotos(names, chosen.map((p) => p.taken), place?.id ?? null).catch(() => {});
+      } catch (problem) { why = memoryProblem(problem, 'They could not be added. Check your connection and try again.'); throw problem; }
+    });
+    if (done) { setWaiting(null); setStatus('Added.'); } else setError('');
+    return done ? null : why ?? 'Something else is still being saved. Try again in a moment.';
   };
   const addPlace = async (place: MemoryPlace) => {
     if (await change('places', () => addMemoryPlace(item.item_id, place)) && !await keepPlaces([place])) setStatus('Added here, but it could not be put in your venues.');
@@ -280,10 +283,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
         </form>
       </DialogContent>
     </Dialog>
-    <Dialog open={!!waiting} onOpenChange={(o) => { if (!o) setWaiting(null); }}>
-      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{waiting?.length === 1 ? 'Where was this?' : 'Where were these?'}</DialogTitle><DialogDescription>You can change it for each photo later.</DialogDescription></DialogHeader>
-        <PlaceChoice stops={stops} none="Different shops, or not sure" onChoose={(stop) => { if (waiting) void addPhotos(waiting, stop); }} /></DialogContent>
-    </Dialog>
+    {waiting && <AddPhotosPage files={waiting} stops={stops} onAdd={addPhotos} onBack={() => setWaiting(null)} />}
     <ChangeShop stop={wrong} onChange={changeShop} onClose={() => setWrong(null)} />
     {viewing !== null && <AlbumPhotoPage rank={rankList ? { list: rankList, error: rankError, onChange: item.is_own ? (list) => void rank(list) : undefined } : undefined} only={only} shots={shots.filter((s) => viewing.among.includes(s.id))} link={link} start={viewing.id} stops={stops}
       notice={notice} onName={nameShop} onPatch={patch} onRemove={removePhoto} onClose={() => { setViewing(null); void settled().then(() => { void read(); void onChanged().catch(() => {}); }); }} />}

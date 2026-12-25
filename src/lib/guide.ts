@@ -55,6 +55,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Black plus', 'Start an album of photos, short videos and places you went.'],
     ['Who was there?', 'Add friends to an album, and they can add to it too.'],
     ['An open album', 'Its photos come first, then a box each for the ranking, the places and the comments.'],
+    ['Add photos', 'Tap a photo to crop it before it goes in, by dragging, pinching or choosing a shape.'],
     ['All photos', "Tap a face to see only that person's photos, or a shop to see only the photos from there."],
     ['Hold a photo', 'In All photos of your own album, hold a photo until they wiggle, then drag it to the space it should have.'],
     ['Rank the shops', 'In your own album, tap Rank now to go one at a time, or hold a shop and drag it where you want.'],

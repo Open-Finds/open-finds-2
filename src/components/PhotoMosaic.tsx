@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 import { mosaic, type Shot } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
+import { wiggleWithSpeed } from '../lib/wiggle';
 import { Face } from './Face';
 import { Media } from './Media';
 
@@ -57,7 +58,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
   useEffect(() => {
     const el = list.current;
     if (!el || !movable) return;
-    let frame = 0;
+    let frame = 0, wiggle = wiggleWithSpeed();
     const scroller = el.closest<HTMLElement>('.overflow-y-auto');
     const place = () => {
       const h = held.current!;
@@ -83,14 +84,14 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
       const box = scroller?.getBoundingClientRect();
       const by = !box ? 0 : h.y < box.top + EDGE ? h.y - box.top - EDGE : h.y > box.bottom - EDGE ? h.y - box.bottom + EDGE : 0;
       if (by) scroller!.scrollTop += Math.max(-12, Math.min(12, by / 5));
-      place();
+      place(); wiggle(h.x, h.y);
       frame = requestAnimationFrame(follow);
     };
     const lift = () => {
       const d = down.current, m = latest.current.moving, to = d ? latest.current.ids.indexOf(d.id) : -1, li = el.children[to] as HTMLElement | undefined;
       if (!d || !m || !li) return;
       const box = el.getBoundingClientRect(), w = li.offsetWidth, h = li.offsetHeight;
-      wasHeld.current = true; navigator.vibrate?.(15);
+      wasHeld.current = true; wiggle = wiggleWithSpeed(); navigator.vibrate?.(15);
       if (!m.on) m.onStart();
       held.current = { id: d.id, x: d.x, y: d.y, to, away: false, shape: '' };
       setDrag({ id: d.id, w, h, fx: (d.x - box.left - li.offsetLeft) / (w || 1), fy: (d.y - box.top - li.offsetTop) / (h || 1), to });

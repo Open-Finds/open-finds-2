@@ -262,4 +262,7 @@ button.adventure-card:active { transform:scale(.99); }
 .photo-in-hand .photo-lifted { border-radius:24px; }
 @keyframes photo-wiggle { from { transform:rotate(-.9deg) scale(.97); } to { transform:rotate(.9deg) scale(.97); } }
 @keyframes photo-sway { from { transform:rotate(-2.5deg) scale(1.04); } to { transform:rotate(2.5deg) scale(1.04); } }
-@media(prefers-reduced-motion:reduce) { .photo-wiggle,.photo-lifted { animation:none; } .photo-shape,.photo-lifted { transition:none; } }
+/* A whole row is wide: a smaller turn moves its ends as much. */
+.photo-lifted-card { animation:photo-sway-card .4s ease-in-out infinite alternate; }
+@keyframes photo-sway-card { from { transform:rotate(-1.1deg) scale(1.02); } to { transform:rotate(1.1deg) scale(1.02); } }
+@media(prefers-reduced-motion:reduce) { .photo-wiggle,.photo-lifted,.photo-lifted-card { animation:none; } .photo-shape,.photo-lifted { transition:none; } }

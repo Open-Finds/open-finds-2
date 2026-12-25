@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'r
  * person's plans.
  */
 const PREFIX = 'unsaved-cache:v1:';
+/** Whole videos, too big for the rest: see videoStore. */
+export const VIDEO_CACHE = 'unsaved-videos';
 const OWNER_KEY = `${PREFIX}owner`;
 /** Bigger copies are kept in memory only, so they cannot fill the phone's storage. */
 const MAX_CHARS = 1_500_000;
@@ -54,6 +56,7 @@ export function clearCache() {
   store.clear();
   pending.clear();
   removeStored();
+  try { if (typeof caches !== 'undefined') void caches.delete(VIDEO_CACHE).catch(() => {}); } catch { /* not allowed here */ }
   owner = null;
 }
 
