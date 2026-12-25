@@ -23,8 +23,6 @@ type Props = {
   /** To swipe through; none for a shop without photos. */
   shots: Shot[]; start: string | null; /** The shop, when it is one shop's. */ shop?: MemoryStop; picture: string | null;
   link: (photo: string) => string | null | undefined; stops: MemoryStop[]; placeOf: (shot: Shot) => string | null;
-  /** Every photo is from the album's one place. */
-  only: boolean;
   /** More than one person adds to it, so it says who added this. */
   group: boolean;
   /** It was opened to answer a comment. */
@@ -54,7 +52,7 @@ export function PhotoWindow(props: Props) {
 }
 
 const chip = 'photo-chip pointer-events-auto inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 font-bold tabular-nums';
-function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group, rank, rankError, onTakeOff, onPlace, onSave, onWrong, onPatch, onName, notice, onRemove, mates, onAlbum, onUntag, grewFrom, onClose, panel, onPanel }: Props & { panel: Panel; onPanel: (panel: Panel) => void }) {
+function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank, rankError, onTakeOff, onPlace, onSave, onWrong, onPatch, onName, notice, onRemove, mates, onAlbum, onUntag, grewFrom, onClose, panel, onPanel }: Props & { panel: Panel; onPanel: (panel: Panel) => void }) {
   const strip = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const [id, setId] = useState(start), [ask, setAsk] = useState<'place' | 'remove' | null>(null);
   /** Nothing on the photo, and all of it on show. */
@@ -173,7 +171,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group
     <DialogTitle className="sr-only">{name ?? `A ${what} of ${shot?.title ?? 'this album'}`}</DialogTitle>
     {panel === 'talk' && shot && <SlideUp unfolds label="Comments" onClose={() => onPanel(null)}>
       <PostComments key={shot.id} bubbles postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counters.get(shot.id)!} seenBy={seenBy(shot)} /></SlideUp>}
-    <WhichShop open={ask === 'place'} stops={stops} chosen={place?.id ?? null} none={only ? undefined : 'No shop'} onChoose={choose} onClose={() => setAsk(null)} />
+    <WhichShop open={ask === 'place'} stops={stops} chosen={place?.id ?? null} none="No shop" onChoose={choose} onClose={() => setAsk(null)} />
     <ConfirmDialog open={ask === 'remove'} onOpenChange={(o) => { if (!o) setAsk(null); }} title={`Remove this ${what}?`} body="It disappears from this album for everyone." confirm={`Remove ${what}`} onConfirm={() => onRemove(shot!.id)} />
   </div>;
 }

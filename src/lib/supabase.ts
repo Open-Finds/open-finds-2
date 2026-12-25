@@ -1647,6 +1647,10 @@ export const fetchPhotosOfMe = async () => (await memoryCall('photos_of_me', {})
 /** For the card of each album I am in: its newest comment ("You" for mine) and up to three best shops, null when it isn't ranked or nobody has yet. */
 export type AlbumHighlight = { post_id: string; said_by: string | null; said: string | null; /** Its ranking shows letters. */ tiers: boolean; best: { name: string; tier: 'S' | 'A' | 'B' | 'C' | 'D'; photo: string | null; photo_url: string | null }[] | null };
 export const fetchAlbumHighlights = async () => (await memoryCall('album_highlights', {}) ?? []) as AlbumHighlight[];
+/** Photos I added go to another album I am in, with their day and place (20270111120000). All of them, or none. */
+export const moveAlbumPhotos = (ids: string[], toId: string) => memoryCall('move_album_photos', { p_photos: ids, p_to: toId });
+/** The same photos once more in another album: `files` are copies of theirs, in the same order. */
+export const copyAlbumPhotos = (ids: string[], files: string[], toId: string) => memoryCall('copy_album_photos', { p_photos: ids, p_files: files, p_to: toId });
 export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
 export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
 /** A plan that ended in the last week and has no album yet: its places, and my friends who came. */

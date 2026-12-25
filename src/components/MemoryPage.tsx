@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Crown, ImagePlus, Loader2, MapPin, Plus, RotateCw } from 'lucide-react';
 import {
-  addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, removeMemoryItem, setAlbumOrder,
+  addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, removeMemoryItem, setAlbumOrder, setMemoryPeople,
   type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
 } from '../lib/supabase';
 import { memoryPlacePhoto, nameList } from '../lib/friendActivity';
@@ -97,12 +97,10 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const patch = (id: string, next: Partial<Shot>) => setKnown((now) => now && now.map((p) => p.id === id ? { ...p, ...next } as AlbumPhoto : p));
   const shots = shotsOf(item, known);
   const link = (name: string) => links?.[photos.indexOf(name)];
-  // With one place every photo is from there, until someone gives a photo its own.
-  // Not in a ranking: there it would put one shop's name on photos of all the others (founder, 25 Dec 2026).
-  const only = !lists && stops.length === 1 && !shots.some((p) => p.place_id) ? stops[0] : undefined;
-  // A shop chosen a moment ago counts already, though the album doesn't know it yet.
-  const placeOf = (p: Shot) => only ? only.id : p.place_id;
-  const nameless = known && !only ? shots.filter((p) => p.can_remove && !p.place_id) : [];
+  // A place on the album says nothing about its photos: each one only has the place someone gave it (founder, 26 Dec 2026:
+  // adding a rave put it on every photo). One chosen a moment ago counts already, though the album doesn't know it yet.
+  const placeOf = (p: Shot) => p.place_id;
+  const nameless = known ? shots.filter((p) => p.can_remove && !p.place_id) : [];
   const { name: nameShop, notice, fresh, settled } = useNameShops({ onPatch: patch, onNewShop: onChanged });
   const note = useUndoNote(), { say } = note;
   const taken = shots.flatMap((p) => p.taken_at ?? []), dates = daySpan(taken.length ? taken : [item.happened_at]);
@@ -291,11 +289,13 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
       onRank={canAdd && lists ? () => { setNaming(null); show('ranking'); } : undefined} />}
     {waiting && <AddPhotosPage files={waiting} stops={stops} onAdd={addPhotos} onBack={() => setWaiting(null)} />}
     {open === 'comments' && <AlbumComments shots={shots} link={link} talk={talk} onOpen={(id) => openPhoto(id, null, true)} onClose={() => setOpen(null)} />}
-    {open === 'who' && <AlbumWho people={people} shots={shots} on={on} link={link} canTag={canAdd} onOpen={(id, among) => openPhoto(id, null, false, among)} onAll={(person) => { show(null); setOnlyWith(person); setAllPhotos(true); }} onClose={() => show(null)} />}
+    {open === 'who' && <AlbumWho people={people} shots={shots} on={on} link={link} canTag={canAdd} friends={friends} host={item.is_own ? null : item.display_name} onAddFriends={onAddFriends}
+      onAdd={item.is_own ? async (ids) => { await setMemoryPeople(item.item_id, [...(item.people ?? []).map((p) => p.id), ...ids]); await Promise.all([onChanged(), tagging.reload()]).catch(() => setError('Saved, but the page could not refresh. Go back and open it again.')); } : undefined}
+      onOpen={(id, among) => openPhoto(id, null, false, among)} onAll={(person) => { show(null); setOnlyWith(person); setAllPhotos(true); }} onClose={() => show(null)} />}
     {open === 'options' && <AlbumOptions item={item} lists={lists ?? { tiers: false, numbers: false }} friends={friends} onAddFriends={onAddFriends} onClose={() => setOpen(null)}
       onSaved={async () => { await Promise.all([onChanged(), reload(), read(), tagging.reload()]); }} onDelete={() => setAsk('delete')} onLeave={() => setAsk('leave')} />}
     {viewing && (viewing.id || viewed) && <PhotoWindow shots={shots.filter((s) => viewing.among.includes(s.id))} start={viewing.id} shop={viewed} picture={viewed ? shopPhoto(viewed.id) : null} grewFrom={viewing.from}
-      link={link} stops={stops} placeOf={placeOf} only={!!only} group={(item.people?.length ?? 0) > 0} onPlace={onPlace} onWrong={setWrong} onPatch={patch} onName={nameShop} notice={notice} onRemove={removePhoto}
+      link={link} stops={stops} placeOf={placeOf} group={(item.people?.length ?? 0) > 0} onPlace={onPlace} onWrong={setWrong} onPatch={patch} onName={nameShop} notice={notice} onRemove={removePhoto}
       mates={tagging.tags && people.length > 1 ? { people, on, onTag: canAdd ? (shot, person, is) => tagging.tag(shot.id, person, is) : undefined, error: tagging.error } : undefined}
       talk={viewing.talk} onSave={onSave} rankError={rankError} rank={lists ? (stop) => <ShopRank id={stop.id} view={view} rankers={rankers} /> : undefined}
       onTakeOff={(stop) => canAdd && mine.some((r) => r.id === stop.id) ? () => void rank(unrank(mine, stop.id)) : undefined}
