@@ -1,9 +1,19 @@
-import { MapPin } from 'lucide-react';
-import type { MemoryStop } from '../lib/supabase';
+import { useEffect, useRef } from 'react';
+import { Check, MapPin } from 'lucide-react';
+import type { MemoryPlace, MemoryStop } from '../lib/supabase';
 
-/** The album's places as buttons, and one for none of them. */
-export function PlaceChoice({ stops, chosen, disabled, none, onChoose }: { stops: MemoryStop[]; chosen?: string | null; disabled?: boolean; none?: string; onChoose: (stop: MemoryStop | null) => void }) {
-  return <div className="grid gap-2">{[...stops, ...(none ? [null] : [])].map((stop) => <button key={stop?.id ?? 'none'} type="button" disabled={disabled} aria-pressed={chosen === undefined ? undefined : chosen === (stop?.id ?? null)} onClick={() => onChoose(stop)}
-    className={`flex min-h-12 items-center gap-2 rounded-md border px-4 py-2 text-left font-semibold [overflow-wrap:anywhere] ${chosen !== undefined && chosen === (stop?.id ?? null) ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>
-    {stop && <MapPin size={17} className="shrink-0 text-primary-text" aria-hidden />}{stop?.name ?? none}</button>)}</div>;
+const idOf = (stop: MemoryStop | MemoryPlace | null) => !stop ? null : 'id' in stop ? stop.id : `${stop.name}|${stop.address}`;
+
+/** The album's shops as small blue buttons on one line that swipes sideways, and one for none of them (founder, 26 Dec 2026). */
+export function PlaceChoice<T extends MemoryStop | MemoryPlace>({ stops, chosen, disabled, none, label = 'In this album', onChoose }: { stops: T[]; chosen?: string | null; disabled?: boolean; none?: string; label?: string; onChoose: (stop: T | null) => void }) {
+  const row = useRef<HTMLDivElement>(null), first = idOf(stops[0] ?? null);
+  // The one chosen, or the one used last, is never off the side.
+  useEffect(() => { const el = row.current, on = el?.querySelector<HTMLElement>('[aria-pressed=true]'); if (el) el.scrollLeft = on ? on.offsetLeft - 16 : 0; }, [first]);
+  return <div ref={row} role="group" aria-label={label} className="relative -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">{[...(none ? [null] : []), ...stops].map((stop) => {
+    const on = chosen !== undefined && chosen === idOf(stop);
+    // Small to look at, still a full finger tall to tap.
+    return <button key={idOf(stop) ?? 'none'} type="button" disabled={disabled} aria-pressed={chosen === undefined ? undefined : on} onClick={() => onChoose(stop)} className="group flex h-11 shrink-0 items-center disabled:opacity-60">
+      <span className={`flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold ${on ? 'bg-info text-info-foreground' : 'bg-info-soft text-info'}`}>
+        {on ? <Check size={13} className="shrink-0" aria-hidden /> : stop && <MapPin size={13} className="shrink-0" aria-hidden />}<span className="max-w-44 truncate">{stop?.name ?? none}</span></span></button>;
+  })}</div>;
 }
