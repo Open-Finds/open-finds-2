@@ -8,6 +8,14 @@ export const shortDay = (day: Date | string, now = new Date()) => {
   const d = new Date(day);
   return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}) }).replace(',', '');
 };
+/** "11 to 20 Dec", or one day. */
+export const daySpan = (days: string[], now = new Date()) => {
+  const all = days.map((d) => new Date(d)).sort((a, b) => +a - +b), a = all[0], b = all[all.length - 1];
+  if (a.toDateString() === b.toDateString()) return shortDay(a, now);
+  const apart = a.getFullYear() !== b.getFullYear(), dated = apart || b.getFullYear() !== now.getFullYear(), sameMonth = !apart && a.getMonth() === b.getMonth();
+  const say = (d: Date, month: boolean, year: boolean) => d.toLocaleDateString('en-AU', { day: 'numeric', ...(month ? { month: 'short' as const } : {}), ...(year ? { year: 'numeric' as const } : {}) });
+  return `${say(a, !sameMonth, apart)} to ${say(b, true, dated)}`;
+};
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])m$/i, (_, h: string) => ` ${h.toUpperCase()}M`);
 export const monthOf = (iso: string, now = new Date()) => {
   const d = new Date(iso);

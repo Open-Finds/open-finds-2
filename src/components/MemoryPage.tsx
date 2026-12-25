@@ -1,27 +1,26 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ImagePlus, Loader2, Lock, MapPin, MessageCircle, MoreHorizontal, RotateCw, Users } from 'lucide-react';
+import { Crown, ImagePlus, Loader2, MapPin, Plus, RotateCw } from 'lucide-react';
 import {
   addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, removeMemoryItem, setAlbumOrder,
   type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
 } from '../lib/supabase';
 import { memoryPlacePhoto, nameList } from '../lib/friendActivity';
-import { shortDay, shotsOf, type Shot } from '../lib/albums';
+import { daySpan, facesOf, shotsOf, type Shot } from '../lib/albums';
 import { useAlbumRanks } from '../lib/albumRanks';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { readCached, writeCached } from '../lib/cache';
 import { useVideosAhead, useVideoStills } from '../lib/videoStill';
 import { useNameShops } from '../lib/nameShops';
 import type { Picked } from '../lib/pickedPhotos';
-import { coverShops, dropAt, takeOut as unrank, TIER_LOOK, type Ranked, type Who } from '../lib/ranking';
+import { dropAt, takeOut as unrank, TIER_LOOK, type Ranked, type Who } from '../lib/ranking';
 import { drawRanking } from '../lib/rankingPicture';
 import { sharePicture } from '../lib/sharePicture';
 import { isVideo, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { useUndoNote } from '../lib/undoNote';
 import { AddPhotosPage } from './AddPhotosPage';
-import { AlbumCollage } from './AlbumCollage';
 import { AlbumComments } from './AlbumComments';
-import { AlbumCover } from './AlbumCover';
+import { AlbumHome } from './AlbumHome';
 import { AlbumOptions } from './AlbumOptions';
 import { AlbumPlaces, ToName } from './AlbumPlaces';
 import { AlbumTagPage } from './AlbumTagPage';
@@ -35,12 +34,12 @@ import { PlaceSearch } from './PlaceSearch';
 import { QuickRank } from './QuickRank';
 import { RankBoard, type RankView } from './RankBoard';
 import { ShopRank } from './ShopRank';
-import { SegmentedControl } from './ui/segmented-control';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /**
- * One album on one page (founder, 25 Dec 2026): the best three on top, its name, the ranking, then Places and All photos.
- * Photos, comments and options open in a window. Everyone in it adds photos and places and has a ranking of their own;
- * whoever made it changes the rest.
+ * One album on one screen, like a phone's home screen (founder, 26 Dec 2026; AlbumHome). The ranking, places, comments,
+ * options and a photo each open in a window; All photos is a page. Everyone in it adds photos and places and has a ranking
+ * of their own; whoever made it changes the rest.
  */
 export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onChanged, onGone, onAddFriends, talk, onSaveAll, onPlan }: {
   item: FriendActivity; userId: string; friends: FriendWithProfile[]; onBack: () => void;
@@ -62,8 +61,9 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const cover = photos.length ? null : memoryPlacePhoto(item);
   const canAdd = item.is_own || !!item.is_member;
   /** The window over the album. */
-  const [open, setOpen] = useState<'options' | 'comments' | null>(null);
-  const [tab, setTab] = useState<'places' | 'photos'>(() => item.stops?.length || !photos.length ? 'places' : 'photos');
+  const [open, setOpen] = useState<'options' | 'comments' | 'ranking' | 'places' | 'about' | null>(null);
+  /** All photos, a page of its own; and looking for a place to add, in the window with the places. */
+  const [allPhotos, setAllPhotos] = useState(false), [adding, setAdding] = useState(false);
   /** Hearts, places and comments: as they were last time until they load. */
   const seenKey = `album-photos:${item.item_id}`;
   const [known, setKnown] = useState<AlbumPhoto[] | null>(() => readCached<AlbumPhoto[]>(seenKey) ?? null), [isRead, setIsRead] = useState(false);
@@ -73,7 +73,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   /** The open photo or shop, the photos to swipe through, and the small picture it grows out of. */
-  const [viewing, setViewing] = useState<{ id: string | null; among: string[]; shop?: string; from: DOMRect | null } | null>(null);
+  const [viewing, setViewing] = useState<{ id: string | null; among: string[]; shop?: string; from: DOMRect | null; talk?: boolean } | null>(null);
   /** The photos without a shop, in the order they are gone through: it stays as they get one. */
   const [naming, setNaming] = useState<string[] | null>(null);
   const [ask, setAsk] = useState<'delete' | 'leave' | null>(null);
@@ -85,7 +85,6 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const [quick, setQuick] = useState<string[] | null>(null);
   /** The photos in their new order, while they are being moved. */
   const [order, setOrder] = useState<string[] | null>(null);
-  const board = useRef<HTMLDivElement>(null);
   const inside = photos.join();
   const read = useCallback(async () => { try { const now = await fetchAlbumPhotos(item.item_id); setKnown(now); setIsRead(true); writeCached(seenKey, now); } catch { /* the photos still show */ } }, [item.item_id, seenKey]);
   useEffect(() => { void read(); }, [read, inside]);
@@ -100,7 +99,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const nameless = known && !only ? shots.filter((p) => p.can_remove && !p.place_id) : [];
   const { name: nameShop, notice, fresh, settled } = useNameShops({ onPatch: patch, onNewShop: onChanged });
   const note = useUndoNote(), { say } = note;
-  const day = shots.map((p) => p.taken_at).filter(Boolean).sort()[0] ?? item.happened_at;
+  const taken = shots.flatMap((p) => p.taken_at ?? []), dates = daySpan(taken.length ? taken : [item.happened_at]);
   /** One change at a time, then the memory as it is now. */
   const change = async (what: string, work: () => Promise<unknown>, otherwise = 'That could not be saved. Check your connection and try again.') => {
     if (busy) return false;
@@ -158,9 +157,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   // Not known until the photos are.
   const idle = (id: string) => isRead && !from(id).length && !ranked(id);
   const waitingShops = known && lists && canAdd ? stops.filter((s) => !mine.some((r) => r.id === s.id) && from(s.id).length > 0) : [];
-  const best = lists ? coverShops(rankers, who).map((c) => ({ ...c, name: stops.find((s) => s.id === c.id)!.name, picture: shopPhoto(c.id) })) : [];
   const openShop = (id: string, grewFrom: DOMRect | null = null) => setViewing({ id: shopShot(id)?.id ?? null, among: from(id).map((p) => p.id), shop: id, from: grewFrom });
-  const openPhoto = (id: string) => setViewing({ id, among: shots.map((p) => p.id), from: null });
+  const openPhoto = (id: string, grewFrom: DOMRect | null = null, talk = false) => setViewing({ id, among: shots.map((p) => p.id), from: grewFrom, talk });
   const startQuick = (ids: string[]) => {
     note.clear();
     // Without letters the first one has nothing to be better than.
@@ -192,11 +190,13 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
         await describeAlbumPhotos(names, chosen.map((p) => p.taken), place?.id ?? null).catch(() => {});
       } catch (problem) { why = memoryProblem(problem, 'They could not be added. Check your connection and try again.'); throw problem; }
     });
-    if (done) { setWaiting(null); setTab('photos'); setStatus('Added.'); } else setError('');
+    if (done) { setWaiting(null); setAllPhotos(true); setStatus('Added.'); } else setError('');
     return done ? null : why ?? 'Something else is still being saved. Try again in a moment.';
   };
   const addPlace = async (place: MemoryPlace) => {
-    if (await change('places', () => addMemoryPlace(item.item_id, place)) && !await keepPlaces([place])) setStatus('Added here, but it could not be put in your venues.');
+    if (!await change('places', () => addMemoryPlace(item.item_id, place))) return;
+    setAdding(false);
+    if (!await keepPlaces([place])) setStatus('Added here, but it could not be put in your venues.');
   };
   const removePhoto = async (id: string) => {
     const photo = album.find((p) => p.id === id);
@@ -210,72 +210,77 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const addPhotosButton = (className: string) => canAdd && photos.length < MEMORY_PHOTOS_MAX && <label className={`${className} cursor-pointer focus-within:ring-2 focus-within:ring-ring ${busy || order ? 'pointer-events-none opacity-60' : ''}`}>
     {busy === 'photos' ? <Loader2 size={22} className="animate-spin" aria-hidden /> : <ImagePlus size={22} aria-hidden />}{busy === 'photos' ? 'Adding…' : 'Add photos'}
     <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos to this memory" disabled={!!busy || !!order} onChange={choosePhotos} /></label>;
-  const message = <>{error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}{status && <p role="status" className="mt-3 text-small text-muted-foreground">{status}</p>}</>;
+  const message = <>{error && <p role="alert" className="text-small text-destructive-text">{error}</p>}{status && <p role="status" className="text-small text-muted-foreground">{status}</p>}</>;
   // My order, or that of whoever is on show; the rest after it.
   const listed = who === 'all' ? mine : rankers.find((r) => r.id === who)!.list, spotOf = (id: string) => { const at = listed.findIndex((r) => r.id === id); return at < 0 ? listed.length : at; };
   const badge = (id: string) => { const at = spotOf(id), r = listed[at];
-    return !lists ? undefined : r ? <span className={`look-heading grid size-9 shrink-0 place-items-center rounded-sm tabular-nums ${view === 'tiers' ? TIER_LOOK[r.tier] : 'bg-muted'}`}>{view === 'tiers' ? r.tier : at + 1}</span>
+    return !lists ? undefined : r ? <span className={`look-heading grid size-9 shrink-0 place-items-center rounded-sm tabular-nums ${view === 'tiers' ? TIER_LOOK[r.tier] : 'bg-muted'}`}>{view === 'tiers' ? r.tier : at ? at + 1 : <Crown size={20} strokeWidth={2.5} className="text-info" role="img" aria-label="1" />}</span>
       : from(id).length > 0 && <span className="shrink-0 text-xs text-muted-foreground">Not ranked</span>; };
   const inOrder = order ? order.flatMap((id) => shots.find((p) => p.id === id) ?? []) : shots;
   const moving = item.is_own && shots.length > 1 && busy !== 'order' ? { on: !!order, onStart: () => { setError(''); setStatus(''); setOrder(shots.map((p) => p.id)); }, onSwap: (a: string, b: string) => setOrder((now) => now && now.map((id) => id === a ? b : id === b ? a : id)) } : undefined;
   const viewed = viewing?.shop ? stops.find((s) => s.id === viewing.shop) : undefined;
+  const switchTo = (v: RankView) => { setViewWas(v); writeCached(viewKey, v); };
+  const hasRanks = rankers.some((r) => r.list.length), canRank = hasRanks || waitingShops.length > 0;
+  /** At the bottom of a window: what went wrong, what was saved, and Undo. */
+  const news = <>{message}{note.node && <div className="sticky bottom-0 z-10">{note.node}</div>}</>;
+  const show = (what: typeof open) => { setError(''); setStatus(''); note.clear(); setAdding(false); setOpen(what); };
+  // The newest thing a mate said, or else what I did.
+  const talked = shots.filter((p) => p.said).sort((a, b) => Number(a.said_by === 'You') - Number(b.said_by === 'You'))[0];
+  const people = facesOf(item, userId), searching = canAdd && stops.length < ALBUM_PLACES_MAX && (adding || !stops.length);
 
-  return <FullPage title={item.title!} onBack={() => { if (!order) onBack(); else if (!busy) setOrder(null); }} note={note.node}
-    footer={order && <><p className="mb-2 text-center text-small">Hold and drag any photo, then tap Done.</p>
-      <div className="flex gap-2"><button type="button" className="btn-outline min-h-12 flex-1" disabled={!!busy} onClick={() => { setOrder(null); setError(''); }}>Cancel</button>
-        <button type="button" className="btn-primary min-h-12 flex-[1.4]" disabled={!!busy} onClick={() => void saveOrder()}>{busy === 'order' && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy === 'order' ? 'Saving…' : 'Done'}</button></div>
-      {error && <p role="alert" className="mt-2 text-center text-small text-destructive-text">{error}</p>}</>}
-    cover={(title) => <>
-      {best.length ? <AlbumCover shops={best} view={view} onOpen={openShop} />
-        : photos.length ? <AlbumCollage shots={shots} link={link} onOpen={openPhoto} />
-        : cover ? <div className="aspect-[13/10] max-h-[40dvh] w-full overflow-hidden bg-muted"><img src={cover} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /></div>
-        : <div className="h-[calc(env(safe-area-inset-top,0px)+72px)]" />}
-      <div className="flex items-start gap-3 px-4 pt-4 sm:px-6"><div className="min-w-0 flex-1">{title}
-        <p className="mt-1 text-small text-muted-foreground">{canAdd && <>{item.shared ? <Users size={14} className="mr-1 inline align-[-2px]" aria-hidden /> : <Lock size={14} className="mr-1 inline align-[-2px]" aria-hidden />}{item.shared ? 'Shared with friends' : 'Private'} · </>}{shortDay(day)} · Made by <strong className="text-foreground">{item.is_own ? 'you' : item.display_name}</strong>{withWhom && <> with {withWhom}</>}</p></div>
-        <button type="button" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-info-soft px-3 font-bold tabular-nums text-info" aria-label={`Comments, ${comments}`} onClick={() => setOpen('comments')}><MessageCircle size={19} aria-hidden />{comments > 0 && comments}</button></div>
-      {canAdd && <button type="button" className="absolute right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] grid size-12 place-items-center rounded-full border border-border bg-card text-foreground" aria-label="Album options" disabled={!!busy} onClick={() => setOpen('options')}><MoreHorizontal size={22} aria-hidden /></button>}</>}>
-    {item.body && <p className="mt-2 whitespace-pre-line">{item.body}</p>}
-    {!photos.length && addPhotosButton('btn-primary mt-4 min-h-12 w-full')}
-    {linksFailed && <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>}
+  return <FullPage title={item.title!} onBack={onBack} note={!open && !allPhotos && note.node} fit={(back, title) => <AlbumHome back={back} title={title} shots={shots} link={link} cover={cover} shared={canAdd ? !!item.shared : undefined} dates={dates} people={people}
+      ranking={lists && (hasRanks || canAdd) ? { rankers, view, onView: lists.tiers && lists.numbers ? switchTo : undefined, photoOf: shopPhoto, nameOf: (id) => stops.find((s) => s.id === id)?.name ?? '', start: waitingShops.length ? 'Rank your shops' : 'Nothing ranked yet' } : null}
+      places={stops.length || canAdd ? [...stops].sort((a, b) => spotOf(a.id) - spotOf(b.id)).map((s) => s.name) : null} comments={comments} said={talked ? { by: talked.said_by ?? '', text: talked.said! } : null}
+      bars={<>{linksFailed && <button type="button" className="btn-outline btn-sm min-h-11 w-full shrink-0" onClick={retry}>Photos didn't load. Try again</button>}{!open && !allPhotos && message}{toName}</>}
+      add={addPhotosButton('btn-primary h-full min-w-0 rounded-lg')} onAbout={() => show('about')} onOptions={canAdd && !busy ? () => show('options') : undefined} onOpen={openPhoto}
+      onRanking={() => show('ranking')} onPlaces={() => show('places')} onPhotos={() => { show(null); setAllPhotos(true); }} onComments={() => show('comments')} />}>
 
-    <div ref={board}>{lists && (rankers.some((r) => r.list.length) || waitingShops.length > 0
-      ? <RankBoard {...lists} view={view} onView={(v) => { setViewWas(v); writeCached(viewKey, v); }} rankers={rankers} who={who} onWho={setWho} stops={stops} waiting={waitingShops} photoOf={shopPhoto}
+    <Dialog open={open === 'ranking'} onOpenChange={(o) => { if (!o) show(null); }}><DialogContent className="max-w-md gap-3" aria-describedby={undefined}>
+      <DialogHeader><DialogTitle>Ranking</DialogTitle></DialogHeader>
+      {lists && canRank ? <RankBoard inWindow {...lists} view={view} onView={switchTo} rankers={rankers} who={who} onWho={setWho} stops={stops} waiting={waitingShops} photoOf={shopPhoto}
           onChange={canAdd ? (list) => void rank(list) : undefined} onOpen={openShop} onQuick={startQuick} note={note} onShare={shareRanking} error={rankError} />
-      : canAdd && photos.length > 0 && isRead && <section aria-label="The ranking" className="mt-5 rounded-lg border-2 border-dashed border-border p-4 text-center"><h2 className="look-heading text-heading">The ranking</h2>
-        <p className="mt-1 text-small text-muted-foreground">{nameless.length ? 'Say which shop your photos are from, then rank them.' : 'Open a photo and add its place to start ranking.'}</p>
-        {nameless.length > 0 && <button type="button" className="btn-primary mt-3 min-h-11 w-full" onClick={startNaming}><MapPin size={18} aria-hidden />Add the shops</button>}</section>)}</div>
+        : <><p className="text-muted-foreground">{!photos.length ? 'Add some photos first. Then you can rank the shops they are from.' : nameless.length ? 'Say which shop your photos are from, then rank them.' : 'Open a photo and add its shop to start ranking.'}</p>
+          {nameless.length > 0 && <button type="button" className="btn-primary min-h-12 w-full" onClick={startNaming}><MapPin size={18} aria-hidden />Add the shops</button>}</>}
+      {news}</DialogContent></Dialog>
 
-    <div className="sticky top-0 z-10 -mx-4 mt-3 bg-background px-4 pb-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:-mx-6 sm:px-6">
-      <SegmentedControl className="w-full auto-cols-fr" ariaLabel="What to show" value={tab} onChange={(next) => { if (busy === 'order') return; setTab(next); setOrder(null); setError(''); setStatus(''); }}
-        options={[{ value: 'places', label: stops.length ? `Places ${stops.length}` : 'Places' }, { value: 'photos', label: photos.length ? `All photos ${photos.length}` : 'All photos' }]} /></div>
-    <div className="min-h-[60dvh]">{!order && message}
-      {tab === 'photos' ? <>
-        {!order && toName}
-        {moving && !order && <p className="mt-1 text-center text-small text-muted-foreground">Hold a photo to move it.</p>}
-        {photos.length ? <div className="mt-2"><PhotoMosaic shots={inOrder} link={link} label="Photos" adders={rankers.length > 1 || (item.people?.length ?? 0) > 0} onOpen={openPhoto} moving={moving} noShop={order || !stops.length ? undefined : (p) => p.can_remove && !placeOf(p)}
-          lead={addPhotosButton('grid size-full place-content-center justify-items-center gap-1 rounded-sm border-2 border-dashed border-input text-center text-small font-semibold text-info')} /></div>
-          : <p className="mt-6 text-center text-small text-muted-foreground">No photos yet.</p>}
-      </> : <>
+    <Dialog open={open === 'places'} onOpenChange={(o) => { if (!o) show(null); }}><DialogContent className="max-w-md gap-3" aria-describedby={undefined}>
+      <DialogHeader><DialogTitle>{searching ? 'Add a place' : 'Places'}</DialogTitle></DialogHeader>
+      {searching ? <><PlaceSearch chosen={stops} disabled={!!busy} onAdd={(place) => void addPlace(place)} />{stops.length > 0 && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setAdding(false)}>Back to the places</button>}</> : <>
         {toName}
-        <AlbumPlaces stops={[...stops].sort((a, b) => spotOf(a.id) - spotOf(b.id))} disabled={!!busy} idle={idle} onOpen={(s) => openShop(s.id)} onPlace={onPlace} onSave={onSave} onWrong={setWrong} onRemove={removeShop}
-          facts={(id) => ({ photos: from(id).length, comments: from(id).reduce((n, p) => n + p.comments, 0), picture: shopPhoto(id), badge: badge(id) })} />
-        {!stops.length && !canAdd && <p className="mt-6 text-center text-small text-muted-foreground">No places yet.</p>}
-        {canAdd && stops.length < ALBUM_PLACES_MAX && <section aria-label="Add a place" className="mt-6"><h2 className="look-heading mb-2 text-heading">Add a place</h2><PlaceSearch chosen={stops} disabled={!!busy} onAdd={(place) => void addPlace(place)} /></section>}
+        <div className="max-h-[46dvh] overflow-y-auto overscroll-contain"><AlbumPlaces stops={[...stops].sort((a, b) => spotOf(a.id) - spotOf(b.id))} disabled={!!busy} idle={idle} onOpen={(s) => openShop(s.id)} onPlace={onPlace} onSave={onSave} onWrong={setWrong} onRemove={removeShop}
+          facts={(id) => ({ photos: from(id).length, picture: shopPhoto(id), badge: badge(id) })} /></div>
         {!canAdd ? <MemoryActions item={item} onSaveAll={onSaveAll} onPlan={onPlan} /> : <>
           {stops.some((s) => !s.is_mine) && <MemoryActions item={item} onSaveAll={onSaveAll} />}
-          {stops.length > 0 && <button type="button" className="btn-outline mt-3 min-h-12 w-full" aria-label={`Go again: plan ${item.title}`} onClick={onPlan}><RotateCw size={18} aria-hidden />Go again</button>}</>}
-      </>}</div>
+          <div className="flex gap-2">{stops.length < ALBUM_PLACES_MAX && <button type="button" className="btn-outline min-h-12 flex-1 text-info" disabled={!!busy} onClick={() => setAdding(true)}><Plus size={18} aria-hidden />Add a place</button>}
+            <button type="button" className="btn-outline min-h-12 flex-1" aria-label={`Go again: plan ${item.title}`} onClick={onPlan}><RotateCw size={18} aria-hidden />Go again</button></div></>}</>}
+      {news}</DialogContent></Dialog>
+
+    <Dialog open={open === 'about'} onOpenChange={(o) => { if (!o) show(null); }}><DialogContent className="max-w-sm">
+      <DialogHeader><DialogTitle className="[overflow-wrap:anywhere]">{item.title}</DialogTitle><DialogDescription>{canAdd && `${item.shared ? 'Shared with friends' : 'Private'} · `}{dates}</DialogDescription></DialogHeader>
+      <p>Made by <strong>{item.is_own ? 'you' : item.display_name}</strong>{withWhom && <> with {withWhom}</>}</p>
+      {item.body && <p className="max-h-[40dvh] overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{item.body}</p>}</DialogContent></Dialog>
+
+    {allPhotos && <FullPage title="All photos" onBack={() => { if (!order) setAllPhotos(false); else if (!busy) setOrder(null); }}
+      footer={order && <><p className="mb-2 text-center text-small">Hold and drag any photo, then tap Done.</p>
+        <div className="flex gap-2"><button type="button" className="btn-outline min-h-12 flex-1" disabled={!!busy} onClick={() => { setOrder(null); setError(''); }}>Cancel</button>
+          <button type="button" className="btn-primary min-h-12 flex-[1.4]" disabled={!!busy} onClick={() => void saveOrder()}>{busy === 'order' && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy === 'order' ? 'Saving…' : 'Done'}</button></div>
+        {error && <p role="alert" className="mt-2 text-center text-small text-destructive-text">{error}</p>}</>}>
+      <div className="mt-3 grid gap-2">{!order && <>{message}{toName}</>}
+        {moving && !order && <p className="text-center text-small text-muted-foreground">Hold a photo to move it.</p>}
+        <PhotoMosaic shots={inOrder} link={link} label="Photos" adders={rankers.length > 1 || (item.people?.length ?? 0) > 0} onOpen={openPhoto} moving={moving} noShop={order || !stops.length ? undefined : (p) => p.can_remove && !placeOf(p)}
+          lead={addPhotosButton('grid size-full place-content-center justify-items-center gap-1 rounded-sm border-2 border-dashed border-input text-center text-small font-semibold text-info')} /></div>
+    </FullPage>}
 
     {quick && lists && <QuickRank letters={lists.tiers} ids={quick} stops={stops} list={mine} photoOf={shopPhoto} onChange={(list) => void rank(list)} onDone={() => setQuick(null)} onBack={() => setQuick(null)} />}
     {naming && <AlbumTagPage ids={naming} shots={shots} stops={stops} fresh={fresh} link={link} notice={notice} onName={nameShop} onBack={() => setNaming(null)}
-      onRank={canAdd && lists ? () => { setNaming(null); board.current?.scrollIntoView?.({ block: 'center' }); } : undefined} />}
+      onRank={canAdd && lists ? () => { setNaming(null); show('ranking'); } : undefined} />}
     {waiting && <AddPhotosPage files={waiting} stops={stops} onAdd={addPhotos} onBack={() => setWaiting(null)} />}
-    {open === 'comments' && <AlbumComments shots={shots} link={link} talk={talk} onOpen={openPhoto} onClose={() => setOpen(null)} />}
+    {open === 'comments' && <AlbumComments shots={shots} link={link} talk={talk} onOpen={(id) => openPhoto(id, null, true)} onClose={() => setOpen(null)} />}
     {open === 'options' && <AlbumOptions item={item} lists={lists ?? { tiers: false, numbers: false }} friends={friends} onAddFriends={onAddFriends} onClose={() => setOpen(null)}
       onSaved={async () => { await Promise.all([onChanged(), reload(), read()]); }} onDelete={() => setAsk('delete')} onLeave={() => setAsk('leave')} />}
     {viewing && (viewing.id || viewed) && <PhotoWindow shots={shots.filter((s) => viewing.among.includes(s.id))} start={viewing.id} shop={viewed} picture={viewed ? shopPhoto(viewed.id) : null} grewFrom={viewing.from}
       link={link} stops={stops} placeOf={placeOf} only={!!only} group={(item.people?.length ?? 0) > 0} onPlace={onPlace} onWrong={setWrong} onPatch={patch} onName={nameShop} notice={notice} onRemove={removePhoto}
-      rank={lists ? (stop) => <ShopRank stop={stop} view={view} rankers={rankers} error={rankError} onChange={canAdd ? (list) => void rank(list) : undefined} /> : undefined}
+      talk={viewing.talk} onSave={onSave} rankError={rankError} rank={lists ? (stop) => <ShopRank id={stop.id} view={view} rankers={rankers} /> : undefined}
       onTakeOff={(stop) => canAdd && mine.some((r) => r.id === stop.id) ? () => void rank(unrank(mine, stop.id)) : undefined}
       onClose={() => { setViewing(null); void settled().then(() => { void read(); void onChanged().catch(() => {}); }); }} />}
     <ChangeShop stop={wrong} onChange={changeShop} onClose={() => setWrong(null)} />

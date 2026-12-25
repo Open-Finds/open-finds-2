@@ -13,9 +13,9 @@ export function Media({ name, url, className }: { name: string; url: string; cla
 }
 
 /** The one video being watched. Every other one is a still. */
-export function VideoPlayer({ name, url, label, className }: { name: string; url: string; label: string; className: string }) {
+export function VideoPlayer({ name, url, label, className, autoPlay }: { name: string; url: string; label: string; className: string; autoPlay?: boolean }) {
   const still = useVideoStill(name, url), ready = useWholeVideo(name, url);
-  if (ready) return <video src={ready} poster={still ?? undefined} controls playsInline preload="auto" aria-label={label} className={className} />;
+  if (ready) return <video src={ready} poster={still ?? undefined} controls autoPlay={autoPlay} playsInline preload="auto" aria-label={label} className={className} />;
   return <span className="relative grid size-full min-h-48 place-items-center">{still && <img src={still} alt="" className={className} />}
     <span role="status" className="absolute grid size-14 place-items-center rounded-full bg-card text-foreground shadow-1"><Loader2 size={24} className="animate-spin" aria-hidden /><span className="sr-only">Loading the video</span></span></span>;
 }
