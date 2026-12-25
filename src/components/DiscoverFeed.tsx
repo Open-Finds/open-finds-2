@@ -72,7 +72,7 @@ const LOOK_BACK = 5;
  * Friends: what they show, save, visit and plan, and my own memories that friends can see, newest first.
  * My memories (`mine`): every album I made or was added to.
  */
-export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [] }: {
+export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [], layout, albumsOnly = false }: {
   mine: boolean;
   userId: string;
   friends: FriendWithProfile[];
@@ -87,6 +87,10 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   unreadCount?: number; onNotifications?: () => void;
   /** Friends' free days, put in by when they were shared. */
   free?: { id: string; at: string; card: ReactNode }[];
+  /** With `mine`: draws the albums itself (the Albums page). An empty list too. */
+  layout?: (items: FriendActivity[], does: { open: (item: FriendActivity) => void; hold: (item: FriendActivity) => (() => void) | undefined }) => ReactNode;
+  /** Only albums friends show to all their friends, not the ones I am in, and nothing at all when there are none. */
+  albumsOnly?: boolean;
 }) {
   const KEY = mine ? 'discover:mine' : 'discover:feed';
   const fetchPage = mine ? fetchMyMemories : fetchDiscoverFeed;
@@ -121,7 +125,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const [kept, setKept] = useState<FriendActivity | null>(null);
   // A refresh starts the list again, so an older "Show more" must not add to it.
   const run = useRef(0);
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(albumsOnly ? 'albums' : 'all');
   /** Pages fetched by themselves for the button chosen. */
   const lookedBack = useRef(0);
   /** News that came while they were reading further down: it waits, so the list never jumps. */
@@ -139,7 +143,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
         const now = new Map(rows.map((r) => [r.item_id, r]));
         const known = new Set(latest.current.map((i) => i.item_id));
         setItems((old) => old.map((i) => now.get(i.item_id) ?? i));
-        if (rows.some((r) => !known.has(r.item_id))) setWaiting(rows);
+        if (rows.some((r) => !known.has(r.item_id)) && !albumsOnly) setWaiting(rows);
         return;
       }
       setWaiting(null);
@@ -150,7 +154,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     } finally {
       if (mine === run.current) setLoading(false);
     }
-  }, [setItems, fetchPage]);
+  }, [setItems, fetchPage, albumsOnly]);
   useEffect(() => {
     const latestRun = run;
     void load();
@@ -169,7 +173,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     } catch { if (mine === run.current) setMoreFailed(true); } finally { setLoadingMore(false); }
   };
 
-  const listed = mine ? [] : groupFeed(withoutRepeats(items).filter((i) => stillOn(i) && (show === 'all' || kindOf(i) === show)));
+  const listed = mine ? [] : groupFeed(withoutRepeats(items).filter((i) => albumsOnly ? isMemory(i) && !i.is_own && !i.is_member : stillOn(i) && (show === 'all' || kindOf(i) === show)));
   const cards: { id: string; at: string; card: ReactNode }[] = [];
   const looking = !mine && show !== 'all' && show !== 'free' && more && !moreFailed && listed.length < 5;
   useEffect(() => {
@@ -178,6 +182,9 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     void loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [looking, loadingMore, items.length, show]);
+  // Opened from a photo or a notification, and further back than the list goes.
+  const missing = mine && !!openId && more && !moreFailed && !items.some((i) => i.item_id === openId);
+  useEffect(() => { if (missing && !loadingMore) void loadMore(); }, [missing, loadingMore, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (next: Show) => { lookedBack.current = 0; setMoreFailed(false); setShow(next); };
 
   /** Changes what the list shows, and the memory on screen. */
@@ -209,6 +216,8 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const leaveFor: PlanVenues = (venue, more) => { setChoosing(null); onOpen(null); onPlan(venue, more); };
   const planAll = (item: FriendActivity) => { const [first, ...more] = item.stops!.map(shared); if (more.length < STOPS_A_DAY) leaveFor(first, more); else setChoosing([first, ...more]); };
   const actions = (item: FriendActivity) => <MemoryActions item={item} onSaveAll={() => saveAll(item)} onPlan={() => planAll(item)} />;
+  const openIt = (item: FriendActivity) => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item));
+  const hold = (item: FriendActivity) => isMemory(item) && (item.is_own || item.is_member) ? () => { setHoldError(''); setHolding(item); } : undefined;
   const openStop = (item: FriendActivity) => (stop: MemoryStop) => setDetail(stopVenue(item, stop));
 
   const change = useCallback((id: string, next: (item: FriendActivity) => FriendActivity) => everywhere((i) => i.item_id === id ? next(i) : i), [everywhere]);
@@ -374,11 +383,13 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   return (
     <div>
       {reported && <p role="status" className="mt-4 text-small text-muted-foreground">Thanks. We'll take a look.</p>}
-      {!mine && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
+      {!mine && !albumsOnly && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
         className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
-      {waiting && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 min-h-11 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
-      {loading && nothing ? (mine ? <QuokkaLoading label="Loading your memories…" /> : <FeedSkeleton />)
+      {waiting && !albumsOnly && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 min-h-11 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
+      {albumsOnly ? cards.length > 0 && <><h2 className="mt-8 text-heading">From your friends</h2><ul className="listing-grid mt-3 items-start" aria-label="From your friends">{cards.map(row)}</ul></>
+        : loading && nothing ? (mine && !layout ? <QuokkaLoading label="Loading your memories…" /> : <FeedSkeleton />)
         : failed && nothing && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
+        : layout ? layout(items, { open: openIt, hold })
         : nothing && looking && lookedBack.current < LOOK_BACK ? <FeedSkeleton />
         : nothing ? (
           mine ? <p className="mt-6 text-center text-small text-muted-foreground">Nothing here yet. Make your first memory above, and add the friends who were there.</p>
@@ -389,15 +400,15 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
             {!hasFriends && <button type="button" className="btn-outline mt-4" onClick={onFriends}>Add friends</button>}
           </div>
         ) : <>
-          {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item))} onHold={isMemory(item) && (item.is_own || item.is_member) ? () => { setHoldError(''); setHolding(item); } : undefined} /></li>)}</ul>
+          {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => openIt(item)} onHold={hold(item)} /></li>)}</ul>
           : <ul className="listing-grid mt-4 items-start" aria-label="From your friends">{cards.map(row)}</ul>}
         </>}
-      {moreFailed && <p role="alert" className="mt-3 text-small text-destructive-text">Could not load more. Try again.</p>}
-      {more && <button type="button" className="btn-outline mt-4 w-full" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
+      {moreFailed && !(albumsOnly && !cards.length) && <p role="alert" className="mt-3 text-small text-destructive-text">Could not load more. Try again.</p>}
+      {more && (!albumsOnly || cards.length > 0) && <button type="button" className="btn-outline mt-4 w-full" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
 
       {onScreen && <MemoryPage key={onScreen.item_id} item={onScreen} userId={userId} friends={friends} onBack={() => onOpen(null)} onPlace={openStop(onScreen)} onSave={(stop) => setSaving(stopVenue(onScreen, stop))}
         onChanged={async () => { const now = await fetchMemory(onScreen); change(now.item_id, () => now); }} onGone={() => { drop(onScreen); onOpen(null); }} onAddFriends={onFriends}
-        talk={talk(onScreen, 'page')} actions={actions(onScreen)} />}
+        talk={talk(onScreen, 'page')} onSaveAll={() => saveAll(onScreen)} onPlan={() => planAll(onScreen)} />}
       {eventOpen && <FriendEventPage itemId={eventOpen.item_id} title={eventOpen.name} isOwn={eventOpen.is_own} onBack={() => setEventOpen(null)} />}
       {choosing && <PlanVenuesDialog venues={choosing} onClose={() => setChoosing(null)} onPlan={leaveFor} />}
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title={deleting?.title ? 'Delete this album?' : 'Delete this post?'} body={deleting?.title ? "It goes for everyone, photos and comments included. This can't be undone." : "Friends will no longer see it. This can't be undone."} confirm={deleting?.title ? 'Delete album' : 'Delete post'}
@@ -405,7 +416,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
       <Dialog open={!!holding} onOpenChange={(o) => { if (!o && !holdBusy) setHolding(null); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{holding?.title ?? holding?.name}</DialogTitle>
-            <DialogDescription>{holding?.is_own ? (holding.shared ? 'All your friends can see it in Discover.' : 'Only the people in it can see it.') : `${holding?.display_name} made this album.`}</DialogDescription></DialogHeader>
+            <DialogDescription>{holding?.is_own ? (holding.shared ? 'All your friends can see it.' : 'Only the people in it can see it.') : `${holding?.display_name} made this album.`}</DialogDescription></DialogHeader>
           {holding?.is_own && <button type="button" className="btn-outline w-full" disabled={holdBusy} onClick={() => void hideOrShow(holding)}>
             {holdBusy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : holding.shared ? <EyeOff size={17} aria-hidden /> : <Users size={17} aria-hidden />}{holding.shared ? 'Hide from friends' : 'Show to all my friends'}</button>}
           {holding?.is_own && <button type="button" className="btn-ghost w-full text-destructive-text" disabled={holdBusy} onClick={() => { setDeleting(holding); setHolding(null); }}><Trash2 size={17} aria-hidden />Delete album</button>}

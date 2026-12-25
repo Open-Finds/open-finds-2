@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ImagePlus, Loader2, MapPin, Plus, UserPlus, X } from 'lucide-react';
-import { createMemory, fetchMyMemories, MEMORY_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, type FriendActivity, type FriendWithProfile, type MemoryPlace } from '../lib/supabase';
+import { createMemory, describeAlbumPhotos, fetchMyMemories, MEMORY_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, type FriendActivity, type FriendWithProfile, type MemoryPlace } from '../lib/supabase';
 import { isMemory, memoryName, samePlace } from '../lib/friendActivity';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
+import { takenAt } from '../lib/photoTime';
 import { PHOTOS_AT_ONCE, readyMedia, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FriendPicker } from './FriendPicker';
@@ -14,21 +15,23 @@ const chip = 'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full 
 const opener = 'inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info';
 
 /** Save a memory (founder, 17 Dec): photos, a name, a caption, who was there and where. One page, no windows. */
-export function MemoryForm({ userId, friends, showFriends = false, onBack, onAddFriends, onOpen, onMade }: {
+export function MemoryForm({ userId, friends, showFriends = false, start, onBack, onAddFriends, onOpen, onMade }: {
   userId: string; friends: FriendWithProfile[]; onBack: () => void; onAddFriends: () => void;
   /** Started from the feed: showing it to friends is already on. */
   showFriends?: boolean;
+  /** From a plan that has just ended: its name, places and people are in already. */
+  start?: { title: string; places: MemoryPlace[]; people: string[] };
   /** Go and add to one I already have. */
   onOpen: (id: string) => void;
   /** placesKept false: made, but some places could not be added to my venues. */
   onMade: (id: string, placesKept: boolean, shared: boolean) => void;
 }) {
-  const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
+  const [photos, setPhotos] = useState<{ blob: Blob; url: string; taken: string | null }[]>([]);
   const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(() => (start?.title ?? '').slice(0, MEMORY_TITLE_MAX));
   const [body, setBody] = useState('');
-  const [people, setPeople] = useState<string[]>([]);
-  const [places, setPlaces] = useState<MemoryPlace[]>([]);
+  const [people, setPeople] = useState<string[]>(() => start?.people ?? []);
+  const [places, setPlaces] = useState<MemoryPlace[]>(() => start?.places.slice(0, MEMORY_PLACES_MAX) ?? []);
   const [shared, setShared] = useState(showFriends);
   const [open, setOpen] = useState<'people' | 'places' | null>(null);
   const [mine, setMine] = useState<FriendActivity[]>([]);
@@ -54,10 +57,10 @@ export function MemoryForm({ userId, friends, showFriends = false, onBack, onAdd
     // One at a time: several big photos at once can be too much for a phone.
     for (const file of files.slice(0, room)) {
       try {
-        const blob = await readyMedia(file);
+        const blob = await readyMedia(file), taken = await takenAt(file);
         const url = URL.createObjectURL(blob);
         previews.current.push(url);
-        setPhotos((now) => [...now, { blob, url }]);
+        setPhotos((now) => [...now, { blob, url, taken }]);
       } catch (problem) { setError((problem as Error).message); }
     }
     setAdding(false);
@@ -65,6 +68,8 @@ export function MemoryForm({ userId, friends, showFriends = false, onBack, onAdd
 
   const name = memoryName(places[0]);
   const started = photos.length > 0 || places.length > 0 || people.length > 0 || !!title.trim() || !!body.trim();
+  /** Something of their own that leaving would lose. */
+  const touched = start ? photos.length > 0 || !!body.trim() || title !== start.title.slice(0, MEMORY_TITLE_MAX) : started;
   const save = async () => {
     if (!started || adding || busy) return;
     setBusy(true); setError('');
@@ -79,13 +84,15 @@ export function MemoryForm({ userId, friends, showFriends = false, onBack, onAdd
       setBusy(false);
       return;
     }
+    // It is made, even when this fails: its photos then show without their times.
+    if (sent.length) await describeAlbumPhotos(sent, photos.map((p) => p.taken)).catch(() => {});
     onMade(id, await keepPlaces(places), shared);
   };
 
-  return <FullPage title="Save a memory" onBack={() => { if (busy) return; if (started) setLeaving(true); else onBack(); }}
+  return <FullPage title="New album" onBack={() => { if (busy) return; if (touched) setLeaving(true); else onBack(); }}
     footer={<>
       {error && <p role="alert" className="mb-2 text-small text-destructive-text">{error}</p>}
-      <button type="button" className="btn-primary btn-lg w-full" disabled={busy || adding || !started} onClick={() => void save()}>{busy && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy ? 'Saving…' : 'Save memory'}</button>
+      <button type="button" className="btn-primary btn-lg w-full" disabled={busy || adding || !started} onClick={() => void save()}>{busy && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy ? 'Saving…' : 'Save album'}</button>
     </>}>
     {mine.length > 0 && !started && <section className="mt-5" aria-label="Add to one you have">
       <p className="text-label">Add to one you have</p>

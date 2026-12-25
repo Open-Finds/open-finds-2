@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   fetchFreeDays: vi.fn(), saveFreeDay: vi.fn(), removeFreeDay: vi.fn(), setFreeDayKeen: vi.fn(), createReview: vi.fn(),
   fetchFriendEvent: vi.fn(), askToJoin: vi.fn(), insertSavedVenue: vi.fn(), deleteFriendPost: vi.fn(), reportFriendPost: vi.fn(),
   setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(),
+  fetchAlbumPhotos: vi.fn(), describeAlbumPhotos: vi.fn(), moveAlbumPhoto: vi.fn(), setPhotoLiked: vi.fn(),
 }));
 const photos = vi.hoisted(() => ({ smallerPhoto: vi.fn(), readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
 vi.mock('../lib/postPhotos', () => ({ PHOTOS_AT_ONCE: 20, isVideo: (name: string) => /\.mp4$/.test(name), ...photos }));
@@ -44,6 +45,8 @@ beforeEach(() => {
   photos.removePostPhotos.mockResolvedValue(undefined); photos.uploadPostPhotos.mockResolvedValue([]);
   Object.values(go).forEach((f) => f.mockReset()); api.fetchFreeDays.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([friend()]);
+  // As on a database without the albums page yet: everything still works.
+  api.fetchAlbumPhotos.mockRejectedValue(new Error('no such function')); api.describeAlbumPhotos.mockRejectedValue(new Error('no such function'));
   api.fetchDiscoverFeed.mockResolvedValue([item()]); api.fetchMyMemories.mockResolvedValue([]); photos.postPhotoLinks.mockImplementation(async (names: string[]) => names.map((n) => `https://x.example/${n}`));
   api.fetchActivitySharing.mockResolvedValue(true);
   api.saveActivitySharing.mockResolvedValue(undefined);
@@ -193,7 +196,7 @@ const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 
 const form = async () => {
   await userEvent.click(await screen.findByRole('button', { name: /^Save a memory/ }));
-  return screen.findByRole('dialog', { name: 'Save a memory' });
+  return screen.findByRole('dialog', { name: 'New album' });
 };
 
 it('makes a memory: photos and videos, who was there, places, and a name of its own when left empty (founder, 17 Dec)', async () => {
@@ -203,7 +206,7 @@ it('makes a memory: photos and videos, who was there, places, and a name of its 
   URL.createObjectURL = vi.fn(() => `blob:${Math.random()}`); URL.revokeObjectURL = vi.fn();
   openMine();
   const box = await form();
-  const save = within(box).getByRole('button', { name: 'Save memory' });
+  const save = within(box).getByRole('button', { name: 'Save album' });
   expect(save).toBeDisabled();
   await userEvent.upload(within(box).getByLabelText('Add photos and videos'), [file('a.jpg'), new File(['x'], 'long.mp4', { type: 'video/mp4' }), new File(['x'], 'b.mp4', { type: 'video/mp4' })]);
   expect(await within(box).findByText(/up to 30 seconds. Trim/)).toBeInTheDocument();
@@ -249,7 +252,7 @@ it('tags a place I haven’t saved: places we know first, Google only when asked
   expect(lookup.searchGooglePlaces).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: /Look further/ }));
   await userEvent.click(await screen.findByRole('button', { name: /Salt Cafe Manly/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Save memory' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save album' }));
   // Saved, and honest about the place that didn't reach my venues.
   expect(await screen.findByText(/Some places could not be added/)).toBeInTheDocument();
   expect(api.insertSavedVenue).toHaveBeenCalledWith(expect.objectContaining({ name: 'Salt Cafe Manly', visited: true, link: null }));
@@ -290,20 +293,20 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   api.fetchMyMemories.mockResolvedValue([]);
   document.dispatchEvent(new Event('visibilitychange'));
   await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
+  await userEvent.click(await screen.findByRole('button', { name: /not sure/ }));
   expect(await within(page).findByRole('button', { name: 'Open photo 2 of 2, added by you' })).toBeInTheDocument();
   expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/b.jpg']);
   // Mine can come out again; Mia's can't.
   await userEvent.click(within(page).getByRole('button', { name: /^Open photo 1/ }));
   expect(screen.queryByRole('button', { name: 'Remove this photo' })).toBeNull();
-  // No Next button: swipe, or the arrow keys; the dots and "Swipe for more" say there are more (founder, 18 Dec).
+  // No Next button: swipe, or the arrow keys; the small pictures show there are more (founder, 18 Dec).
   expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
-  expect(screen.getByText('Swipe for more')).toBeInTheDocument();
   // Each photo has its own comments.
   expect(screen.getByRole('region', { name: 'Comments on this photo' })).toBeInTheDocument();
   expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'a');
   screen.getByRole('region', { name: /Swipe or use the arrow keys/ }).focus();
   await userEvent.keyboard('{ArrowRight}');
-  expect(screen.getByText(/2 of 2/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Go to 2 of 2' })).toHaveAttribute('aria-current', 'true');
   await waitFor(() => expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'b'));
   await userEvent.click(screen.getByRole('button', { name: 'Remove this photo' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
@@ -317,6 +320,7 @@ it('photos that can’t be added to a memory don’t stay behind, and it says wh
   openMine();
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
   await userEvent.upload(await screen.findByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
+  await userEvent.click(await screen.findByRole('button', { name: /not sure/ }));
   expect(await screen.findByText('A memory holds up to 50 photos and videos.')).toBeInTheDocument();
   expect(photos.removePostPhotos).toHaveBeenCalledWith(['me/b.jpg']);
 });
@@ -347,7 +351,7 @@ it('leaving a memory takes it off my list, and my files with it', async () => {
   api.fetchMyMemories.mockResolvedValue([outing({ is_member: true })]); api.leaveMemory.mockResolvedValue(['me/b.jpg']);
   openMine();
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Leave this memory' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Leave album' }));
   expect(api.leaveMemory).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -467,7 +471,7 @@ it('shows my own plan while friends can see it (founder, 17 Dec)', async () => {
   expect((await screen.findByText('Rooftop drinks')).closest('li')).toHaveTextContent('You made a plan');
 });
 
-it('an album with several photos shows a collage, and opens with them 2 or 3 across (founder, 18 Dec)', async () => {
+it('an album with several photos shows a collage, and opens with all of them (founder, 18 Dec)', async () => {
   const album = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, photo: `mia/${id}.jpg`, by: 'Mia Chen', can_remove: false }));
   const memory = outing({ album, photos: album.map((p) => p.photo), people: [{ id: 'me', name: 'Me' }] });
   api.fetchDiscoverFeed.mockResolvedValue([memory]); api.fetchMemory.mockResolvedValue(memory);
@@ -476,11 +480,7 @@ it('an album with several photos shows a collage, and opens with them 2 or 3 acr
   expect(await screen.findByText('+2')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Open Saturday in Newtown' }));
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  const three = within(page).getByRole('button', { name: '3 across' }), two = within(page).getByRole('button', { name: '2 across' });
-  expect(three).toHaveAttribute('aria-pressed', 'true');
-  await userEvent.click(two);
-  expect(two).toHaveAttribute('aria-pressed', 'true');
-  expect(within(page).getAllByRole('button', { name: /^Open photo/ })[0].closest('ul')).toHaveClass('grid-cols-2');
+  expect(within(page).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(5);
 });
 
 it('pressing and holding an album hides it from friends, or deletes it (founder, 18 Dec)', async () => {
@@ -593,10 +593,10 @@ it('an album from the feed is shown to friends; a private one opens on My memori
   open();
   for (const isShared of [true, false]) {
     await userEvent.click(await screen.findByRole('button', { name: 'Album' }));
-    const box = await screen.findByRole('dialog', { name: 'Save a memory' });
+    const box = await screen.findByRole('dialog', { name: 'New album' });
     await userEvent.type(within(box).getByLabelText(/Caption/), 'Hi');
     if (!isShared) await userEvent.click(within(box).getByRole('switch', { name: 'Show to all my friends' }));
-    await userEvent.click(within(box).getByRole('button', { name: 'Save memory' }));
+    await userEvent.click(within(box).getByRole('button', { name: 'Save album' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.createMemory).toHaveBeenLastCalledWith(expect.objectContaining({ shared: isShared }));
     expect(screen.getByRole('radio', { name: isShared ? 'Discover' : 'My memories' })).toBeChecked();

@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Flag, Loader2, Trash2 } from 'lucide-react';
+import { Flag, Loader2, Send, Trash2 } from 'lucide-react';
 import { addPostComment, COMMENT_MAX, deletePostComment, fetchPostComments, reportPostComment, type PostComment } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
+import { Face } from './Face';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LoadError } from './LoadError';
 import { QuokkaLoading } from './Quokka';
 
 /** The comments on one post, oldest first, and a place to add one. Opens in place, under the post (founder, 17 Dec: no window). */
-export function PostComments({ postId, photoId, seenBy, onCount, label = 'Comments' }: {
+export function PostComments({ postId, photoId, seenBy, onCount, label = 'Comments', bubbles = false }: {
   postId: string;
   /** One photo's comments instead of the whole post's. */
   photoId?: string;
   label?: string;
+  /** Like a chat, under a photo in an album. */
+  bubbles?: boolean;
   /** Who can read them. */
   seenBy: string;
   /** How many there are now, for the number on the card. */
@@ -50,11 +53,12 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
   };
   const drop = (comment: PostComment) => show((comments ?? []).filter((c) => c.id !== comment.id));
 
-  return <section aria-label={label} className="mt-1 border-t border-border pt-2">
+  return <section aria-label={label} className={bubbles ? '' : 'mt-1 border-t border-border pt-2'}>
       {failed && !comments ? <LoadError onRetry={() => void load()} /> : !comments ? <QuokkaLoading label="Loading comments…" />
         : !comments.length ? <p className="text-small text-muted-foreground">No comments yet. Say something nice.</p>
-        : <ul className="divide-y divide-border">{comments.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">
-          <div className="min-w-0 flex-1 py-1">
+        : <ul className={bubbles ? '' : 'divide-y divide-border'}>{comments.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">
+          {bubbles && <Face name={c.is_own ? 'You' : c.display_name} className="mt-1 size-8" />}
+          <div className={`min-w-0 ${bubbles ? 'mr-auto rounded-lg rounded-tl-sm bg-muted px-3 py-2' : 'flex-1 py-1'}`}>
             <p className="text-small"><strong>{c.is_own ? 'You' : c.display_name}</strong> <span className="text-muted-foreground">· {activityDay(c.created_at)}</span></p>
             <p className="whitespace-pre-line">{c.body}</p>
           </div>
@@ -63,8 +67,9 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
         </li>)}</ul>}
       {status && <p role="status" className="text-small text-muted-foreground">{status}</p>}
       <form className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <input className="ux-field w-full" aria-label="Add a comment" placeholder="Add a comment" maxLength={COMMENT_MAX} value={body} onChange={(e) => setBody(e.target.value)} aria-describedby={hint} />
-        <button type="submit" className="btn-outline" disabled={busy || !body.trim()}>{busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{busy ? 'Sending…' : 'Send'}</button>
+        <input className={`ux-field w-full ${bubbles ? 'rounded-full px-5' : ''}`} aria-label="Add a comment" placeholder={bubbles ? 'Say something…' : 'Add a comment'} maxLength={COMMENT_MAX} value={body} onChange={(e) => setBody(e.target.value)} aria-describedby={hint} />
+        {bubbles ? <button type="submit" className="grid size-12 place-items-center rounded-full bg-primary-gradient text-primary-foreground disabled:opacity-50" aria-label="Send" disabled={busy || !body.trim()}>{busy ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Send size={20} aria-hidden />}</button>
+        : <button type="submit" className="btn-outline" disabled={busy || !body.trim()}>{busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{busy ? 'Sending…' : 'Send'}</button>}
       </form>
       <p id={hint} className="mt-1 text-small text-muted-foreground">{seenBy}</p>
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
