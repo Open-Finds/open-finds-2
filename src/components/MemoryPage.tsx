@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Bookmark, Check, ChevronRight, ImagePlus, Loader2, Lock, LogOut, MapPin, Move, Pencil, Plus, RotateCw, Trash2, Trophy, Users, X } from 'lucide-react';
+import { Bookmark, Check, ChevronRight, ImagePlus, Loader2, Lock, LogOut, MapPin, Move, Pencil, Plus, RotateCw, Trash2, Trophy, Users } from 'lucide-react';
 import {
   addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, fetchAlbumRanking, leaveMemory, moveAlbumPhoto, tagAlbumPhoto, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setAlbumOrder, setAlbumRanking, setMemoryPeople, updateMemory,
   type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
@@ -16,6 +16,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { FriendPicker } from './FriendPicker';
 import { ChangeShop } from './ChangeShop';
 import { FullPage } from './FullPage';
+import { MoreMenu } from './MoreMenu';
 import { Face } from './Face';
 import { Media } from './Media';
 import { MemoryActions } from './Memory';
@@ -190,8 +191,9 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
         <span className="block text-small text-muted-foreground">{[time && clock(time), suburbOf(stop.address)].filter(Boolean).join(' · ')}</span>
         {stop.note && <span className="block text-small">{stop.note}</span>}</span>
     </button>
-    {open === 'places' && stop.can_remove && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-info" aria-label={`Change ${stop.name}`} disabled={!!busy} onClick={() => setWrong(stop)}><Pencil size={18} aria-hidden /></button>}
-    {open === 'places' && stop.can_remove ? <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-destructive-text" aria-label={`Remove ${stop.name}`} disabled={!!busy} onClick={() => void change('places', () => removeMemoryItem(stop.id))}><X size={19} aria-hidden /></button>
+    {open === 'places' && stop.can_remove ? <MoreMenu label={`More for ${stop.name}`} title={stop.name} about={suburbOf(stop.address) || stop.address} disabled={!!busy} actions={[
+      { label: 'Change to another place', icon: Pencil, onChoose: () => setWrong(stop) },
+      { label: 'Remove from this album', icon: Trash2, danger: true, onChoose: () => void change('places', () => removeMemoryItem(stop.id)) }]} />
       : stop.is_mine ? <span className="inline-flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-small font-semibold text-success" role="img" aria-label={`${stop.name} is in your venues`}><Check size={18} aria-hidden />Saved</span>
       : <button type="button" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-info-soft px-4 text-small font-semibold text-info" aria-label={`Save ${stop.name}`} onClick={() => onSave(stop)}><Bookmark size={17} aria-hidden />Save</button>}
   </div>;

@@ -5,6 +5,7 @@ import { activityDay } from '../lib/friendActivity';
 import { Face } from './Face';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LoadError } from './LoadError';
+import { MoreMenu } from './MoreMenu';
 import { QuokkaLoading } from './Quokka';
 
 /** The comments on one post, oldest first, and a place to add one. Opens in place, under the post (founder, 17 Dec: no window). */
@@ -82,9 +83,9 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
                 <button type="submit" className="btn-info btn-sm min-h-11 flex-1" disabled={busy || !editing.body.trim()}>{busy ? 'Saving…' : 'Save'}</button></div></form>
               : <p className="whitespace-pre-line">{c.body}</p>}
           </div>
-          {!c.is_own && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Report ${c.display_name}'s comment`} onClick={() => setReporting(c)}><Flag size={16} aria-hidden /></button>}
-          {c.is_own && editing?.id !== c.id && <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-info" aria-label="Edit your comment" disabled={busy} onClick={() => { setEditError(''); setEditing({ id: c.id, body: c.body }); }}><Pencil size={16} aria-hidden /></button>}
-          {c.can_delete && editing?.id !== c.id && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={c.is_own ? 'Delete your comment' : `Delete ${c.display_name}'s comment`} onClick={() => setDeleting(c)}><Trash2 size={16} aria-hidden /></button>}
+          {editing?.id !== c.id && <MoreMenu label={c.is_own ? 'More for your comment' : `More for ${c.display_name}'s comment`} title={c.is_own ? 'Your comment' : `${c.display_name}'s comment`} about={c.body} disabled={busy} actions={[
+            ...(c.is_own ? [{ label: 'Edit comment', icon: Pencil, onChoose: () => { setEditError(''); setEditing({ id: c.id, body: c.body }); } }] : [{ label: 'Report comment', icon: Flag, onChoose: () => setReporting(c) }]),
+            ...(c.can_delete ? [{ label: 'Delete comment', icon: Trash2, danger: true, onChoose: () => setDeleting(c) }] : [])]} />}
         </li>)}</ul>}
       {status && <p role="status" className="text-small text-muted-foreground">{status}</p>}
       <form className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
