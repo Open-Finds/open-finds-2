@@ -21,8 +21,6 @@ vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGoog
 vi.mock('../lib/knownVenues', async (real) => ({ ...await real<object>(), venuesForNames: lookup.venuesForNames }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me', user_metadata: { bio: 'Always up for noodles' } } }, displayName: 'Robin' }) }));
 import { FriendsPage } from './Friends';
-import { DiscoverSection } from '../components/DiscoverSection';
-import { useFriends } from '../lib/useFriends';
 import { dayFromToday } from '../lib/freeDays';
 import { ActivityNotice } from '../components/ActivityNotice';
 import { ActivitySharing } from '../components/ActivitySharing';
@@ -34,14 +32,10 @@ const item = (over: Partial<FriendActivity> = {}): FriendActivity => ({
   item_id: 'i1', user_id: 'mia', display_name: 'Mia Chen', kind: 'visited', happened_at: new Date().toISOString(), dated: true, place_id: null,
   name: 'Harbour Noodle House', address: '1 Dixon St, Haymarket NSW 2000', type: 'food', lat: -33.8, lon: 151.2, tags: ['specialty:ramen'], photo_url: null, rating: 5, is_mine: false, body: null, event_date: null, is_own: false, ...over,
 });
-const go = { onPlanDay: vi.fn(), onNewPlan: vi.fn(), onMemory: vi.fn() };
-function Feed({ onPlan, friendsFirst }: { onPlan: () => void; friendsFirst?: boolean }) {
-  return <DiscoverSection userId="me" name="Robin" list={useFriends()} friendsFirst={friendsFirst} aside={<p>My places</p>} onPlan={onPlan} {...go} />;
-}
-/** The feed on Discover, the first page. */
-const open = (onPlan = vi.fn(), friendsFirst = false) => { render(<><ActivityNotice userId="me" /><Feed onPlan={onPlan} friendsFirst={friendsFirst} /></>); return onPlan; };
-/** Memories: my own albums. */
-const openMine = () => { render(<FriendsPage onPlan={vi.fn()} />); };
+const go = { onPlanDay: vi.fn(), onNewPlan: vi.fn() };
+const open = (onPlan = vi.fn(), friendsFirst = false) => { render(<><ActivityNotice userId="me" /><FriendsPage onPlan={onPlan} friendsFirst={friendsFirst} {...go} /></>); return onPlan; };
+/** My memories: my own albums. */
+const openMine = () => { open(); fireEvent.click(screen.getByRole('radio', { name: 'My memories' })); };
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -594,7 +588,7 @@ it('shares a photo review; its photos do not stay behind when it fails', async (
   expect(api.createReview).toHaveBeenLastCalledWith(expect.objectContaining({ rating: 4, photos: ['me/a.jpg'], place: expect.objectContaining({ name: 'Tide Pool' }) }));
 });
 
-it('an album from the feed is shown to friends; a private one opens on Memories', async () => {
+it('an album from the feed is shown to friends; a private one opens on My memories', async () => {
   api.createMemory.mockResolvedValue('new');
   open();
   for (const isShared of [true, false]) {
@@ -605,7 +599,7 @@ it('an album from the feed is shown to friends; a private one opens on Memories'
     await userEvent.click(within(box).getByRole('button', { name: 'Save memory' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.createMemory).toHaveBeenLastCalledWith(expect.objectContaining({ shared: isShared }));
-    expect(go.onMemory).toHaveBeenCalledTimes(isShared ? 0 : 1);
+    expect(screen.getByRole('radio', { name: isShared ? 'Discover' : 'My memories' })).toBeChecked();
     if (!isShared) break;
     expect(await screen.findByText('Shared with your friends.')).toBeInTheDocument();
   }
@@ -622,8 +616,6 @@ it('the buttons over the feed show one kind; plans whose day has gone are left o
   for (const [button, text] of Object.entries(shown)) {
     await userEvent.click(within(screen.getByRole('group', { name: 'What to show' })).getByRole('button', { name: button }));
     for (const other of Object.values(shown)) expect(!!screen.queryByText(other)).toBe(other === text);
-    // My own places are only in the whole feed.
-    expect(screen.queryByText('My places')).toBeNull();
   }
 });
 

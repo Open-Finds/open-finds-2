@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { ArrowRight, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Heart, Plus, Utensils } from 'lucide-react';
 import {
   fetchSavedVenues, fetchAllPlans, fetchInvitedPlanIds, fetchSavedPlanIds, fetchPlansByIds, fetchStops, fetchRsvps, saveSeenTips,
   sortStops, updateSavedVenue, type SavedVenue, type Plan, type Rsvp,
@@ -20,28 +20,19 @@ import { CATEGORY_SHORT, categoryOf } from '../lib/taxonomy';
 import { addressUnchecked } from '../lib/venuePage';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
-import { DiscoverSection } from '../components/DiscoverSection';
-import type { PlanVenues } from '../components/PlanVenuesDialog';
-import { Skeleton } from '../components/ui/skeleton';
-import { useFriends } from '../lib/useFriends';
 import { PerchedQuokka } from '../components/Quokka';
 import { keepSeenTips, seenTips, TAPPED_QUOKKA, TIPS_OFF } from '../lib/tips';
 
 const favouriteTag = 'Favourite';
 const isFavourite = (tag: string) => tag.trim().toLowerCase() === favouriteTag.toLowerCase();
 
-/** Discover, the first page (founder, 25 Dec 2026: Home and Discover became one): my next plan, then what friends are up to. */
 export function HomeDashboard({
-  onPlan, onVenues, onEvent, onSave, onNotifications, unreadCount, onPlanDay, onPlanVenues, onMemory, friendsFirst,
+  onPlan, onVenues, onEvent, onEvents, onSave, onNotifications, unreadCount,
 }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
   onVenues: () => void;
   onEvent: (id: string) => void;
-  onPlanDay: (day: string) => void;
-  /** Places from a friend's post. */
-  onPlanVenues: PlanVenues;
-  onMemory: (id: string) => void;
-  friendsFirst?: boolean;
+  onEvents: () => void;
   onSave: () => void;
   onNotifications: () => void;
   unreadCount: number;
@@ -137,58 +128,7 @@ export function HomeDashboard({
 
   const visited = venues.filter(venue => venue.visited).length;
   const percentage = venues.length ? Math.round(visited / venues.length * 100) : 0;
-  const venuesReady = venues.length > 0 || hasCached('venues');
-  const list = useFriends();
   const firstName = displayName?.trim().split(/\s+/)[0] || 'there';
-
-  /** My own places, a few cards into the feed. */
-  const aside = venuesReady && <>
-    {/* Tap to turn more saves real: opens Create plan (founder, 8 Dec). */}
-    <button type="button" className="reference-panel reference-progress w-full text-left" onClick={() => onPlan()} aria-label={`Turned real: ${visited} of ${venues.length} saved venues visited. Create a plan`}>
-      <span><strong>{visited}/{venues.length}</strong><span className="reference-progress-title">Turned real</span></span>
-      <span className="reference-progress-note">{percentage}% of saved venues visited<ChevronRight size={16} aria-hidden /></span>
-      <progress aria-hidden value={visited} max={venues.length || 1} />
-    </button>
-
-    <section className="reference-recommendations" aria-labelledby="ready-title">
-      <div className="reference-section-heading">
-        <h2 id="ready-title"><span className="reference-stroke">Ready</span> when you are</h2>
-        <button type="button" onClick={onVenues}>All venues ({venues.length}) <ChevronRight size={15} aria-hidden /></button>
-      </div>
-      {favouriteError && <p role="alert" className="mb-2 text-small text-destructive-text">Could not update the favourite. Try again.</p>}
-      {venues.length ? (
-        <div className="reference-venues">
-          {venues.slice(0, 2).map(venue => {
-            const favourite = venue.tags?.some(isFavourite) ?? false;
-            return <article key={venue.id} className="reference-panel reference-venue">
-              <div className="reference-venue-cover">
-                <Utensils size={26} aria-hidden className="reference-photo-placeholder" />
-                <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
-                  canFetch={venue.user_id === session?.user.id} className="reference-photo" />
-                <span className="reference-badge">{CATEGORY_SHORT[categoryOf(venue)]}</span>
-                <button type="button" className="reference-heart" aria-label={`Favourite ${venue.name}`} aria-pressed={favourite}
-                  disabled={savingFavourite !== null} onClick={() => void toggleFavourite(venue)}>
-                  <Heart size={19} fill={favourite ? 'currentColor' : 'none'} />
-                </button>
-              </div>
-              <div className="reference-venue-body">
-                <button type="button" className="reference-venue-name" onClick={() => setDetail(venue)}>{venue.name}</button>
-                <p>{venue.address}{addressUnchecked(venue) && <> <UnconfirmedAddressMark /></>}</p>
-                <button type="button" className="reference-plan" aria-label={`Plan it at ${venue.name}`} onClick={() => onPlan('saved', venue)}>
-                  Plan It <ArrowRight size={16} aria-hidden />
-                </button>
-              </div>
-            </article>;
-          })}
-        </div>
-      ) : (
-        <div className="reference-panel p-4">
-          <p className="text-small text-muted-foreground">Save a place to see it here.</p>
-          <button type="button" onClick={onSave} className="btn-primary mt-2"><Plus size={17} />Save Venues</button>
-        </div>
-      )}
-    </section>
-  </>;
 
   return (
     <main className="ux-page reference-home">
@@ -210,11 +150,11 @@ export function HomeDashboard({
           <p>{new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
         {/* Stands on the top edge of the card below, without making the row taller. */}
-        <PerchedQuokka searching={false} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
+        <PerchedQuokka searching={state === 'loading'} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
       </div>
 
       {state === 'ready' && (!online || refreshFailed) && <OfflineNote offline={!online} onRetry={() => setRetry(count => count + 1)} />}
-      {state === 'loading' ? <div role="status"><span className="sr-only">Getting your next good plan ready…</span><Skeleton className="h-24 w-full" /></div>
+      {state === 'loading' ? <div role="status" className="reference-panel reference-loading flow-box">Getting your next good plan ready…</div>
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <>
           {next ? (
             <EventCard badge={isUndecided(next) ? eventDay(next.date) : `Next up · ${eventDay(next.date)}`} title={next.title} isPublic={next.guests_can_invite !== false} coverUrl={next.cover_url}
@@ -227,9 +167,62 @@ export function HomeDashboard({
               <ChevronRight size={22} aria-hidden />
             </button>
           )}
+
+          <div className="reference-stats">
+            <button type="button" className="reference-panel reference-stat" onClick={onVenues}>
+              <strong className="reference-stroke">{venues.length}</strong><Bookmark aria-hidden /><span>Saved venues</span>
+            </button>
+            <button type="button" className="reference-panel reference-stat" onClick={onEvents}>
+              <strong>{upcoming.length}</strong><CalendarDays aria-hidden /><span>Upcoming events</span>
+            </button>
+          </div>
+
+          {/* Tap to turn more saves real: opens Create plan (founder, 8 Dec). */}
+          <button type="button" className="reference-panel reference-progress w-full text-left" onClick={() => onPlan()} aria-label={`Turned real: ${visited} of ${venues.length} saved venues visited. Create a plan`}>
+            <span><strong>{visited}/{venues.length}</strong><span className="reference-progress-title">Turned real</span></span>
+            <span className="reference-progress-note">{percentage}% of saved venues visited<ChevronRight size={16} aria-hidden /></span>
+            <progress aria-hidden value={visited} max={venues.length || 1} />
+          </button>
+
+          <section className="reference-recommendations" aria-labelledby="ready-title">
+            <div className="reference-section-heading">
+              <h2 id="ready-title"><span className="reference-stroke">Ready</span> when you are</h2>
+              <button type="button" onClick={onVenues}>All venues ({venues.length}) <ChevronRight size={15} aria-hidden /></button>
+            </div>
+            {favouriteError && <p role="alert" className="mb-2 text-small text-destructive-text">Could not update the favourite. Try again.</p>}
+            {venues.length ? (
+              <div className="reference-venues">
+                {venues.slice(0, 2).map(venue => {
+                  const favourite = venue.tags?.some(isFavourite) ?? false;
+                  return <article key={venue.id} className="reference-panel reference-venue">
+                    <div className="reference-venue-cover">
+                      <Utensils size={26} aria-hidden className="reference-photo-placeholder" />
+                      <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
+                        canFetch={venue.user_id === session?.user.id} className="reference-photo" />
+                      <span className="reference-badge">{CATEGORY_SHORT[categoryOf(venue)]}</span>
+                      <button type="button" className="reference-heart" aria-label={`Favourite ${venue.name}`} aria-pressed={favourite}
+                        disabled={savingFavourite !== null} onClick={() => void toggleFavourite(venue)}>
+                        <Heart size={19} fill={favourite ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
+                    <div className="reference-venue-body">
+                      <button type="button" className="reference-venue-name" onClick={() => setDetail(venue)}>{venue.name}</button>
+                      <p>{venue.address}{addressUnchecked(venue) && <> <UnconfirmedAddressMark /></>}</p>
+                      <button type="button" className="reference-plan" aria-label={`Plan it at ${venue.name}`} onClick={() => onPlan('saved', venue)}>
+                        Plan It <ArrowRight size={16} aria-hidden />
+                      </button>
+                    </div>
+                  </article>;
+                })}
+              </div>
+            ) : (
+              <div className="reference-panel p-4">
+                <p className="text-small text-muted-foreground">Save a place to see it here.</p>
+                <button type="button" onClick={onSave} className="btn-primary mt-2"><Plus size={17} />Save Venues</button>
+              </div>
+            )}
+          </section>
         </>}
-      {user && <DiscoverSection userId={user.id} name={firstName} list={list} friendsFirst={friendsFirst} aside={aside} onPlanDay={onPlanDay} onNewPlan={() => onPlan()}
-        onPlan={onPlanVenues} onMemory={onMemory} unreadCount={unreadCount} onNotifications={onNotifications} />}
     </main>
   );
 }

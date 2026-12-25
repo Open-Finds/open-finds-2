@@ -120,7 +120,7 @@ function AppInner() {
   const [homeResetKey, setHomeResetKey] = useState(0);
   /** The memory a notification was about, until they go somewhere else. */
   const [openMemory, setOpenMemory] = useState<string | null>(null);
-  /** A friend request was tapped: the first page opens on the list of friends. */
+  /** A friend request was tapped: Discover opens on the list of friends. */
   const [openPeople, setOpenPeople] = useState(false);
   const [plannerMode, setPlannerMode] = useState<PlannerMode | undefined>();
   // The calendar day a plan was started from.
@@ -462,7 +462,7 @@ function AppInner() {
       <Shell {...shellProps}>
         <NotificationsPage
           onBack={() => { setShowNotifications(false); refreshUnread(); }}
-          onOpenFriends={(memory, people) => { switchView(memory ? 'friends' : 'home'); setOpenMemory(memory ?? null); setOpenPeople(!!people); refreshUnread(); }}
+          onOpenFriends={(memory, people) => { switchView('friends'); setOpenMemory(memory ?? null); setOpenPeople(!!people); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}
         />
       </Shell>
@@ -514,7 +514,7 @@ function AppInner() {
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
-            onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onPlanVenues={planFromShare} onMemory={(id) => { switchView('friends'); setOpenMemory(id); }} friendsFirst={openPeople}
+            onEvents={() => switchView('events')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
@@ -523,7 +523,7 @@ function AppInner() {
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' ? (
-          <FriendsPage key={openMemory ?? ''} memory={openMemory} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+          <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
             onOpenPage={(page) => { if (page === 'quickfind') setQuickFind(true); else switchView(page); }} />

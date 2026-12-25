@@ -72,7 +72,7 @@ const LOOK_BACK = 5;
  * Friends: what they show, save, visit and plan, and my own memories that friends can see, newest first.
  * My memories (`mine`): every album I made or was added to.
  */
-export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [], aside }: {
+export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [] }: {
   mine: boolean;
   userId: string;
   friends: FriendWithProfile[];
@@ -87,8 +87,6 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   unreadCount?: number; onNotifications?: () => void;
   /** Friends' free days, put in by when they were shared. */
   free?: { id: string; at: string; card: ReactNode }[];
-  /** Something of my own, after the second card. */
-  aside?: ReactNode;
 }) {
   const KEY = mine ? 'discover:mine' : 'discover:feed';
   const fetchPage = mine ? fetchMyMemories : fetchDiscoverFeed;
@@ -358,7 +356,6 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     }
   }
   const nothing = mine ? items.length === 0 : cards.length === 0;
-  const asideHere = show === 'all' && aside;
   const row = ({ id, card }: { id: string; card: ReactNode }) => <li key={id} className="adventure-card flow-box min-w-0 border border-border bg-card p-4 [overflow-wrap:anywhere]">{card}</li>;
 
   const found = items.find((i) => i.item_id === openId && isMemory(i));
@@ -393,12 +390,10 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
           </div>
         ) : <>
           {mine ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="My memories">{items.map((item) => <li key={item.item_id}><MemoryTile item={item} onOpen={() => isMemory(item) ? onOpen(item.item_id) : setDetail(activityVenue(item))} onHold={isMemory(item) && (item.is_own || item.is_member) ? () => { setHoldError(''); setHolding(item); } : undefined} /></li>)}</ul>
-          : <><ul className="mt-4 grid gap-4" aria-label="From your friends">{cards.slice(0, asideHere ? 2 : undefined).map(row)}</ul>
-            {asideHere && cards.length > 2 && <><div className="my-6">{aside}</div><ul className="grid gap-4" aria-label="More from your friends">{cards.slice(2).map(row)}</ul></>}</>}
+          : <ul className="listing-grid mt-4 items-start" aria-label="From your friends">{cards.map(row)}</ul>}
         </>}
       {moreFailed && <p role="alert" className="mt-3 text-small text-destructive-text">Could not load more. Try again.</p>}
       {more && <button type="button" className="btn-outline mt-4 w-full" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
-      {asideHere && (cards.length <= 2) && <div className="mt-6">{aside}</div>}
 
       {onScreen && <MemoryPage key={onScreen.item_id} item={onScreen} userId={userId} friends={friends} onBack={() => onOpen(null)} onPlace={openStop(onScreen)} onSave={(stop) => setSaving(stopVenue(onScreen, stop))}
         onChanged={async () => { const now = await fetchMemory(onScreen); change(now.item_id, () => now); }} onGone={() => { drop(onScreen); onOpen(null); }} onAddFriends={onFriends}

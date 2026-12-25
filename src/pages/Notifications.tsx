@@ -13,7 +13,7 @@ import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '
 import { QuokkaLoading } from '../components/Quokka';
 
 export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
-  onBack: () => void; /** A memory of mine, or without one the first page; `people` opens the list of friends on it. */
+  onBack: () => void; /** A memory of mine, or without one Discover; `people` opens the list of friends on it. */
   onOpenFriends: (memory?: string, people?: boolean) => void; onOpenAiSave: (item: AiSaveItem) => void;
 }) {
   const { refreshProfile, session } = useAuth();
