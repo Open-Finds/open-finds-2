@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -12,7 +12,7 @@ vi.mock('../lib/postPhotos', () => ({ PHOTOS_AT_ONCE: 20, isVideo: (name: string
 vi.mock('../lib/sharePicture', () => ({ sharePhoto: share.sharePhoto, sharePicture: share.sharePicture }));
 vi.mock('../lib/recapPicture', () => ({ drawRecap: share.drawRecap }));
 vi.mock('../lib/photoTime', () => ({ takenAt: async () => '2026-12-20T08:10:00.000Z' }));
-vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, ALBUM_PHOTOS_PAGE: 200, POST_MAX: 1000, MEMORY_TITLE_MAX: 80, MEMORY_PLACES_MAX: 12, MEMORY_PHOTOS_MAX: 50, COMMENT_MAX: 300, ...api }));
+vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, ALBUM_PHOTOS_PAGE: 200, POST_MAX: 1000, MEMORY_TITLE_MAX: 80, MEMORY_PLACES_MAX: 12, ALBUM_PLACES_MAX: 50, MEMORY_PHOTOS_MAX: 50, COMMENT_MAX: 300, ...api }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me', user_metadata: {} } }, displayName: 'Robin' }) }));
 import { AlbumsPage } from './Albums';
 import { resetCacheForTests } from '../lib/cache';
@@ -53,7 +53,7 @@ it('puts photos under the place they are from, and shows one person’s', async 
   const onPlan = open(), page = await openAlbum();
   const ramen = await within(page).findByRole('region', { name: 'Ramen Lane' });
   await waitFor(() => expect(within(ramen).getByRole('button', { name: 'Open photo 1 of 1, added by Mia Chen, 1 comment' })).toBeInTheDocument());
-  expect(within(within(page).getByRole('region', { name: 'More photos' })).getAllByRole('button')).toHaveLength(1);
+  expect(within(within(page).getByRole('region', { name: 'More photos' })).getAllByRole('button', { name: /^Open/ })).toHaveLength(1);
   await userEvent.click(within(page).getByRole('button', { name: 'Photos by you' }));
   expect(within(page).queryByRole('region', { name: 'Ramen Lane' })).toBeNull();
   await userEvent.click(within(page).getByRole('button', { name: /^Go again/ }));
@@ -81,13 +81,35 @@ it('loves a photo, takes it back when it can’t be saved, and moves mine to its
   await userEvent.click(await screen.findByRole('button', { name: 'Love this photo, 1' }));
   expect(await screen.findByText(/could not be saved/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Love this photo, 1' })).toHaveAttribute('aria-pressed', 'true');
-  await userEvent.click(screen.getByRole('button', { name: 'Say where this was' }));
-  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Where was this?' })).getByRole('button', { name: 'Ramen Lane' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add the shop' }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Which shop is this?' })).getByRole('button', { name: 'Ramen Lane' }));
   expect(api.moveAlbumPhoto).toHaveBeenCalledWith('b', 's1');
-  expect(await screen.findByRole('button', { name: 'Ramen Lane. Change where this was' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Ramen Lane. Change the shop' })).toBeInTheDocument();
   share.sharePhoto.mockResolvedValue('saved');
   await userEvent.click(screen.getByRole('button', { name: 'Share this photo' }));
   expect(await screen.findByText('Saved to your downloads.')).toBeInTheDocument();
+});
+
+it('gives each photo its own shop, one after the other, saved or not (founder, 25 Dec)', async () => {
+  api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1', place_name: 'Ramen Lane' }), photo('b'), photo('c')]);
+  const three = album({ photos: ['mia/a.jpg', 'me/b.jpg', 'me/c.jpg'], album: [...album().album!, { id: 'c', photo: 'me/c.jpg', by: 'You', can_remove: true }] });
+  api.fetchMyMemories.mockResolvedValue([three]); api.fetchMemory.mockResolvedValue(three);
+  api.fetchSavedVenues.mockResolvedValue([{ id: 'v1', name: 'Matcha Kobo', address: '5 Ash St, Sydney NSW 2000', type: 'food', lat: null, lon: null, tags: [], photo_url: null, visited: true }]);
+  api.tagAlbumPhoto.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('s3');
+  open();
+  const page = await openAlbum();
+  await userEvent.click(await within(page).findByRole('button', { name: 'Add shops to 2 photos' }));
+  const ask = await screen.findByRole('dialog', { name: 'Which shop is this?' });
+  await userEvent.click(await within(ask).findByRole('button', { name: /Matcha Kobo/ }));
+  // Not saved: it says so, and stays on this photo.
+  expect(await within(ask).findByRole('alert')).toBeInTheDocument();
+  await userEvent.click(within(ask).getByRole('button', { name: /Matcha Kobo/ }));
+  expect(api.tagAlbumPhoto).toHaveBeenLastCalledWith('b', expect.objectContaining({ name: 'Matcha Kobo' }));
+  // Straight on to the next one without a shop; after the last, the window is gone.
+  await waitFor(() => expect(within(ask).getByText(/^Photo 2 of 2/)).toBeInTheDocument());
+  await userEvent.click(within(ask).getByRole('button', { name: 'Skip this one' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Which shop is this?' })).toBeNull());
+  expect(api.tagAlbumPhoto).toHaveBeenCalledTimes(2);
 });
 
 it('opens on the photo that was tapped, not the first one', async () => {
