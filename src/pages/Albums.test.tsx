@@ -183,6 +183,8 @@ it('tags one photo after another without waiting, and says so when one is not sa
   await userEvent.click(await within(tags).findByRole('button', { name: /Matcha Kobo/ }));
   // Nothing is saved yet, and the next photo is already there, with the new shop to tap.
   expect(within(tags).getByRole('img', { name: 'Photo 2 of 3' })).toBeInTheDocument(); expect(within(tags).getByText('2 left')).toBeInTheDocument();
+  // The one used last comes first on the line (founder, 26 Dec).
+  expect(within(within(tags).getByRole('group', { name: 'In this album' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Matcha Kobo', 'Ramen Lane', 'The Back Room']);
   await userEvent.click(within(within(tags).getByRole('group', { name: 'In this album' })).getByRole('button', { name: 'Matcha Kobo' }));
   await userEvent.click(within(tags).getByRole('button', { name: 'Skip this photo' }));
   // One after the other, so the same shop is never added twice.
