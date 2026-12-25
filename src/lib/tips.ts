@@ -26,8 +26,8 @@ export const DID_YOU_KNOW = [
   'give an event its own colour in Calendar',
   'tap the month name in Calendar to see the whole month',
   'find a new place nearby to save with Quick Find',
-  "save or plan a place straight from a friend's post",
-  "ask to join a friend's public plan",
+  'start an album from a plan that just ended',
+  'share your month with mates as one picture',
   'let friends add their own photos to your album',
 ].map((what) => `Did you know you can ${what}?`);
 

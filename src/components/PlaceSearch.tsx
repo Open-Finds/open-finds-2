@@ -67,7 +67,7 @@ export function PlaceSearch({ chosen, disabled, onAdd }: { chosen: { name: strin
   return <div>
     <label className="sr-only" htmlFor={id}>Search for a place</label>
     <input id={id} className="ux-field w-full" value={search} disabled={disabled} placeholder="Search any place, saved or not"
-      onChange={(e) => { setSearch(e.target.value); setFound(null); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void look(false); } }} />
+      onChange={(e) => { setSearch(e.target.value); setFound(null); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void look(false); } }} />
     {mine.length > 0 && !found && <ul className="mt-1" aria-label="Your places">{mine.map((v) => option(fromMine(v)))}</ul>}
     {found && found.length > 0 && <ul className="mt-1" aria-label="Places found">{found.map(option)}</ul>}
     {found && !found.length && <p role="status" className="mt-2 text-small text-muted-foreground">Nothing found. Try the name with its suburb.</p>}

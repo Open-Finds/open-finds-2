@@ -13,7 +13,8 @@ import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '
 import { QuokkaLoading } from '../components/Quokka';
 
 export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
-  onBack: () => void; onOpenFriends: (memory?: string) => void; onOpenAiSave: (item: AiSaveItem) => void;
+  onBack: () => void; /** A memory of mine, or without one Discover; `people` opens the list of friends on it. */
+  onOpenFriends: (memory?: string, people?: boolean) => void; onOpenAiSave: (item: AiSaveItem) => void;
 }) {
   const { refreshProfile, session } = useAuth();
   const aiSaves = useAiSaveInbox(session?.user.id);
@@ -52,11 +53,14 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
 
     switch (n.type) {
       case 'friend_request':
+        onOpenFriends(undefined, true);
+        return;
       case 'friend_accepted':
-      case 'post_like':
-      case 'post_comment':
+      case 'free_keen':
         onOpenFriends();
         return;
+      case 'post_like':
+      case 'post_comment':
       case 'memory_added':
       case 'memory_photos':
         onOpenFriends(typeof data.post_id === 'string' ? data.post_id : undefined);

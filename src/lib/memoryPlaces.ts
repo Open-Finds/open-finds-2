@@ -15,5 +15,5 @@ export async function keepPlaces(places: MemoryPlace[]): Promise<boolean> {
 /** What to say when something failed: the database's own words when they are meant for people. */
 export const memoryProblem = (e: unknown, otherwise: string) => {
   const message = (e as { message?: string } | null)?.message ?? '';
-  return /^(A memory holds|You have (added|posted)|You can (only|add)|That memory|The photos could not|That (photo|video) |Videos can be|Choose a photo)/.test(message) ? message : otherwise;
+  return /^(A memory holds|You have (added|posted)|You can (only|add)|That memory|The photos could not|That (photo|video|place) |Videos can be|Choose a photo)/.test(message) ? message : otherwise;
 };
