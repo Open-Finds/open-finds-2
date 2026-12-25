@@ -27,7 +27,7 @@ type Drag = { id: string; x: number; y: number; to: number; away: boolean; shape
 export type Moving = { on: boolean; onStart: () => void; onSwap: (a: string, b: string) => void };
 
 /** Photos in different sizes, three across, with what mates said on them. */
-export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Shot[]; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
+export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
   const sizes = mosaic(shots.length), ids = shots.map((s) => s.id);
   const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
@@ -152,8 +152,9 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
       <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
         style={drag ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
         onClick={() => click(p.id)} onKeyDown={(e) => keys(e, i)} onContextMenu={moving ? (e) => e.preventDefault() : undefined} aria-keyshortcuts={moving && !moving.on ? 'Shift+F10' : undefined}
-        aria-label={moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}`}>
+        aria-label={moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}${noShop?.(p) ? ', no shop' : ''}`}>
         {url && <Media name={p.photo} url={url} className="pointer-events-none size-full object-cover" />}
+        {noShop?.(p) && <span aria-hidden className="absolute left-1.5 top-1.5 rounded-full bg-info-soft px-2 py-0.5 text-xs font-bold text-info">No shop</span>}
         {quote ? <span aria-hidden className="absolute inset-x-2 bottom-2 flex items-end gap-1.5"><Face name={p.said_by!} className="size-7 border border-card text-xs" />
             <span className="line-clamp-2 min-w-0 rounded-lg rounded-bl-sm bg-card px-2.5 py-1.5 text-small leading-tight text-foreground shadow-1">{p.said}</span></span>
           : p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}

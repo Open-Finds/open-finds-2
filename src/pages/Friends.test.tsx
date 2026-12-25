@@ -334,7 +334,8 @@ it('its maker adds friends and shows it to everyone; a member can leave', async 
   await userEvent.click(screen.getByRole('button', { name: 'Open Saturday in Newtown' }));
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
   // Everything its maker changes is in one small window (founder, 18 Dec).
-  await userEvent.click(within(page).getByRole('button', { name: 'Edit album' }));
+  await userEvent.click(within(page).getByRole('button', { name: 'More for this album' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit album' }));
   const edit = await screen.findByRole('dialog', { name: 'Edit album' });
   await userEvent.click(within(edit).getByRole('checkbox', { name: /Mia Chen/ }));
   expect(within(edit).getByRole('checkbox', { name: /Mia Chen/ })).toBeChecked();
@@ -351,6 +352,7 @@ it('leaving a memory takes it off my list, and my files with it', async () => {
   api.fetchMyMemories.mockResolvedValue([outing({ is_member: true })]); api.leaveMemory.mockResolvedValue(['me/b.jpg']);
   openMine();
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'More for this album' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Leave album' }));
   expect(api.leaveMemory).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
@@ -389,13 +391,15 @@ it('opens a memory, saves the places I don’t have, and plans all of them', asy
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
   expect(screen.queryByRole('button', { name: 'Plan it at Books' })).toBeNull();
   const page = await screen.findByRole('dialog', { name: 'Saturday in Newtown' });
-  expect(within(page).getByText('Get the spicy one')).toBeInTheDocument();
-  expect(within(page).getByRole('img', { name: 'Bar is in your venues' })).toBeInTheDocument();
+  await userEvent.click(within(page).getByRole('button', { name: /^Places/ }));
+  const places = await screen.findByRole('dialog', { name: 'Places' });
+  expect(within(places).getByText('Get the spicy one')).toBeInTheDocument();
+  expect(within(places).getByRole('img', { name: 'Bar is in your venues' })).toBeInTheDocument();
+  await userEvent.click(within(places).getByRole('button', { name: 'Back' }));
   const save = within(page).getByRole('button', { name: 'Save the places in Saturday in Newtown' });
   expect(save).toHaveTextContent('Save 2 more');
   await userEvent.click(save);
   expect(await within(page).findByText(/Some places could not be saved/)).toBeInTheDocument();
-  expect(within(page).getByRole('img', { name: 'Ramen is in your venues' })).toBeInTheDocument();
   await userEvent.click(save);
   expect(await within(page).findByText('In your venues')).toBeInTheDocument();
   expect(api.copyVenueToLibrary.mock.calls.map(([v]) => v.name)).toEqual(['Ramen', 'Books', 'Books']);

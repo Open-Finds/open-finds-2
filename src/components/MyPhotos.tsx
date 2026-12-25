@@ -4,6 +4,7 @@ import { ALBUM_PHOTOS_PAGE, fetchAlbumPhotos, removeMemoryItem, type AlbumPhoto 
 import { monthOf } from '../lib/albums';
 import { hasCached, useCachedState, useRefreshOnReturn } from '../lib/cache';
 import { localDate } from '../lib/planner';
+import { useNameShops } from '../lib/nameShops';
 import { removePostPhotos } from '../lib/postPhotos';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { suburbOf } from '../lib/venuePage';
@@ -42,6 +43,9 @@ export function MyPhotos({ userId, refresh, onAlbum }: { userId: string; refresh
   }, [setPhotos]);
   useEffect(() => { const latest = run; void load(); return () => { latest.current++; }; }, [load, userId, refresh]);
   useRefreshOnReturn(() => void load());
+
+  const patch = (id: string, next: object) => setPhotos((now) => now.map((p) => p.id === id ? { ...p, ...next } : p));
+  const { name, notice, settled } = useNameShops({ onPatch: patch });
 
   const wanted = photos.filter((p) => show === 'all' || (show === 'loved' ? p.likes > 0 : p.comments > 0));
   const byDay: { day: string; shots: AlbumPhoto[] }[] = [];
@@ -86,7 +90,7 @@ export function MyPhotos({ userId, refresh, onAlbum }: { userId: string; refresh
       </section>;
     })}
     {(byDay.length > days || more) && <button type="button" className="btn-outline mt-5 w-full" disabled={busy} onClick={() => void showMore()}>{busy && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}
-    {viewing && <AlbumPhotoPage shots={shots} link={link} start={viewing} onRemove={remove} onClose={() => { setViewing(null); void load(); }} onAlbum={(p) => { setViewing(null); onAlbum(p.post_id); }}
-      onPatch={(id, next) => setPhotos((now) => now.map((p) => p.id === id ? { ...p, ...next } as AlbumPhoto : p))} />}
+    {viewing && <AlbumPhotoPage shots={shots} link={link} start={viewing} onRemove={remove} onName={name} notice={notice} onClose={() => { setViewing(null); void settled().then(load); }} onAlbum={(p) => { setViewing(null); onAlbum(p.post_id); }}
+      onPatch={patch} />}
   </>;
 }
