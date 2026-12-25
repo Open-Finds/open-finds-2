@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { readCached, writeCached } from './cache';
+import { fetchAhead, stopLoading, wholeVideo } from './videoStore';
 
 /**
  * A still picture for a video, made once on this phone and kept. Small pictures used to be players themselves, and an
@@ -56,19 +57,47 @@ export function useVideoStill(name: string | null, url: string | null | undefine
   return known(name) ?? (picture?.name === name ? picture.url : null);
 }
 
+/** Stills of several videos by name, for places that only take a picture. Each shows once it is made. */
+export function useVideoStills(videos: { name: string; url: string | null | undefined }[]): (name: string) => string | null {
+  const [made, setMade] = useState<Stills>({});
+  const wanted = videos.filter((v) => v.url).map((v) => `${v.name} ${v.url}`).join('\n');
+  useEffect(() => {
+    let live = true;
+    for (const line of wanted ? wanted.split('\n') : []) {
+      const [name, url] = line.split(' ');
+      if (!known(name)) void still(name, url).then((picture) => { if (live && picture) setMade((now) => ({ ...now, [name]: picture })); });
+    }
+    return () => { live = false; };
+  }, [wanted]);
+  return (name) => known(name) ?? made[name] ?? null;
+}
+
 /** Longer than this and it plays as it arrives instead. */
-const PATIENCE = 6000;
-/** The whole clip before it plays, so a slow connection can't make it stop and start. null while it loads. */
-export function useWholeVideo(url: string | null): string | null {
+const PATIENCE = 4000;
+/** The whole clip before it plays, so a slow connection can't make it stop and start. At once when it is on this phone; null while it loads. */
+export function useWholeVideo(name: string, url: string): string | null {
   const [ready, setReady] = useState<{ from: string; url: string } | null>(null);
   useEffect(() => {
-    if (!url) return;
     let mine = '', live = true;
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), PATIENCE);
-    fetch(url, { signal: stop.signal }).then((r) => { if (!r.ok) throw new Error('not there'); return r.blob(); })
-      .then((blob) => { if (live) { mine = URL.createObjectURL(blob); setReady({ from: url, url: mine }); } }, () => { if (live) setReady({ from: url, url }); })
+    const instead = () => { if (live && !mine) { stopLoading(name); setReady({ from: name, url: link.current }); } }, timer = setTimeout(instead, PATIENCE);
+    wholeVideo(name, link.current).then((blob) => { if (live) { mine = URL.createObjectURL(blob); setReady((now) => now?.from === name ? now : { from: name, url: mine }); } }, instead)
       .finally(() => clearTimeout(timer));
-    return () => { live = false; clearTimeout(timer); stop.abort(); if (mine) URL.revokeObjectURL(mine); };
-  }, [url]);
-  return ready && ready.from === url ? ready.url : null;
+    return () => { live = false; clearTimeout(timer); if (mine) URL.revokeObjectURL(mine); };
+  }, [name]);
+  // The link itself is a new one now and then: that is no reason to start again.
+  const link = useRef(url);
+  link.current = url;
+  return ready?.from === name ? ready.url : null;
+}
+
+/** An album's videos, fetched while it is being looked at, once its stills are made. */
+export function useVideosAhead(videos: { name: string; url: string | null | undefined }[]) {
+  const wanted = videos.filter((v) => v.url).map((v) => `${v.name} ${v.url}`).join('\n');
+  useEffect(() => {
+    if (!wanted) return;
+    let stop = () => {}, live = true;
+    // Behind the stills: those are what is on screen.
+    const timer = setTimeout(() => { void line.then(() => { if (live) stop = fetchAhead(wanted.split('\n').map((v) => { const [name, url] = v.split(' '); return { name, url }; })); }); }, 300);
+    return () => { live = false; clearTimeout(timer); stop(); };
+  }, [wanted]);
 }

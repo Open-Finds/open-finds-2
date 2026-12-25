@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { ImagePlus, Loader2, MapPin, Plus, UserPlus, X } from 'lucide-react';
 import { createMemory, describeAlbumPhotos, fetchMyMemories, MEMORY_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, type FriendActivity, type FriendWithProfile, type MemoryPlace } from '../lib/supabase';
 import { isMemory, memoryName, samePlace } from '../lib/friendActivity';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
-import { takenAt } from '../lib/photoTime';
-import { PHOTOS_AT_ONCE, readyMedia, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
+import { usePickedPhotos } from '../lib/pickedPhotos';
+import { PHOTOS_AT_ONCE, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FriendPicker } from './FriendPicker';
 import { FullPage } from './FullPage';
+import { PickedPhotos } from './PickedPhotos';
 import { PlaceSearch } from './PlaceSearch';
 import { ShowToFriends } from './ShowToFriends';
 
@@ -26,8 +27,7 @@ export function MemoryForm({ userId, friends, showFriends = false, start, onBack
   /** placesKept false: made, but some places could not be added to my venues. */
   onMade: (id: string, placesKept: boolean, shared: boolean) => void;
 }) {
-  const [photos, setPhotos] = useState<{ blob: Blob; url: string; taken: string | null }[]>([]);
-  const [adding, setAdding] = useState(false);
+  const { picked: photos, adding, error, setError, add, crop, remove } = usePickedPhotos(PHOTOS_AT_ONCE);
   const [title, setTitle] = useState(() => (start?.title ?? '').slice(0, MEMORY_TITLE_MAX));
   const [body, setBody] = useState('');
   const [people, setPeople] = useState<string[]>(() => start?.people ?? []);
@@ -36,7 +36,6 @@ export function MemoryForm({ userId, friends, showFriends = false, start, onBack
   const [open, setOpen] = useState<'people' | 'places' | null>(null);
   const [mine, setMine] = useState<FriendActivity[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     let live = true;
@@ -44,26 +43,11 @@ export function MemoryForm({ userId, friends, showFriends = false, start, onBack
     return () => { live = false; };
   }, []);
 
-  // The previews live in memory until the page closes.
-  const previews = useRef<string[]>([]);
-  useEffect(() => { const urls = previews; return () => urls.current.forEach((url) => URL.revokeObjectURL(url)); }, []);
-  const addPhotos = async (e: ChangeEvent<HTMLInputElement>) => {
+  const choosePhotos = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     // So choosing the same photo again still counts as a change.
     e.target.value = '';
-    if (!files.length) return;
-    const room = PHOTOS_AT_ONCE - photos.length;
-    setAdding(true); setError(files.length > room ? `Start with up to ${PHOTOS_AT_ONCE}. You can add more afterwards.` : '');
-    // One at a time: several big photos at once can be too much for a phone.
-    for (const file of files.slice(0, room)) {
-      try {
-        const blob = await readyMedia(file), taken = await takenAt(file);
-        const url = URL.createObjectURL(blob);
-        previews.current.push(url);
-        setPhotos((now) => [...now, { blob, url, taken }]);
-      } catch (problem) { setError((problem as Error).message); }
-    }
-    setAdding(false);
+    void add(files, PHOTOS_AT_ONCE - photos.length, `Start with up to ${PHOTOS_AT_ONCE}. You can add more afterwards.`);
   };
 
   const name = memoryName(places[0]);
@@ -100,20 +84,13 @@ export function MemoryForm({ userId, friends, showFriends = false, start, onBack
         <button type="button" className={`${opener} max-w-56`} onClick={() => onOpen(m.item_id)}><Plus size={16} className="shrink-0" aria-hidden /><span className="truncate">{m.title}</span></button></li>)}</ul>
       <p className="mt-5 text-label">Or start a new one</p>
     </section>}
-    <div className="mt-4 grid grid-cols-4 gap-2">
-      {photos.map(({ url, blob }, i) => <div key={url} className="relative aspect-square">
-        {blob.type.startsWith('video/') ? <video src={`${url}#t=0.1`} muted playsInline preload="metadata" aria-label={`Your video ${i + 1}`} className="size-full rounded-md object-cover" />
-          : <img src={url} alt={`Your photo ${i + 1}`} className="size-full rounded-md object-cover" />}
-        <button type="button" className="absolute right-0 top-0 grid size-11 place-items-start justify-items-end p-1" aria-label={`Remove ${blob.type.startsWith('video/') ? 'video' : 'photo'} ${i + 1}`} disabled={busy} onClick={() => setPhotos((now) => now.filter((p) => p.url !== url))}>
-          <span className="grid size-6 place-items-center rounded-full border border-border bg-card text-foreground"><X size={14} aria-hidden /></span>
-        </button>
-      </div>)}
-      {photos.length < PHOTOS_AT_ONCE && <label className={`grid min-h-11 cursor-pointer place-content-center justify-items-center gap-1 rounded-md border-2 border-dashed border-input text-info focus-within:ring-2 focus-within:ring-ring ${photos.length ? 'aspect-square' : 'col-span-4 h-32'}`}>
+    <PickedPhotos picked={photos} disabled={busy} onCrop={crop} onRemove={remove}>
+      {photos.length < PHOTOS_AT_ONCE && <label className={`grid min-h-11 cursor-pointer place-content-center justify-items-center gap-1 rounded-md border-2 border-dashed border-input text-info focus-within:ring-2 focus-within:ring-ring ${photos.length ? 'aspect-square' : 'col-span-3 h-32'}`}>
         {adding ? <Loader2 size={24} className="animate-spin" aria-hidden /> : <ImagePlus size={26} aria-hidden />}
         {!photos.length && <><span aria-hidden className="font-semibold">Add photos and videos</span><span aria-hidden className="text-small text-muted-foreground">Videos up to 30 seconds</span></>}
-        <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos" disabled={busy || adding} onChange={(e) => void addPhotos(e)} />
+        <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos" disabled={busy || adding} onChange={choosePhotos} />
       </label>}
-    </div>
+    </PickedPhotos>
     <label className="mt-5 block text-label" htmlFor="memory-title">Name of the album</label>
     <input id="memory-title" className="ux-field mt-2 w-full" maxLength={MEMORY_TITLE_MAX} value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} placeholder={name} />
     <label className="mt-5 block text-label" htmlFor="memory-body">Caption <span className="text-small font-normal text-muted-foreground">· optional</span></label>

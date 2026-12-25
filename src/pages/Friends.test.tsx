@@ -293,7 +293,7 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   api.fetchMyMemories.mockResolvedValue([]);
   document.dispatchEvent(new Event('visibilitychange'));
   await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
-  await userEvent.click(await screen.findByRole('button', { name: /not sure/ }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Add it to the album' }));
   expect(await within(page).findByRole('button', { name: 'Open photo 2 of 2, added by you' })).toBeInTheDocument();
   expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/b.jpg']);
   // Mine can come out again; Mia's can't.
@@ -320,7 +320,7 @@ it('photos that can’t be added to a memory don’t stay behind, and it says wh
   openMine();
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
   await userEvent.upload(await screen.findByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
-  await userEvent.click(await screen.findByRole('button', { name: /not sure/ }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Add it to the album' }));
   expect(await screen.findByText('A memory holds up to 50 photos and videos.')).toBeInTheDocument();
   expect(photos.removePostPhotos).toHaveBeenCalledWith(['me/b.jpg']);
 });

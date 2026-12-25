@@ -1,5 +1,7 @@
 import { supabase } from './supabase';
+import type { Crop } from './crop';
 import { readyVideo } from './video';
+import { keepVideo } from './videoStore';
 import { readCached, writeCached } from './cache';
 
 /** Photos and videos on friends' posts and memories: a private bucket, readable only by people who can see the post (20261222120000). */
@@ -9,20 +11,20 @@ export const PHOTOS_AT_ONCE = 20;
 const LONG_SIDE = 1600;
 const MAX_BYTES = 2 * 1024 * 1024;
 
-/** A fresh, smaller JPEG. The original is never sent: phone photos carry the place they were taken. */
-export async function smallerPhoto(file: File): Promise<Blob> {
+/** A fresh, smaller JPEG, of all of it or the part that was chosen. The original is never sent: phone photos carry the place they were taken. */
+export async function smallerPhoto(file: File, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('Choose a photo.');
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, LONG_SIDE / Math.max(bitmap.width, bitmap.height));
+    const w = bitmap.width * crop.w, h = bitmap.height * crop.h, scale = Math.min(1, LONG_SIDE / Math.max(w, h));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
     const context = canvas.getContext('2d')!;
     // See-through pictures would turn black as a JPEG.
     context.fillStyle = 'white';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, bitmap.width * crop.x, bitmap.height * crop.y, w, h, 0, 0, canvas.width, canvas.height);
     bitmap.close?.();
     // A very busy picture can still be too big for the bucket: once more, plainer.
     for (const quality of [0.82, 0.6]) {
@@ -55,6 +57,8 @@ export async function uploadPostPhotos(userId: string, photos: Blob[]): Promise<
     await removePostPhotos(names.filter((_, i) => results[i]));
     throw new Error('The photos could not be sent. Check your connection and try again.');
   }
+  // Mine play at once: they never have to come back down.
+  photos.forEach((photo, i) => { if (KIND(photo)) void keepVideo(names[i], photo); });
   return names;
 }
 

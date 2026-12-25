@@ -7,6 +7,7 @@ import { drawRanking } from '../lib/rankingPicture';
 import { sharePicture } from '../lib/sharePicture';
 import { useUndoNote } from '../lib/undoNote';
 import { suburbOf } from '../lib/venuePage';
+import { wiggleWithSpeed } from '../lib/wiggle';
 import { ToName } from './AlbumPlaces';
 import { FullPage } from './FullPage';
 import { QuickRank } from './QuickRank';
@@ -61,7 +62,9 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
   const root = useRef<HTMLElement | null>(null), ghost = useRef<HTMLDivElement>(null), hand = useRef<Hand | null>(null);
   /** The tap that ends a hold must not open the shop. */
   const wasHeld = useRef(false);
-  const [held, setHeld] = useState<string | null>(null);
+  /** In the list the whole row is in hand: how wide it is, and where the finger has it. */
+  const [held, setHeldAs] = useState<{ id: string; row: { w: number; left: number; top: number } | null } | null>(null);
+  const heldId = held?.id ?? null;
   /** The list as it would be, if it were let go here. */
   const [preview, setPreview] = useState<Ranked[] | null>(null);
   const latest = useRef({ list, view, preview, change });
@@ -81,7 +84,7 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
   const canDrag = !!onChange;
   useEffect(() => {
     if (!canDrag) return;
-    let frame = 0;
+    let frame = 0, wiggle = wiggleWithSpeed();
     const show = (next: Ranked[] | null) => { const was = latest.current.preview; if (next && was ? sameRanking(next, was) : next === was) return; latest.current.preview = next; setPreview(next); };
     const aim = () => {
       const h = hand.current!, el = root.current, box = el?.closest('.overflow-y-auto')?.getBoundingClientRect(), { list: base } = latest.current;
@@ -106,10 +109,16 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
       const by = !box ? 0 : h.y < box.top + EDGE ? h.y - box.top - EDGE : h.y > box.bottom - EDGE && h.y <= box.bottom ? h.y - box.bottom + EDGE : 0;
       if (box && !by && h.y < box.bottom) h.inside = true;
       if (by && h.inside) scroller!.scrollTop += Math.max(-10, Math.min(10, by / 6));
-      aim();
+      aim(); wiggle(h.x, h.y);
       frame = requestAnimationFrame(follow);
     };
-    lift.current = () => { const h = hand.current; if (!h || h.on) return; h.on = true; wasHeld.current = true; navigator.vibrate?.(12); clear(); setHeld(h.id); frame = requestAnimationFrame(follow); };
+    const rowOf = (h: Hand) => {
+      if (latest.current.view !== 'numbers' || !root.current) return null;
+      const box = h.el.closest('[data-shop]')?.getBoundingClientRect(), w = root.current.getBoundingClientRect().width;
+      // From the bar at the bottom there is no row yet: it is held at its picture.
+      return box ? { w: box.width, left: h.fromX - box.left, top: h.fromY - box.top } : { w, left: 72, top: 36 };
+    };
+    lift.current = () => { const h = hand.current; if (!h || h.on) return; h.on = true; wasHeld.current = true; navigator.vibrate?.(12); clear(); wiggle = wiggleWithSpeed(); setHeldAs({ id: h.id, row: rowOf(h) }); frame = requestAnimationFrame(follow); };
     const move = (e: globalThis.PointerEvent) => {
       const h = hand.current;
       if (!h) return;
@@ -123,7 +132,7 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
       const h = hand.current;
       if (!h) return;
       window.clearTimeout(h.timer); cancelAnimationFrame(frame); h.el.removeEventListener('touchmove', still); hand.current = null;
-      if (h.on) { window.setTimeout(() => { wasHeld.current = false; }, 80); setHeld(null); }
+      if (h.on) { window.setTimeout(() => { wasHeld.current = false; }, 80); setHeldAs(null); }
     };
     const end = (e: Event) => {
       const h = hand.current, { preview: next, change: keep } = latest.current;
@@ -135,25 +144,28 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
     return () => { drop(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
   }, [canDrag, clear, still]);
 
-  const shown = preview ?? list, over = held && preview?.find((r) => r.id === held)?.tier;
-  const loose = onChange ? 'select-none [-webkit-touch-callout:none]' : '', faded = (id: string) => held === id ? 'rounded-md opacity-40 outline-dashed outline-2 outline-offset-2 outline-primary' : '';
+  const shown = preview ?? list, over = heldId && preview?.find((r) => r.id === heldId)?.tier;
+  const loose = onChange ? 'select-none [-webkit-touch-callout:none]' : '', faded = (id: string) => heldId === id ? 'rounded-md opacity-40 outline-dashed outline-2 outline-offset-2 outline-primary' : '';
+  /** The others wiggle while one is in hand, not all in step. */
+  const wiggles = (id: string) => heldId && heldId !== id ? 'photo-wiggle' : '', late = (id: string) => heldId ? { animationDelay: `${(stops.findIndex((s) => s.id === id) % 5) * -70}ms` } : undefined;
   const cup = ({ id }: Ranked) => {
     const stop = byId.get(id)!, inside = <><ShopPicture url={photoOf(id)} className="aspect-square w-full" /><span className="mt-1 line-clamp-2 text-xs font-semibold leading-tight">{stop.name}</span></>;
-    return <li key={id} data-shop={id} className={`w-16 ${faded(id)}`}>{onChange ? <button type="button" className={`block w-full text-center ${loose}`} aria-label={`Rank ${stop.name}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="text-center">{inside}</div>}</li>;
+    return <li key={id} data-shop={id} className={`w-16 ${faded(id)}`}>{onChange ? <button type="button" className={`block w-full text-center ${loose} ${wiggles(id)}`} style={late(id)} aria-label={`Rank ${stop.name}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="text-center">{inside}</div>}</li>;
   };
-  const line = ({ id, tier }: Ranked, i: number) => {
-    const stop = byId.get(id)!, inside = <><span className="look-heading w-8 shrink-0 text-center text-title tabular-nums">{i + 1}</span><ShopPicture url={photoOf(id)} className="size-14" />
+  const words = ({ id, tier }: Ranked, i: number) => { const stop = byId.get(id)!; return <><span className="look-heading w-8 shrink-0 text-center text-title tabular-nums">{i + 1}</span><ShopPicture url={photoOf(id)} className="size-14" />
       <span className="min-w-0 flex-1"><span className="block font-semibold leading-tight">{stop.name}</span><span className="block text-small text-muted-foreground">{suburbOf(stop.address)}</span></span>
-      <span aria-hidden={!!onChange} className={`look-heading grid size-8 shrink-0 place-items-center rounded-sm ${TIER_LOOK[tier]}`}>{tier}</span></>;
-    return <li key={id} data-shop={id} className={`border-b border-border ${faded(id)}`}>{onChange ? <button type="button" className={`flex w-full items-center gap-3 py-2 text-left ${loose}`} aria-label={`Rank ${stop.name}, number ${i + 1}, in ${tier}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="flex items-center gap-3 py-2">{inside}</div>}</li>;
+      <span aria-hidden={!!onChange} className={`look-heading grid size-8 shrink-0 place-items-center rounded-sm ${TIER_LOOK[tier]}`}>{tier}</span></>; };
+  const line = (r: Ranked, i: number) => {
+    const { id, tier } = r, stop = byId.get(id)!, inside = words(r, i);
+    return <li key={id} data-shop={id} className={`border-b border-border ${faded(id)}`}>{onChange ? <button type="button" className={`flex w-full items-center gap-3 py-2 text-left ${loose} ${wiggles(id)}`} style={late(id)} aria-label={`Rank ${stop.name}, number ${i + 1}, in ${tier}`} onPointerDown={grab(id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => setAsked(id))}>{inside}</button> : <div className="flex items-center gap-3 py-2">{inside}</div>}</li>;
   };
   const act = (what: string, Icon: typeof X, go: () => void, danger = false) => <button type="button" className={`flex min-h-12 items-center gap-3 rounded-md border border-border bg-card px-4 text-left font-semibold ${danger ? 'text-destructive-text' : ''}`} onClick={() => { setAsked(null); go(); }}><Icon size={18} className={`shrink-0 ${danger ? '' : 'text-info'}`} aria-hidden />{what}</button>;
-  const lifted = held ? byId.get(held) : undefined;
+  const lifted = heldId ? byId.get(heldId) : undefined, liftedAt = shown.findIndex((r) => r.id === heldId);
 
   return <FullPage title="The ranking" onBack={onBack} note={node}
     action={list.length > 0 && <button type="button" className="grid size-11 place-items-center rounded-full border border-border bg-card" disabled={!!busy} aria-label="Share ranking" onClick={() => void share()}>{busy === 'share' ? <Loader2 size={19} className="animate-spin" aria-hidden /> : <Share2 size={19} aria-hidden />}</button>}
     footer={onChange && waiting.length > 0 && <div role="group" aria-label="Not ranked yet" className="flex items-center gap-2">
-      {waiting.slice(0, 3).map((s) => <button key={s.id} type="button" className={`size-12 shrink-0 ${loose} ${held === s.id ? 'opacity-40' : ''}`} aria-label={`Rank ${s.name}`} onPointerDown={grab(s.id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => { clear(); setQuick([s.id]); })}><ShopPicture url={photoOf(s.id)} className="size-12" /></button>)}
+      {waiting.slice(0, 3).map((s) => <button key={s.id} type="button" className={`size-12 shrink-0 ${loose} ${heldId === s.id ? 'opacity-40' : wiggles(s.id)}`} style={late(s.id)} aria-label={`Rank ${s.name}`} onPointerDown={grab(s.id)} onContextMenu={(e) => e.preventDefault()} onClick={tap(() => { clear(); setQuick([s.id]); })}><ShopPicture url={photoOf(s.id)} className="size-12" /></button>)}
       <span className="min-w-0 flex-1 text-small font-semibold leading-tight">{waiting.length} to rank</span>
       <button type="button" className="btn-primary min-h-12 shrink-0 px-5" onClick={() => { clear(); setQuick(waiting.map((s) => s.id)); }}>Rank now</button></div>}>
     {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
@@ -170,7 +182,9 @@ export function RankPage({ title, stops, list, waiting, photoOf, host, error, to
       <p className="text-center text-small text-muted-foreground">Your list is kept if you turn it back on.</p></>}
 
     {lifted && createPortal(<div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[70]" style={hand.current ? { transform: `translate(${hand.current.x}px, ${hand.current.y}px)` } : undefined}>
-      <div className="size-20 -translate-x-1/2 -translate-y-[60%] rounded-lg border-2 border-primary shadow-3"><ShopPicture url={photoOf(lifted.id)} className="size-full" /></div></div>, document.body)}
+      {held?.row ? <div className="absolute" style={{ width: held.row.w, left: -held.row.left, top: -held.row.top }}><div className="photo-lifted-card flex items-center gap-3 rounded-lg bg-card py-2 pr-2 shadow-3 ring-2 ring-primary">
+        {liftedAt >= 0 ? words(shown[liftedAt], liftedAt) : <><span className="w-8 shrink-0" /><ShopPicture url={photoOf(lifted.id)} className="size-14" /><span className="font-semibold">{lifted.name}</span></>}</div></div>
+      : <div className="size-20 -translate-x-1/2 -translate-y-[60%] "><div className="photo-lifted size-full overflow-hidden rounded-lg border-2 border-primary shadow-3"><ShopPicture url={photoOf(lifted.id)} className="size-full" /></div></div>}</div>, document.body)}
     {quick && onChange && <QuickRank ids={quick} stops={stops} list={list} photoOf={photoOf} onChange={onChange} onBack={() => setQuick(null)} onDone={() => setQuick(null)} />}
     <Dialog open={!!chosen} onOpenChange={(o) => { if (!o) setAsked(null); }}>
       <DialogContent className="max-w-sm"><DialogHeader><DialogTitle className="pr-8">{chosen?.name}</DialogTitle><DialogDescription>{now ? `Number ${spot + 1} of ${list.length}` : 'Where does it go?'}</DialogDescription></DialogHeader>
