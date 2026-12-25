@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
@@ -112,21 +112,47 @@ it('gives each photo its own shop, one after the other, saved or not (founder, 2
   expect(api.tagAlbumPhoto).toHaveBeenCalledTimes(2);
 });
 
-it('whoever made the album swaps photos, so the best one gets the big space (founder, 25 Dec)', async () => {
+it('whoever made the album holds a photo, and drags it to the big space (founder, 25 Dec)', async () => {
   const mine = album({ is_own: true, is_member: false, user_id: 'me', stops: [] });
   api.fetchMyMemories.mockResolvedValue([mine]); api.fetchMemory.mockResolvedValue(mine); api.fetchAlbumPhotos.mockResolvedValue([photo('a'), photo('b')]);
+  // Two photos side by side, each 100 wide.
+  const nth = (el: HTMLElement) => Array.from(el.parentElement?.children ?? []).indexOf(el);
+  const spies = [vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return 100 * nth(this); }),
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100), vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)];
   open();
   const page = await openAlbum();
-  await userEvent.click(within(page).getByRole('button', { name: 'Move photos' }));
-  await userEvent.click(within(page).getByRole('button', { name: 'Move photo 2 of 2, a big space' }));
-  await userEvent.click(within(page).getByRole('button', { name: 'Swap photo 2 with photo 1' }));
+  expect(within(page).queryByRole('button', { name: 'Move photos' })).toBeNull();
+  const second = await within(page).findByRole('button', { name: /^Open photo 2 of 2/ });
+  fireEvent.pointerDown(second, { button: 0, clientX: 150, clientY: 50, pointerType: 'touch' });
+  // Held long enough: they come loose, and letting go does not open the photo.
+  const done = await within(page).findByRole('button', { name: 'Done' });
+  fireEvent.pointerMove(window, { clientX: 50, clientY: 50, pointerType: 'touch' });
+  await waitFor(() => expect(within(page).getAllByRole('button', { name: /^Move photo/ })[0].closest('li')).toHaveAttribute('data-photo', 'b'));
+  fireEvent.pointerUp(window, { clientX: 50, clientY: 50, pointerType: 'touch' }); fireEvent.click(second);
+  expect(screen.queryByRole('button', { name: /^Love this/ })).toBeNull();
   api.setAlbumOrder.mockRejectedValueOnce(new Error('offline'));
-  await userEvent.click(within(page).getByRole('button', { name: 'Save order' }));
+  await userEvent.click(done);
   // Not saved: the new order is still there to try again.
-  expect(await within(page).findByRole('alert')).toBeInTheDocument();
-  await userEvent.click(within(page).getByRole('button', { name: 'Save order' }));
+  expect(await within(page).findAllByRole('alert')).not.toHaveLength(0);
+  await userEvent.click(within(page).getByRole('button', { name: 'Done' }));
   expect(api.setAlbumOrder).toHaveBeenLastCalledWith('o1', ['b', 'a']);
   expect(await within(page).findByText('Saved.')).toBeInTheDocument();
+  spies.forEach((s) => s.mockRestore());
+});
+
+it('ranking starts from a photo when the album has no shops yet: its shop, then where it goes (founder could not find it, 25 Dec)', async () => {
+  const mine = album({ is_own: true, is_member: false, user_id: 'me', stops: [] });
+  api.fetchMyMemories.mockResolvedValue([mine]); api.fetchMemory.mockImplementation(async () => api.tagAlbumPhoto.mock.calls.length ? { ...mine, stops: [stop('s9', 'Matcha Kobo')] } : mine); api.fetchAlbumPhotos.mockResolvedValue([photo('a'), photo('b')]);
+  api.fetchSavedVenues.mockResolvedValue([{ id: 'v1', name: 'Matcha Kobo', address: '5 Ash St, Sydney NSW 2000', type: 'food', lat: null, lon: null, tags: [], photo_url: null, visited: true }]);
+  api.tagAlbumPhoto.mockResolvedValue('s9');
+  open();
+  const page = await openAlbum();
+  await userEvent.click(within(page).getByRole('button', { name: 'Rank the shops' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Add the shop for photo 1 of 1' }));
+  await userEvent.click(await screen.findByRole('button', { name: /Matcha Kobo/ }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Put Matcha Kobo in S' }));
+  expect(api.tagAlbumPhoto).toHaveBeenCalledWith('b', expect.objectContaining({ name: 'Matcha Kobo' }));
+  await waitFor(() => expect(api.setAlbumRanking).toHaveBeenLastCalledWith('o1', true, [{ id: 's9', tier: 'S' }]));
 });
 
 it('ranks the shops only when whoever made the album wants to, as letters or numbers', async () => {
@@ -159,7 +185,7 @@ it('mates see the ranking, and can change neither it nor the order', async () =>
   expect(await screen.findByText('Ranked by Mia Chen.')).toBeInTheDocument();
   for (const name of [/^Rank /, /^Move /, /^Put /, /Don't rank/]) expect(screen.queryByRole('button', { name })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
-  expect(within(page).queryByRole('button', { name: 'Move photos' })).toBeNull();
+  expect(within(page).queryByText('Hold a photo to move it.')).toBeNull();
 });
 
 it('opens on the photo that was tapped, not the first one', async () => {
