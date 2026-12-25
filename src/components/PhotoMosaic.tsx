@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 import { mosaic, type Shot } from '../lib/albums';
@@ -12,6 +12,8 @@ const WIDE = { 1: '', 2: 'col-span-2', 3: 'col-span-3' }, HIGH = { 1: '', 2: 'ro
 const HOLD = 400, HOLD_AGAIN = 130;
 /** This close to the top or bottom, a dragged photo scrolls the page. */
 const EDGE = 90;
+/** The photos' own spaces: `lead` has one too. */
+const spacesOf = (list: Element) => (Array.from(list.children) as HTMLElement[]).filter((li) => li.dataset.photo);
 const swapped = (ids: string[], a: number, b: number) => ids.map((id, i) => i === a ? ids[b] : i === b ? ids[a] : id);
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
@@ -28,8 +30,8 @@ type Drag = { id: string; x: number; y: number; to: number; away: boolean; shape
 export type Moving = { on: boolean; onStart: () => void; onSwap: (a: string, b: string) => void };
 
 /** Photos in different sizes, three across, with what mates said on them. */
-export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
-  const sizes = mosaic(shots.length), ids = shots.map((s) => s.id);
+export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, adders }: { /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
+  const every = mosaic(shots.length + (lead ? 1 : 0)), leadAt = lead ? Math.min(1, shots.length) : -1, sizes = every.filter((_, i) => i !== leadAt), ids = shots.map((s) => s.id);
   const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
   const down = useRef<{ id: string; x: number; y: number; type: string } | null>(null), held = useRef<Drag | null>(null);
@@ -46,7 +48,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
   const spots = useRef(new Map<string, number[]>()), order = shown.map((s) => s.id).join();
   useLayoutEffect(() => {
     const before = spots.current, now = new Map<string, number[]>();
-    for (const li of Array.from(list.current?.children ?? []) as HTMLElement[]) {
+    for (const li of list.current ? spacesOf(list.current) : []) {
       const id = li.dataset.photo!, to = [li.offsetLeft, li.offsetTop, li.offsetWidth, li.offsetHeight], was = before.get(id);
       now.set(id, to);
       if (moving?.on && was && was.some((n, i) => n !== to[i])) reshape(li.firstElementChild, [was[0] - to[0], was[1] - to[1], was[2], was[3]], [to[2], to[3]]);
@@ -62,7 +64,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
     const scroller = el.closest<HTMLElement>('.overflow-y-auto');
     const place = () => {
       const h = held.current!;
-      const box = el.getBoundingClientRect(), x = h.x - box.left, y = h.y - box.top, spaces = Array.from(el.children) as HTMLElement[];
+      const box = el.getBoundingClientRect(), x = h.x - box.left, y = h.y - box.top, spaces = spacesOf(el);
       const to = spaces.findIndex((li) => x >= li.offsetLeft && x < li.offsetLeft + li.offsetWidth && y >= li.offsetTop && y < li.offsetTop + li.offsetHeight);
       if (to >= 0 && to !== h.to) { h.to = to; h.away = true; setDrag((now) => now && { ...now, to }); }
       const hand = ghost.current, shape = hand?.firstElementChild as HTMLElement | null | undefined;
@@ -88,7 +90,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
       frame = requestAnimationFrame(follow);
     };
     const lift = () => {
-      const d = down.current, m = latest.current.moving, to = d ? latest.current.ids.indexOf(d.id) : -1, li = el.children[to] as HTMLElement | undefined;
+      const d = down.current, m = latest.current.moving, to = d ? latest.current.ids.indexOf(d.id) : -1, li = spacesOf(el)[to] as HTMLElement | undefined;
       if (!d || !m || !li) return;
       const box = el.getBoundingClientRect(), w = li.offsetWidth, h = li.offsetHeight;
       wasHeld.current = true; wiggle = wiggleWithSpeed(); navigator.vibrate?.(15);
@@ -122,7 +124,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
       if (!h) return;
       const other = latest.current.ids[h.to];
       // Let go: it settles from the hand into its space.
-      const from = ghost.current?.firstElementChild?.getBoundingClientRect(), li = Array.from(el.children).find((x) => (x as HTMLElement).dataset.photo === h.id) as HTMLElement | undefined;
+      const from = ghost.current?.firstElementChild?.getBoundingClientRect(), li = spacesOf(el).find((x) => x.dataset.photo === h.id);
       if (e.type === 'pointerup' && from && li) { const at = li.getBoundingClientRect(); reshape(li.firstElementChild, [from.left - at.left, from.top - at.top, from.width, from.height], [li.offsetWidth, li.offsetHeight], true); }
       if (e.type === 'pointerup' && other && other !== h.id) latest.current.moving?.onSwap(h.id, other);
       setDrag(null);
@@ -145,10 +147,11 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
     if (ids[to]) { e.preventDefault(); moving.onSwap(ids[i], ids[to]); }
   };
   const lifted = drag && shots.find((s) => s.id === drag.id), liftedUrl = lifted && link(lifted.photo);
-  return <><ul ref={list} aria-label={label} className={`relative grid auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-flow-dense grid-cols-3 gap-1 ${moving ? 'select-none' : ''}`}>{shown.map((p, i) => {
-    const { w, h } = sizes[i], url = link(p.photo), video = isVideo(p.photo), what = video ? 'video' : 'photo';
+  return <><ul ref={list} aria-label={label} className={`relative grid auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-flow-dense grid-cols-3 gap-1 ${moving ? 'select-none' : ''}`}>{[...shown.slice(0, leadAt < 0 ? undefined : leadAt), ...(lead ? [null] : []), ...(leadAt < 0 ? [] : shown.slice(leadAt))].map((p) => {
+    if (!p) return <li key="lead" className={`min-w-0 ${WIDE[every[leadAt].w]} ${HIGH[every[leadAt].h]}`}>{lead}</li>;
+    const i = shown.indexOf(p), { w, h } = sizes[i], url = link(p.photo), video = isVideo(p.photo), what = video ? 'video' : 'photo';
     // Room for the words only on a wide one.
-    const quote = w > 1 && p.said;
+    const quote = !adders && w > 1 && p.said;
     return <li key={p.id} data-photo={p.id} className={`min-w-0 ${WIDE[w]} ${HIGH[h]}`}>
       <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
         style={drag ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
@@ -159,6 +162,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop }: { sh
         {quote ? <span aria-hidden className="absolute inset-x-2 bottom-2 flex items-end gap-1.5"><Face name={p.said_by!} className="size-7 border border-card text-xs" />
             <span className="line-clamp-2 min-w-0 rounded-lg rounded-bl-sm bg-card px-2.5 py-1.5 text-small leading-tight text-foreground shadow-1">{p.said}</span></span>
           : p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}
+        {adders && <Face name={p.is_own ? 'You' : p.by_name} className="absolute bottom-1.5 right-1.5 size-6 border-2 border-card text-xs" />}
       </button></li>;
   })}</ul>
     {drag && lifted && createPortal(<div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[70]" style={held.current ? { transform: `translate(${held.current.x}px, ${held.current.y}px)` } : undefined}>

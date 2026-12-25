@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import type { MemoryStop } from '../lib/supabase';
 import { usePickedPhotos, type Picked } from '../lib/pickedPhotos';
 import { PHOTOS_AT_ONCE } from '../lib/postPhotos';
-import { PlaceChoice } from './AlbumPhotoPage';
+import { PlaceChoice } from './PlaceChoice';
 import { FullPage } from './FullPage';
 import { PickedPhotos } from './PickedPhotos';
 

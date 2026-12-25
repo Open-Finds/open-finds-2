@@ -1631,10 +1631,13 @@ export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await me
 export const changeMemoryPlace = async (id: string, place: MemoryPlace) => (await memoryCall('change_memory_place', { p_place_id: id, p_place: placeCopy(place) })) as string;
 /** Whoever made the album: these photos, in this order. */
 export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
-/** The album's places from best to last; null when it isn't ranked. */
-export const fetchAlbumRanking = async (postId: string) => (await memoryCall('album_ranking', { p_post_id: postId }) ?? null) as { id: string; tier: 'S' | 'A' | 'B' | 'C' | 'D' }[] | null;
-/** Whoever made the album. Without a list, the one it had stays. */
-export const setAlbumRanking = (postId: string, on: boolean, list: { id: string; tier: string }[] | null = null) => memoryCall('set_album_ranking', { p_post_id: postId, p_on: on, p_list: list });
+/** Which lists a ranked album shows, and everyone's own; null when it isn't ranked. */
+export type AlbumRankings = { tiers: boolean; numbers: boolean; lists: { id: string; list: { id: string; tier: 'S' | 'A' | 'B' | 'C' | 'D' }[] }[] };
+export const fetchAlbumRankings = async (postId: string) => (await memoryCall('album_rankings', { p_post_id: postId }) ?? null) as AlbumRankings | null;
+/** Mine only, best first. Anyone in the album. */
+export const saveAlbumRanks = (postId: string, list: { id: string; tier: string }[]) => memoryCall('save_album_ranks', { p_post_id: postId, p_list: list });
+/** Whoever made the album: S A B C D, 1 2 3, both, or neither. Everyone's list is kept while they are off. */
+export const setAlbumLists = (postId: string, tiers: boolean, numbers: boolean) => memoryCall('set_album_lists', { p_post_id: postId, p_tiers: tiers, p_numbers: numbers });
 export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
 export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
 /** A plan that ended in the last week and has no album yet: its places, and my friends who came. */
