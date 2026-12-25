@@ -7,6 +7,7 @@ import {
 import { everyoneIn, memoryPlacePhoto, nameList } from '../lib/friendActivity';
 import { facesOf, shortDay, shotsOf, type Shot } from '../lib/albums';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
+import { readCached, writeCached } from '../lib/cache';
 import { useVideosAhead, useVideoStills } from '../lib/videoStill';
 import { useNameShops } from '../lib/nameShops';
 import type { Picked } from '../lib/pickedPhotos';
@@ -16,6 +17,7 @@ import { usePostPhotos } from '../lib/usePostPhotos';
 import { useUndoNote } from '../lib/undoNote';
 import { AlbumCollage } from './AlbumCollage';
 import { AlbumCommentsPage } from './AlbumCommentsPage';
+import { AlbumPodium } from './AlbumPodium';
 import { AlbumPhotosPage } from './AlbumPhotosPage';
 import { AlbumPlaces, ToName } from './AlbumPlaces';
 import { AlbumTagPage } from './AlbumTagPage';
@@ -72,6 +74,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const [naming, setNaming] = useState<string[] | null>(null);
   /** Best shop first; null when this album isn't ranked. */
   const [ranking, setRanking] = useState<Ranked[] | null>(null);
+  const [rankRead, setRankRead] = useState(false);
   const [rankError, setRankError] = useState('');
   const [ask, setAsk] = useState<'delete' | 'leave' | null>(null);
   const [draft, setDraft] = useState({ title: '', body: '', shared: false, people: [] as string[] });
@@ -105,7 +108,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   };
   const saveOrder = async (ids: string[]) => { const ok = await change('order', () => setAlbumOrder(item.item_id, ids)); if (ok) setStatus('Saved.'); else setError(''); return ok; };
 
-  useEffect(() => { let live = true; fetchAlbumRanking(item.item_id).then((list) => { if (live) { setRanking(list); savedRank.current = list; } }, () => {}); return () => { live = false; }; }, [item.item_id]);
+  useEffect(() => { let live = true; fetchAlbumRanking(item.item_id).then((list) => { if (live) { setRanking(list); savedRank.current = list; setRankRead(true); } }, () => {}); return () => { live = false; }; }, [item.item_id]);
   const savedRank = useRef<Ranked[] | null>(null), nextRank = useRef<Ranked[] | null>(null), saving = useRef(false);
   /** Shown at once. Quick taps are saved one after the other, and only the newest matters. */
   const rank = async (list: Ranked[]) => {
@@ -158,11 +161,21 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   useVideosAhead(videos);
   const pictureOf = (p: Shot) => isVideo(p.photo) ? stillOf(p.photo) : link(p.photo);
   const from = (id: string) => shots.filter((p) => placeOf(p) === id);
-  const shopPhoto = (id: string) => { const here = from(id), shot = here.find((p) => !isVideo(p.photo)) ?? here[0]; return (shot && pictureOf(shot)) ?? stops.find((s) => s.id === id)?.photo_url ?? null; };
+  const shopShot = (id: string) => { const here = from(id); return here.find((p) => !isVideo(p.photo)) ?? here[0]; };
+  const shopPhoto = (id: string) => { const shot = shopShot(id); return (shot && pictureOf(shot)) ?? stops.find((s) => s.id === id)?.photo_url ?? null; };
   const ranked = (id: string) => !!rankList?.some((r) => r.id === id);
   // Not known until the photos are.
   const idle = (id: string) => !!known && !from(id).length && !ranked(id);
   const waitingShops = known && rankList ? stops.filter((s) => !ranked(s.id) && from(s.id).length > 0) : [];
+  // The three best, for the top of the page. As they were last time until they are read, so it doesn't change under the eye.
+  const topKey = `album-top:${item.item_id}`, [topWas] = useState(() => readCached<{ id: string; photo: string | null }[]>(topKey) ?? []);
+  const topNow = known && rankRead ? JSON.stringify((rankList ?? []).slice(0, 3).map((r) => ({ id: r.id, photo: shopShot(r.id)?.photo ?? null }))) : null;
+  useEffect(() => { if (topNow) writeCached(topKey, JSON.parse(topNow)); }, [topKey, topNow]);
+  const best = (topNow ? JSON.parse(topNow) as typeof topWas : topWas).flatMap(({ id, photo }) => {
+    const stop = stops.find((s) => s.id === id), shot = shots.find((p) => p.photo === photo);
+    return stop ? [{ id, name: stop.name, shot, picture: (shot && pictureOf(shot)) ?? stop.photo_url }] : [];
+  });
+  const openBest = (id: string) => { const shot = best.find((b) => b.id === id)?.shot, here = from(id).map((p) => p.id); if (shot) setViewing({ id: shot.id, among: here.length ? here : [shot.id] }); else show('ranking'); };
   const said = [...shots].reverse().find((p) => p.said), comments = shots.reduce((n, p) => n + p.comments, 0) + (item.comment_count ?? 0);
   const startNaming = () => { setError(''); setStatus(''); setNaming(nameless.map((p) => p.id)); };
   const toName = { count: nameless.length, picture: nameless.map(pictureOf).find(Boolean) ?? null };
@@ -218,7 +231,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
 
   return <FullPage title={item.title!} onBack={onBack}
     cover={(title) => <>
-      {photos.length ? <AlbumCollage shots={shots} link={link} onOpen={(id) => setViewing({ id, among: shots.map((p) => p.id) })} onAll={() => show('photos')} />
+      {best.length ? <AlbumPodium shops={best} onOpen={openBest} />
+        : photos.length ? <AlbumCollage shots={shots} link={link} onOpen={(id) => setViewing({ id, among: shots.map((p) => p.id) })} onAll={() => show('photos')} />
         : cover ? <div className="aspect-[13/10] max-h-[40dvh] w-full overflow-hidden bg-muted"><img src={cover} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /></div>
         : <div className="h-[calc(env(safe-area-inset-top,0px)+72px)]" />}
       <div className="px-4 pt-4 sm:px-6"><div className="flex items-start gap-3"><div className="min-w-0 flex-1">{title}</div>

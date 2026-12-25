@@ -298,6 +298,19 @@ it('a shop with only a video shows a still of it in the ranking (founder, 25 Dec
   expect(within(rank).getByRole('button', { name: 'Rank Ramen Lane' }).querySelector('img')).toHaveAttribute('src', 'data:image/jpeg;base64,STILL');
 });
 
+it('a ranked album shows its three best shops at the top, not every photo (founder, 25 Dec)', async () => {
+  use(album({ is_own: true, is_member: false, user_id: 'me', stops: [stop('s1', 'Ramen Lane'), stop('s2', 'The Back Room'), stop('s3', 'Tide Pool'), stop('s4', 'Matcha Kobo')] }));
+  api.fetchAlbumRanking.mockResolvedValue([{ id: 's2', tier: 'S' }, { id: 's1', tier: 'S' }, { id: 's4', tier: 'A' }, { id: 's3', tier: 'C' }]);
+  api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1' }), photo('b', { place_id: 's2' })]);
+  open();
+  const page = await openAlbum(), top = await within(page).findByRole('group', { name: 'The best shops' });
+  expect(within(top).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['1st: The Back Room', '2nd: Ramen Lane', '3rd: Matcha Kobo']);
+  expect(within(page).queryByRole('button', { name: /^Open photo/ })).toBeNull();
+  // The winner's own photo, not the album's first. A tap opens it.
+  await userEvent.click(within(top).getByRole('button', { name: '1st: The Back Room' }));
+  expect(await screen.findByAltText(/^Photo of Late night/)).toHaveAttribute('src', 'https://x.example/me/b.jpg');
+});
+
 it('tapping a shop on the ranking opens its photos large, with comments on the one on show (founder, 25 Dec)', async () => {
   use(album({ is_own: true, is_member: false, user_id: 'me' })); api.fetchAlbumRanking.mockResolvedValue([{ id: 's1', tier: 'S' }, { id: 's2', tier: 'B' }]);
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1' }), photo('b', { place_id: 's1' })]);

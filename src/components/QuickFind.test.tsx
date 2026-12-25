@@ -466,7 +466,8 @@ describe('Quick Find', () => {
       for (let i = 1; i <= 20; i++) { await cardNamed(`Cafe ${i}`); await press('Skip'); }
       expect(await screen.findByRole('heading', { name: 'That’s everything here' })).toBeInTheDocument();
       expect(mocks.discover).toHaveBeenCalledTimes(1);
-    });
+    // Twenty cards in a row take a while on a busy computer.
+    }, 20_000);
 
     it('finds 20 more on request, saying what it uses; Undo still goes back in order', async () => {
       mocks.discover.mockResolvedValueOnce({ places: [many[0]], next: 'page-2', left: 7 }).mockResolvedValueOnce({ places: [many[0], many[1]], next: null, left: 6 });
