@@ -31,6 +31,14 @@ const ranks = (lists: Record<string, string>, tiers = true, numbers = true) => (
 const rank = (tier: string, id: string) => ({ id, tier });
 const own = { is_own: true, is_member: false, user_id: 'me', display_name: 'Robin' };
 const tab = (page: HTMLElement, name: RegExp) => userEvent.click(within(page).getByRole('radio', { name }));
+/** Taps a widget on the album's page, and gives what it opens. */
+const tapFor = async (page: HTMLElement, button: RegExp, opens: string) => { await userEvent.click(await within(page).findByRole('button', { name: button })); return screen.findByRole('dialog', { name: opens }); };
+const ranking = (page: HTMLElement) => tapFor(page, /^(See the whole ranking|Ranking\.)/, 'Ranking');
+const places = (page: HTMLElement) => tapFor(page, /^Places/, 'Places');
+const every = (page: HTMLElement) => tapFor(page, /^All photos/, 'All photos');
+const shut = async (win: HTMLElement) => { await userEvent.click(within(win).getByRole('button', { name: 'Close' })); await waitFor(() => expect(win).not.toBeInTheDocument()); };
+/** What the ranking widget shows, without opening it. */
+const best = (page: HTMLElement) => within(page).getByRole('button', { name: /^See the whole ranking/ }).getAttribute('aria-label')!.replace('See the whole ranking. ', '').split(', ');
 const shop = (page: HTMLElement, name: string | RegExp) => within(within(page).getByRole('region', { name: 'The ranking' })).getByRole('button', { name });
 const many = (ids: string[], over: Partial<FriendActivity> = {}) => album({ photos: ids.map((id) => `me/${id}.jpg`), album: ids.map((id) => ({ id, photo: `me/${id}.jpg`, by: 'You', can_remove: true })), ...over });
 const matcha = { id: 'v1', name: 'Matcha Kobo', address: '5 Ash St, Sydney NSW 2000', type: 'food', lat: null, lon: null, tags: [], photo_url: null, visited: true };
@@ -59,56 +67,57 @@ it('shows albums newest first, without the feed’s buttons, and friends’ own 
   expect(screen.queryByRole('button', { name: 'Free days' })).toBeNull();
 });
 
-it('one page: cover, name, comments, then Places and All photos (founder, 25 Dec)', async () => {
-  use(many(['a', 'b', 'c', 'd', 'e', 'f', 'g'], { comment_count: 2 }));
+it('an album is one screen of photos and widgets, and each opens (founder, 26 Dec)', async () => {
+  use(many(['a', 'b', 'c', 'd', 'e', 'f', 'g'], { comment_count: 2, body: 'Only after ten.' }));
   api.fetchAlbumPhotos.mockResolvedValue(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => photo(id, { is_own: true, by_name: 'Robin', user_id: 'me', photo: `me/${id}.jpg`, can_remove: true, ...(id === 'a' ? { place_id: 's1', comments: 1, said_by: 'Mia Chen', said: 'That broth' } : {}) })));
   const onPlan = open(), page = await openAlbum();
-  expect(within(within(page).getByRole('group', { name: 'Cover' })).getAllByRole('button')).toHaveLength(3);
-  expect(await within(page).findByRole('button', { name: /^Ramen Lane.*1 photo, 1 comment/ })).toBeInTheDocument();
-  await userEvent.click(await within(page).findByRole('button', { name: 'Comments, 3' }));
+  // No ranking: a big photo, then three more.
+  expect(within(page).getAllByRole('button', { name: /^Open cover photo/ })).toHaveLength(4); expect(within(page).queryByRole('region', { name: 'Ranking' })).toBeNull();
+  const said = await within(page).findByRole('button', { name: 'Comments, 3' }); expect(said).toHaveTextContent('Mia That broth');
+  await userEvent.click(said);
   const talk = await screen.findByRole('dialog', { name: 'Comments' });
+  // Straight to its comments.
   await userEvent.click(within(talk).getByRole('button', { name: /That broth/ }));
-  expect(await screen.findByRole('dialog', { name: 'Ramen Lane' })).toBeInTheDocument();
-  await userEvent.click(within(screen.getByRole('dialog', { name: 'Ramen Lane' })).getByRole('button', { name: 'Close' }));
-  await userEvent.click(within(talk).getByRole('button', { name: 'Close' }));
-  await tab(page, /^All photos 7/);
-  const every = within(page).getByRole('list', { name: 'Photos' });
-  expect(within(every).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(7); expect(within(every).getAllByRole('button', { name: /no shop$/ })).toHaveLength(6);
-  expect(within(every).getByLabelText('Add photos and videos to this memory')).toBeInTheDocument();
-  await tab(page, /^Places 2/);
-  await userEvent.click(within(page).getByRole('button', { name: /^Go again/ }));
+  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' }); expect(within(win).getByRole('region', { name: 'Comments on this photo' })).toBeInTheDocument();
+  await shut(win); await shut(talk);
+  const about = await tapFor(page, /^About this album/, 'Late night Newtown'); expect(about).toHaveTextContent('Only after ten.'); await shut(about);
+  const all = await every(page), list = within(all).getByRole('list', { name: 'Photos' });
+  expect(within(list).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(7); expect(within(list).getAllByRole('button', { name: /no shop$/ })).toHaveLength(6);
+  expect(within(list).getByLabelText('Add photos and videos to this memory')).toBeInTheDocument();
+  await userEvent.click(within(all).getByRole('button', { name: 'Back' }));
+  await userEvent.click(within(await places(page)).getByRole('button', { name: /^Go again/ }));
   expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ramen Lane' }), [expect.objectContaining({ name: 'The Back Room' })]);
 });
 
 it('a shop added by accident is removed in one tap, and can be put back (founder, 25 Dec)', async () => {
   use(album(own)); api.fetchAlbumRankings.mockResolvedValue(ranks({}));
   open();
-  const places = await openAlbum();
-  const extra = await within(places).findByRole('region', { name: 'No photos here yet' });
+  const list = await places(await openAlbum());
+  const extra = await within(list).findByRole('region', { name: 'No photos here yet' });
   expect(within(extra).getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
   let done = () => {};
   api.removeMemoryItem.mockImplementationOnce(() => new Promise<void>((ok) => { done = ok; }));
   await userEvent.click(within(extra).getByRole('button', { name: 'Remove The Back Room' }));
   // Gone at once, before it is saved.
-  expect(within(places).queryByText('The Back Room')).toBeNull();
+  expect(within(list).queryByText('The Back Room')).toBeNull();
   expect(api.removeMemoryItem).toHaveBeenCalledWith('s2');
-  await userEvent.click(within(places).getByRole('button', { name: 'Undo' })); expect(api.addMemoryPlace).not.toHaveBeenCalled();
+  await userEvent.click(within(list).getByRole('button', { name: 'Undo' })); expect(api.addMemoryPlace).not.toHaveBeenCalled();
   done();
   await waitFor(() => expect(api.addMemoryPlace).toHaveBeenCalledWith('o1', expect.objectContaining({ name: 'The Back Room' })));
   // One with photos asks first, and one that can't be removed says so.
-  await userEvent.click(within(places).getByRole('button', { name: 'More for Ramen Lane' }));
+  await userEvent.click(within(list).getByRole('button', { name: 'More for Ramen Lane' }));
   api.removeMemoryItem.mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(await screen.findByRole('button', { name: 'Remove from this album' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Remove shop' }));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Remove shop' }));
-  await waitFor(() => expect(within(places).queryByText('Ramen Lane')).toBeNull());
+  await waitFor(() => expect(within(list).queryByText('Ramen Lane')).toBeNull());
 });
 
 it('asks where new photos were taken, and sends when and where with them', async () => {
   photos.uploadPostPhotos.mockResolvedValue(['me/c.jpg']);
   open();
-  const page = await openAlbum(); await tab(page, /^All photos/);
+  const page = await every(await openAlbum());
   await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), [new File(['x'], 'c.jpg', { type: 'image/jpeg' })]);
   expect(api.addMemoryPhotos).not.toHaveBeenCalled();
   const look = await screen.findByRole('dialog', { name: 'Add photos' });
@@ -122,7 +131,7 @@ it('a photo can be cropped or left out before it goes in (founder, 25 Dec)', asy
   photos.uploadPostPhotos.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(['me/c.jpg']);
   const small = new Blob(['cropped']); photos.smallerPhoto.mockResolvedValue(small);
   open();
-  const page = await openAlbum(); await tab(page, /^All photos/);
+  const page = await every(await openAlbum());
   await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), ['c.jpg', 'd.jpg'].map((n) => new File(['x'], n, { type: 'image/jpeg' })));
   const look = await screen.findByRole('dialog', { name: 'Add photos' });
   await userEvent.click(await within(look).findByRole('button', { name: 'Remove photo 2' }));
@@ -146,6 +155,8 @@ it('loves a photo, takes it back when it can’t be saved, and moves mine to its
   open();
   const page = await openAlbum();
   await userEvent.click(await within(page).findByRole('button', { name: /added by you/ }));
+  // The words that came with the photo are on it; a tap clears them.
+  expect(await screen.findByText(/^You · Sun 20 Dec, /)).toBeInTheDocument();
   api.setPhotoLiked.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(await screen.findByRole('button', { name: 'Love this photo, 0' }));
   expect(api.setPhotoLiked).toHaveBeenCalledWith('b', true);
@@ -155,7 +166,7 @@ it('loves a photo, takes it back when it can’t be saved, and moves mine to its
   await userEvent.click(screen.getByRole('button', { name: 'Add the shop' }));
   await userEvent.click(within(await screen.findByRole('dialog', { name: 'Which shop is this?' })).getByRole('button', { name: 'Ramen Lane' }));
   expect(api.moveAlbumPhoto).toHaveBeenCalledWith('b', 's1');
-  expect(await screen.findByRole('button', { name: 'Ramen Lane. Change the shop' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Ramen Lane, about this shop' })).toBeInTheDocument();
   share.sharePhoto.mockResolvedValue('saved');
   await userEvent.click(screen.getByRole('button', { name: 'More for this photo' })); await userEvent.click(await screen.findByRole('button', { name: 'Share this photo' }));
   expect(await screen.findByText('Saved to your downloads.')).toBeInTheDocument();
@@ -196,7 +207,7 @@ it('whoever made the album holds a photo, and drags it to the big space (founder
   const spies = [vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return 100 * nth(this); }),
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100), vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)];
   open();
-  const page = await openAlbum(); await tab(page, /^All photos/);
+  const page = await every(await openAlbum());
   const second = await within(page).findByRole('button', { name: /^Open photo 2 of 2/ });
   fireEvent.pointerDown(second, { button: 0, clientX: 150, clientY: 50, pointerType: 'touch' });
   // Held long enough: they come loose, and letting go does not open the photo.
@@ -223,7 +234,7 @@ it('ranks one at a time: a letter, then which was better (founder, 25 Dec)', asy
   use(many(['a', 'b', 'c'], { ...own, stops: shops, people: [] })); api.fetchAlbumRankings.mockResolvedValue(ranks({}));
   api.fetchAlbumPhotos.mockResolvedValue(['a', 'b', 'c'].map((id, i) => photo(id, { is_own: true, can_remove: true, place_id: shops[i].id })));
   open();
-  const page = await openAlbum(), bar = await within(page).findByRole('group', { name: "You haven't ranked these yet" });
+  const page = await ranking(await openAlbum()), bar = await within(page).findByRole('group', { name: "You haven't ranked these yet" });
   // A shop nobody took a photo at stays out of it. On my own there are no names to choose from.
   expect(within(bar).getAllByRole('button', { name: /^Rank (?!now)/ })).toHaveLength(3); expect(within(page).queryByRole('group', { name: 'Whose ranking' })).toBeNull();
   await userEvent.click(within(bar).getByRole('button', { name: 'Rank now' }));
@@ -233,16 +244,15 @@ it('ranks one at a time: a letter, then which was better (founder, 25 Dec)', asy
   await userEvent.click(await screen.findByRole('button', { name: 'Put Matcha Kobo in S' }));
   await waitFor(() => expect(api.saveAlbumRanks).toHaveBeenLastCalledWith('o1', [rank('S', 's3'), rank('A', 's2'), rank('A', 's1')]));
   expect(within(page).queryByRole('button', { name: 'Rank now' })).toBeNull();
-  // The window moves one too; one that isn't saved goes back.
-  await tab(page, /^1 2 3$/);
-  await userEvent.click(shop(page, 'Ramen Lane, number 3'));
-  await userEvent.click(await screen.findByRole('button', { name: 'Move up one' }));
-  // It stays open, so a comment half written is not lost.
-  expect(await screen.findByText('Your number 2 of 3')).toBeInTheDocument();
+  // Off my ranking, from its photo; not saved, it goes back.
   api.saveAlbumRanks.mockRejectedValueOnce(new Error('offline'));
-  await userEvent.click(screen.getByRole('button', { name: 'Move down one' }));
-  expect(await within(screen.getByRole('dialog', { name: 'Ramen Lane' })).findByRole('alert')).toBeInTheDocument(); expect(screen.getByText('Your number 2 of 3')).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'More for this photo' })); await userEvent.click(await screen.findByRole('button', { name: 'Take off my ranking' }));
+  await userEvent.click(shop(page, 'Ramen Lane, in A'));
+  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' }), takeOff = async () => { await userEvent.click(within(win).getByRole('button', { name: 'More for this photo' })); await userEvent.click(within(win).getByRole('button', { name: 'Take off my ranking' })); };
+  await takeOff();
+  expect(await within(win).findByRole('alert')).toBeInTheDocument(); expect(within(win).getByRole('list', { name: 'Ranking' })).toHaveTextContent('You: A');
+  // The letter is only shown there: it is changed in the ranking (founder, 26 Dec).
+  expect(within(win).queryByRole('button', { name: /^Put / })).toBeNull();
+  await takeOff();
   await waitFor(() => expect(api.saveAlbumRanks).toHaveBeenLastCalledWith('o1', [rank('S', 's3'), rank('A', 's2')]));
 });
 
@@ -250,7 +260,7 @@ it('a list with only numbers asks which was better, and never for a letter (foun
   use(many(['a', 'b', 'c'], { ...own, stops: [stop('s1', 'Ramen Lane'), stop('s2', 'The Back Room'), stop('s3', 'Matcha Kobo')], people: [] })); api.fetchAlbumRankings.mockResolvedValue(ranks({}, false));
   api.fetchAlbumPhotos.mockResolvedValue(['a', 'b', 'c'].map((id, i) => photo(id, { is_own: true, can_remove: true, place_id: `s${i + 1}` })));
   open();
-  const page = await openAlbum();
+  const page = await ranking(await openAlbum());
   await userEvent.click(await within(page).findByRole('button', { name: 'Rank now' }));
   for (const better of ['The Back Room', 'Ramen Lane']) await userEvent.click(within(await screen.findByRole('dialog', { name: 'Which was better?' })).getByRole('button', { name: better }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Which was better?' })).toBeNull());
@@ -263,33 +273,33 @@ it('everyone has their own ranking on the same list, side by side (founder, 25 D
   api.fetchAlbumRankings.mockResolvedValue(ranks({ mia: 'S s1, B s2', me: 'S s2, A s1', gone: 'S s3' }));
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1' }), photo('b', { place_id: 's2' })]);
   open();
-  const page = await openAlbum(), cover = await within(page).findByRole('group', { name: 'The best shops' }), covers = () => within(cover.isConnected ? cover : within(page).getByRole('group', { name: 'The best shops' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-  // Letters: each shop once in a row, with everyone who put it there. No numbers on the cover.
-  expect(covers()).toEqual(['In S for you: The Back Room', 'In S for Mia Chen: Ramen Lane']);
+  const home = await openAlbum(); await within(home).findByRole('button', { name: /^See the whole/ });
+  // Letters: each shop once in a row, with everyone who put it there. The widget says the same as the window.
+  expect(best(home)).toEqual(['In S for you: The Back Room', 'In S for Mia Chen: Ramen Lane', 'In A for you: Ramen Lane', 'In B for Mia Chen: The Back Room']);
+  await tab(home, /^1 2 3$/); expect(best(home)).toEqual(['1st for you: The Back Room', '1st for Mia Chen: Ramen Lane']); await tab(home, /^S A B/);
+  const page = await ranking(home);
   expect(shop(page, 'Ramen Lane, in S for Mia Chen')).toBeInTheDocument(); expect(shop(page, 'Ramen Lane, in A for you')).toBeInTheDocument();
   await tab(page, /^1 2 3$/);
-  expect(covers()).toEqual(['1st for you: The Back Room', '1st for Mia Chen: Ramen Lane']);
   const rows = within(within(page).getByRole('list', { name: "Everyone's ranking" })).getAllByRole('listitem');
   // Me first, whoever hasn't ranked anything last.
   expect(within(rows[0]).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['You, number 1: The Back Room', 'Mia Chen, number 1: Ramen Lane']); expect(within(rows[0]).getByText('Not yet')).toBeInTheDocument();
   // One person's list. Theirs is not mine to move.
   await userEvent.click(within(page).getByRole('button', { name: 'Mia Chen' }));
-  expect(covers()).toEqual(['1st: Ramen Lane', '2nd: The Back Room']);
+  expect(within(within(page).getByRole('list', { name: 'Ranking' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Ramen Lane, number 1', 'The Back Room, number 2']);
   expect(page.querySelector('[data-shop]')).toBeNull(); expect(within(page).queryByText(/^Hold/)).toBeNull();
   await userEvent.click(within(page).getByRole('button', { name: 'Ari Lee' })); expect(within(page).getByText("Ari hasn't ranked anything yet.")).toBeInTheDocument();
-  // In the window: where everyone has it, and my own to change.
+  // On its photo: where everyone who ranked it has it.
   await userEvent.click(within(page).getByRole('button', { name: 'Everyone' })); await userEvent.click(shop(page, 'Mia Chen, number 1: Ramen Lane'));
   const win = await screen.findByRole('dialog', { name: 'Ramen Lane' });
-  expect(within(within(win).getByRole('region', { name: 'Ranking' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['2ndYou', '1stMia', '?Ari, not ranked yet']);
-  await userEvent.click(within(win).getByRole('button', { name: 'Move up one' }));
-  expect(api.saveAlbumRanks).toHaveBeenLastCalledWith('o1', [rank('S', 's1'), rank('S', 's2')]);
+  expect(within(within(win).getByRole('list', { name: 'Ranking' })).getAllByRole('listitem').map((li) => li.querySelector('.sr-only')?.textContent)).toEqual(['You: 2nd', 'Mia Chen: 1st']);
 });
 
 it('a long list stops at five until all of it is asked for, and a swipe changes the list', async () => {
+  vi.stubGlobal('innerHeight', 900);
   const shops = Array.from({ length: 7 }, (_, i) => stop(`s${i + 1}`, `Shop ${i + 1}`));
   use(album({ stops: shops })); api.fetchAlbumRankings.mockResolvedValue(ranks({ mia: shops.map((s) => `A ${s.id}`).join(', ') }));
   open();
-  const page = await openAlbum(), row = await within(page).findByRole('list', { name: 'Ranking' });
+  const page = await ranking(await openAlbum()), row = await within(page).findByRole('list', { name: 'Ranking' });
   fireEvent.touchStart(row, { touches: [{ clientX: 250, clientY: 100 }] }); fireEvent.touchEnd(row, { changedTouches: [{ clientX: 240, clientY: 300 }] });
   expect(within(page).getByRole('radio', { name: 'S A B C D' })).toBeChecked();
   fireEvent.touchStart(row, { touches: [{ clientX: 250, clientY: 100 }] }); fireEvent.touchEnd(row, { changedTouches: [{ clientX: 90, clientY: 110 }] });
@@ -303,7 +313,7 @@ it('the three dots turn either list on or off, and ask before deleting (founder,
   open();
   const page = await openAlbum();
   // Only one list: nothing to swipe to.
-  expect(await within(page).findByRole('region', { name: 'The ranking' })).toBeInTheDocument(); expect(within(page).queryByRole('radio', { name: '1 2 3' })).toBeNull();
+  expect(await within(page).findByRole('region', { name: 'Ranking' })).toBeInTheDocument(); expect(within(page).queryByRole('radio', { name: '1 2 3' })).toBeNull();
   await userEvent.click(within(page).getByRole('button', { name: 'Album options' }));
   let box = await screen.findByRole('dialog', { name: 'Album options' });
   await userEvent.click(within(box).getByRole('button', { name: 'Number list' }));
@@ -316,9 +326,9 @@ it('the three dots turn either list on or off, and ask before deleting (founder,
   expect(await within(page).findByRole('radio', { name: '1 2 3' })).toBeInTheDocument();
   // Both off, and closed with the cross: kept too.
   await userEvent.click(within(page).getByRole('button', { name: 'Album options' })); box = await screen.findByRole('dialog', { name: 'Album options' });
-  for (const name of ['Number list', 'S tier list']) await userEvent.click(within(box).getByRole('button', { name }));
+  for (const name of ['Number list', 'Tier list']) await userEvent.click(within(box).getByRole('button', { name }));
   api.fetchAlbumRankings.mockResolvedValue(null); await userEvent.click(within(box).getByRole('button', { name: 'Close' }));
-  await waitFor(() => expect(within(page).queryByRole('region', { name: 'The ranking' })).toBeNull()); expect(api.setAlbumLists).toHaveBeenLastCalledWith('o1', false, false);
+  await waitFor(() => expect(within(page).queryByRole('region', { name: 'Ranking' })).toBeNull()); expect(api.setAlbumLists).toHaveBeenLastCalledWith('o1', false, false);
   await userEvent.click(within(page).getByRole('button', { name: 'Album options' })); await userEvent.click(await screen.findByRole('button', { name: 'Delete album' }));
   expect(await screen.findByText('Delete this album for everyone?')).toBeInTheDocument(); expect(api.deleteFriendPost).not.toHaveBeenCalled();
 });
@@ -336,7 +346,7 @@ it('anyone in the album holds their own shop and drags it where it goes (founder
     return box(0, 0, 300, 600);
   });
   open();
-  const page = await openAlbum(), board = await within(page).findByRole('region', { name: 'The ranking' });
+  const page = await ranking(await openAlbum()), board = await within(page).findByRole('region', { name: 'The ranking' });
   const drag = async (name: string, x: number, y: number) => {
     const shop = await within(board).findByRole('button', { name });
     fireEvent.pointerDown(shop, { button: 0, clientX: 10, clientY: 10, pointerType: 'touch' });
@@ -368,41 +378,43 @@ it('a shop with only a video shows a still of it in the ranking (founder, 25 Dec
   use(album({ ...own, people: [], photos: ['me/v.mp4'], album: [{ id: 'v', photo: 'me/v.mp4', by: 'You', can_remove: true }] }));
   api.fetchAlbumPhotos.mockResolvedValue([photo('v', { photo: 'me/v.mp4', place_id: 's1' })]); api.fetchAlbumRankings.mockResolvedValue(ranks({ me: 'S s1' }));
   open();
-  const page = await openAlbum(); await within(page).findByRole('region', { name: 'The ranking' });
+  const page = await ranking(await openAlbum());
   expect(shop(page, 'Ramen Lane, in S').querySelector('img')).toHaveAttribute('src', 'data:image/jpeg;base64,STILL');
 });
 
-it('a ranked album shows its three best shops at the top: letters, or 1st to 3rd (founder, 25 Dec)', async () => {
+it('the ranking widget shows the first three letters with a shop, or the best three (founder, 26 Dec)', async () => {
   use(album({ ...own, people: [], stops: [stop('s1', 'Ramen Lane'), stop('s2', 'The Back Room'), stop('s3', 'Tide Pool'), stop('s4', 'Matcha Kobo')] }));
   api.fetchAlbumRankings.mockResolvedValue(ranks({ me: 'S s2, S s1, A s4, C s3' }));
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1' }), photo('b', { place_id: 's2' })]);
   open();
-  const page = await openAlbum(), top = await within(page).findByRole('group', { name: 'The best shops' }), names = () => within(top).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-  expect(names()).toEqual(['In S: The Back Room', 'In S: Ramen Lane', 'In A: Matcha Kobo']);
-  await tab(page, /^1 2 3$/); expect(names()).toEqual(['1st: The Back Room', '2nd: Ramen Lane', '3rd: Matcha Kobo']);
-  // The winner's own photo, not the album's first. A tap opens it.
-  await userEvent.click(within(top).getByRole('button', { name: '1st: The Back Room' }));
-  expect(await screen.findByAltText(/^Photo of Late night/)).toHaveAttribute('src', 'https://x.example/me/b.jpg');
+  const page = await openAlbum(), widget = await within(page).findByRole('button', { name: /^See the whole/ });
+  expect(best(page)).toEqual(['In S: The Back Room', 'In S: Ramen Lane', 'In A: Matcha Kobo', 'In C: Tide Pool']);
+  await tab(page, /^1 2 3$/); expect(best(page)).toEqual(['1st: The Back Room', '2nd: Ramen Lane', '3rd: Matcha Kobo']);
+  // The winner's own photo, not the album's first.
+  expect(widget.querySelector('img')).toHaveAttribute('src', 'https://x.example/me/b.jpg');
 });
 
 it('tapping a shop on the ranking opens its photos large, with comments on the one on show (founder, 25 Dec)', async () => {
   use(album({ ...own, people: [] })); api.fetchAlbumRankings.mockResolvedValue(ranks({ me: 'S s1, B s2' }));
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1' }), photo('b', { place_id: 's1' })]);
   open();
-  const page = await openAlbum(); await within(page).findByRole('region', { name: 'The ranking' });
+  const page = await ranking(await openAlbum());
   await userEvent.click(shop(page, 'Ramen Lane, in S'));
   const win = await screen.findByRole('dialog', { name: 'Ramen Lane' });
   expect(within(win).getByAltText('Photo 1 of 2 of Late night Newtown')).toHaveAttribute('src', 'https://x.example/mia/a.jpg');
+  // Comments unfold under the photo when asked for.
+  expect(within(win).queryByRole('textbox')).toBeNull(); await userEvent.click(within(win).getByRole('button', { name: 'Comments, 0' }));
   await userEvent.type(within(win).getByRole('textbox', { name: 'Add a comment' }), 'Go early'); await userEvent.click(within(win).getByRole('button', { name: 'Send' }));
   expect(api.addPostComment).toHaveBeenCalledWith('o1', 'Go early', 'a');
   // The next photo has its own comments.
   fireEvent.keyDown(within(win).getByRole('region', { name: /^Photos and videos/ }), { key: 'ArrowRight' });
   await waitFor(() => expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'b'));
-  // A new letter shows at once, and one that isn't saved says so here.
-  api.saveAlbumRanks.mockRejectedValueOnce(new Error('offline'));
-  await userEvent.click(within(win).getByRole('button', { name: 'Put Ramen Lane in A' }));
-  expect(await within(win).findByRole('alert')).toBeInTheDocument();
-  await userEvent.click(within(win).getByRole('button', { name: 'Close' }));
+  // The phone's Back closes them first, then the window.
+  await userEvent.keyboard('{Escape}'); expect(within(win).queryByRole('textbox')).toBeNull(); expect(win).toBeInTheDocument();
+  // A tap on the photo takes everything off it, and shows all of it.
+  const img = within(win).getByAltText('Photo 2 of 2 of Late night Newtown'); expect(img).toHaveClass('object-cover');
+  await userEvent.click(img); expect(img).toHaveClass('object-contain');
+  await shut(win);
   // Ranked, though its photos are gone.
   await userEvent.click(shop(page, 'The Back Room, in B'));
   expect(await screen.findByText(/No photo in this album is from here yet/)).toBeInTheDocument();
@@ -412,7 +424,7 @@ it('a shop on the ranking that was the wrong one is changed there (founder, 25 D
   use(album({ ...own, stops: [stop('s1', 'Wrong Cafe')] })); api.fetchAlbumRankings.mockResolvedValue(ranks({ me: 'S s1' }));
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1' })]); api.fetchSavedVenues.mockResolvedValue([matcha]);
   open();
-  const page = await openAlbum(); await within(page).findByRole('region', { name: 'The ranking' });
+  const page = await ranking(await openAlbum());
   await userEvent.click(shop(page, /^Wrong Cafe/));
   await userEvent.click(await screen.findByRole('button', { name: 'More for this photo' })); await userEvent.click(await screen.findByRole('button', { name: 'Wrong shop on all its photos' }));
   api.changeMemoryPlace.mockRejectedValueOnce(new Error('offline'));
@@ -430,6 +442,7 @@ it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () 
   const page = await openAlbum();
   await userEvent.click(await within(page).findByRole('button', { name: /^Open cover photo 2, added by you/ }));
   // Three dots, not a row of icons (founder, 25 Dec).
+  await userEvent.click(await screen.findByRole('button', { name: /^Comments, / }));
   await userEvent.click(await screen.findByRole('button', { name: 'More for your comment' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Edit comment' }));
   const box = await screen.findByRole('textbox', { name: 'Edit your comment' });
@@ -447,13 +460,15 @@ it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () 
 it('mates change only their own ranking; a friend outside the album only looks (founder, 25 Dec)', async () => {
   api.fetchAlbumRankings.mockResolvedValue(ranks({ mia: 'S s1' }));
   open();
-  const page = await openAlbum(); await within(page).findByRole('region', { name: 'The ranking' });
-  await userEvent.click(shop(page, 'Ramen Lane, in S for Mia Chen'));
-  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Ramen Lane' })).getByRole('button', { name: 'Put Ramen Lane in B' }));
+  const home = await openAlbum(), page = await ranking(home);
+  // Theirs is not mine to drag; mine is.
+  expect(page.querySelector('[data-tier] [data-shop]')).toBeNull();
+  await userEvent.click(within(page).getByRole('button', { name: 'Rank Ramen Lane' })); await userEvent.click(await screen.findByRole('button', { name: 'Put Ramen Lane in B' }));
   expect(api.saveAlbumRanks).toHaveBeenLastCalledWith('o1', [rank('B', 's1')]);
-  await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-  await tab(page, /^All photos/); expect(within(page).queryByText('Hold a photo to move it.')).toBeNull();
-  await userEvent.click(within(page).getByRole('button', { name: 'Album options' })); const box = await screen.findByRole('dialog', { name: 'Album options' });
+  await waitFor(() => expect(page.querySelectorAll('[data-tier] [data-shop]')).toHaveLength(1));
+  await shut(page);
+  const all = await every(home); expect(within(all).queryByText('Hold a photo to move it.')).toBeNull(); await userEvent.click(within(all).getByRole('button', { name: 'Back' }));
+  await userEvent.click(within(home).getByRole('button', { name: 'Album options' })); const box = await screen.findByRole('dialog', { name: 'Album options' });
   expect(within(box).queryByRole('button', { name: /list|Delete/ })).toBeNull(); expect(within(box).getByRole('button', { name: 'Leave album' })).toBeInTheDocument();
 });
 
@@ -462,9 +477,9 @@ it('a friend outside the album sees the ranking, with nothing to change', async 
   api.fetchMyMemories.mockResolvedValue([]); api.fetchDiscoverFeed.mockResolvedValue([theirs]); api.fetchMemory.mockResolvedValue(theirs);
   api.fetchAlbumPhotos.mockResolvedValue([photo('a', { place_id: 's1', can_remove: false })]); api.fetchAlbumRankings.mockResolvedValue(ranks({ mia: 'S s1' }));
   open();
-  const page = await openAlbum(); await within(page).findByRole('region', { name: 'The ranking' });
+  const page = await ranking(await openAlbum());
   await userEvent.click(shop(page, 'Ramen Lane, in S'));
-  expect(within(await screen.findByRole('dialog', { name: 'Ramen Lane' })).getByRole('region', { name: 'Ranking' })).toHaveTextContent('SMia');
+  expect(within(await screen.findByRole('dialog', { name: 'Ramen Lane' })).getByRole('list', { name: 'Ranking' })).toHaveTextContent('Mia Chen: S');
   for (const name of [/^Put /, /^Move /, /^Rank /, /Change the shop/, 'Album options']) expect(screen.queryByRole('button', { name })).toBeNull();
 });
 
@@ -502,7 +517,7 @@ it('My photos: by day, only loved ones when asked, and on to the album', async (
   expect(screen.queryByRole('region', { name: '20 December' })).toBeNull();
   await userEvent.click(within(screen.getByRole('region', { name: '2 November' })).getByRole('button'));
   await userEvent.click(await screen.findByRole('button', { name: 'Open Late night Newtown' }));
-  expect(await screen.findByRole('dialog', { name: 'Late night Newtown' })).toHaveTextContent('Made by Mia Chen');
+  expect(await screen.findByRole('dialog', { name: 'Late night Newtown' })).toBeInTheDocument();
 });
 
 it('the month with mates can be shared, and still works without the new database parts', async () => {
@@ -580,4 +595,24 @@ it('Album options can take out a mate who is no longer a friend', async () => {
   await userEvent.click(within(await openAlbum()).getByRole('button', { name: 'Album options' })); const box = await screen.findByRole('dialog', { name: 'Album options' });
   await userEvent.click(within(box).getByRole('button', { name: 'Ari Lee' })); await userEvent.click(within(box).getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(api.setMemoryPeople).toHaveBeenCalledWith('o1', ['mia']));
+});
+
+it('a video plays with one tap, and its details come back (founder, 26 Dec)', async () => {
+  use(album({ ...own, people: [], photos: ['me/v.mp4'], album: [{ id: 'v', photo: 'me/v.mp4', by: 'You', can_remove: true }] })); api.fetchAlbumPhotos.mockResolvedValue([photo('v', { photo: 'me/v.mp4', place_id: 's1' })]);
+  open();
+  await userEvent.click(await within(await openAlbum()).findByRole('button', { name: 'Open cover video 1, added by you' }));
+  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' });
+  await userEvent.click(within(win).getByText(/Tap to play/));
+  await userEvent.click(within(win).getByRole('button', { name: 'Details' }));
+  expect(within(win).queryByRole('button', { name: 'Details' })).toBeNull(); expect(within(win).getByText(/Tap to play/)).toBeInTheDocument();
+});
+
+it('the name and note slide up in Album options, and are kept with the rest (founder, 26 Dec)', async () => {
+  use(album(own)); open();
+  await userEvent.click(within(await openAlbum()).getByRole('button', { name: 'Album options' })); const box = await screen.findByRole('dialog', { name: 'Album options' });
+  await userEvent.click(within(box).getByRole('button', { name: /^Change the name and note/ }));
+  const name = within(box).getByRole('textbox', { name: 'Name' }); await userEvent.clear(name); await userEvent.type(name, 'Ramen nights'); await userEvent.click(within(box).getByRole('button', { name: 'Save' }));
+  expect(within(box).queryByRole('textbox')).toBeNull(); expect(api.updateMemory).not.toHaveBeenCalled();
+  await userEvent.click(within(box).getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(api.updateMemory).toHaveBeenCalledWith('o1', { title: 'Ramen nights', body: '', shared: false }));
 });

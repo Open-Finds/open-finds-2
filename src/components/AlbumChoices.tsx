@@ -16,10 +16,9 @@ const pictures = {
   numbers: <span className="grid h-16 grid-rows-3 gap-1">{[1, 2, 3].map((n) => <span key={n} className="grid grid-cols-[1.4rem_1fr] gap-1"><span className="look-heading grid place-items-center text-xs leading-none">{n === 1 ? <Crown size={14} strokeWidth={2.6} className="text-info" /> : n}</span>{line}</span>)}</span>,
 };
 /** A picture of what it looks like, with its name under it. */
-export function KindCard({ kind, on, tick, disabled, onClick, children }: { kind: keyof typeof pictures; on: boolean; /** Each can be on or off, so it shows a tick. */ tick?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} className={`relative rounded-lg border-2 p-2 text-center text-small font-semibold ${on ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
-    <span aria-hidden className="mb-1.5 block overflow-hidden rounded-md">{pictures[kind]}</span>{children}
-    {tick && on && <span aria-hidden className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground"><Check size={15} strokeWidth={3.2} /></span>}</button>;
+export function KindCard({ kind, on, onClick, children }: { kind: keyof typeof pictures; on: boolean; onClick: () => void; children: ReactNode }) {
+  return <button type="button" aria-pressed={on} onClick={onClick} className={`rounded-lg border-2 p-2 text-center text-small font-semibold ${on ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
+    <span aria-hidden className="mb-1.5 block overflow-hidden rounded-md">{pictures[kind]}</span>{children}</button>;
 }
 
 /** Mates as faces: a tap adds or removes one. More opens the whole list. */

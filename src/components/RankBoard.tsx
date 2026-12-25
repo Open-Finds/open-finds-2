@@ -8,21 +8,22 @@ import { wiggleWithSpeed } from '../lib/wiggle';
 import { Face } from './Face';
 import { ShopPicture } from './ShopPicture';
 import { SegmentedControl } from './ui/segmented-control';
+import { VenueLabel } from './VenuePhotoCard';
 
 export type RankView = 'tiers' | 'numbers';
 /** How long a finger holds a shop before it comes loose, so scrolling never starts it. */
 const HOLD = 260;
 /** This close to the top or bottom, a dragged shop scrolls the page. */
 const EDGE = 80;
-/** People side by side that still fit on a phone, and numbers before "See all". */
-const ACROSS = 4, FIRST = 5;
+/** People side by side that still fit on a phone, and numbers before "See all": fewer on a short phone, so the window fits. */
+const ACROSS = 4, firstFew = () => Math.max(3, Math.min(5, Math.floor((window.innerHeight - 500) / 75)));
 type Hand = { id: string; x: number; y: number; fromX: number; fromY: number; mouse: boolean; on: boolean; /** It has been away from the edges, so they scroll now. */ inside?: boolean; el: Element; timer?: number };
 
 /**
  * The ranking on an album's page (founder, 25 Dec 2026): S to D, or 1, 2, 3, with a swipe between them. Everyone has their
  * own on the same list, side by side or one at a time. Only my own shops can be held and dragged.
  */
-export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, stops, waiting = [], photoOf, onChange, onOpen, onQuick, note, onShare, error }: {
+export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, stops, waiting = [], photoOf, onChange, onOpen, onQuick, note, onShare, error, inWindow }: {
   /** Which lists there are. With both, a swipe or the tabs change them. */
   tiers: boolean; numbers: boolean; view: RankView; onView: (view: RankView) => void;
   /** Me first. */
@@ -37,6 +38,8 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
   /** A picture of one list to share. */
   onShare?: (list: Ranked[]) => Promise<void>;
   error?: string;
+  /** In a window that has the name on it already. */
+  inWindow?: boolean;
 }) {
   const byId = new Map(stops.map((s) => [s.id, s])), nameOf = (id: string) => byId.get(id)?.name ?? '';
   const me = rankers.find((r) => r.me), mine = me?.list ?? [], group = rankers.length > 1;
@@ -155,47 +158,46 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
   const number = (i: number) => <span className="look-heading grid place-items-center text-title tabular-nums">{i ? i + 1 : <><Crown size={26} strokeWidth={2.5} className="text-info" aria-hidden /><span className="sr-only">1</span></>}</span>;
   const label = (person: string) => person === 'You' ? 'You' : person.trim().split(/\s+/)[0];
 
-  const letters = () => <ul className="grid gap-1.5" aria-label="Ranking">{TIERS.map((t) => { const here = inTier(all ? shown : [{ ...one!, list: alone }], t); return <li key={t} data-tier={t} className={`grid min-h-12 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-md border bg-card ${over === t ? 'border-primary ring-2 ring-primary' : 'border-border'}`}>
+  const letters = () => <ul className="grid gap-1.5" aria-label="Ranking">{TIERS.map((t) => { const here = inTier(all ? shown : [{ ...one!, list: alone }], t); return <li key={t} data-tier={t} className={`grid min-h-14 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-md border bg-card ${over === t ? 'border-primary ring-2 ring-primary' : 'border-border'}`}>
     <span className={`look-heading grid place-items-center text-title ${TIER_LOOK[t]}`}>{t}</span>
-    {here.length > 0 && <ul aria-label={`In ${t}`} className="flex flex-wrap gap-2 p-2">{here.map(({ id, by }) => {
+    {here.length > 0 && <ul aria-label={`In ${t}`} className="flex flex-wrap gap-x-3 gap-y-2 p-2">{here.map(({ id, by }) => {
       const my = moves && by.some((p) => p.me);
-      return <li key={id} data-shop={my ? id : undefined} className={`w-16 ${faded(id, my)}`}><button type="button" className={`block w-full text-center ${my ? `${loose} ${wiggles(id)}` : ''}`} {...(my ? holds(id) : {})} onClick={look(id)}
+      return <li key={id} data-shop={my ? id : undefined} className={`w-10 ${faded(id, my)}`}><button type="button" className={`block w-full text-center ${my ? `${loose} ${wiggles(id)}` : ''}`} {...(my ? holds(id) : {})} onClick={look(id)}
         aria-label={`${nameOf(id)}, in ${t}${all ? ` for ${by.map((p) => p.me ? 'you' : p.name).join(' and ')}` : ''}`}>
         <span className="relative block"><ShopPicture url={photoOf(id)} className={`aspect-square w-full ${all && my ? 'ring-2 ring-ai' : ''}`} />
-          {all && <span className="absolute -bottom-1 -right-1 flex -space-x-2">{by.slice(0, 3).map((p) => <Face key={p.id} name={p.me ? 'You' : p.name} className="size-6 border-2 border-card text-xs" />)}</span>}</span>
-        <span className="mt-1 line-clamp-2 text-xs font-semibold leading-tight">{nameOf(id)}</span></button></li>;
+          {all && <span className="absolute -bottom-1 -right-1 flex -space-x-2">{by.slice(0, 3).map((p) => <Face key={p.id} name={p.me ? 'You' : p.name} className="size-6 border-2 border-card text-xs" />)}</span>}</span></button></li>;
     })}</ul>}</li>; })}</ul>;
 
   /** Everyone beside each other: me, then whoever has ranked something. */
   const across = all ? [...shown].sort((a, b) => Number(b.me) - Number(a.me) || Number(b.list.length > 0) - Number(a.list.length > 0)).slice(0, ACROSS) : [];
-  const deep = Math.max(0, ...across.map((r) => r.list.length)), rows = every ? deep : Math.min(deep, FIRST), columns = { gridTemplateColumns: `1.75rem repeat(${across.length}, minmax(0, 1fr))` };
+  const few = firstFew(), deep = Math.max(0, ...across.map((r) => r.list.length)), rows = every ? deep : Math.min(deep, few), columns = { gridTemplateColumns: `1.75rem repeat(${across.length}, minmax(0, 1fr))` };
   const table = () => <>
-    <ol aria-label="Everyone's ranking">{Array.from({ length: rows }, (_, i) => <li key={i} className="grid items-start gap-2 border-b border-border py-2" style={columns}><span className="mt-4">{number(i)}</span>{across.map((p) => {
+    <ol aria-label="Everyone's ranking">{Array.from({ length: rows }, (_, i) => <li key={i} className="grid items-start gap-2 border-b border-border py-1.5" style={columns}><span className="mt-2">{number(i)}</span>{across.map((p) => {
       const r = p.list[i], my = moves && p.me;
       if (!r) return <span key={p.id} className="block">{i === p.list.length && (my && waiting.length > 0 && onQuick
-        ? <button type="button" className="grid h-[4.25rem] w-full place-items-center rounded-md border-2 border-dashed border-ai text-xs font-semibold text-ai-soft-foreground" onClick={tap(() => onQuick(waiting.map((s) => s.id)))}>Yours next</button>
-        : <span className="grid h-[4.25rem] place-items-center rounded-md border-2 border-dashed border-border text-xs text-muted-foreground">Not yet</span>)}</span>;
+        ? <button type="button" className="grid h-12 w-full place-items-center rounded-md border-2 border-dashed border-ai text-xs font-semibold text-ai-soft-foreground" onClick={tap(() => onQuick(waiting.map((s) => s.id)))}>Yours next</button>
+        : <span className="grid h-12 place-items-center rounded-md border-2 border-dashed border-border text-xs text-muted-foreground">Not yet</span>)}</span>;
       return <span key={p.id} data-shop={my ? r.id : undefined} className={`block min-w-0 ${faded(r.id, my)}`}><button type="button" className={`block w-full text-left ${my ? `${loose} ${wiggles(r.id)}` : ''}`} {...(my ? holds(r.id) : {})} onClick={look(r.id)} aria-label={`${p.me ? 'You' : p.name}, number ${i + 1}: ${nameOf(r.id)}`}>
-        <span className="relative block"><ShopPicture url={photoOf(r.id)} className={`h-[4.25rem] w-full ${p.me ? 'ring-2 ring-ai' : ''}`} /><Face name={p.me ? 'You' : p.name} className="absolute bottom-1 right-1 size-6 border-2 border-card text-xs" /></span>
+        <span className="relative block"><ShopPicture url={photoOf(r.id)} className={`h-12 w-full ${p.me ? 'ring-2 ring-ai' : ''}`} /><Face name={p.me ? 'You' : p.name} className="absolute bottom-1 right-1 size-6 border-2 border-card text-xs" /></span>
         <span className="mt-1 block truncate text-xs font-semibold">{nameOf(r.id)}</span></button></span>;
     })}</li>)}</ol>
-    {deep > FIRST && <button type="button" className="btn-ghost min-h-11 w-full text-info" onClick={() => setEvery(!every)}>{every ? `Show the top ${FIRST}` : `See all ${deep}`}</button>}
+    {deep > few && <button type="button" className="btn-ghost min-h-11 w-full text-info" onClick={() => setEvery(!every)}>{every ? `Show the top ${few}` : `See all ${deep}`}</button>}
   </>;
 
-  const words = ({ id, tier }: Ranked, i: number) => <><span className="w-8 shrink-0">{number(i)}</span><ShopPicture url={photoOf(id)} className="size-14" />
-    <span className="min-w-0 flex-1 font-semibold leading-tight">{nameOf(id)}</span>{tiers && <span aria-hidden className={`look-heading grid size-8 shrink-0 place-items-center rounded-sm ${TIER_LOOK[tier]}`}>{tier}</span>}</>;
+  const words = ({ id, tier }: Ranked, i: number) => <><span className="w-8 shrink-0">{number(i)}</span><ShopPicture url={photoOf(id)} className="size-12" />
+    <span className="min-w-0 flex-1"><VenueLabel name={nameOf(id)} /></span>{tiers && <span aria-hidden className={`look-heading grid size-8 shrink-0 place-items-center rounded-sm ${TIER_LOOK[tier]}`}>{tier}</span>}</>;
   const lines = () => <ol aria-label="Ranking">{alone.map((r, i) => <li key={r.id} data-shop={moves ? r.id : undefined} className={`border-b border-border last:border-0 ${faded(r.id, moves)}`}>
-    <button type="button" className={`flex w-full items-center gap-3 py-2 text-left ${moves ? `${loose} ${wiggles(r.id)}` : ''}`} {...(moves ? holds(r.id) : {})} onClick={look(r.id)} aria-label={`${nameOf(r.id)}, number ${i + 1}`}>{words(r, i)}</button></li>)}</ol>;
+    <button type="button" className={`flex w-full items-center gap-3 py-1.5 text-left ${moves ? `${loose} ${wiggles(r.id)}` : ''}`} {...(moves ? holds(r.id) : {})} onClick={look(r.id)} aria-label={`${nameOf(r.id)}, number ${i + 1}`}>{words(r, i)}</button></li>)}</ol>;
 
   const lifted = heldId ? byId.get(heldId) : undefined, liftedAt = now.findIndex((r) => r.id === heldId), empty = all ? !deep : !alone.length;
   const share = async () => { setSharing(true); await onShare!((one ?? me ?? rankers[0]).list); setSharing(false); };
   const chip = (id: Who, text: ReactNode, name: string) => <button key={id} type="button" aria-pressed={all ? id === 'all' : one?.id === id} aria-label={name} onClick={() => onWho(id)}
     className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-transparent bg-muted px-3 text-small font-semibold aria-pressed:border-ai aria-pressed:bg-ai-soft aria-pressed:text-ai-soft-foreground">{text}</button>;
-  const hint = moves && !empty ? `Hold ${all ? 'one of yours' : 'a shop'} to move it.${both ? ' Swipe to switch.' : ''}` : both ? 'Swipe to switch.' : '';
+  const hint = moves && !empty ? `Hold ${all ? 'yours' : 'one'} to move it.${both ? ' Swipe to switch.' : ''}` : both ? 'Swipe to switch.' : '';
 
-  return <section aria-label="The ranking" className="mt-5">
+  return <section aria-label="The ranking" className={inWindow ? '' : 'mt-5'}>
     <div className="flex items-center gap-2">
-      {both ? <SegmentedControl className="min-w-0 flex-1 auto-cols-fr" ariaLabel="How to show the ranking" value={view} onChange={onView} options={[{ value: 'tiers', label: 'S A B C D' }, { value: 'numbers', label: '1 2 3' }]} /> : <h2 className="look-heading flex-1 text-heading">The ranking</h2>}
+      {both ? <SegmentedControl className="min-w-0 flex-1 auto-cols-fr" ariaLabel="How to show the ranking" value={view} onChange={onView} options={[{ value: 'tiers', label: 'S A B C D' }, { value: 'numbers', label: '1 2 3' }]} /> : <h2 className={inWindow ? 'sr-only' : 'look-heading flex-1 text-heading'}>The ranking</h2>}
       {onShare && tiers && !!(one ?? me ?? rankers[0])?.list.length && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-info" disabled={sharing} aria-label="Share ranking" onClick={() => void share()}>{sharing ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Share2 size={18} aria-hidden />}</button>}
     </div>
     {group && <div role="group" aria-label="Whose ranking" className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6">
@@ -204,10 +206,10 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
     <div className="touch-pan-y" onTouchStart={(e) => { swipe.current = both && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }} onTouchEnd={(e) => swiped(e.changedTouches[0].clientX, e.changedTouches[0].clientY)}>
       <div key={view} ref={root} className={`mt-2 min-h-14 ${both ? `animate-in fade-in-0 motion-reduce:animate-none ${view === 'numbers' ? 'slide-in-from-right-6' : 'slide-in-from-left-6'}` : ''}`}>
         {view === 'tiers' ? letters() : empty ? <p className="grid min-h-14 place-items-center text-center text-small text-muted-foreground">{one && !one.me ? `${label(one.name)} hasn't ranked anything yet.` : 'Nothing ranked yet.'}</p> : all ? table() : lines()}</div>
-      {moves && waiting.length > 0 && <div role="group" aria-label="You haven't ranked these yet" className="mt-3 rounded-md border-2 border-dashed border-border p-3">
-        <div className="flex items-center justify-between gap-2"><p className="text-small font-semibold">You haven't ranked these yet</p>
-          {onQuick && <button type="button" className="btn-primary btn-sm min-h-11 shrink-0" onClick={tap(() => onQuick(waiting.map((s) => s.id)))}>Rank now</button>}</div>
-        <div className="mt-2 flex flex-wrap gap-2">{waiting.map((s) => <button key={s.id} type="button" className={`size-14 ${loose} ${heldId === s.id ? 'opacity-40' : wiggles(s.id)}`} {...holds(s.id)} aria-label={`Rank ${s.name}`} onClick={tap(() => onQuick?.([s.id]))}><ShopPicture url={photoOf(s.id)} className="size-14" /></button>)}</div></div>}
+      {moves && waiting.length > 0 && <div role="group" aria-label="You haven't ranked these yet" className="mt-2 flex items-center gap-3 rounded-md border-2 border-dashed border-border p-2">
+        <div className="min-w-0 flex-1"><p className="text-xs font-semibold">Not ranked yet</p>
+          <div className="mt-1 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">{waiting.map((s) => <button key={s.id} type="button" className={`size-11 shrink-0 ${loose} ${heldId === s.id ? 'opacity-40' : wiggles(s.id)}`} {...holds(s.id)} aria-label={`Rank ${s.name}`} onClick={tap(() => onQuick?.([s.id]))}><ShopPicture url={photoOf(s.id)} className="size-11" /></button>)}</div></div>
+        {onQuick && <button type="button" className="btn-primary btn-sm min-h-11 shrink-0" onClick={tap(() => onQuick(waiting.map((s) => s.id)))}>Rank now</button>}</div>}
     </div>
     {hint && <p className="mt-2 text-center text-small text-muted-foreground">{hint}</p>}
 
