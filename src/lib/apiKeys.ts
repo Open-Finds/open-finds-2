@@ -1,3 +1,4 @@
+import { inAttempt } from './inAttempt';
 import { edgeAuthHeaders } from './edgeAuth';
 import { ProviderUnavailableError, asProviderError, providerFailure } from './providerErrors';
 import type { VenueType } from './supabase';
@@ -345,6 +346,8 @@ export async function verifyVenuePlace(
  * verified or saved by this; the user picks one place and then confirms the save.
  */
 export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null, limit?: number): Promise<GooglePlaceChoice[]> {
+  // Staging refuses a search without an attempt id, so a search box that has none gets one here.
+  if (!attemptId) return inAttempt('place-search', (id) => searchGooglePlaces(query, id, near, limit));
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
