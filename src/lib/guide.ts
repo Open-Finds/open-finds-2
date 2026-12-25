@@ -58,7 +58,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Hold a photo', 'In your own album, hold a photo until they wiggle, then drag it to the space it should have.'],
     ['Rank the shops', 'In your own album, give each photo its shop, then put the shops in S to D or 1, 2, 3.'],
     ['Go again', 'Plan the same places another day.'],
-    ['An open photo', 'Swipe for the next one, love it, share it, comment, or fix your comment with the pencil.'],
+    ['An open photo', 'Swipe for the next one, love it, share it, comment, or tap the three dots to edit your comment.'],
     ['Shop on a photo', 'Tap it to say which shop your photo is from: any shop, saved or not.'],
     ['Press and hold an album', 'Hide it from friends, delete it, or leave it.'],
     ['Show to all my friends', 'Off, only the people in the album see it.'],

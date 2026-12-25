@@ -212,9 +212,11 @@ it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () 
   open();
   const page = await openAlbum();
   await userEvent.click(await within(page).findByRole('button', { name: /^Open photo 1 of 1, added by you/ }));
-  // Only mine has a pencil.
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit your comment' }));
-  const box = screen.getByRole('textbox', { name: 'Edit your comment' });
+  // Three dots, not a row of icons (founder, 25 Dec).
+  await userEvent.click(await screen.findByRole('button', { name: 'More for your comment' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit comment' }));
+  const box = await screen.findByRole('textbox', { name: 'Edit your comment' });
+  await waitFor(() => expect(box).toHaveFocus());
   await userEvent.clear(box); await userEvent.type(box, 'Best matcha');
   api.editPostComment.mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));

@@ -451,11 +451,15 @@ it('reads, adds, deletes and reports comments', async () => {
   expect(await screen.findByText(/Could not send/)).toBeInTheDocument();
   expect(screen.getByLabelText('Add a comment')).toHaveValue('Will do');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete your comment' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'More for your comment' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete comment' }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete this comment?' })).getByRole('button', { name: 'Delete comment' }));
   await waitFor(() => expect(api.deletePostComment).toHaveBeenCalledWith('c2'));
-  await userEvent.click(await screen.findByRole('button', { name: "Report Mia Chen's comment" }));
-  await userEvent.click(screen.getByRole('button', { name: 'Report comment' }));
+  await userEvent.click(await screen.findByRole('button', { name: "More for Mia Chen's comment" }));
+  // Someone else's: no editing it.
+  expect(screen.queryByRole('button', { name: 'Edit comment' })).toBeNull();
+  await userEvent.click(await screen.findByRole('button', { name: 'Report comment' }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Report this comment?' })).getByRole('button', { name: 'Report comment' }));
   expect(api.reportPostComment).toHaveBeenCalledWith('c1');
   expect(await screen.findByText(/No comments yet/)).toBeInTheDocument();
   // Opens and closes in place, not in a window.
