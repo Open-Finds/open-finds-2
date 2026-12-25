@@ -9,7 +9,7 @@ import { PhotoCredit } from './PhotoCredit';
 import { ReachDialog } from './ReachDialog';
 import { SwipeCard, type SwipeCardHandle } from './SwipeCard';
 import { PhotoLimitError, SearchLimitError, discoverPlaces, fetchQuickFindPhoto, searchGooglePlaces, type GooglePlaceChoice, type PlacePhoto } from '../lib/apiKeys';
-import { attemptIdFor, forgetAttempt } from '../lib/attemptId';
+import { inAttempt as inOneAttempt } from '../lib/inAttempt';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import {
@@ -86,21 +86,7 @@ const LOCATE_WAIT_MS = 800;
 /** Further than this from where the cards were searched, a late position is worth a new search. */
 const MOVED_KM = 2;
 
-/**
- * Staging only lets Google searches through as part of a counted test "attempt" (the AI Save allowance).
- * One Quick Find visit is one attempt, reused for its searches; a spent or expired one is replaced once.
- */
-const ATTEMPT_KEY = 'quick-find';
-const SPENT = new Set(['attempt_expired', 'attempt_request_limit']);
-async function inAttempt<T>(ask: (attempt: string) => Promise<T>): Promise<T> {
-  try {
-    return await ask(await attemptIdFor(ATTEMPT_KEY));
-  } catch (e) {
-    if (!(e instanceof ProviderUnavailableError) || !SPENT.has(e.code ?? '')) throw e;
-    await forgetAttempt(ATTEMPT_KEY);
-    return ask(await attemptIdFor(ATTEMPT_KEY));
-  }
-}
+const inAttempt = <T,>(ask: (attempt: string) => Promise<T>) => inOneAttempt('quick-find', ask);
 const googleSearch = (query: string, near?: Coord, limit?: number): Promise<GooglePlaceChoice[]> =>
   inAttempt((attempt) => searchGooglePlaces(query, attempt, near, limit));
 /** Places other people have saved near here. Free, and only an extra: slow or failing, the cards go on without them. */
