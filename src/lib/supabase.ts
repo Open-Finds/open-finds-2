@@ -1638,6 +1638,15 @@ export const fetchAlbumRankings = async (postId: string) => (await memoryCall('a
 export const saveAlbumRanks = (postId: string, list: { id: string; tier: string }[]) => memoryCall('save_album_ranks', { p_post_id: postId, p_list: list });
 /** Whoever made the album: S A B C D, 1 2 3, both, or neither. Everyone's list is kept while they are off. */
 export const setAlbumLists = (postId: string, tiers: boolean, numbers: boolean) => memoryCall('set_album_lists', { p_post_id: postId, p_tiers: tiers, p_numbers: numbers });
+/** Who is tagged on each of an album's photos (20270109120000); photos with nobody on them are left out. */
+export const fetchAlbumPeople = async (postId: string) => (await memoryCall('album_people', { p_post_id: postId }) ?? []) as { photo_id: string; people: string[] }[];
+/** Anyone in the album, and only people who are in it. */
+export const tagPhotoMate = (photoId: string, userId: string, on: boolean) => memoryCall('tag_photo_mate', { p_photo_id: photoId, p_user_id: userId, p_on: on });
+/** The photos I am tagged in, newest first. */
+export const fetchPhotosOfMe = async () => (await memoryCall('photos_of_me', {}) ?? []) as AlbumPhoto[];
+/** For the card of each album I am in: its newest comment ("You" for mine) and up to three best shops, null when it isn't ranked or nobody has yet. */
+export type AlbumHighlight = { post_id: string; said_by: string | null; said: string | null; /** Its ranking shows letters. */ tiers: boolean; best: { name: string; tier: 'S' | 'A' | 'B' | 'C' | 'D'; photo: string | null; photo_url: string | null }[] | null };
+export const fetchAlbumHighlights = async () => (await memoryCall('album_highlights', {}) ?? []) as AlbumHighlight[];
 export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
 export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
 /** A plan that ended in the last week and has no album yet: its places, and my friends who came. */

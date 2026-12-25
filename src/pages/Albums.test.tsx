@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Ranked } from '../lib/ranking';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRankings', 'saveAlbumRanks', 'setAlbumLists', 'changeMemoryPlace', 'editPostComment',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'fetchAlbumPeople', 'tagPhotoMate', 'fetchPhotosOfMe', 'fetchAlbumHighlights', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRankings', 'saveAlbumRanks', 'setAlbumLists', 'changeMemoryPlace', 'editPostComment',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), smallerPhoto: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -42,13 +42,15 @@ const best = (page: HTMLElement) => within(page).getByRole('button', { name: /^S
 const shop = (page: HTMLElement, name: string | RegExp) => within(within(page).getByRole('region', { name: 'The ranking' })).getByRole('button', { name });
 const many = (ids: string[], over: Partial<FriendActivity> = {}) => album({ photos: ids.map((id) => `me/${id}.jpg`), album: ids.map((id) => ({ id, photo: `me/${id}.jpg`, by: 'You', can_remove: true })), ...over });
 const matcha = { id: 'v1', name: 'Matcha Kobo', address: '5 Ash St, Sydney NSW 2000', type: 'food', lat: null, lon: null, tags: [], photo_url: null, visited: true };
-const use = (it: FriendActivity) => { api.fetchMyMemories.mockResolvedValue([it]); api.fetchMemory.mockResolvedValue(it); };
-const openAlbum = async () => { await userEvent.click(await screen.findByRole('button', { name: /^Open Late night Newtown/ })); return screen.findByRole('dialog', { name: 'Late night Newtown' }); };
+/** One only I am in is under My albums. */
+let solo = false;
+const use = (it: FriendActivity) => { solo = it.is_own && !it.people?.length; api.fetchMyMemories.mockResolvedValue([it]); api.fetchMemory.mockResolvedValue(it); };
+const openAlbum = async () => { if (solo) await userEvent.click(screen.getByRole('radio', { name: 'My albums' })); await userEvent.click(await screen.findByRole('button', { name: /^Open Late night Newtown/ })); return screen.findByRole('dialog', { name: 'Late night Newtown' }); };
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn();
-  localStorage.clear(); resetCacheForTests();
+  localStorage.clear(); resetCacheForTests(); solo = false;
   Object.values(api).forEach((f) => f.mockReset().mockResolvedValue([])); [...Object.values(photos), ...Object.values(share)].forEach((f) => f.mockReset().mockResolvedValue(undefined));
   photos.postPhotoLinks.mockImplementation(async (names: string[]) => names.map((n) => `https://x.example/${n}`)); photos.readyMedia.mockResolvedValue(new Blob(['x'])); photos.uploadPostPhotos.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([{ friendship_id: 'f', user_id: 'mia', display_name: 'Mia Chen', username: 'mia', status: 'accepted', direction: 'incoming', created_at: '2026-01-01' }]);
@@ -71,9 +73,9 @@ it('an album is one screen of photos and widgets, and each opens (founder, 26 De
   use(many(['a', 'b', 'c', 'd', 'e', 'f', 'g'], { comment_count: 2, body: 'Only after ten.' }));
   api.fetchAlbumPhotos.mockResolvedValue(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => photo(id, { is_own: true, by_name: 'Robin', user_id: 'me', photo: `me/${id}.jpg`, can_remove: true, ...(id === 'a' ? { place_id: 's1', comments: 1, said_by: 'Mia Chen', said: 'That broth' } : {}) })));
   const onPlan = open(), page = await openAlbum();
-  // No ranking: a big photo, then three more.
-  expect(within(page).getAllByRole('button', { name: /^Open cover photo/ })).toHaveLength(4); expect(within(page).queryByRole('region', { name: 'Ranking' })).toBeNull();
-  const said = await within(page).findByRole('button', { name: 'Comments, 3' }); expect(said).toHaveTextContent('Mia That broth');
+  // No ranking: a big photo, what was said, then two more.
+  expect(within(page).getAllByRole('button', { name: /^Open cover photo/ })).toHaveLength(3); expect(within(page).queryByRole('region', { name: 'Ranking' })).toBeNull();
+  const said = await within(page).findByRole('button', { name: 'Comments, 3' }); expect(said).toHaveTextContent('Mia Chen: That broth');
   await userEvent.click(said);
   const talk = await screen.findByRole('dialog', { name: 'Comments' });
   // Straight to its comments.
@@ -510,15 +512,93 @@ it('a plan that just ended is ready as an album, and can be waved away for good'
   expect(api.createMemory).toHaveBeenCalledWith(expect.objectContaining({ title: 'Dinner with the crew', people: ['mia'] }));
 });
 
-it('My photos: by day, only loved ones when asked, and on to the album', async () => {
+it('My albums has only the ones I am in alone, and Shared memories the rest (founder, 26 Dec)', async () => {
+  api.fetchMyMemories.mockResolvedValue([album(), album({ ...own, item_id: 'o2', title: 'Matcha diary', people: [] }), album({ ...own, item_id: 'o3', title: 'Solo dinners', people: [] })]);
+  open();
+  expect(await screen.findByRole('button', { name: /^Open Late night/ })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: /^Open Matcha/ })).toBeNull();
+  await userEvent.click(screen.getByRole('radio', { name: 'My albums' }));
+  expect(screen.getByRole('button', { name: /^Open Matcha/ })).toHaveTextContent('Only you'); expect(screen.getByRole('list', { name: 'More albums' })).toHaveTextContent('Solo dinners');
+  expect(screen.queryByRole('button', { name: /^Open Late night/ })).toBeNull();
+});
+
+it('a card shows the best of its album: the ranking, or what was said last', async () => {
+  const best = (name: string, tier: 'S' | 'A') => ({ name, tier, photo: null, photo_url: null });
+  api.fetchMyMemories.mockResolvedValue(['o1', 'o2', 'o3', 'o4', 'o5'].map((item_id, i) => album({ item_id, title: `Album ${i + 1}`, ...(i === 4 ? { stops: [] } : {}) })));
+  api.fetchAlbumHighlights.mockResolvedValue([{ post_id: 'o1', said_by: 'Mia Chen', said: 'My voice is gone', tiers: true, best: null }, { post_id: 'o2', said_by: null, said: null, tiers: true, best: [best('Kobo', 'A')] },
+    { post_id: 'o3', said_by: 'You', said: 'Hidden by the ranking', tiers: false, best: [best('Leaf', 'S'), best('Kobo', 'S')] }, { post_id: 'o4', said_by: 'Mia Chen', said: 'Too many of these', tiers: true, best: null }]);
+  open();
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Open Album 1/ })).toHaveTextContent('My voice is gone'));
+  const card = (n: number) => screen.getByRole('button', { name: new RegExp(`^Open Album ${n}`) });
+  expect(within(card(2)).getByText('A')).toBeInTheDocument(); expect(card(3)).toHaveTextContent('Leaf'); expect(card(3)).not.toHaveTextContent('Hidden'); expect(card(4)).toHaveTextContent('Too many of these'); expect(card(5)).toHaveTextContent('No comments yet');
+});
+
+it('mates are tagged on a photo, and All photos shows only theirs (founder, 26 Dec)', async () => {
+  const people = [{ id: 'me', name: 'Robin' }, { id: 'ari', name: 'Ari Lee' }]; use(album({ people })); let now = [{ photo_id: 'a', people: ['me'] }];
+  api.fetchAlbumPeople.mockImplementation(async () => now);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(await within(page).findByRole('button', { name: /^Open cover photo 1/ }));
+  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' });
+  expect(within(win).getByRole('list', { name: 'In this photo' })).toHaveTextContent('You');
+  await userEvent.click(within(win).getByRole('button', { name: 'Tag mates' }));
+  const panel = within(win).getByRole('group', { name: 'People in this album' });
+  expect(within(panel).getByRole('button', { name: 'You' })).toHaveAttribute('aria-pressed', 'true');
+  now = [{ photo_id: 'a', people: ['me', 'ari'] }];
+  await userEvent.click(within(panel).getByRole('button', { name: 'Ari' }));
+  expect(api.tagPhotoMate).toHaveBeenCalledWith('a', 'ari', true); expect(within(panel).getByRole('button', { name: 'Ari' })).toHaveAttribute('aria-pressed', 'true');
+  // One that can't be saved goes back, and says so.
+  api.tagPhotoMate.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(within(panel).getByRole('button', { name: 'Mia' }));
+  expect((await within(win).findAllByRole('alert'))[0]).toHaveTextContent('could not be saved'); expect(within(panel).getByRole('button', { name: 'Mia' })).toHaveAttribute('aria-pressed', 'false');
+  await shut(win);
+  const who = await tapFor(page, /^Who is in it/, 'Who is in it');
+  expect(within(who).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringMatching(/Mia Chen.*No tags yet/), expect.stringMatching(/Ari Lee.*1 photo/), expect.stringMatching(/You.*1 photo/)]);
+  await shut(who);
+  const all = await every(page); expect(within(all).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(2);
+  await userEvent.click(within(all).getByRole('button', { name: 'Ari' })); expect(within(all).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(1);
+});
+
+it('someone outside the album sees who is tagged and changes nothing; an older database has no tags at all', async () => {
+  const theirs = album({ is_member: false, people: [{ id: 'ari', name: 'Ari Lee' }] }); api.fetchMyMemories.mockResolvedValue([]); api.fetchDiscoverFeed.mockResolvedValue([theirs]); api.fetchMemory.mockResolvedValue(theirs); api.fetchAlbumPeople.mockResolvedValue([{ photo_id: 'a', people: ['ari'] }]);
+  const { unmount } = render(<AlbumsPage onPlan={vi.fn()} />);
+  await userEvent.click(await screen.findByRole('button', { name: /^Open Late night Newtown/ }));
+  let page = await screen.findByRole('dialog', { name: 'Late night Newtown' });
+  await userEvent.click(await within(page).findByRole('button', { name: /^Open cover photo 1/ }));
+  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' }); expect(within(win).getByRole('list', { name: 'In this photo' })).toHaveTextContent('Ari'); expect(within(win).queryByRole('button', { name: 'Tag mates' })).toBeNull();
+  unmount(); resetCacheForTests(); localStorage.clear();
+  api.fetchDiscoverFeed.mockResolvedValue([]); use(album()); api.fetchAlbumPeople.mockRejectedValue(new Error('no such function')); api.fetchAlbumHighlights.mockRejectedValue(new Error('no such function'));
+  open(); page = await openAlbum();
+  expect(within(page).queryByRole('button', { name: /^Who is in it/ })).toBeNull(); expect(within(page).getByRole('button', { name: /^Comments, 1/ })).toBeInTheDocument();
+});
+
+it('photos of me: my own tag comes off, and back when that is not saved', async () => {
+  api.fetchPhotosOfMe.mockResolvedValue([photo('a', { place_name: 'Ramen Lane' })]); api.tagPhotoMate.mockRejectedValueOnce(new Error('offline'));
+  open(); await userEvent.click(screen.getByRole('radio', { name: 'My albums' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Photos of you, 1' }));
+  const page = await screen.findByRole('dialog', { name: 'Photos of you' }), off = async () => {
+    await userEvent.click(await within(page).findByRole('button', { name: /^Open photo 1/ })); const win = await screen.findByRole('dialog', { name: 'Ramen Lane' });
+    await userEvent.click(within(win).getByRole('button', { name: 'More for this photo' })); await userEvent.click(within(win).getByRole('button', { name: 'Take my tag off' })); };
+  await off(); expect(await within(page).findByRole('alert')).toHaveTextContent('could not be taken off');
+  api.fetchPhotosOfMe.mockResolvedValue([]); await off();
+  expect(api.tagPhotoMate).toHaveBeenLastCalledWith('a', 'me', false); expect(await within(page).findByText('When you are tagged in a photo, it shows here.')).toBeInTheDocument();
+});
+
+it('a long comment on a photo is cut off outside its padding, so no third line peeks out (founder, 26 Dec)', async () => {
+  api.fetchAlbumPhotos.mockResolvedValue([photo('b', { comments: 1, said_by: 'Mia Chen', said: 'Words that go on and on' })]);
+  open(); await userEvent.click(screen.getByRole('radio', { name: 'My albums' })); await userEvent.click(await screen.findByRole('button', { name: 'All my photos' }));
+  const words = await screen.findByText('Words that go on and on');
+  expect(words).toHaveClass('line-clamp-2'); expect(words.className).not.toMatch(/\bp[ytb]?-/); expect(words.parentElement).toHaveClass('py-1.5');
+});
+
+it('All my photos: by day, only loved ones when asked, and on to the album', async () => {
   api.fetchAlbumPhotos.mockResolvedValue([photo('b', { place_address: '1 King St, Newtown NSW 2042' }), photo('c', { taken_at: '2026-11-02T03:00:00Z', likes: 2 })]);
   open();
-  await userEvent.click(screen.getByRole('radio', { name: 'My photos' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'My albums' })); await userEvent.click(await screen.findByRole('button', { name: 'All my photos' }));
   expect(await screen.findByRole('region', { name: '20 December' })).toHaveTextContent('Newtown');
   await userEvent.click(screen.getByRole('button', { name: 'Loved' }));
   expect(screen.queryByRole('region', { name: '20 December' })).toBeNull();
   await userEvent.click(within(screen.getByRole('region', { name: '2 November' })).getByRole('button'));
-  await userEvent.click(await screen.findByRole('button', { name: 'Open Late night Newtown' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'More for this photo' })); await userEvent.click(screen.getByRole('button', { name: 'Open Late night Newtown' }));
   expect(await screen.findByRole('dialog', { name: 'Late night Newtown' })).toBeInTheDocument();
 });
 

@@ -257,6 +257,9 @@ button.adventure-card:active { transform:scale(.99); }
 .photo-card-choice { border-radius:var(--look-radius,18px); }
 /* An album fits one screen: its name top right on the purple label, over a photo (founder, 26 Dec 2026). */
 .album-name { position:absolute; right:16px; top:calc(env(safe-area-inset-top,0px) + 16px); max-width:60%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
+/* The same on the cards of the Albums page, where every card is the same size. */
+.album-tag { position:absolute; right:12px; top:14px; max-width:72%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
+.album-tag-small { right:8px; top:10px; max-width:90%; padding:3px 9px 4px; font-size:17px; line-height:21px; }
 .album-line, .photo-info { color:hsl(38 54% 96%); }
 .album-room { padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)); }
 /* Dark at the top and bottom, so words can sit on any photo. */
