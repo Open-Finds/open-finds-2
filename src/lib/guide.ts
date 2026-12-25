@@ -57,7 +57,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Faces in an album', "Tap one to see only that person's photos."],
     ['Go again', 'Plan the same places another day.'],
     ['An open photo', 'Swipe for the next one, love it, comment, or share it.'],
-    ['Place on a photo', 'Tap it to say where your photo was taken.'],
+    ['Shop on a photo', 'Tap it to say which shop your photo is from: any shop, saved or not.'],
     ['Press and hold an album', 'Hide it from friends, delete it, or leave it.'],
     ['Show to all my friends', 'Off, only the people in the album see it.'],
     ['My photos', 'Every photo you added, by day, with the loved ones and comments.'],
