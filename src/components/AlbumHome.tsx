@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react';
 import { ChevronRight, Crown, Lock, MapPin, MessageCircle, MoreHorizontal, Users } from 'lucide-react';
 import type { Shot } from '../lib/albums';
+import type { Words } from '../lib/albumPeople';
 import { nameList } from '../lib/friendActivity';
 import { isVideo } from '../lib/postPhotos';
 import { coverShops, inTier, nth, TIER_LOOK, TIERS, type Ranker, type Tier } from '../lib/ranking';
 import type { RankView } from './RankBoard';
+import { Bubble } from './Bubble';
 import { Face, Faces } from './Face';
 import { Media } from './Media';
 import { ShopPicture } from './ShopPicture';
+import { VenueLabel } from './VenuePhotoCard';
 
 export type RankingWidget = {
   rankers: Ranker[]; view: RankView; /** Left out with only one list: there is nothing to switch to. */ onView?: (view: RankView) => void;
@@ -36,26 +39,41 @@ function Ranking({ rankers, view, onView, photoOf, nameOf, start, onOpen }: Rank
     </button></section>;
 }
 
+/** What was said, on the photo it was said about: the big widget of an album without a ranking. */
+function Talk({ count, words, shot, url, onOpen }: { count: number; words: Words[]; shot: Shot | null; url: string | null | undefined; onOpen: () => void }) {
+  return <button type="button" className="relative min-w-0 flex-[2_1_0] overflow-hidden rounded-lg bg-ai-soft text-left" aria-label={`Comments, ${count}`} onClick={onOpen}>
+    {shot && url && <><Media name={shot.photo} url={url} className="absolute inset-0 size-full object-cover" /><span aria-hidden className="photo-fades absolute inset-0" /></>}
+    <span className="photo-chip look-heading absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-body"><MessageCircle size={16} aria-hidden />{count ? `${count} ${count === 1 ? 'comment' : 'comments'}` : 'Comments'}</span>
+    <span className="absolute inset-x-2 bottom-2 flex flex-col gap-1.5">{words.map((w, i) => <Bubble key={i} {...w} />)}
+      {!words.length && <span className="w-fit max-w-full rounded-lg bg-card px-2.5 py-1.5 text-small text-card-foreground">Say something nice</span>}</span></button>;
+}
+
 /**
  * An album like a phone's home screen: one big photo, then photos and widgets side by side, all on one screen (founder,
  * 26 Dec 2026). Each opens what it shows; only All photos is a page that scrolls.
  */
-export function AlbumHome({ back, title, shots, link, cover, shared, dates, people, ranking, places, comments, said, bars, add, onAbout, onOptions, onOpen, onRanking, onPlaces, onPhotos, onComments }: {
+export function AlbumHome({ back, title, shots, link, cover, shared, dates, people, ranking, places, comments, said, talk, shopOf, on, bars, add, onAbout, onOptions, onOpen, onRanking, onPlaces, onPhotos, onComments, onWho }: {
   back: ReactNode; title: ReactNode; shots: Shot[]; link: (photo: string) => string | null | undefined;
   /** Without photos: a picture of one of its places. */ cover: string | null;
   /** Left out for someone who isn't in it. */ shared?: boolean; dates: string; people: { id: string; name: string; me: boolean }[];
   /** Off, or nothing to see in it. */ ranking: RankingWidget | null;
   /** Left out when there are none and I can't add one. */ places: string[] | null;
   comments: number; said: { by: string; text: string } | null;
+  /** Without a ranking its space is for comments: the photo they are about, and the last two. */ talk: { shot: Shot | null; words: Words[] };
+  /** Where a photo is from, and who is on it; null while that isn't known. */ shopOf: (shot: Shot) => string | null | undefined; on: ((shot: Shot) => string[]) | null;
   /** Something to say or to do, in a slim row. */ bars: ReactNode; /** Add photos. */ add: ReactNode;
-  onAbout: () => void; onOptions?: () => void; onOpen: (id: string, from: DOMRect) => void; onRanking: () => void; onPlaces: () => void; onPhotos: () => void; onComments: () => void;
+  onAbout: () => void; onOptions?: () => void; onOpen: (id: string, from: DOMRect) => void; onRanking: () => void; onPlaces: () => void; onPhotos: () => void; onComments: () => void; onWho: () => void;
 }) {
-  const [hero, ...rest] = shots, side = ranking ? rest.slice(0, 2) : rest.slice(0, 3), left = rest.slice(side.length);
+  const [hero, ...rest] = shots, others = ranking ? rest : rest.filter((p) => p !== talk.shot), side = others.slice(0, 2), left = others.slice(side.length), chat = !ranking && shots.length > 0;
   // The photos behind "All": ones that aren't on the page yet, if there are any.
-  const behind = [...left, ...[...shots].reverse()].slice(0, Math.min(2, shots.length));
-  const tile = (p: Shot, className = '') => { const url = link(p.photo);
+  const behind = [...new Set([...left, ...[...shots].reverse()])].slice(0, Math.min(2, shots.length));
+  const tile = (p: Shot, className = '') => { const url = link(p.photo), shop = p === hero ? null : shopOf(p), here = p === hero ? [] : people.filter((x) => on?.(p).includes(x.id));
     return <button key={p.id} type="button" className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg bg-muted ${className}`} onClick={(e) => onOpen(p.id, e.currentTarget.getBoundingClientRect())}
-      aria-label={`Open cover ${isVideo(p.photo) ? 'video' : 'photo'} ${shots.indexOf(p) + 1}, added by ${p.is_own ? 'you' : p.by_name}`}>{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}</button>; };
+      aria-label={`Open cover ${isVideo(p.photo) ? 'video' : 'photo'} ${shots.indexOf(p) + 1}, added by ${p.is_own ? 'you' : p.by_name}`}>{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}
+      {(shop || here.length > 0) && <span aria-hidden className="absolute inset-x-1.5 bottom-1.5 flex items-end justify-between gap-1">{shop ? <VenueLabel name={shop} className="venue-label-small min-w-0" /> : <span />}{here.length > 0 && <span className="shrink-0"><Faces people={here.slice(0, 2)} className="size-6 border text-[0.625rem]" /></span>}</span>}</button>; };
+  const all = shots.length > 0 && <button type="button" className="relative grid min-w-0 auto-cols-fr grid-flow-col gap-1 overflow-hidden rounded-lg bg-muted" aria-label={`All photos, ${shots.length}`} onClick={onPhotos}>
+          {behind.map((p) => { const url = link(p.photo); return <span key={p.id} className="relative overflow-hidden">{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}</span>; })}
+          <span className="photo-chip absolute inset-y-0 right-0 grid w-1/2 place-items-center text-center text-small font-bold leading-tight">All {shots.length}<br />{shots.length === 1 ? 'photo' : 'photos'}</span></button>;
   const Who = shared ? Users : Lock, n = places?.length ?? 0;
   return <>
     <div className="album-hero relative flex min-h-36 flex-[2.55_1_0] overflow-hidden rounded-b-[1.5rem] bg-ai-soft">
@@ -69,20 +87,23 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
     </div>
     <div className="flex flex-[3_1_0] flex-col gap-2 px-2.5 pt-2">
       {bars}
-      {(ranking || side.length > 0) && <div className="flex min-h-36 flex-[2_1_0] gap-2">
-        {ranking ? <div className="flex min-w-0 flex-[2_1_0]"><Ranking {...ranking} onOpen={onRanking} /></div> : tile(side[0], side.length > 2 ? 'flex-[2_1_0]' : '')}
-        {(ranking ? side : side.slice(1)).length > 0 && <div className="flex min-w-0 flex-1 flex-col gap-2">{(ranking ? side : side.slice(1)).map((p) => tile(p))}</div>}
+      {(ranking || chat) && <div className="flex min-h-36 flex-[2_1_0] gap-2">
+        {ranking ? <div className="flex min-w-0 flex-[2_1_0]"><Ranking {...ranking} onOpen={onRanking} /></div> : <Talk count={comments} words={talk.words} shot={talk.shot} url={talk.shot && link(talk.shot.photo)} onOpen={onComments} />}
+        {side.length > 0 && <div className="flex min-w-0 flex-1 flex-col gap-2">{side.map((p) => tile(p))}</div>}
       </div>}
-      {(places || shots.length > 0) && <div className={`${beside} min-h-20 flex-[1_1_0]`}>
+      {(places || (chat ? on && people.length > 1 : shots.length > 0)) && <div className={`${beside} min-h-20 flex-[1_1_0]`}>
+        {chat && on && people.length > 1 && <button type="button" className={`${widget} border-transparent bg-ai-soft`} onClick={onWho} aria-label={`Who is in it. ${people.map((p) => `${p.me ? 'You' : p.name}, ${shots.filter((s) => on(s).includes(p.id)).length}`).join('. ')}`}>
+          <span className="look-heading flex items-center gap-1.5 truncate text-subheading"><Users size={17} className="shrink-0 text-ai" aria-hidden />Who is in it</span>
+          <span aria-hidden className="mt-1 flex gap-2.5">{people.slice(0, people.length > 4 ? 3 : 4).map((p) => <span key={p.id} className="relative"><Face name={p.me ? 'You' : p.name} className="size-8 text-small" />
+            <span className="absolute -bottom-1 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-card px-1 text-xs font-bold tabular-nums text-card-foreground">{shots.filter((s) => on(s).includes(p.id)).length}</span></span>)}
+            {people.length > 4 && <span className="grid size-8 place-items-center rounded-full bg-card text-xs font-bold text-card-foreground">+{people.length - 3}</span>}</span></button>}
         {places && <button type="button" className={`${widget} border-transparent bg-info-soft`} aria-label={n ? `Places, ${n}` : 'Add a place'} onClick={onPlaces}><span className="look-heading flex items-center gap-1.5 text-subheading"><MapPin size={17} className="shrink-0 text-info" aria-hidden />{n ? `${n} ${n === 1 ? 'place' : 'places'}` : 'Add a place'}</span>
           <span className="line-clamp-2 text-small leading-snug [overflow-wrap:anywhere]">{!n ? 'Where was this?' : n > 3 ? `${places.slice(0, 2).join(', ')} and ${n - 2} more` : nameList(places.map((name) => ({ name })))}</span></button>}
-        {shots.length > 0 && <button type="button" className="relative grid min-w-0 auto-cols-fr grid-flow-col gap-1 overflow-hidden rounded-lg bg-muted" aria-label={`All photos, ${shots.length}`} onClick={onPhotos}>
-          {behind.map((p) => { const url = link(p.photo); return <span key={p.id} className="relative overflow-hidden">{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}</span>; })}
-          <span className="photo-chip absolute inset-y-0 right-0 grid w-1/2 place-items-center text-center text-small font-bold leading-tight">All {shots.length}<br />{shots.length === 1 ? 'photo' : 'photos'}</span></button>}
+        {!chat && all}
       </div>}
       <div className={`${beside} min-h-[3.75rem] shrink-0`}>
-        <button type="button" className={`${widget} border-transparent bg-ai-soft py-2`} aria-label={`Comments, ${comments}`} onClick={onComments}><span className="look-heading flex items-center gap-1.5 text-body"><MessageCircle size={17} className="shrink-0 text-ai" aria-hidden />{comments ? `${comments} ${comments === 1 ? 'comment' : 'comments'}` : 'Comments'}</span>
-          <span className="block truncate text-small">{said ? <><strong>{said.by.trim().split(/\s+/)[0]}</strong> {said.text}</> : 'Say something nice'}</span></button>
+        {chat ? all : <button type="button" className={`${widget} border-transparent bg-ai-soft py-2`} aria-label={`Comments, ${comments}`} onClick={onComments}><span className="look-heading flex items-center gap-1.5 text-body"><MessageCircle size={17} className="shrink-0 text-ai" aria-hidden />{comments ? `${comments} ${comments === 1 ? 'comment' : 'comments'}` : 'Comments'}</span>
+          <span className="block truncate text-small">{said ? <><strong>{said.by.trim().split(/\s+/)[0]}</strong> {said.text}</> : 'Say something nice'}</span></button>}
         {add}</div>
     </div></>;
 }

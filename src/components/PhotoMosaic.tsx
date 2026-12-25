@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
-import { mosaic, type Shot } from '../lib/albums';
+import { mosaic, type Shot, type Span } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
 import { wiggleWithSpeed } from '../lib/wiggle';
+import { Bubble } from './Bubble';
 import { Face } from './Face';
 import { Media } from './Media';
+import { VenueLabel } from './VenuePhotoCard';
 
 const WIDE = { 1: '', 2: 'col-span-2', 3: 'col-span-3' }, HIGH = { 1: '', 2: 'row-span-2' };
 /** How long to hold before a photo comes loose: longer the first time, so scrolling never starts it by accident. */
@@ -29,9 +31,9 @@ type Drag = { id: string; x: number; y: number; to: number; away: boolean; shape
 /** For whoever made the album: hold a photo and the others wiggle until it is let go; it takes the shape of the space it is dragged over (founder, 25 Dec 2026). */
 export type Moving = { on: boolean; onStart: () => void; onSwap: (a: string, b: string) => void };
 
-/** Photos in different sizes, three across, with what mates said on them. */
-export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, adders }: { /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
-  const every = mosaic(shots.length + (lead ? 1 : 0)), leadAt = lead ? Math.min(1, shots.length) : -1, sizes = every.filter((_, i) => i !== leadAt), ids = shots.map((s) => s.id);
+/** Photos in different sizes, three across, with where they are from and what mates said on them. `even`: two across, all the same height. */
+export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
+  const total = shots.length + (lead ? 1 : 0), every = even ? Array.from({ length: total }, (_, i): Span => ({ w: !i && total % 2 ? 2 : 1, h: 1 })) : mosaic(total), leadAt = lead ? Math.min(1, shots.length) : -1, sizes = every.filter((_, i) => i !== leadAt), ids = shots.map((s) => s.id);
   const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
   const down = useRef<{ id: string; x: number; y: number; type: string } | null>(null), held = useRef<Drag | null>(null);
@@ -147,11 +149,11 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
     if (ids[to]) { e.preventDefault(); moving.onSwap(ids[i], ids[to]); }
   };
   const lifted = drag && shots.find((s) => s.id === drag.id), liftedUrl = lifted && link(lifted.photo);
-  return <><ul ref={list} aria-label={label} className={`relative grid auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-flow-dense grid-cols-3 gap-1 ${moving ? 'select-none' : ''}`}>{[...shown.slice(0, leadAt < 0 ? undefined : leadAt), ...(lead ? [null] : []), ...(leadAt < 0 ? [] : shown.slice(leadAt))].map((p) => {
+  return <><ul ref={list} aria-label={label} className={`relative grid grid-flow-dense ${even ? 'auto-rows-[9.5rem] grid-cols-2 gap-1.5' : 'auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-cols-3 gap-1'} ${moving ? 'select-none' : ''}`}>{[...shown.slice(0, leadAt < 0 ? undefined : leadAt), ...(lead ? [null] : []), ...(leadAt < 0 ? [] : shown.slice(leadAt))].map((p) => {
     if (!p) return <li key="lead" className={`min-w-0 ${WIDE[every[leadAt].w]} ${HIGH[every[leadAt].h]}`}>{lead}</li>;
     const i = shown.indexOf(p), { w, h } = sizes[i], url = link(p.photo), video = isVideo(p.photo), what = video ? 'video' : 'photo';
     // Room for the words only on a wide one.
-    const quote = !adders && w > 1 && p.said;
+    const quote = !adders && w > 1 && p.said, shop = shopOf?.(p);
     return <li key={p.id} data-photo={p.id} className={`min-w-0 ${WIDE[w]} ${HIGH[h]}`}>
       <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
         style={drag ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
@@ -159,10 +161,10 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
         aria-label={moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}${noShop?.(p) ? ', no shop' : ''}`}>
         {url && <Media name={p.photo} url={url} className="pointer-events-none size-full object-cover" />}
         {noShop?.(p) && <span aria-hidden className="absolute left-1.5 top-1.5 rounded-full bg-info-soft px-2 py-0.5 text-xs font-bold text-info">No shop</span>}
-        {quote ? <span aria-hidden className="absolute inset-x-2 bottom-2 flex items-end gap-1.5"><Face name={p.said_by!} className="size-7 border border-card text-xs" />
-            <span className="line-clamp-2 min-w-0 rounded-lg rounded-bl-sm bg-card px-2.5 py-1.5 text-small leading-tight text-foreground shadow-1">{p.said}</span></span>
-          : p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}
-        {adders && <Face name={p.is_own ? 'You' : p.by_name} className="absolute bottom-1.5 right-1.5 size-6 border-2 border-card text-xs" />}
+        {!quote && p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}
+        <span aria-hidden className="absolute inset-x-1.5 bottom-1.5 flex flex-col items-start gap-1.5">{quote && <Bubble by={p.said_by!} text={p.said!} lines={2} />}
+          <span className="flex w-full items-end justify-between gap-1">{shop ? <VenueLabel name={shop} className="venue-label-small min-w-0" /> : <span />}
+            {adders && <Face name={p.is_own ? 'You' : p.by_name} className="size-6 border-2 border-card text-xs" />}</span></span>
       </button></li>;
   })}</ul>
     {drag && lifted && createPortal(<div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[70]" style={held.current ? { transform: `translate(${held.current.x}px, ${held.current.y}px)` } : undefined}>

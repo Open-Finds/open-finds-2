@@ -31,7 +31,7 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
   /** From a plan that has just ended: its name, places and people are in already. */
   start?: { title: string; places: MemoryPlace[]; people: string[] };
   /** placesKept false: made, but some places could not be added to my venues. */
-  onMade: (id: string, placesKept: boolean) => void;
+  onMade: (id: string, placesKept: boolean, /** Mates are in it. */ mates: boolean) => void;
 }) {
   const { picked, adding, error: photoError, setError: setPhotoError, add, crop, remove } = usePickedPhotos(PHOTOS_AT_ONCE);
   const [title, setTitle] = useState(() => (start?.title ?? '').slice(0, MEMORY_TITLE_MAX)), [kind, setKind] = useState<Kind>('tiers'), [people, setPeople] = useState<string[]>(() => start?.people ?? []), [shared, setShared] = useState(false);
@@ -78,7 +78,7 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
       const kept = ranks.flatMap((r) => { const stop = idOf(r.id); return stop ? [{ id: stop, tier: r.tier }] : []; });
       if (kept.length) await saveAlbumRanks(id, kept);
     } catch { setError(ranking ? 'Your album is made, but its shops and ranking could not all be saved.' : 'Your album is made, but the times of its photos could not be saved.'); return; }
-    onMade(id, await keepPlaces(there));
+    onMade(id, await keepPlaces(there), people.length > 0);
   };
 
   /** After the last photo. `every`: a shop chosen just now is in it already. */
@@ -152,9 +152,9 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
       <RankBoard tiers={false} numbers view="numbers" onView={() => {}} rankers={[{ id: userId, name: 'You', me: true, host: true, list }]} who="all" onWho={() => {}} stops={shops.map(asStop)} photoOf={(id) => picked.find((p) => shopOf[p.key] === id && !p.blob.type.startsWith('video/'))?.url ?? null} onChange={setList} />
     </FullPage>}
 
-    {step === 'send' && <FullPage title={error ? 'Not finished' : 'Making your album'} onBack={() => { if (!error) return; if (made.current) onMade(made.current.id, true); else setStep(!picked.length ? 'ask' : kind === 'photos' ? 'look' : list.length > 1 && kind === 'numbers' ? 'order' : 'shop'); }}>
+    {step === 'send' && <FullPage title={error ? 'Not finished' : 'Making your album'} onBack={() => { if (!error) return; if (made.current) onMade(made.current.id, true, people.length > 0); else setStep(!picked.length ? 'ask' : kind === 'photos' ? 'look' : list.length > 1 && kind === 'numbers' ? 'order' : 'shop'); }}>
       <div className="grid justify-items-center gap-4 py-16 text-center">{error ? <><p role="alert" className="text-destructive-text">{error}</p><button type="button" className="btn-primary min-h-12 w-full" onClick={() => void send(list, shopOf)}>Try again</button>
-        {made.current && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => onMade(made.current!.id, true)}>Open the album</button>}</>
+        {made.current && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => onMade(made.current!.id, true, people.length > 0)}>Open the album</button>}</>
         : <><Loader2 size={34} className="animate-spin text-primary-text" aria-hidden /><p role="status" className="text-muted-foreground">{picked.length ? `Sending ${picked.length} ${picked.length === 1 ? 'photo' : 'photos'}. Keep the app open.` : 'Nearly there.'}</p></>}</div>
     </FullPage>}
 
