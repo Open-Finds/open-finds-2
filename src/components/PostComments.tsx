@@ -80,7 +80,7 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
               <textarea autoFocus rows={2} className="ux-field w-full" aria-label="Edit your comment" maxLength={COMMENT_MAX} value={editing.body} onChange={(e) => setEditing({ id: c.id, body: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }} />
               {editError && <p role="alert" className="mt-1 text-small text-destructive-text">{editError}</p>}
               <div className="mt-2 flex gap-2"><button type="button" className="btn-outline btn-sm min-h-11 flex-1" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
-                <button type="submit" className="btn-info btn-sm min-h-11 flex-1" disabled={busy || !editing.body.trim()}>{busy ? 'Saving…' : 'Save'}</button></div></form>
+                <button type="submit" className="btn-secondary btn-sm min-h-11 flex-1" disabled={busy || !editing.body.trim()}>{busy ? 'Saving…' : 'Save'}</button></div></form>
               : <p className="whitespace-pre-line">{c.body}</p>}
           </div>
           {editing?.id !== c.id && <MoreMenu label={c.is_own ? 'More for your comment' : `More for ${c.display_name}'s comment`} title={c.is_own ? 'Your comment' : `${c.display_name}'s comment`} about={c.body} disabled={busy} actions={[

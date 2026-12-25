@@ -3,8 +3,8 @@ import { Images, Plus } from 'lucide-react';
 import { AlbumHero, AlbumStack, ReadyAlbum, RecapLink } from '../components/AlbumCards';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { FriendsButton } from '../components/FriendsButton';
-import { MemoryForm } from '../components/MemoryForm';
 import { MyPhotos } from '../components/MyPhotos';
+import { NewAlbum } from '../components/NewAlbum';
 import { PageTitle } from '../components/PageTitle';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { RecapPage } from '../components/RecapPage';
@@ -92,7 +92,7 @@ export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unread
     {userId && tab === 'mine' && <MyPhotos userId={userId} refresh={made} onAlbum={go} />}
     {userId && <button type="button" aria-label="New album" onClick={() => { setStatus(''); setMaking('new'); }}
       className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+116px)] right-4 z-30 grid size-14 place-items-center rounded-lg bg-foreground text-background shadow-3 md:bottom-8 md:right-8"><Plus size={26} aria-hidden /></button>}
-    {making && userId && <MemoryForm userId={userId} friends={accepted} start={making === 'new' ? undefined : making} onBack={() => setMaking(null)} onAddFriends={() => setFriendsOpen(true)} onOpen={go}
+    {making && userId && <NewAlbum userId={userId} friends={accepted} start={making === 'new' ? undefined : making} onBack={() => setMaking(null)} onAddFriends={() => setFriendsOpen(true)}
       onMade={(id, kept) => {
         const plan = making === 'new' ? null : making.plan_id;
         if (plan) { setReady((now) => now.filter((p) => p.plan_id !== plan)); void setAlbumPlan(id, plan).catch(() => {}).then(extras); }
