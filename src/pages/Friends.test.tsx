@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
   fetchFreeDays: vi.fn(), saveFreeDay: vi.fn(), removeFreeDay: vi.fn(), setFreeDayKeen: vi.fn(), createReview: vi.fn(),
   fetchFriendEvent: vi.fn(), askToJoin: vi.fn(), insertSavedVenue: vi.fn(), deleteFriendPost: vi.fn(), reportFriendPost: vi.fn(),
   setPostLiked: vi.fn(), fetchPostComments: vi.fn(), addPostComment: vi.fn(), editPostComment: vi.fn(), deletePostComment: vi.fn(), reportPostComment: vi.fn(),
-  fetchAlbumPhotos: vi.fn(), describeAlbumPhotos: vi.fn(), moveAlbumPhoto: vi.fn(), setPhotoLiked: vi.fn(),
+  fetchAlbumPeople: vi.fn(async () => []), tagPhotoMate: vi.fn(), fetchAlbumPhotos: vi.fn(), describeAlbumPhotos: vi.fn(), moveAlbumPhoto: vi.fn(), setPhotoLiked: vi.fn(),
 }));
 const photos = vi.hoisted(() => ({ smallerPhoto: vi.fn(), readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
 vi.mock('../lib/postPhotos', () => ({ PHOTOS_AT_ONCE: 20, isVideo: (name: string) => /\.mp4$/.test(name), ...photos }));
