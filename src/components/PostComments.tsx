@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Flag, Loader2, Send, Trash2 } from 'lucide-react';
-import { addPostComment, COMMENT_MAX, deletePostComment, fetchPostComments, reportPostComment, type PostComment } from '../lib/supabase';
+import { Flag, Loader2, Pencil, Send, Trash2 } from 'lucide-react';
+import { addPostComment, COMMENT_MAX, deletePostComment, editPostComment, fetchPostComments, reportPostComment, type PostComment } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
 import { Face } from './Face';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -28,6 +28,9 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [deleting, setDeleting] = useState<PostComment | null>(null);
+  /** My comment being changed, and its new words. */
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const [editError, setEditError] = useState('');
   const [reporting, setReporting] = useState<PostComment | null>(null);
 
   const show = useCallback((rows: PostComment[]) => { setComments(rows); onCount(rows.length); }, [onCount]);
@@ -51,6 +54,18 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
         : code === '42501' || code === '23503' ? 'This post is no longer there.' : 'Could not send. Check your connection and try again.');
     } finally { setBusy(false); }
   };
+  const saveEdit = async () => {
+    const { id, body: words } = editing!, was = comments?.find((c) => c.id === id);
+    if (!words.trim() || busy) return;
+    if (words.trim() === was?.body) { setEditing(null); return; }
+    setBusy(true); setEditError(''); setStatus('');
+    try {
+      await editPostComment(id, words);
+      setComments((now) => now && now.map((c) => c.id === id ? { ...c, body: words.trim(), edited: true } : c));
+      setEditing(null);
+    } catch (e) { setEditError((e as { code?: string } | null)?.code === 'P0002' ? 'This comment is no longer there.' : 'Could not save. Check your connection and try again.'); }
+    setBusy(false);
+  };
   const drop = (comment: PostComment) => show((comments ?? []).filter((c) => c.id !== comment.id));
 
   return <section aria-label={label} className={bubbles ? '' : 'mt-1 border-t border-border pt-2'}>
@@ -58,12 +73,18 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
         : !comments.length ? <p className="text-small text-muted-foreground">No comments yet. Say something nice.</p>
         : <ul className={bubbles ? '' : 'divide-y divide-border'}>{comments.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">
           {bubbles && <Face name={c.is_own ? 'You' : c.display_name} className="mt-1 size-8" />}
-          <div className={`min-w-0 ${bubbles ? 'mr-auto rounded-lg rounded-tl-sm bg-muted px-3 py-2' : 'flex-1 py-1'}`}>
-            <p className="text-small"><strong>{c.is_own ? 'You' : c.display_name}</strong> <span className="text-muted-foreground">· {activityDay(c.created_at)}</span></p>
-            <p className="whitespace-pre-line">{c.body}</p>
+          <div className={`min-w-0 ${bubbles ? `${editing?.id === c.id ? 'flex-1' : 'mr-auto'} rounded-lg rounded-tl-sm bg-muted px-3 py-2` : 'flex-1 py-1'}`}>
+            <p className="text-small"><strong>{c.is_own ? 'You' : c.display_name}</strong> <span className="text-muted-foreground">· {activityDay(c.created_at)}{c.edited && ' · edited'}</span></p>
+            {editing?.id === c.id ? <form className="mt-1" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
+              <textarea autoFocus rows={2} className="ux-field w-full" aria-label="Edit your comment" maxLength={COMMENT_MAX} value={editing.body} onChange={(e) => setEditing({ id: c.id, body: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }} />
+              {editError && <p role="alert" className="mt-1 text-small text-destructive-text">{editError}</p>}
+              <div className="mt-2 flex gap-2"><button type="button" className="btn-outline btn-sm min-h-11 flex-1" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+                <button type="submit" className="btn-info btn-sm min-h-11 flex-1" disabled={busy || !editing.body.trim()}>{busy ? 'Saving…' : 'Save'}</button></div></form>
+              : <p className="whitespace-pre-line">{c.body}</p>}
           </div>
           {!c.is_own && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Report ${c.display_name}'s comment`} onClick={() => setReporting(c)}><Flag size={16} aria-hidden /></button>}
-          {c.can_delete && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={c.is_own ? 'Delete your comment' : `Delete ${c.display_name}'s comment`} onClick={() => setDeleting(c)}><Trash2 size={16} aria-hidden /></button>}
+          {c.is_own && editing?.id !== c.id && <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-info" aria-label="Edit your comment" disabled={busy} onClick={() => { setEditError(''); setEditing({ id: c.id, body: c.body }); }}><Pencil size={16} aria-hidden /></button>}
+          {c.can_delete && editing?.id !== c.id && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={c.is_own ? 'Delete your comment' : `Delete ${c.display_name}'s comment`} onClick={() => setDeleting(c)}><Trash2 size={16} aria-hidden /></button>}
         </li>)}</ul>}
       {status && <p role="status" className="text-small text-muted-foreground">{status}</p>}
       <form className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>

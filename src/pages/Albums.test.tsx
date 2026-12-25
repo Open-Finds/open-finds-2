@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRanking', 'setAlbumRanking', 'changeMemoryPlace',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRanking', 'setAlbumRanking', 'changeMemoryPlace', 'editPostComment',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -204,6 +204,25 @@ it('in a ranking every photo has its own shop, and a wrong one can be changed (f
   await userEvent.click(await screen.findByRole('button', { name: /Matcha Kobo/ }));
   expect(api.changeMemoryPlace).toHaveBeenLastCalledWith('s1', expect.objectContaining({ name: 'Matcha Kobo' }));
   await waitFor(() => expect(screen.queryByText('Which shop should it be?')).toBeNull());
+});
+
+it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () => {
+  const said = (id: string, is_own: boolean, body: string) => ({ id, user_id: is_own ? 'me' : 'mia', display_name: is_own ? 'Robin' : 'Mia Chen', body, created_at: '2026-12-21T00:00:00Z', is_own, can_delete: is_own, edited: false });
+  api.fetchPostComments.mockResolvedValue([said('c1', false, 'So good'), said('c2', true, 'Best machta')]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(await within(page).findByRole('button', { name: /^Open photo 1 of 1, added by you/ }));
+  // Only mine has a pencil.
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit your comment' }));
+  const box = screen.getByRole('textbox', { name: 'Edit your comment' });
+  await userEvent.clear(box); await userEvent.type(box, 'Best matcha');
+  api.editPostComment.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  // Not saved: my words are still there to try again.
+  expect(await screen.findByRole('alert')).toBeInTheDocument(); expect(box).toHaveValue('Best matcha');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(api.editPostComment).toHaveBeenLastCalledWith('c2', 'Best matcha');
+  expect(await screen.findByText('Best matcha')).toBeInTheDocument(); expect(screen.getByText(/· edited/)).toBeInTheDocument();
 });
 
 it('mates see the ranking, and can change neither it nor the order', async () => {
