@@ -1627,6 +1627,8 @@ export const describeAlbumPhotos = (files: string[], taken: (string | null)[], p
 export const moveAlbumPhoto = (id: string, placeId: string | null) => memoryCall('move_album_photo', { p_photo_id: id, p_place_id: placeId });
 /** Any place on one photo; it joins the album when it isn't there yet. Returns its id in the album. */
 export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await memoryCall('tag_album_photo', { p_photo_id: id, p_place: placeCopy(place) })) as string;
+/** The wrong place becomes the right one, keeping its photos and rank. Whoever added it, or whoever made the album. */
+export const changeMemoryPlace = async (id: string, place: MemoryPlace) => (await memoryCall('change_memory_place', { p_place_id: id, p_place: placeCopy(place) })) as string;
 /** Whoever made the album: these photos, in this order. */
 export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
 /** The album's places from best to last; null when it isn't ranked. */

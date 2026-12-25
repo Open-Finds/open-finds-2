@@ -14,14 +14,22 @@ const EDGE = 90;
 const swapped = (ids: string[], a: number, b: number) => ids.map((id, i) => i === a ? ids[b] : i === b ? ids[a] : id);
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-type Drag = { id: string; x: number; y: number; dx: number; dy: number; w: number; h: number; to: number };
-/** For whoever made the album: hold a photo and every photo wiggles, then drag it to the space it should have (founder, 25 Dec 2026). */
+/** A photo changing shape: its own width and height, so the picture is cropped and never squashed. */
+const reshape = (tile: Element | null | undefined, [x, y, w, h]: number[], [toW, toH]: number[], over = false) => {
+  if (!(tile as HTMLElement | null)?.animate || !toW || !toH || calm()) return;
+  const layer = over ? { zIndex: 10 } : {};
+  tile!.animate([{ transform: `translate(${x}px, ${y}px)`, width: `${w}px`, height: `${h}px`, ...layer }, { transform: 'none', width: `${toW}px`, height: `${toH}px`, ...layer }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+};
+
+/** `away`: it has been over another space, so from then on it takes the shape of the one it is over. */
+type Drag = { id: string; x: number; y: number; to: number; away: boolean; shape: string };
+/** For whoever made the album: hold a photo and the others wiggle until it is let go; it takes the shape of the space it is dragged over (founder, 25 Dec 2026). */
 export type Moving = { on: boolean; onStart: () => void; onSwap: (a: string, b: string) => void };
 
 /** Photos in different sizes, three across, with what mates said on them. */
 export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Shot[]; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
   const sizes = mosaic(shots.length), ids = shots.map((s) => s.id);
-  const [drag, setDrag] = useState<{ id: string; w: number; h: number; to: number } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
   const down = useRef<{ id: string; x: number; y: number; type: string } | null>(null), held = useRef<Drag | null>(null);
   /** The tap that ends a hold must not open the photo. */
@@ -40,9 +48,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
     for (const li of Array.from(list.current?.children ?? []) as HTMLElement[]) {
       const id = li.dataset.photo!, to = [li.offsetLeft, li.offsetTop, li.offsetWidth, li.offsetHeight], was = before.get(id);
       now.set(id, to);
-      const tile = li.firstElementChild as HTMLElement | null;
-      if (moving?.on && was && was.some((n, i) => n !== to[i]) && to[2] && to[3] && tile?.animate && !calm())
-        tile.animate([{ transformOrigin: '0 0', transform: `translate(${was[0] - to[0]}px, ${was[1] - to[1]}px) scale(${was[2] / to[2]}, ${was[3] / to[3]})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      if (moving?.on && was && was.some((n, i) => n !== to[i])) reshape(li.firstElementChild, [was[0] - to[0], was[1] - to[1], was[2], was[3]], [to[2], to[3]]);
     }
     spots.current = now;
   }, [order, moving?.on]);
@@ -55,10 +61,21 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
     const scroller = el.closest<HTMLElement>('.overflow-y-auto');
     const place = () => {
       const h = held.current!;
-      if (ghost.current) ghost.current.style.transform = `translate(${h.x - h.dx}px, ${h.y - h.dy}px)`;
-      const box = el.getBoundingClientRect(), x = h.x - box.left, y = h.y - box.top;
-      const to = (Array.from(el.children) as HTMLElement[]).findIndex((li) => x >= li.offsetLeft && x < li.offsetLeft + li.offsetWidth && y >= li.offsetTop && y < li.offsetTop + li.offsetHeight);
-      if (to >= 0 && to !== h.to) { h.to = to; setDrag((now) => now && { ...now, to }); }
+      const box = el.getBoundingClientRect(), x = h.x - box.left, y = h.y - box.top, spaces = Array.from(el.children) as HTMLElement[];
+      const to = spaces.findIndex((li) => x >= li.offsetLeft && x < li.offsetLeft + li.offsetWidth && y >= li.offsetTop && y < li.offsetTop + li.offsetHeight);
+      if (to >= 0 && to !== h.to) { h.to = to; h.away = true; setDrag((now) => now && { ...now, to }); }
+      const hand = ghost.current, shape = hand?.firstElementChild as HTMLElement | null | undefined;
+      if (!hand || !shape) return;
+      hand.style.transform = `translate(${h.x}px, ${h.y}px)`;
+      // A small rounded square in the hand; over a space, the shape it would have there. Between two spaces it keeps the last one.
+      const inside = x >= 0 && y >= 0 && x < el.offsetWidth && y < el.offsetHeight, space = h.away && inside ? spaces[h.to] : null;
+      const side = (el.offsetWidth - 8) / 3 * .9, want = space ? `${space.offsetWidth}/${space.offsetHeight}` : 'square';
+      if (want === h.shape) return;
+      // Read first, so the change is seen moving from the shape it had.
+      void shape.offsetWidth;
+      h.shape = want;
+      shape.style.width = `${space ? space.offsetWidth : side}px`; shape.style.height = `${space ? space.offsetHeight : side}px`;
+      shape.style.transform = 'translate(-50%, -50%)'; shape.classList.toggle('photo-in-hand', !space);
     };
     const follow = () => {
       const h = held.current;
@@ -75,8 +92,8 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
       const box = el.getBoundingClientRect(), w = li.offsetWidth, h = li.offsetHeight;
       wasHeld.current = true; navigator.vibrate?.(15);
       if (!m.on) m.onStart();
-      held.current = { id: d.id, x: d.x, y: d.y, dx: d.x - box.left - li.offsetLeft, dy: d.y - box.top - li.offsetTop, w, h, to };
-      setDrag({ id: d.id, w, h, to });
+      held.current = { id: d.id, x: d.x, y: d.y, to, away: false, shape: '' };
+      setDrag({ id: d.id, w, h, fx: (d.x - box.left - li.offsetLeft) / (w || 1), fy: (d.y - box.top - li.offsetTop) / (h || 1), to });
       frame = requestAnimationFrame(follow);
     };
     const start = (e: globalThis.PointerEvent) => {
@@ -103,6 +120,9 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
       window.clearTimeout(timer.current); cancelAnimationFrame(frame); down.current = null; held.current = null;
       if (!h) return;
       const other = latest.current.ids[h.to];
+      // Let go: it settles from the hand into its space.
+      const from = ghost.current?.firstElementChild?.getBoundingClientRect(), li = Array.from(el.children).find((x) => (x as HTMLElement).dataset.photo === h.id) as HTMLElement | undefined;
+      if (e.type === 'pointerup' && from && li) { const at = li.getBoundingClientRect(); reshape(li.firstElementChild, [from.left - at.left, from.top - at.top, from.width, from.height], [li.offsetWidth, li.offsetHeight], true); }
       if (e.type === 'pointerup' && other && other !== h.id) latest.current.moving?.onSwap(h.id, other);
       setDrag(null);
     };
@@ -129,8 +149,8 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
     // Room for the words only on a wide one.
     const quote = w > 1 && p.said;
     return <li key={p.id} data-photo={p.id} className={`min-w-0 ${WIDE[w]} ${HIGH[h]}`}>
-      <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${moving?.on && !drag ? 'photo-wiggle' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
-        style={moving?.on ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
+      <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
+        style={drag ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
         onClick={() => click(p.id)} onKeyDown={(e) => keys(e, i)} onContextMenu={moving ? (e) => e.preventDefault() : undefined} aria-keyshortcuts={moving && !moving.on ? 'Shift+F10' : undefined}
         aria-label={moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}`}>
         {url && <Media name={p.photo} url={url} className="pointer-events-none size-full object-cover" />}
@@ -139,6 +159,7 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving }: { shots: Sho
           : p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}
       </button></li>;
   })}</ul>
-    {drag && lifted && createPortal(<div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[70]" style={{ width: drag.w, height: drag.h, transform: held.current ? `translate(${held.current.x - held.current.dx}px, ${held.current.y - held.current.dy}px)` : undefined }}>
-      <div className="photo-lifted relative size-full overflow-hidden rounded-sm bg-muted shadow-3">{liftedUrl && <Media name={lifted.photo} url={liftedUrl} className="size-full object-cover" />}</div></div>, document.body)}</>;
+    {drag && lifted && createPortal(<div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[70]" style={held.current ? { transform: `translate(${held.current.x}px, ${held.current.y}px)` } : undefined}>
+      <div className="photo-shape absolute left-0 top-0" style={{ width: drag.w, height: drag.h, transform: `translate(${-drag.fx * 100}%, ${-drag.fy * 100}%)` }}>
+        <div className="photo-lifted relative size-full overflow-hidden bg-muted shadow-3">{liftedUrl && <Media name={lifted.photo} url={liftedUrl} className="size-full object-cover" />}</div></div></div>, document.body)}</>;
 }
