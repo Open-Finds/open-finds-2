@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Bookmark, Check, ImagePlus, Loader2, Lock, LogOut, MapPin, Pencil, Plus, RotateCw, Trash2, Users, X } from 'lucide-react';
 import {
-  addMemoryPhotos, addMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, MEMORY_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setMemoryPeople, updateMemory,
+  addMemoryPhotos, addMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, MEMORY_TITLE_MAX, POST_MAX, removeMemoryItem, setMemoryPeople, updateMemory,
   type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
 } from '../lib/supabase';
 import { everyoneIn, memoryContents, memoryCover, memoryPlacePhoto, nameList } from '../lib/friendActivity';
@@ -56,6 +56,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [viewing, setViewing] = useState<string | null>(null);
+  /** The photos without a shop, in the order they are gone through: it stays as they get one. */
+  const [naming, setNaming] = useState<string[] | null>(null);
   const [ask, setAsk] = useState<'delete' | 'leave' | null>(null);
   const [draft, setDraft] = useState({ title: '', body: '', shared: false, people: [] as string[] });
   const people = everyoneIn(item, userId), faces = facesOf(item, userId);
@@ -67,9 +69,11 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const by = who && faces.find((f) => f.id === who);
   const shots = by ? everyShot.filter((p) => p.user_id ? p.user_id === by.id : by.me ? p.is_own : p.by_name === by.name) : everyShot;
   const link = (name: string) => links?.[photos.indexOf(name)];
-  // With one place every photo is from there.
-  const placeOf = (p: Shot) => stops.length === 1 ? stops[0].id : stops.some((s) => s.id === p.place_id) ? p.place_id : null;
+  // With one place every photo is from there, until someone gives a photo its own.
+  const only = stops.length === 1 && !everyShot.some((p) => p.place_id) ? stops[0] : undefined;
+  const placeOf = (p: Shot) => only ? only.id : stops.some((s) => s.id === p.place_id) ? p.place_id : null;
   const loose = shots.filter((p) => !placeOf(p));
+  const nameless = known && !only ? loose.filter((p) => p.can_remove) : [];
   const day = everyShot.map((p) => p.taken_at).filter(Boolean).sort()[0] ?? item.happened_at;
   const toggle = (what: NonNullable<typeof open>) => { setError(''); setStatus(''); setOpen(open === what ? null : what); };
 
@@ -176,10 +180,11 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     })}
     {loose.length > 0 && <section aria-label={stops.length ? 'More photos' : 'Photos'} className="mt-5">
       {stops.length > 0 && <h2 className="look-heading mb-1.5 text-heading">{loose.length === shots.length ? 'Photos' : 'More photos'}</h2>}
+      {nameless.length > 0 && <button type="button" className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" onClick={() => { setNaming(nameless.map((p) => p.id)); setViewing(nameless[0].id); }}><MapPin size={16} aria-hidden />{nameless.length === 1 ? 'Add its shop' : `Add shops to ${nameless.length} photos`}</button>}
       <PhotoMosaic shots={loose} link={link} label="Photos" onOpen={setViewing} /></section>}
     {canAdd && <div className="mt-4">
       <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-info-soft px-4 text-small font-semibold text-info" aria-expanded={open === 'places'} onClick={() => toggle('places')}>{open === 'places' ? 'Done' : <><Plus size={17} aria-hidden />{stops.length ? 'Add or remove a place' : 'Add a place'}</>}</button>
-      {open === 'places' && stops.length < MEMORY_PLACES_MAX && <div className="mt-2 rounded-lg border border-border bg-card p-3"><PlaceSearch chosen={stops} disabled={!!busy} onAdd={(place) => void addPlace(place)} /></div>}
+      {open === 'places' && stops.length < ALBUM_PLACES_MAX && <div className="mt-2 rounded-lg border border-border bg-card p-3"><PlaceSearch chosen={stops} disabled={!!busy} onAdd={(place) => void addPlace(place)} /></div>}
     </div>}
     {(!canAdd || stops.some((s) => !s.is_mine)) && <MemoryActions item={item} onSaveAll={onSaveAll} onPlan={canAdd ? undefined : onPlan} />}
     {talk}
@@ -206,10 +211,10 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
 
     <Dialog open={!!waiting} onOpenChange={(o) => { if (!o) setWaiting(null); }}>
       <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{waiting?.length === 1 ? 'Where was this?' : 'Where were these?'}</DialogTitle><DialogDescription>You can change it for each photo later.</DialogDescription></DialogHeader>
-        <PlaceChoice stops={stops} none="Different places, or not sure" onChoose={(stop) => { if (waiting) void addPhotos(waiting, stop); }} /></DialogContent>
+        <PlaceChoice stops={stops} none="Different shops, or not sure" onChoose={(stop) => { if (waiting) void addPhotos(waiting, stop); }} /></DialogContent>
     </Dialog>
-    {viewing !== null && <AlbumPhotoPage shots={shots} link={link} start={viewing} stops={stops} onPatch={patch} onRemove={removePhoto} onPlace={onPlace}
-      onClose={() => { setViewing(null); void read(); void onChanged().catch(() => {}); }} />}
+    {viewing !== null && <AlbumPhotoPage only={only} naming={naming?.length} shots={naming ? shots.filter((s) => naming.includes(s.id)) : shots} link={link} start={viewing} stops={stops} onPatch={patch} onRemove={removePhoto} onPlaces={onChanged}
+      onClose={() => { setViewing(null); setNaming(null); void read(); void onChanged().catch(() => {}); }} />}
     <ConfirmDialog open={ask === 'delete'} onOpenChange={(o) => { if (!o) setAsk(null); }} title="Delete this album?" body={`It goes for everyone in it, photos included. This can't be undone.`} confirm="Delete album"
       onConfirm={async () => { await deleteFriendPost(item.item_id); void removePostPhotos(photos.filter((p) => p.startsWith(`${userId}/`))); onGone(); }} />
     <ConfirmDialog open={ask === 'leave'} onOpenChange={(o) => { if (!o) setAsk(null); }} title="Leave this album?" body="The photos and videos you added go with you. The places stay." confirm="Leave"

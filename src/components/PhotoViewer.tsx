@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronsRight, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FullPage } from './FullPage';
+import { Media, VideoPlayer } from './Media';
 import { PostComments } from './PostComments';
 import { isVideo } from '../lib/postPhotos';
 
@@ -59,8 +60,8 @@ export function PhotoViewer({ photos, start, about, onClose, onRemove, comments 
       onScroll={onScroll} onKeyDown={keys}
       className="-mx-4 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-ring sm:-mx-6 sm:scroll-px-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
       {photos.map((p, i) => <div key={p.id} className={`grid shrink-0 snap-start place-items-center overflow-hidden rounded-lg bg-muted ${many ? 'w-[86%]' : 'w-full'}`} aria-hidden={i !== index || undefined}>
-        {p.url && isVideo(p.name) ? (i === index ? <video key={p.id} src={p.url} controls playsInline aria-label={`Video ${i + 1} of ${photos.length} of ${about}`} className="max-h-[56dvh] w-full bg-foreground" />
-            : <video src={`${p.url}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} className="max-h-[56dvh] w-full bg-foreground" />)
+        {p.url && isVideo(p.name) ? (i === index ? <VideoPlayer key={p.id} name={p.name} url={p.url} label={`Video ${i + 1} of ${photos.length} of ${about}`} className="max-h-[56dvh] w-full object-contain" />
+            : <span className="relative grid w-full"><Media name={p.name} url={p.url} className="max-h-[56dvh] w-full object-contain" /></span>)
           : p.url ? <img src={p.url} alt={`Photo ${many ? `${i + 1} of ${photos.length} ` : ''}of ${about}`} className="max-h-[56dvh] w-full object-contain" />
           : <p className="p-6 text-center text-muted-foreground">This {isVideo(p.name) ? 'video' : 'photo'} didn't load.</p>}
       </div>)}

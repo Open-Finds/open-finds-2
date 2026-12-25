@@ -1,32 +1,39 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, Heart, Loader2, MapPin, Share2, Trash2 } from 'lucide-react';
-import { moveAlbumPhoto, setPhotoLiked, type MemoryStop } from '../lib/supabase';
+import { ALBUM_PLACES_MAX, moveAlbumPhoto, setPhotoLiked, tagAlbumPhoto, type MemoryPlace, type MemoryStop } from '../lib/supabase';
+import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { clock, shortDay, type Shot } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
 import { sharePhoto } from '../lib/sharePicture';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { FullPage } from './FullPage';
-import { Media } from './Media';
+import { Media, VideoPlayer } from './Media';
+import { PlaceSearch } from './PlaceSearch';
 import { PostComments } from './PostComments';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
-/** One album photo, large and on dark: where, who and when, hearts, and what mates said (founder, 25 Dec 2026). Swipe for the next. */
-export function AlbumPhotoPage({ shots, link, start, stops = [], onPatch, onRemove, onPlace, onAlbum, onClose }: {
+/** One album photo, large: where, who and when, hearts, and what mates said (founder, 25 Dec 2026). Swipe for the next. */
+export function AlbumPhotoPage({ shots, link, start, stops = [], only, naming = 0, onPatch, onRemove, onPlaces, onAlbum, onClose }: {
   shots: Shot[]; link: (photo: string) => string | null | undefined; start: string;
   /** The album's places, to say or change where a photo is from. */
   stops?: MemoryStop[];
+  /** Where every photo is from, when the album has one place and no photo has its own. */
+  only?: MemoryStop;
+  /** Straight to choosing a shop, then on to the next photo without one: how many there are. */
+  naming?: number;
   /** Something about one photo changed. */
   onPatch: (id: string, next: Partial<Shot>) => void;
   onRemove: (id: string) => Promise<void>;
-  onPlace?: (stop: MemoryStop) => void;
+  /** The album has a new place. */
+  onPlaces?: () => Promise<void>;
   /** To the album it is in, from My photos. */
   onAlbum?: (shot: Shot) => void;
   onClose: () => void;
 }) {
   const strip = useRef<HTMLDivElement | null>(null), thumbs = useRef<HTMLDivElement>(null);
   const [id, setId] = useState(start);
-  const [ask, setAsk] = useState<'remove' | 'place' | null>(null);
+  const [ask, setAsk] = useState<'remove' | 'place' | null>(naming ? 'place' : null);
   const [busy, setBusy] = useState<'share' | 'place' | null>(null);
   const [liking, setLiking] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
@@ -73,10 +80,10 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], onPatch, onRemo
   if (!shot) return null;
 
   const video = isVideo(shot.photo), what = video ? 'video' : 'photo', url = link(shot.photo);
-  const place = stops.find((s) => s.id === shot.place_id) ?? (stops.length === 1 ? stops[0] : undefined), placeName = place?.name ?? shot.place_name;
+  const place = stops.find((s) => s.id === shot.place_id) ?? only, placeName = place?.name ?? shot.place_name;
   // Kept the same for each photo: a new one each time would load the comments again and again.
   if (!counter.has(shot.id)) counter.set(shot.id, (n) => onPatch(shot.id, { comments: n }));
-  const canMove = shot.can_remove && stops.length > 1;
+  const canMove = shot.can_remove && shot.likes !== null;
   const like = async () => {
     if (liking || shot.likes === null) return;
     const before = { liked: shot.liked, likes: shot.likes }, next = !shot.liked;
@@ -95,14 +102,29 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], onPatch, onRemo
   const move = async (to: MemoryStop | null) => {
     setBusy('place'); setNote(null);
     try { await moveAlbumPhoto(shot.id, to?.id ?? null); onPatch(shot.id, { place_id: to?.id ?? null, place_name: to?.name ?? null, place_address: to?.address ?? null }); }
-    catch { setNote({ bad: true, text: 'That could not be saved. Check your connection and try again.' }); }
-    setBusy(null); setAsk(null);
+    catch { setBusy(null); setNote({ bad: true, text: 'That could not be saved. Check your connection and try again.' }); return; }
+    setBusy(null); onward();
+  };
+  /** Naming several: the next one without a shop, until there are none. */
+  const onward = () => {
+    const next = naming ? shots.findIndex((s, i) => i > at && !s.place_id && s.can_remove) : -1;
+    if (next >= 0) go(next); else setAsk(null);
+  };
+  const tag = async (to: MemoryPlace) => {
+    setBusy('place'); setNote(null);
+    try { onPatch(shot.id, { place_id: await tagAlbumPhoto(shot.id, to), place_name: to.name, place_address: to.address }); }
+    catch (e) { setBusy(null); setNote({ bad: true, text: memoryProblem(e, 'That could not be saved. Check your connection and try again.') }); return; }
+    // It is saved, whatever happens to the rest.
+    await onPlaces?.().catch(() => {});
+    const kept = await keepPlaces([to]);
+    setBusy(null); onward();
+    if (!kept) setNote({ bad: false, text: 'Added here, but it could not be put in your venues.' });
   };
   const many = shots.length > 1, day = shot.taken_at ? `${shortDay(shot.taken_at)}, ${clock(shot.taken_at)}` : shot.added_at ? `Added ${shortDay(shot.added_at)}` : '';
-  const pill = <><MapPin size={16} className="shrink-0" aria-hidden /><span className="truncate">{placeName ?? 'Where was this?'}</span></>;
+  const pill = <><MapPin size={16} className="shrink-0" aria-hidden /><span className="truncate">{placeName ?? 'Add the shop'}</span></>;
   const pillClass = 'absolute bottom-3 left-4 inline-flex min-h-11 max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-lg bg-card px-3.5 text-small font-semibold text-card-foreground shadow-2';
 
-  return <FullPage title={shot.title} onBack={onClose} className="dark" cover={(title) => <>
+  return <FullPage title={shot.title} onBack={onClose} cover={(title) => <>
       <div className="sr-only">{title}</div>
       <div className="relative">
         <div ref={attach} tabIndex={0} role="region" aria-roledescription="carousel" aria-label={many ? `Photos and videos of ${shot.title}. Swipe or use the arrow keys for more.` : `Photo of ${shot.title}`}
@@ -112,13 +134,12 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], onPatch, onRemo
             return <div key={s.id} className="grid h-full w-full shrink-0 snap-center snap-always place-items-center overflow-hidden" aria-hidden={i !== at || undefined}>
               {/* Only the ones close by: an album can hold fifty. */}
               {Math.abs(i - at) > 2 ? null : !src ? <p className="p-6 text-center text-muted-foreground">This {isVideo(s.photo) ? 'video' : 'photo'} didn't load.</p>
-                : isVideo(s.photo) ? <video src={i === at ? src : `${src}#t=0.1`} controls={i === at} muted={i !== at} playsInline preload="metadata" tabIndex={i === at ? 0 : -1} aria-label={alt} className="size-full object-contain" />
+                : isVideo(s.photo) ? (i === at ? <VideoPlayer name={s.photo} url={src} label={alt} className="size-full object-contain" /> : <span className="relative block size-full"><Media name={s.photo} url={src} className="size-full object-contain" /></span>)
                 : <img src={src} alt={alt} className="size-full object-contain" />}
             </div>;
           })}
         </div>
-        {canMove ? <button type="button" className={pillClass} aria-label={placeName ? `${placeName}. Change where this was` : 'Say where this was'} onClick={() => setAsk('place')}>{pill}</button>
-          : place && onPlace ? <button type="button" className={pillClass} onClick={() => onPlace(place)}>{pill}</button>
+        {canMove ? <button type="button" className={pillClass} aria-label={placeName ? `${placeName}. Change the shop` : 'Add the shop'} onClick={() => setAsk('place')}>{pill}</button>
           : placeName && <span className={pillClass}>{pill}</span>}
       </div>
       {!video && url && <button type="button" className="reference-bell absolute right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] rounded-full border border-border bg-card text-foreground" style={{ position: 'absolute' }} aria-label="Share this photo" disabled={busy === 'share'} onClick={() => void share()}>
@@ -143,16 +164,20 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], onPatch, onRemo
       seenBy={shot.shared ? `${shot.maker === 'You' || (shot.is_own && shot.maker === shot.by_name) ? 'Your' : `${shot.maker}'s`} friends can see comments.` : 'Only the people in this album see comments.'} /></div>
 
     <Dialog open={ask === 'place'} onOpenChange={(o) => { if (!o && !busy) setAsk(null); }}>
-      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Where was this?</DialogTitle><DialogDescription>Choose a place from the album.</DialogDescription></DialogHeader>
-        <PlaceChoice stops={stops} chosen={shot.place_id} disabled={!!busy} none="Somewhere else" onChoose={(to) => void move(to)} /></DialogContent>
+      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Which shop is this?</DialogTitle><DialogDescription>{naming ? `${shots.length > 1 ? `Photo ${at + 1} of ${shots.length}. ` : ''}Search for it, or choose one below.` : 'Search for it, or choose one from the album.'}</DialogDescription></DialogHeader>
+        {naming > 0 && url && <span className="relative mx-auto block size-28 overflow-hidden rounded-md bg-muted"><Media name={shot.photo} url={url} className="size-full object-cover" /></span>}
+        {stops.length < ALBUM_PLACES_MAX && <PlaceSearch key={shot.id} chosen={stops} disabled={!!busy} onAdd={(to) => void tag(to)} />}
+        {stops.length > 0 && <div className="max-h-[32dvh] overflow-y-auto"><p className="mb-2 text-label">In this album</p><PlaceChoice stops={stops} chosen={place?.id ?? null} disabled={!!busy} none={only ? undefined : 'No shop'} onChoose={(to) => void move(to)} /></div>}
+        {ask === 'place' && note?.bad && <p role="alert" className="text-small text-destructive-text">{note.text}</p>}
+        {naming > 0 && shots.length > 1 && <button type="button" className="btn-ghost min-h-11 w-full" disabled={!!busy} onClick={onward}>Skip this one</button>}</DialogContent>
     </Dialog>
     <ConfirmDialog open={ask === 'remove'} onOpenChange={(o) => { if (!o) setAsk(null); }} title={`Remove this ${what}?`} body="It disappears from this album for everyone." confirm={`Remove ${what}`} onConfirm={() => onRemove(shot.id)} />
   </FullPage>;
 }
 
 /** The album's places as buttons, and one for none of them. */
-export function PlaceChoice({ stops, chosen, disabled, none, onChoose }: { stops: MemoryStop[]; chosen?: string | null; disabled?: boolean; none: string; onChoose: (stop: MemoryStop | null) => void }) {
-  return <div className="grid gap-2">{[...stops, null].map((stop) => <button key={stop?.id ?? 'none'} type="button" disabled={disabled} aria-pressed={chosen === undefined ? undefined : chosen === (stop?.id ?? null)} onClick={() => onChoose(stop)}
+export function PlaceChoice({ stops, chosen, disabled, none, onChoose }: { stops: MemoryStop[]; chosen?: string | null; disabled?: boolean; none?: string; onChoose: (stop: MemoryStop | null) => void }) {
+  return <div className="grid gap-2">{[...stops, ...(none ? [null] : [])].map((stop) => <button key={stop?.id ?? 'none'} type="button" disabled={disabled} aria-pressed={chosen === undefined ? undefined : chosen === (stop?.id ?? null)} onClick={() => onChoose(stop)}
     className={`flex min-h-12 items-center gap-2 rounded-md border px-4 py-2 text-left font-semibold [overflow-wrap:anywhere] ${chosen !== undefined && chosen === (stop?.id ?? null) ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>
     {stop && <MapPin size={17} className="shrink-0 text-primary-text" aria-hidden />}{stop?.name ?? none}</button>)}</div>;
 }

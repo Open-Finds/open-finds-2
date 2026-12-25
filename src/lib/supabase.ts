@@ -1613,6 +1613,8 @@ export type AlbumPhoto = {
   shared: boolean; maker: string;
 };
 export const ALBUM_PHOTOS_PAGE = 200;
+/** As many as photos; a new album starts with up to MEMORY_PLACES_MAX. */
+export const ALBUM_PLACES_MAX = 50;
 /** One album's photos in order; without an album, the ones I added to any, newest first. */
 export const fetchAlbumPhotos = async (postId: string | null, skip = 0) =>
   (await memoryCall('album_photos', { p_post_id: postId, p_skip: skip, p_limit: ALBUM_PHOTOS_PAGE }) ?? []) as AlbumPhoto[];
@@ -1623,6 +1625,8 @@ export const fetchAlbumFacts = async () => (await memoryCall('album_facts', {}) 
 export const describeAlbumPhotos = (files: string[], taken: (string | null)[], placeId: string | null = null) =>
   memoryCall('describe_album_photos', { p_files: files, p_taken: taken, p_place_id: placeId });
 export const moveAlbumPhoto = (id: string, placeId: string | null) => memoryCall('move_album_photo', { p_photo_id: id, p_place_id: placeId });
+/** Any place on one photo; it joins the album when it isn't there yet. Returns its id in the album. */
+export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await memoryCall('tag_album_photo', { p_photo_id: id, p_place: placeCopy(place) })) as string;
 export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
 export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
 /** A plan that ended in the last week and has no album yet: its places, and my friends who came. */

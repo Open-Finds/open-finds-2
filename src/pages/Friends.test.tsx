@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 }));
 const photos = vi.hoisted(() => ({ smallerPhoto: vi.fn(), readyMedia: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
 vi.mock('../lib/postPhotos', () => ({ PHOTOS_AT_ONCE: 20, isVideo: (name: string) => /\.mp4$/.test(name), ...photos }));
-vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, POST_MAX: 1000, MEMORY_TITLE_MAX: 80, MEMORY_PLACES_MAX: 12, MEMORY_PHOTOS_MAX: 50, BIO_MAX: 160, FREE_NOTE_MAX: 100, REVIEW_PHOTOS_MAX: 8, COMMENT_MAX: 300, ...api }));
+vi.mock('../lib/supabase', () => ({ ACTIVITY_PAGE: 30, POST_MAX: 1000, ALBUM_PLACES_MAX: 50, MEMORY_TITLE_MAX: 80, MEMORY_PLACES_MAX: 12, MEMORY_PHOTOS_MAX: 50, BIO_MAX: 160, FREE_NOTE_MAX: 100, REVIEW_PHOTOS_MAX: 8, COMMENT_MAX: 300, ...api }));
 const lookup = vi.hoisted(() => ({ searchGooglePlaces: vi.fn(), venuesForNames: vi.fn() }));
 vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: lookup.searchGooglePlaces }));
 vi.mock('../lib/knownVenues', async (real) => ({ ...await real<object>(), venuesForNames: lookup.venuesForNames }));
