@@ -1627,6 +1627,8 @@ export const describeAlbumPhotos = (files: string[], taken: (string | null)[], p
 export const moveAlbumPhoto = (id: string, placeId: string | null) => memoryCall('move_album_photo', { p_photo_id: id, p_place_id: placeId });
 /** Any place on one photo; it joins the album when it isn't there yet. Returns its id in the album. */
 export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await memoryCall('tag_album_photo', { p_photo_id: id, p_place: placeCopy(place) })) as string;
+/** The wrong place becomes the right one, keeping its photos and rank. Whoever added it, or whoever made the album. */
+export const changeMemoryPlace = async (id: string, place: MemoryPlace) => (await memoryCall('change_memory_place', { p_place_id: id, p_place: placeCopy(place) })) as string;
 /** Whoever made the album: these photos, in this order. */
 export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
 /** The album's places from best to last; null when it isn't ranked. */
@@ -1656,7 +1658,7 @@ export async function setPostLiked(postId: string, liked: boolean): Promise<void
 }
 
 export const COMMENT_MAX = 300;
-export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean };
+export type PostComment = { id: string; user_id: string; display_name: string; body: string; created_at: string; is_own: boolean; can_delete: boolean; edited?: boolean };
 /** The whole post's comments, or with `photoId` one photo's (20261226120000). */
 export async function fetchPostComments(postId: string, photoId?: string): Promise<PostComment[]> {
   const { data, error } = photoId ? await supabase.rpc('photo_comments', { p_photo_id: photoId }) : await supabase.rpc('post_comments', { p_post_id: postId });
@@ -1665,6 +1667,11 @@ export async function fetchPostComments(postId: string, photoId?: string): Promi
 }
 export async function addPostComment(postId: string, body: string, photoId?: string): Promise<void> {
   const { error } = await supabase.from('friend_post_comments').insert({ post_id: postId, body: body.trim(), ...(photoId ? { photo_id: photoId } : {}) });
+  if (error) throw error;
+}
+/** Only my own. Others see that it was edited. */
+export async function editPostComment(id: string, body: string): Promise<void> {
+  const { error } = await supabase.rpc('edit_friend_comment', { p_comment_id: id, p_body: body.trim() });
   if (error) throw error;
 }
 export async function deletePostComment(id: string): Promise<void> {
