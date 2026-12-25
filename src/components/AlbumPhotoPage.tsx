@@ -1,29 +1,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, Heart, Loader2, MapPin, Share2, Trash2 } from 'lucide-react';
-import { ALBUM_PLACES_MAX, setPhotoLiked, type MemoryPlace, type MemoryStop } from '../lib/supabase';
+import type { MemoryPlace, MemoryStop } from '../lib/supabase';
 import type { NameShop } from '../lib/nameShops';
 import { clock, seenBy, shortDay, type Shot } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
-import { putIn, TIER_LOOK, type Ranked } from '../lib/ranking';
-import { sharePhoto } from '../lib/sharePicture';
+import { usePhotoActions } from '../lib/photoActions';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { FullPage } from './FullPage';
 import { Media, VideoPlayer } from './Media';
-import { PlaceSearch } from './PlaceSearch';
-import { TierButtons } from './TierButtons';
 import { PostComments } from './PostComments';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { WhichShop } from './WhichShop';
 
-/** One album photo, large: where, who and when, hearts, and what mates said (founder, 25 Dec 2026). Swipe for the next. */
-export function AlbumPhotoPage({ shots, link, start, stops = [], only, rank, notice, onName, onPatch, onRemove, onAlbum, onClose }: {
+/** One of my photos, large, on a page of its own: where and when, hearts, and what mates said (founder, 25 Dec 2026). Swipe for the next. */
+export function AlbumPhotoPage({ shots, link, start, stops = [], notice, onName, onPatch, onRemove, onAlbum, onClose }: {
   shots: Shot[]; link: (photo: string) => string | null | undefined; start: string;
   /** The album's places, to say or change where a photo is from. */
   stops?: MemoryStop[];
-  /** Where every photo is from, when the album has one place and no photo has its own. */
-  only?: MemoryStop;
-  /** A ranked album: where a shop is, and, for its maker, where it should go. */
-  rank?: { list: Ranked[]; error: string; onChange?: (list: Ranked[]) => void };
   /** Something about one photo changed. */
   onPatch: (id: string, next: Partial<Shot>) => void;
   onRemove: (id: string) => Promise<void>;
@@ -36,9 +29,7 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, rank, not
   const strip = useRef<HTMLDivElement | null>(null), thumbs = useRef<HTMLDivElement>(null);
   const [id, setId] = useState(start);
   const [ask, setAsk] = useState<'remove' | 'place' | null>(null);
-  const [busy, setBusy] = useState<'share' | null>(null);
-  const [liking, setLiking] = useState(false);
-  const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const { like, share, sharing, note, setNote } = usePhotoActions(onPatch);
   /** Where it was in the list, for when it is removed. */
   const last = useRef(0);
   const found = shots.findIndex((s) => s.id === id);
@@ -82,26 +73,10 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, rank, not
   if (!shot) return null;
 
   const video = isVideo(shot.photo), what = video ? 'video' : 'photo', url = link(shot.photo);
-  const place = stops.find((s) => s.id === shot.place_id) ?? only, placeName = place?.name ?? shot.place_name;
+  const place = stops.find((s) => s.id === shot.place_id), placeName = place?.name ?? shot.place_name;
   // Kept the same for each photo: a new one each time would load the comments again and again.
   if (!counter.has(shot.id)) counter.set(shot.id, (n) => onPatch(shot.id, { comments: n }));
-  const ranked = rank && place ? rank.list.findIndex((r) => r.id === place.id) : -1;
   const canMove = shot.can_remove && shot.likes !== null;
-  const like = async () => {
-    if (liking || shot.likes === null) return;
-    const before = { liked: shot.liked, likes: shot.likes }, next = !shot.liked;
-    setLiking(true); setNote(null);
-    // The heart changes at once, and back again if it couldn't be saved.
-    onPatch(shot.id, { liked: next, likes: Math.max(0, before.likes + (next ? 1 : -1)) });
-    try { await setPhotoLiked(shot.id, next); } catch { onPatch(shot.id, before); setNote({ bad: true, text: 'That could not be saved. Try again.' }); }
-    setLiking(false);
-  };
-  const share = async () => {
-    setBusy('share'); setNote(null);
-    try { if (await sharePhoto(url!, shot.title) === 'saved') setNote({ bad: false, text: 'Saved to your downloads.' }); }
-    catch { setNote({ bad: true, text: 'That photo could not be shared. Check your connection and try again.' }); }
-    setBusy(null);
-  };
   const name = (to: MemoryStop | MemoryPlace | null) => { setAsk(null); setNote(null); void onName(shot, to); };
   const many = shots.length > 1, day = shot.taken_at ? `${shortDay(shot.taken_at)}, ${clock(shot.taken_at)}` : shot.added_at ? `Added ${shortDay(shot.added_at)}` : '';
   const pill = <><MapPin size={16} className="shrink-0" aria-hidden /><span className="truncate">{placeName ?? 'Add the shop'}</span></>;
@@ -125,8 +100,8 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, rank, not
         {canMove ? <button type="button" className={pillClass} aria-label={placeName ? `${placeName}. Change the shop` : 'Add the shop'} onClick={() => setAsk('place')}>{pill}</button>
           : placeName && <span className={pillClass}>{pill}</span>}
       </div>
-      {!video && url && <button type="button" className="reference-bell absolute right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] rounded-full border border-border bg-card text-foreground" style={{ position: 'absolute' }} aria-label="Share this photo" disabled={busy === 'share'} onClick={() => void share()}>
-        {busy === 'share' ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Share2 size={20} aria-hidden />}</button>}
+      {!video && url && <button type="button" className="reference-bell absolute right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] rounded-full border border-border bg-card text-foreground" style={{ position: 'absolute' }} aria-label="Share this photo" disabled={sharing} onClick={() => void share(shot, url)}>
+        {sharing ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Share2 size={20} aria-hidden />}</button>}
     </>}>
     {many && <div ref={thumbs} role="group" aria-label="All photos" className="relative -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6">{shots.map((s, i) => {
       const src = link(s.photo);
@@ -138,32 +113,16 @@ export function AlbumPhotoPage({ shots, link, start, stops = [], only, rank, not
       <div className="min-w-0 flex-1"><p className="font-semibold">{shot.is_own ? 'You' : shot.by_name}</p>
         <p className="text-small text-muted-foreground" aria-live="polite">{day}{many && <span className="sr-only">{day && '. '}{at + 1} of {shots.length}</span>}</p></div>
       {shot.can_remove && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Remove this ${what}`} onClick={() => setAsk('remove')}><Trash2 size={19} aria-hidden /></button>}
-      {shot.likes !== null && <button type="button" aria-pressed={shot.liked} aria-label={`Love this ${what}, ${shot.likes}`} onClick={() => void like()}
+      {shot.likes !== null && <button type="button" aria-pressed={shot.liked} aria-label={`Love this ${what}, ${shot.likes}`} onClick={() => void like(shot)}
         className={`inline-flex min-h-11 min-w-14 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 font-bold tabular-nums ${shot.liked ? 'bg-destructive-soft text-destructive-text' : 'bg-muted'}`}><Heart size={20} fill={shot.liked ? 'currentColor' : 'none'} aria-hidden />{shot.likes > 0 && shot.likes}</button>}
     </div>
     {notice && <p role={notice.bad ? 'alert' : 'status'} className={`mt-2 text-small ${notice.bad ? 'text-destructive-text' : 'text-muted-foreground'}`}>{notice.text}</p>}
     {note && <p role={note.bad ? 'alert' : 'status'} className={`mt-2 text-small ${note.bad ? 'text-destructive-text' : 'text-muted-foreground'}`}>{note.text}</p>}
-    {rank && place && (rank.onChange || ranked >= 0) && <div className="mt-3">
-      <p className="mb-2 flex items-center gap-2 text-small font-semibold">{ranked >= 0 ? <><span className={`look-heading grid size-7 place-items-center rounded-sm ${TIER_LOOK[rank.list[ranked].tier]}`}>{rank.list[ranked].tier}</span>Number {ranked + 1} of {rank.list.length}: {place.name}</> : `Where does ${place.name} go?`}</p>
-      {rank.onChange && <TierButtons value={ranked >= 0 ? rank.list[ranked].tier : null} name={place.name} onChoose={(t) => rank.onChange!(putIn(rank.list, place.id, t))} />}
-      {rank.error && <p role="alert" className="mt-2 text-small text-destructive-text">{rank.error}</p>}
-    </div>}
     {onAlbum && <button type="button" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-left text-small font-semibold text-info" onClick={() => onAlbum(shot)}>Open {shot.title}<ArrowRight size={16} className="shrink-0" aria-hidden /></button>}
     <div className="mt-2"><PostComments key={shot.id} bubbles postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counter.get(shot.id)!}
       seenBy={seenBy(shot)} /></div>
 
-    <Dialog open={ask === 'place'} onOpenChange={(o) => { if (!o) setAsk(null); }}>
-      <DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Which shop is this?</DialogTitle><DialogDescription>{stops.length ? 'Choose one from the album, or search for it.' : 'Search for it.'}</DialogDescription></DialogHeader>
-        {stops.length > 0 && <div className="max-h-[32dvh] overflow-y-auto"><p className="mb-2 text-label">In this album</p><PlaceChoice stops={stops} chosen={place?.id ?? null} none={only ? undefined : 'No shop'} onChoose={name} /></div>}
-        {stops.length < ALBUM_PLACES_MAX && <PlaceSearch chosen={stops} onAdd={name} />}</DialogContent>
-    </Dialog>
+    <WhichShop open={ask === 'place'} stops={stops} chosen={place?.id ?? null} none="No shop" onChoose={name} onClose={() => setAsk(null)} />
     <ConfirmDialog open={ask === 'remove'} onOpenChange={(o) => { if (!o) setAsk(null); }} title={`Remove this ${what}?`} body="It disappears from this album for everyone." confirm={`Remove ${what}`} onConfirm={() => onRemove(shot.id)} />
   </FullPage>;
-}
-
-/** The album's places as buttons, and one for none of them. */
-export function PlaceChoice({ stops, chosen, disabled, none, onChoose }: { stops: MemoryStop[]; chosen?: string | null; disabled?: boolean; none?: string; onChoose: (stop: MemoryStop | null) => void }) {
-  return <div className="grid gap-2">{[...stops, ...(none ? [null] : [])].map((stop) => <button key={stop?.id ?? 'none'} type="button" disabled={disabled} aria-pressed={chosen === undefined ? undefined : chosen === (stop?.id ?? null)} onClick={() => onChoose(stop)}
-    className={`flex min-h-12 items-center gap-2 rounded-md border px-4 py-2 text-left font-semibold [overflow-wrap:anywhere] ${chosen !== undefined && chosen === (stop?.id ?? null) ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>
-    {stop && <MapPin size={17} className="shrink-0 text-primary-text" aria-hidden />}{stop?.name ?? none}</button>)}</div>;
 }
