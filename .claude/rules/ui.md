@@ -1,0 +1,99 @@
+---
+paths:
+  - "src/**/*.tsx"
+  - "src/**/*.css"
+  - "tailwind.config.js"
+---
+
+# UI and UX rules
+
+These are the standards every screen is held to. They set quality and consistency, not one fixed look. If research supports something better, propose it, then change it everywhere.
+
+## The gold standard: the album page
+`src/components/AlbumHome.tsx` is the founder's favourite screen. Copy its principles, not its exact layout:
+- **A real photo leads.** Content is the decoration.
+- **Tiles preview what is inside.** The ranking tile shows the ranking, the comment tile shows the latest comment. Never a bare link or an icon in a box.
+- **The whole tile is the button** and opens one thing.
+- **Size shows importance.** One main action stands out; the rest is quieter.
+- **One family.** Same corners, same gaps, aligned edges, no box inside a box.
+- **It fits one screen** when the content allows. Detail opens on tap.
+
+Use tiles for overview pages: Home, an album, an event, a plan, a venue. Do not use them for long lists, forms, search results or the calendar, where people scan or fill in order.
+
+Known room to improve on it: names cut off on small photos, an empty ranking row using space, photos repeated when an album has few, and tiles that do not show they open.
+
+## Principles, and what each means here
+| Principle | Rule |
+| --- | --- |
+| Familiarity (Jakob) | Use the pattern people know from popular apps. Be original in style, not in how things work. |
+| Consistency (Nielsen 4) | Same job, same control, same place, same words, on every page. |
+| Fewer choices (Hick) | One main action per screen. Put rarely used actions behind "…". |
+| Reach and size (Fitts) | Main actions low on the phone and large. Destructive ones away from them. |
+| Recognition (Nielsen 6) | Icons have words, except back, close, "…" and others people truly know. |
+| Status (Nielsen 1, Doherty) | Respond visibly to every tap at once. If the result takes over 0.4 seconds, show progress. |
+| Safe to explore (Nielsen 3, 5) | Prefer Undo. Ask "are you sure?" only for what cannot be undone. |
+| Grouping (proximity, common region) | Group with space first, a tile second. Never add a border just to separate. |
+| Hidden complexity (Tesler) | The app does the work: good defaults, remembered choices, nothing asked twice. |
+| Peak and end | Spend delight on the best moment and the last one: a plan made, everyone in, an album shared. |
+
+## One way to do each thing
+Reuse these. Do not write a new version. If one does not fit, improve the shared one.
+
+| Job | Use |
+| --- | --- |
+| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class. No hand-styled action buttons. |
+| Page heading | `PageTitle` |
+| A screen over a page, with Back | `FullPage` |
+| A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
+| More actions | `MoreMenu` ("…") |
+| Just happened, with Undo | `useUndoNote` |
+| Confirm something permanent | `ConfirmDialog` |
+| Round button on a photo | `.photo-chip`, 44px |
+| Name on a photo | `VenueLabel` / `.venue-label` |
+| Loading | `PageSkeleton`, or the searching quokka |
+| Failed to load | `LoadError`, with a way to try again |
+
+**Hold and drag.** Holding an item opens the same options as its "…", everywhere. Selecting several and moving things start from a visible button. Anything done by holding, swiping or dragging can also be done by tapping.
+
+**Words.** One name per thing across the app. Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
+
+## Measurements
+- **Corners:** 16px tiles and windows (`rounded-lg`), 12px buttons and fields (`rounded-md`), 10px inside a control (`rounded-sm`), full for chips and round buttons. No others, except a theme's own shapes.
+- **Space:** 8px between tiles, 16px page edge, 24 to 32px between sections. Stay on multiples of 4.
+- **Tap area:** never under 44px, 48px or more for main actions. A small-looking control still gets the full tap area.
+- **Text:** the named roles only (`text-title`, `text-heading`, `text-body`, `text-small`, `text-label`...), not `text-sm` or `text-xs`. Nothing under 12px.
+- **Contrast:** 4.5:1 for text, 3:1 for large text, icons and control outlines. Words on a photo need a fade or a label behind them.
+- **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.
+
+## Colour, themes and type
+- Colour has meaning, not decoration. Orange: the main action. Purple: second actions, AI and name labels. Blue: small actions and links. Red: destructive. These are defaults: propose a better use if there is a reason, and apply it everywhere.
+- Never rely on colour alone. Add a word or an icon.
+- Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
+- Seven themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- Body text is Bricolage Grotesque. Keep the existing logo artwork.
+
+## Bringing it to life
+- Lead with people's own photos, faces and words. That is what makes it feel alive, more than effects.
+- Motion explains: where something came from, that a tap worked, that something was finished. 150 to 300ms, never blocking the next tap.
+- One celebration per journey, at the end. Everyday actions stay quick and quiet.
+- One quokka on screen at a time. It moves between spots, never jumps. Loops only while something loads.
+- Respect reduced motion.
+- Empty states show what the page will become and offer one action.
+- If a lively idea makes a task slower or less clear, the task wins.
+
+## Fixed places
+- The bell is top right on every main page. The profile picture is on Home only, left of the bell.
+- Back is top left. The phone's Back button does the same thing.
+- The keyboard opens only when someone taps a field.
+
+## Before you say it is done
+Open the screen and look at it. Take screenshots. Do not report from code alone.
+1. **Phone sizes:** 360 and 412 wide, then a computer width. Nothing cut off, overlapping or scrolling sideways.
+2. **Real content:** empty, one item, many items, a very long name, no photo, slow or failed loading.
+3. **Themes:** Graffiti light and dark. All seven for a new page or a shared component.
+4. **Beside its neighbours:** compare with the album page and the page before it in the journey. Same buttons, corners, gaps, back arrow, wording?
+5. **By someone new:** is the main action obvious in a few seconds? Can every mistake be undone?
+6. **Access:** labels on icon buttons, visible keyboard focus, larger phone text still works.
+7. **Consistency sweep** done (see `CLAUDE.md`).
+
+Fix what you find, then report. List anything you could not check.
