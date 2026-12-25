@@ -62,6 +62,19 @@ export async function uploadPostPhotos(userId: string, photos: Blob[]): Promise<
   return names;
 }
 
+/** Copies files of my own, or none: each photo in an album has one to itself. Returns the new names, in the same order. */
+export async function copyPostPhotos(userId: string, names: string[]): Promise<string[]> {
+  const copies = names.map((name) => `${userId}/${crypto.randomUUID()}.${name.split('.').pop()}`), results: boolean[] = [];
+  for (let i = 0; i < names.length && !results.includes(false); i += 4) {
+    results.push(...await Promise.all(names.slice(i, i + 4).map((name, n) => supabase.storage.from(BUCKET).copy(name, copies[i + n]).then(({ error }) => !error, () => false))));
+  }
+  if (results.includes(false)) {
+    await removePostPhotos(copies.filter((_, i) => results[i]));
+    throw new Error('The photos could not be copied. Check your connection and try again.');
+  }
+  return copies;
+}
+
 // A leftover file can be seen by nobody else, so failures are ignored.
 export async function removePostPhotos(names: string[]): Promise<void> {
   if (names.length) await supabase.storage.from(BUCKET).remove(names).then(() => {}, () => {});

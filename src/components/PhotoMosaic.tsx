@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircle } from 'lucide-react';
+import { Check, MessageCircle } from 'lucide-react';
 import { mosaic, type Shot, type Span } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
+import { useHold } from '../lib/useHold';
 import { wiggleWithSpeed } from '../lib/wiggle';
 import { Bubble } from './Bubble';
 import { Face } from './Face';
@@ -29,10 +30,12 @@ const reshape = (tile: Element | null | undefined, [x, y, w, h]: number[], [toW,
 /** `away`: it has been over another space, so from then on it takes the shape of the one it is over. */
 type Drag = { id: string; x: number; y: number; to: number; away: boolean; shape: string };
 /** For whoever made the album: hold a photo and the others wiggle until it is let go; it takes the shape of the space it is dragged over (founder, 25 Dec 2026). */
+/** Choosing several: a hold starts it with that photo, and from then on a tap adds or takes one out. */
+export type Picking = { on: boolean; has: (id: string) => boolean; onPick: (id: string) => void };
 export type Moving = { on: boolean; onStart: () => void; onSwap: (a: string, b: string) => void };
 
 /** Photos in different sizes, three across, with where they are from and what mates said on them. `even`: two across, all the same height. */
-export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
+export function PhotoMosaic({ shots, link, label, onOpen, moving, picking, noShop, lead, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving; /** Not together with `moving`. */ picking?: Picking }) {
   const total = shots.length + (lead ? 1 : 0), every = even ? Array.from({ length: total }, (_, i): Span => ({ w: !i && total % 2 ? 2 : 1, h: 1 })) : mosaic(total), leadAt = lead ? Math.min(1, shots.length) : -1, sizes = every.filter((_, i) => i !== leadAt), ids = shots.map((s) => s.id);
   const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
@@ -140,6 +143,9 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
     };
   }, [movable]);
 
+  // One hold for the whole list: only one finger counts.
+  const aim = useRef(''), aimAt = (id: string) => () => { aim.current = id; };
+  const pick = useHold(() => { if (picking?.on) picking.onPick(aim.current); else onOpen(aim.current); }, picking && !picking.on ? () => picking.onPick(aim.current) : undefined);
   const click = (id: string) => { if (wasHeld.current) { wasHeld.current = false; return; } if (!moving?.on) onOpen(id); };
   // Without a finger or mouse: the menu key starts it, the arrow keys move the photo.
   const keys = (e: KeyboardEvent, i: number) => {
@@ -155,11 +161,13 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
     // Room for the words only on a wide one.
     const quote = !adders && w > 1 && p.said, shop = shopOf?.(p);
     return <li key={p.id} data-photo={p.id} className={`min-w-0 ${WIDE[w]} ${HIGH[h]}`}>
-      <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
+      <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving || picking ? 'select-none [-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
         style={drag ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
-        onClick={() => click(p.id)} onKeyDown={(e) => keys(e, i)} onContextMenu={moving ? (e) => e.preventDefault() : undefined} aria-keyshortcuts={moving && !moving.on ? 'Shift+F10' : undefined}
-        aria-label={moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}${noShop?.(p) ? ', no shop' : ''}`}>
+        {...(picking ? { ...pick, onPointerDownCapture: aimAt(p.id), onClickCapture: aimAt(p.id), onKeyDownCapture: aimAt(p.id), onContextMenuCapture: aimAt(p.id), 'aria-pressed': picking.on ? picking.has(p.id) : undefined }
+          : { onClick: () => click(p.id), onKeyDown: (e: KeyboardEvent) => keys(e, i), onContextMenu: moving ? (e: MouseEvent) => e.preventDefault() : undefined, 'aria-keyshortcuts': moving && !moving.on ? 'Shift+F10' : undefined })}
+        aria-label={picking?.on ? `Choose ${what} ${i + 1} of ${shots.length}` : moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}${noShop?.(p) ? ', no shop' : ''}`}>
         {url && <Media name={p.photo} url={url} className="pointer-events-none size-full object-cover" />}
+        {picking?.on && <><span aria-hidden className={`absolute inset-0 rounded-sm ${picking.has(p.id) ? 'ring-4 ring-inset ring-primary' : ''}`} /><span aria-hidden className={`absolute left-2 top-2 grid size-7 place-items-center rounded-full border-2 ${picking.has(p.id) ? 'border-primary bg-primary text-primary-foreground' : 'border-card bg-background/60'}`}>{picking.has(p.id) && <Check size={16} strokeWidth={3.2} />}</span></>}
         {noShop?.(p) && <span aria-hidden className="absolute left-1.5 top-1.5 rounded-full bg-info-soft px-2 py-0.5 text-xs font-bold text-info">No shop</span>}
         {!quote && p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}
         <span aria-hidden className="absolute inset-x-1.5 bottom-1.5 flex flex-col items-start gap-1.5">{quote && <Bubble by={p.said_by!} text={p.said!} lines={2} />}

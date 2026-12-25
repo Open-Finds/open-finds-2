@@ -74,7 +74,7 @@ export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unread
         <p className="mt-1 text-small text-muted-foreground">{shared ? 'Start one from a day out and add the mates who came. They can add their photos too.' : 'Start one without adding mates, and only you can see it.'}</p>
         <button type="button" className="btn-outline mt-4 min-h-11" onClick={() => setMaking('new')}>Start an album</button>
       </div>}
-      {!shared && <MyPhotos userId={userId!} refresh={made} onAlbum={setOpenId} />}
+      {!shared && <MyPhotos userId={userId!} refresh={made} onChanged={() => setMade((n) => n + 1)} onAlbum={setOpenId} />}
       {rest.length > 0 && <ul aria-label="More albums" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{rest.map((item) => <li key={item.item_id} className="min-w-0"><AlbumCard {...card(item)} /></li>)}</ul>}
       {month && <RecapLink recap={month} onOpen={() => setRecap(month)} />}
     </>;
