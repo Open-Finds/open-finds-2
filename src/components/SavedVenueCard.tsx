@@ -1,9 +1,7 @@
-import { displayTags, tagLabel } from '../lib/taxonomy';
-import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
+import { tagLabel } from '../lib/taxonomy';
 import { useState } from 'react';
-import { MapPin, Pencil, Save, X, Plus, Tag, Folder, Check, Star, CheckCircle2, Trash2, BookmarkCheck } from 'lucide-react';
+import { Save, X, Plus, Check, Trash2 } from 'lucide-react';
 import {
-  deleteSavedVenue,
   updateSavedVenue,
   updateSavedVenueCoords,
   type SavedVenue,
@@ -12,11 +10,9 @@ import {
 } from '../lib/supabase';
 import { geocodeAddress } from '../lib/apiKeys';
 import { CategoryPicker } from './CategoryPicker';
-import { CheckItOut } from './CheckItOut';
 import { AddressInput } from './AddressInput';
-import { VenueThumb } from './VenueThumb';
-import { CATEGORY_EMOJI } from '../lib/taxonomy';
-import { categoryOf, CATEGORY_LABELS } from '../lib/planner';
+import { VenuePhotoCard } from './VenuePhotoCard';
+import { RemoveVenueDialog } from './ConfirmDialog';
 
 type Props = {
   onOpen?: () => void;
@@ -42,6 +38,8 @@ type Props = {
   onSaveToMine?: () => Promise<void>;
   /** The viewer already has this venue in their own list. */
   savedToMine?: boolean;
+  /** "2.1 km": shown under the address when the page is sorted by distance. */
+  distanceLabel?: string | null;
 };
 
 export function SavedVenueCard({
@@ -61,6 +59,7 @@ export function SavedVenueCard({
   onToggleCollection,
   onSaveToMine,
   savedToMine = false,
+  distanceLabel,
 }: Props) {
   const [savingToMine, setSavingToMine] = useState(false);
   const [editName, setEditName] = useState(venue.name);
@@ -68,29 +67,12 @@ export function SavedVenueCard({
   const [editType, setEditType] = useState<VenueType>(venue.type);
   const [editTags, setEditTags] = useState<string[]>((venue.tags ?? []).map((t) => t));
   const [tagInput, setTagInput] = useState('');
-  // Two-tap delete: the first tap arms it, the second confirms. Cheap
-  // protection against a mis-tap on a card full of adjacent controls.
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const handleDelete = async () => {
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
-    setDeleting(true);
-    try {
-      await deleteSavedVenue(venue.id);
-      onDeleted?.(venue.id);
-    } catch {
-      setDeleting(false);
-      setConfirmDelete(false);
-    }
-  };
+  // Removing asks in a window, the same one everywhere (founder, 14 Dec; it was "tap twice").
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const removeWindow = onDeleted && (
+    <RemoveVenueDialog venue={confirmRemove ? venue : null} onOpenChange={setConfirmRemove} onRemoved={(id) => onDeleted(id)} />
+  );
   const [editCollection, setEditCollection] = useState(venue.collection ?? '');
-  const [editNote, setEditNote] = useState(venue.personal_note ?? '');
-  const [editRating, setEditRating] = useState(venue.rating ?? 0);
-  const [editVisited, setEditVisited] = useState(venue.visited ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -144,9 +126,7 @@ export function SavedVenueCard({
         type: editType,
         tags: editTags,
         collection: editCollection.trim() || null,
-        personal_note: editNote.trim() || null,
-        rating: editRating || null,
-        visited: editVisited,
+        // Rating and Mark visited live on the venue page now; an old note is kept as it is.
       });
       if (editAddress.trim() !== venue.address.trim()) {
         const coords = await geocodeAddress(editAddress.trim());
@@ -244,29 +224,6 @@ export function SavedVenueCard({
               </div>
             )}
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Personal note</label>
-            <textarea
-              value={editNote}
-              onChange={(e) => setEditNote(e.target.value)}
-              rows={2}
-              placeholder="What should you remember about this place?"
-              className="w-full resize-none rounded-lg border border-input bg-card dark:bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-            />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2">
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <input type="checkbox" checked={editVisited} onChange={(e) => setEditVisited(e.target.checked)} className="accent-primary" />
-              Been here
-            </label>
-            <div className="flex items-center gap-1" aria-label="Rating">
-              {[1, 2, 3, 4, 5].map((value) => (
-                <button key={value} type="button" onClick={() => setEditRating(editRating === value ? 0 : value)} className="p-0.5 text-primary-text transition-transform hover:scale-110">
-                  <Star size={16} fill={value <= editRating ? 'currentColor' : 'none'} />
-                </button>
-              ))}
-            </div>
-          </div>
           {collections.length > 0 && onToggleCollection && (
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Collections</label>
@@ -280,7 +237,7 @@ export function SavedVenueCard({
                       type="button"
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-all active:scale-90 ${
                         isMember
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground hover:border-input'
                       }`}
                     >
@@ -312,113 +269,42 @@ export function SavedVenueCard({
         {onDeleted && (
           <button
             type="button"
-            onClick={handleDelete}
-            onBlur={() => setConfirmDelete(false)}
-            disabled={saving || deleting}
-            className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border py-2.5 text-sm font-medium transition-all active:scale-95 disabled:opacity-50 ${
-              confirmDelete
-                ? 'border-destructive-text bg-destructive-soft text-destructive-text'
-                : 'border-destructive-text/30 bg-transparent text-destructive-text hover:bg-destructive-soft'
-            }`}
+            onClick={() => setConfirmRemove(true)}
+            disabled={saving}
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-destructive-text/30 bg-transparent py-2.5 text-sm font-medium text-destructive-text transition-all hover:bg-destructive-soft active:scale-95 disabled:opacity-50"
           >
-            <Trash2 size={16} />
-            {deleting ? 'Removing…' : confirmDelete ? 'Tap again to remove this venue' : 'Remove venue'}
+            <Trash2 size={16} /> Remove venue
           </button>
         )}
+        {removeWindow}
       </div>
     );
   }
 
-  const tags = venue.tags ?? [];
-  const venueCollections = collections.filter((c) => venueCollectionIds.includes(c.id));
-
-  return (
-    <div
-      onClick={selectable ? onSelect : onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button,a,input,select')) onOpen(); } : undefined}
-      className={`adventure-card group relative flex min-w-0 flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row [overflow-wrap:anywhere] ${
-        selectable ? 'cursor-pointer active:scale-[0.98]' : ''
-      } ${
-        isSelected
-          ? 'border-primary bg-primary-soft'
-          : 'border-border bg-card hover:border-input'
-      }`}
-    >
-      <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly} className="h-44 w-full sm:h-32 sm:w-32" />
-      <div className="min-w-0 w-full flex-1">
-        <h3 className="pr-8 font-semibold text-foreground">{onOpen ? <button className="text-left" onClick={onOpen}>{venue.name}</button> : venue.name}</h3>
-        <p className="mt-1 flex items-start gap-1 text-sm text-muted-foreground">
-          <MapPin size={13} className="mt-1 shrink-0 text-muted-foreground" /> {venue.address}{(venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {!readOnly && <span className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2.5 py-0.5 text-xs font-medium text-info"><BookmarkCheck size={11} />Saved</span>}
-          {/* Visited, rating and note are the owner's own; other members don't see them. */}
-          {!readOnly && venue.visited && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success"><CheckCircle2 size={11} /> Visited</span>
-          )}
-          {!readOnly && venue.rating && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-foreground"><Star size={11} fill="currentColor" /> {venue.rating}/5</span>
-          )}
-          {venueCollections.map((c) => (
-            <span
-              key={c.id}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-bold text-primary-soft-foreground"
-            >
-              <Folder size={10} /> {c.name}
-            </span>
-          ))}
-          <span className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-            {CATEGORY_EMOJI[categoryOf(venue)]} {CATEGORY_LABELS[categoryOf(venue)]}
-          </span>
-          {displayTags(tags).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center gap-1 rounded-full bg-ai-soft px-2 py-0.5 text-xs font-medium text-ai-soft-foreground"
-            >
-              <Tag size={12} />
-              {tagLabel(tag)}
-            </span>
-          ))}
-        </div>
-        {!readOnly && venue.personal_note && <p className="mt-2 line-clamp-2 text-xs italic text-muted-foreground">“{venue.personal_note}”</p>}
-        <CheckItOut link={venue.link} variant="pill" className="mt-2" />
-        {readOnly && onSaveToMine && (
-          savedToMine ? (
-            <p className="mt-3 flex w-fit items-center gap-1.5 text-xs font-semibold text-success">
-              <Check size={13} /> In your venues
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={async (e) => {
-                e.stopPropagation();
-                setSavingToMine(true);
-                try { await onSaveToMine(); } finally { setSavingToMine(false); }
-              }}
-              disabled={savingToMine}
-              className="mt-3 flex w-fit items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium text-foreground transition-all hover:bg-muted active:scale-95 disabled:opacity-50"
-            >
-              <Plus size={13} /> {savingToMine ? 'Saving…' : 'Save to my venues'}
-            </button>
-          )
-        )}
-      </div>
-      {!readOnly && <button
-        onClick={(e) => {
-          e.stopPropagation();
-          handleEdit();
-        }}
-        aria-label="Edit venue"
-        className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text transition-all hover:bg-primary-soft"
-      >
-        <Pencil size={14} />
-      </button>}
-      {isSelected && (
-        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        </div>
+  return <>
+    <VenuePhotoCard venue={venue} canFetch={!readOnly} distance={distanceLabel} onOpen={selectable ? onSelect : onOpen}
+      onEdit={readOnly ? undefined : handleEdit} onRemove={!readOnly && onDeleted ? () => setConfirmRemove(true) : undefined}>
+      {readOnly && onSaveToMine && (
+        savedToMine ? (
+          <p className="photo-chip mt-2 flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold">
+            <Check size={13} aria-hidden /> In your venues
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={async () => {
+              setSavingToMine(true);
+              try { await onSaveToMine(); } finally { setSavingToMine(false); }
+            }}
+            disabled={savingToMine}
+            className="mt-2 flex min-h-9 w-fit items-center gap-1.5 rounded-full bg-card px-3 text-xs font-semibold text-foreground transition-all hover:bg-muted active:scale-95 disabled:opacity-50"
+          >
+            <Plus size={13} aria-hidden /> {savingToMine ? 'Saving…' : 'Save to my venues'}
+          </button>
+        )
       )}
-    </div>
-  );
+      {selectable && isSelected && <p className="photo-chip mt-2 flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"><Check size={13} aria-hidden /> Chosen</p>}
+    </VenuePhotoCard>
+    {removeWindow}
+  </>;
 }

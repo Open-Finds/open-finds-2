@@ -30,6 +30,9 @@ verify_jwt = true
 [functions.resolve-place]
 verify_jwt = true
 
+[functions.save-verified-venue]
+verify_jwt = true
+
 [functions.extract-venue-meta]
 verify_jwt = true
 
@@ -50,4 +53,9 @@ verify_jwt = true
 # Stripe calls this, with no Supabase session. The Stripe-Signature header,
 # checked against STRIPE_WEBHOOK_SECRET, is the gate instead.
 [functions.stripe-webhook]
+verify_jwt = false
+
+# Called every minute by pg_cron, which has no user session. The function
+# checks app_secrets.CRON_SECRET itself, like review-reminders.
+[functions.notification-dispatch]
 verify_jwt = false

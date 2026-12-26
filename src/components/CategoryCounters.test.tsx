@@ -6,9 +6,9 @@ import type { Category } from '../lib/taxonomy';
 const none: Record<Category, number> = { food: 0, dessert: 0, cafe: 0, bar: 0, activity: 0, nightlife: 0, outdoors: 0 };
 
 describe('CategoryCounters', () => {
-  it('shows all seven categories in a four-column grid with Cafe, Nature and Nightlife by name', () => {
+  it('shows all seven categories in a three-column grid with Cafe, Nature and Nightlife by name', () => {
     render(<CategoryCounters counts={none} onChange={vi.fn()} />);
-    expect(screen.getByLabelText('Category preferences').className).toContain('grid-cols-4');
+    expect(screen.getByLabelText('Category preferences').className).toContain('grid-cols-3');
     for (const label of ['Food', 'Dessert', 'Cafe', 'Bar', 'Nightlife', 'Activity', 'Nature']) {
       expect(screen.getByTitle(label)).toBeTruthy();
     }

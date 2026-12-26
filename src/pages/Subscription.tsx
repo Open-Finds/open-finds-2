@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Check, Crown, Zap, Infinity as InfinityIcon, Sparkles, Loader2 } from 'lucide-react';
+import { PageHead } from '../components/PageHead';
+import { Check, Crown, Zap, Infinity as InfinityIcon, Sparkles, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   SUBSCRIPTION_PLANS,
@@ -201,19 +202,12 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
     : null;
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-background px-6 pt-20 pb-24">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
-      >
-        <ChevronLeft size={28} strokeWidth={2.5} />
-      </button>
+    <div className="ux-page">
+      <PageHead title="Choose your plan" onBack={onBack} bell={false} />
 
       <div className="mx-auto w-full max-w-6xl">
         <div className="mb-2 flex items-center gap-3">
           <Sparkles size={28} className="text-muted-foreground" />
-          <h1 className="text-title text-foreground">Choose Your Plan</h1>
         </div>
         <p className="mb-8 text-sm text-muted-foreground">
           You're currently on <span className="font-semibold text-foreground">{SUBSCRIPTION_PLANS[subscriptionTier].label}</span>.
@@ -278,7 +272,7 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
                 key={tier}
                 className={`rounded-md border p-5 transition-all ${
                   isCurrent
-                    ? 'border-primary bg-primary-soft'
+                    ? 'border-primary bg-card ring-2 ring-inset ring-primary'
                     : isPremium
                     ? 'border-border bg-card hover:border-input'
                     : 'border-border bg-card'

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), geocode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), geocode: vi.fn(), admin: vi.fn() }));
 vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: vi.fn() }));
+vi.mock('../_shared/admin.ts', () => ({ isAdmin: mocks.admin }));
 vi.mock('../_shared/ratelimit.ts', () => ({ consumeRateLimit: mocks.limit }));
 vi.mock('../_shared/maps.ts', () => ({ getGoogleMapsApiKey: mocks.key, geocodeAU: mocks.geocode, logGoogleError: vi.fn() }));
 
@@ -27,6 +28,7 @@ beforeEach(async () => {
   mocks.auth.mockResolvedValue({ ok: true, user: { id: 'user-1' } });
   mocks.limit.mockResolvedValue({ available: true, allowed: true, remaining: 5, retryAfter: 0 });
   mocks.key.mockResolvedValue('server-secret');
+  mocks.admin.mockResolvedValue(false);
   await import('./index');
 });
 
@@ -172,6 +174,66 @@ describe('resolve-place verification', () => {
     expect(await (await request(input)).json()).toMatchObject(EMPTY);
   });
 
+  // A real share (Dec 2026): Google's link names the place and its address but has no pin and no place id.
+  const pinlessLink = 'https://www.google.com/maps/place/Dorrigo+National+Park,+Lyrebird+Link,+Dorrigo+Mountain+NSW+2453/data=!4m2!3m1!1s0x6b9ea0ae4f70f409:0xf0609b573fef9d0!18m1!1e1?utm_source=mstt_1&entry=gps&g_st=afm';
+  const dorrigo = (over: Record<string, unknown> = {}) => place({
+    id: 'ChIJdorrigo0001', displayName: { text: 'Dorrigo National Park' }, formattedAddress: 'Lyrebird Link, Dorrigo Mountain NSW 2453, Australia',
+    location: { latitude: -30.37, longitude: 152.73 }, types: ['national_park'], primaryType: 'national_park', ...over,
+  });
+
+  it('verifies a Maps link with no pin by the name and address written in the link', async () => {
+    places(dorrigo());
+    expect(await (await request({ verify: true, url: pinlessLink })).json()).toMatchObject({
+      verified: true, name: 'Dorrigo National Park', type: 'activity', placeId: 'ChIJdorrigo0001',
+    });
+    const sent = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(sent.textQuery).toBe('Dorrigo National Park, Lyrebird Link, Dorrigo Mountain NSW 2453');
+  });
+
+  it('offers choices, never a verified place, when a pinless link matches nothing exactly', async () => {
+    places(dorrigo({ formattedAddress: 'Dorrigo Mountain VIC 3000, Australia' }));
+    const body = await (await request({ verify: true, url: pinlessLink })).json();
+    expect(body).not.toHaveProperty('verified');
+    expect(body.reason).toBe('no_match');
+    expect(body.candidates[0]).toMatchObject({ name: 'Dorrigo National Park' });
+  });
+
+  it('still refuses a pinless link that names no address and carries no Google place number', async () => {
+    const bare = 'https://www.google.com/maps/place/Dorrigo+National+Park/data=!4m2!3m1!18m1!1e1';
+    expect(await (await request({ verify: true, url: bare })).json()).toEqual(EMPTY);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // The phone's share of Wilksch Walk (Dec 2026): only the name and Google's place number (CID, hex 8a3497206230b17f).
+  const nameOnlyLink = 'https://www.google.com/maps/place/Wilksch+Walk/data=!4m2!3m1!1s0x6b12aec940f6906d:0x8a3497206230b17f!18m1!1e1?utm_source=mstt_1&entry=gps';
+  const wilksch = (cid: string, over: Record<string, unknown> = {}) => place({
+    id: 'ChIJwilksch0001', displayName: { text: 'Wilksch Walk' }, formattedAddress: 'Cremorne Point NSW 2090, Australia',
+    location: { latitude: -33.8127548, longitude: 151.2056762 }, types: ['hiking_area'], primaryType: 'hiking_area',
+    googleMapsUri: `https://maps.google.com/?cid=${cid}`, ...over,
+  });
+
+  it('verifies a name-only Maps link by Google\'s place number, asking for it in the search', async () => {
+    places(wilksch('1234'), wilksch('9958750841365115263', { id: 'ChIJwilksch0002' }));
+    expect(await (await request({ verify: true, url: nameOnlyLink })).json()).toMatchObject({
+      verified: true, name: 'Wilksch Walk', placeId: 'ChIJwilksch0002', type: 'activity',
+    });
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    expect(JSON.parse(String(init?.body)).textQuery).toBe('Wilksch Walk');
+    expect(new Headers(init?.headers).get('X-Goog-FieldMask')).toContain('places.googleMapsUri');
+  });
+
+  it('offers the places as choices, never verified, when no place has the link\'s number', async () => {
+    places(wilksch('1234'));
+    const body = await (await request({ verify: true, url: nameOnlyLink })).json();
+    expect(body).not.toHaveProperty('verified');
+    expect(body.candidates[0]).toMatchObject({ name: 'Wilksch Walk' });
+  });
+
+  it('verifies a pinless link by its number even when the written address would not match', async () => {
+    places(dorrigo({ formattedAddress: 'Dorrigo Mountain VIC 3000, Australia', googleMapsUri: 'https://maps.google.com/?cid=1082563435369003472' }));
+    expect(await (await request({ verify: true, url: pinlessLink })).json()).toMatchObject({ verified: true, name: 'Dorrigo National Park' });
+  });
+
   it('answers a missing or malformed request with 400, and refuses to guess from a non-Maps link', async () => {
     for (const bad of [{ verify: true }, { verify: true, name: 'Cafe' }, { verify: true, name: ' ', address: 'x' },
       { verify: true, name: 'a'.repeat(201), address: '1 Test St' }]) {
@@ -288,6 +350,97 @@ describe('resolve-place Phase 4 verification', () => {
     expect(sent).toMatchObject({ textQuery: 'Sculpture by the Sea Bondi', pageSize: 5 });
   });
 
+  it('returns up to 20 places when asked (Quick Find), and only 1 to 20', async () => {
+    places(...Array.from({ length: 20 }, (_, i) => park({ id: `p${i}`, formattedAddress: `${i} Marine Dr, Bondi Beach NSW 2026, Australia` })));
+    const body = await (await request({ search: true, query: 'cafe', limit: 20 })).json();
+    expect(body.candidates).toHaveLength(20);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 20 });
+    for (const limit of [50, 0, '20', 2.5]) {
+      vi.mocked(fetch).mockClear();
+      places(park());
+      await request({ search: true, query: 'cafe', limit });
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 5 });
+    }
+  });
+
+  describe('Quick Find searches a day', () => {
+    const near = { lat: -33.87, lon: 151.21 };
+    const browse = (over = {}) => request({ search: true, discover: true, query: 'things to do', limit: 20, near, ...over });
+    /** Which counters say no. */
+    const spent = (...buckets: string[]) => mocks.limit.mockImplementation(async (bucket: string) => ({ available: true, allowed: !buckets.includes(bucket), remaining: 0, retryAfter: 500 }));
+
+    it('counts one, and hands back the page for 20 more', async () => {
+      vi.mocked(fetch).mockImplementation(async () => Response.json({ places: [park()], nextPageToken: 'page-2' }));
+      const body = await (await browse()).json();
+      expect(body).toMatchObject({ next: 'page-2', left: 5 });
+      expect(mocks.limit).toHaveBeenCalledWith('quick-find-search', 'user-1', 10, 86400, { failClosed: true });
+      const first = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+      expect(first).not.toHaveProperty('pageToken');
+      await browse({ page: 'page-2' });
+      // Google needs the same search again with the page.
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual({ ...first, pageToken: 'page-2' });
+      expect((await browse({ page: 7 })).status).toBe(400);
+    });
+
+    it('past the limit pays Google for nothing, except for an admin', async () => {
+      spent('quick-find-search');
+      const response = await browse();
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('500');
+      expect(await response.json()).toMatchObject({ code: 'daily_searches' });
+      expect(fetch).not.toHaveBeenCalled();
+      mocks.admin.mockResolvedValue(true);
+      places(park());
+      expect((await browse()).status).toBe(200);
+    });
+
+    it('past the limit, still allows the first search of the day in a category with few saves', async () => {
+      places(park());
+      spent('quick-find-search');
+      expect((await browse({ first: 'activity' })).status).toBe(200);
+      expect(mocks.limit).toHaveBeenCalledWith('quick-find-first-activity', 'user-1', 1, 86400, { failClosed: true });
+      expect((await browse({ first: 'anything' })).status).toBe(429);
+      expect((await browse({ first: 'activity', page: 'page-2' })).status).toBe(429);
+      spent('quick-find-search', 'quick-find-first-activity');
+      expect((await browse({ first: 'activity' })).status).toBe(429);
+    });
+
+    it('does not count looking a venue up by name', async () => {
+      places(park());
+      await request({ search: true, query: 'Test Cafe', limit: 5 });
+      expect(mocks.limit.mock.calls.map((c) => c[0])).toEqual(['resolve-place']);
+    });
+  });
+
+  it('asks for photo names only for Quick Find, and never sends them outside the stamp', async () => {
+    const mask = () => new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('X-Goog-FieldMask');
+    const withPhoto = () => places(park({ photos: [{ name: 'places/p/photos/one', authorAttributions: [{ displayName: 'Sam' }] }] }));
+    withPhoto();
+    const body = await (await request({ search: true, query: 'park', limit: 20 })).json();
+    expect(mask()).toContain('places.photos.name');
+    expect(body.candidates[0]).not.toHaveProperty('photo');
+    vi.mocked(fetch).mockClear();
+    withPhoto();
+    await request({ search: true, query: 'park' });
+    expect(mask()).not.toContain('photos');
+  });
+
+  it('ranks a search near the phone (rounded to about 1 km) instead of Australia when a position is sent', async () => {
+    places(place());
+    await request({ search: true, query: 'boulangerie de saigon', near: { lat: 52.953123, lon: -1.149876 } });
+    const sent = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(sent).not.toHaveProperty('regionCode');
+    expect(sent.locationBias).toEqual({ circle: { center: { latitude: 52.95, longitude: -1.15 }, radius: 50000 } });
+  });
+
+  it.each([[{ lat: 'x', lon: 1 }], [{ lat: 95, lon: 1 }], ['52,1'], [null]])('ignores a malformed position %j', async (near) => {
+    places(place());
+    await request({ search: true, query: 'Test Cafe', near });
+    const sent = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(sent).toMatchObject({ regionCode: 'AU' });
+    expect(sent).not.toHaveProperty('locationBias');
+  });
+
   it('refuses an empty search and fails closed when the limit cannot be checked', async () => {
     expect((await request({ search: true, query: '  ' })).status).toBe(400);
     mocks.limit.mockResolvedValue({ available: false, allowed: false, remaining: 0, retryAfter: 0 });
@@ -361,5 +514,54 @@ describe('resolve-place closest results', () => {
     places(vegas);
     const body = await (await request({ ...askSydney, name: 'Seoul Garden', address: 'Seoul, South Korea' })).json();
     expect(body.candidates).toHaveLength(1);
+  });
+});
+
+/** Universal venues: each Google place carries a signed stamp so the save can link the shared venue. */
+describe('resolve-place venue stamps', () => {
+  let verify: typeof import('../_shared/venueToken').verifyVenueToken;
+  beforeEach(async () => {
+    vi.resetModules();
+    const env: Record<string, string> = { SUPABASE_SERVICE_ROLE_KEY: 'service-secret' };
+    vi.stubGlobal('Deno', { env: { get: (key: string) => env[key] ?? '' }, serve: (fn: typeof handler) => { handler = fn; } });
+    await import('./index');
+    ({ verifyVenueToken: verify } = await import('../_shared/venueToken'));
+  });
+  const withParts = (over: Record<string, unknown> = {}) => place({
+    addressComponents: [{ longText: 'Sydney', types: ['locality', 'political'] }], ...over,
+  });
+
+  it('stamps a verified place with Google\'s details, suburb and category for this user only', async () => {
+    places(withParts());
+    const body = await (await request(details)).json();
+    expect(body).toMatchObject({ verified: true, placeId: 'ChIJtestplace01', venueToken: expect.any(String) });
+    expect(body).not.toHaveProperty('suburb');
+    expect(body).not.toHaveProperty('category');
+    expect(await verify(body.venueToken, 'user-1')).toEqual({
+      google_place_id: 'ChIJtestplace01', name: 'Test Cafe', address: '1 Test St, Sydney NSW 2000, Australia',
+      suburb: 'Sydney', lat: -33.8, lon: 151.2, category: 'cafe',
+    });
+    expect(await verify(body.venueToken, 'user-2')).toBeNull();
+    expect(new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('X-Goog-FieldMask')).toContain('places.addressComponents');
+  });
+
+  it('stamps each place offered to choose from, and each search result', async () => {
+    places(withParts(), withParts({ id: 'ChIJelsewhere01', formattedAddress: '99 Other Rd, Newtown NSW 2042, Australia' }));
+    const choices = await (await request({ ...details, addressFromSource: false })).json();
+    expect(choices.candidates.length).toBeGreaterThan(0);
+    for (const candidate of choices.candidates) {
+      expect(await verify(candidate.venueToken, 'user-1')).toMatchObject({ google_place_id: candidate.placeId });
+      expect(candidate).not.toHaveProperty('suburb');
+    }
+    places(withParts());
+    const search = await (await request({ search: true, query: 'Test Cafe Sydney' })).json();
+    expect(await verify(search.candidates[0].venueToken, 'user-1')).toMatchObject({ google_place_id: 'ChIJtestplace01' });
+  });
+
+  it('does not stamp a place without a Google id', async () => {
+    places(withParts({ id: undefined }));
+    const body = await (await request(details)).json();
+    expect(body).toMatchObject({ verified: true });
+    expect(body).not.toHaveProperty('venueToken');
   });
 });

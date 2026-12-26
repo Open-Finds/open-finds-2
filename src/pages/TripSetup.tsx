@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { useAuth } from '../context/AuthContext';
 import { navigate } from '../lib/router';
 import {
@@ -35,6 +36,9 @@ import {
   Crown,
 } from 'lucide-react';
 
+import { CategoryIcon } from '../components/CategoryChips';
+import { categoryOf } from '../lib/taxonomy';
+
 type Step = 'details' | 'days' | 'generating';
 
 type StopTemplate = {
@@ -55,11 +59,11 @@ const DEFAULT_TEMPLATE: StopTemplate[] = [
   { id: 'drinks', label: 'Drinks', vibe: 'bar', time: '21:30' },
 ];
 
-const VIBE_OPTIONS: { value: VenueType; label: string; icon: string }[] = [
-  { value: 'food', label: 'Food', icon: '🍔' },
-  { value: 'activity', label: 'Activity', icon: '🎯' },
-  { value: 'dessert', label: 'Dessert', icon: '🍰' },
-  { value: 'bar', label: 'Bar', icon: '🍸' },
+const VIBE_OPTIONS: { value: VenueType; label: string }[] = [
+  { value: 'food', label: 'Food' },
+  { value: 'activity', label: 'Activity' },
+  { value: 'dessert', label: 'Dessert' },
+  { value: 'bar', label: 'Bar' },
 ];
 
 function addDays(dateStr: string, days: number): string {
@@ -465,9 +469,9 @@ export function TripSetupPage() {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-24 pt-8">
       <button
         onClick={() => (step === 'details' ? navigate('/') : setStep('details'))}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {step === 'details' && (
@@ -476,7 +480,7 @@ export function TripSetupPage() {
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border-2 border-primary bg-background">
               <Compass size={28} className="text-muted-foreground" />
             </div>
-            <h1 className="text-title text-foreground">Plan a Trip</h1>
+            <PageTitle>Plan a Trip</PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">Build a multi-day itinerary with real venues</p>
           </div>
 
@@ -543,7 +547,7 @@ export function TripSetupPage() {
                     onClick={() => handleSelectCollection(null)}
                     className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-all active:scale-90 ${
                       !selectedCollectionId
-                        ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                        ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                         : 'border-border bg-background text-muted-foreground hover:border-input'
                     }`}
                   >
@@ -555,7 +559,7 @@ export function TripSetupPage() {
                       onClick={() => handleSelectCollection(c.id)}
                       className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-all active:scale-90 ${
                         selectedCollectionId === c.id
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground hover:border-input'
                       }`}
                     >
@@ -608,7 +612,7 @@ export function TripSetupPage() {
       {step === 'days' && (
         <div className="animate-fade-in">
           <div className="mb-4 text-center">
-            <h1 className="text-title text-foreground">Customize Your Days</h1>
+            <PageTitle>Customize Your Days</PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">Edit one day at a time. Add stops, AI suggestions, or your saved venues.</p>
           </div>
 
@@ -620,7 +624,7 @@ export function TripSetupPage() {
                 onClick={() => setCurrentDay(dayIdx)}
                 className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold transition-all ${
                   currentDay === dayIdx
-                    ? 'border-transparent bg-primary-soft text-primary-soft-foreground'
+                    ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary'
                     : 'border-border bg-muted text-foreground'
                 }`}
               >
@@ -721,10 +725,10 @@ export function TripSetupPage() {
                                   key={v.value}
                                   onClick={() => updateStopVibe(dayIdx, stop.id, v.value)}
                                   className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-all ${
-                                    stop.vibe === v.value ? 'bg-primary-soft text-primary-soft-foreground' : 'border border-border bg-muted text-foreground'
+                                    stop.vibe === v.value ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'border border-border bg-muted text-foreground'
                                   }`}
                                 >
-                                  <span>{v.icon}</span>
+                                  <CategoryIcon category={categoryOf({ type: v.value })} />
                                 </button>
                               ))}
                             </div>
@@ -829,7 +833,7 @@ export function TripSetupPage() {
                     onClick={() => setVenuePickerCollection(null)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                       !venuePickerCollection
-                        ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                        ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                         : 'border-border bg-background text-muted-foreground'
                     }`}
                   >
@@ -841,7 +845,7 @@ export function TripSetupPage() {
                       onClick={() => setVenuePickerCollection(c.id)}
                       className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                         venuePickerCollection === c.id
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground'
                       }`}
                     >

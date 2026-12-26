@@ -1,6 +1,22 @@
 import { tagLabel } from '../lib/taxonomy';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Search, Plus, X, Loader2, Check, Link2, Sparkles, Folder, FolderPlus, Trash2, Pencil, ChevronLeft, MapPin, Share2, Users, UserMinus, Crown } from 'lucide-react';
+import { PlanIcon } from '../components/PlanIcon';
+import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
+import { type ReactNode, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useBackHandler } from '../lib/back';
+import { Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { RemoveVenueDialog } from '../components/ConfirmDialog';
+import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
+import { groupBranches, groupCardVenue, isBranchGroup, keepPair, keptPairs, pairKey, possibleDuplicates, splitChain, splitChains, type BranchGroup } from '../lib/venueBranches';
+import {
+  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
+  VenueSelectItem,
+} from '../components/SavedVenuesControls';
+import {
+  collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, needsLocation, pageCollections as linedUp, rankCollections, saveCollectionSort,
+  saveVenuePrefs, sortCollections, sortVenues, usedDietary, venueKm, type CollectionSort, type VenuePrefs,
+} from '../lib/venueSort';
+import { locateUser, GeolocationFailure, type Coord } from '../lib/geolocation';
 import {
   fetchSavedVenues,
   insertSavedVenue,
@@ -12,6 +28,10 @@ import {
   addVenueToCollection,
   removeVenueFromCollection,
   fetchAllCollectionMemberships,
+  fetchCollectionLastAdded,
+  fetchCollectionPositions,
+  saveCollectionPositions,
+  type CollectionMember,
   fetchCollectionVenues,
   fetchCollectionMembers,
   removeCollectionMember,
@@ -21,12 +41,13 @@ import {
   type VenueType,
   type Collection,
 } from '../lib/supabase';
+import { pastedLink } from '../lib/links';
 import { sourceUrl } from '../lib/aiSave';
 import { geocodeAddress } from '../lib/apiKeys';
 import { navigate } from '../lib/router';
 import { SavedVenueCard } from '../components/SavedVenueCard';
 import { CategoryPicker } from '../components/CategoryPicker';
-import { matchesTaxonomy, CATEGORY_SHORT } from '../lib/taxonomy';
+import type { Category } from '../lib/taxonomy';
 import { ShareCollectionModal } from '../components/ShareCollectionModal';
 import { DuplicateVenueDialog, type PendingDuplicate } from '../components/DuplicateVenueDialog';
 import { findSimilarVenues } from '../lib/venueMatch';
@@ -36,32 +57,110 @@ import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
-import { CATEGORIES, CATEGORY_LABELS } from '../lib/planner';
+import { AddToPlanDialog } from '../components/AddToPlanDialog';
+import type { PlanVenues } from '../components/PlanVenuesDialog';
+import { VenueSavedDialog } from '../components/VenueSavedDialog';
+import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
+import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVersion, onPlan, onPlanCollection }: {
-  initialAdd?: boolean; sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void; onPlanCollection?: (id: string) => void;
+export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+  /** The top of You, which it is a side of. */
+  head?: ReactNode;
+  initialAdd?: boolean;
+  /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
+  initialSearch?: string;
+  sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void;
+  /** Create Plan for something just saved here. */
+  onPlanSaved: PlanVenues;
+  /** Several venues at once, for one new plan. */
+  onPlanMany?: (venues: SavedVenue[]) => void; onPlanCollection?: (id: string) => void;
+  unreadCount?: number; onNotifications?: () => void;
 }) {
   // Remembered between visits; the fresh copy loads behind it.
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
   const [collections, setCollections] = useCachedState<Collection[]>('venues:collections', []);
   const [memberships, setMemberships] = useCachedState<Record<string, string[]>>('venues:memberships', {});
+  const [lastAdded, setLastAdded] = useCachedState<Record<string, string>>('venues:collection-added', {});
+  // Your own drag order (collection_positions), and how the All collections window sorts (founder, 14 Dec).
+  const [positions, setPositions] = useCachedState<Record<string, number>>('venues:collection-positions', {});
+  const [collectionSort, setCollectionSort] = useState<CollectionSort>(loadCollectionSort);
+  useEffect(() => saveCollectionSort(collectionSort), [collectionSort]);
+  // Other people in each collection, for the faces in the window; looked up when it opens.
+  const [collectionPeople, setCollectionPeople] = useState<Record<string, CollectionMember[]>>({});
+  const [shareTarget, setShareTarget] = useState<Collection | null>(null);
+  const [leaveTarget, setLeaveTarget] = useState<Collection | null>(null);
   const [loading, setLoading] = useState(() => !hasCached('venues'));
   const [loadFailed, setLoadFailed] = useState(false);
-  const [search, setSearch] = useState('');
-  const [dietaryFilter, setDietaryFilter] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [search, setSearch] = useState(initialSearch ?? '');
+  // Dietary and type live in the filter window (founder, 14 Dec). A venue must have every need chosen.
+  const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
+  // The pencil opens the same edit window as the venue page; the bin, the same remove window (founder, 14 Dec).
+  const [editVenue, setEditVenue] = useState<SavedVenue | null>(null);
+  const [removeVenue, setRemoveVenue] = useState<SavedVenue | null>(null);
+  /* ── Branches and duplicates (21 Dec 2026) ──
+     A chain's branches show as one card that opens a window of them; "Not the same chain" and "Keep both" are
+     remembered on this device. */
+  const [branchGroup, setBranchGroup] = useState<BranchGroup<SavedVenue> | null>(null);
+  const [split, setSplit] = useState<Set<string>>(() => splitChains());
+  const [kept, setKept] = useState<Set<string>>(() => keptPairs());
+  const [showDupes, setShowDupes] = useState(false);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  // Choosing several venues for a plan (founder, 17 Dec); null when not choosing. Kept while searching and filtering.
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [planningSelected, setPlanningSelected] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
   const sharedHandled = useRef(false);
+  const [pageError, setPageError] = useState<string | null>(null);
 
-  // Collection management state
-  const [showNewCollection, setShowNewCollection] = useState(false);
-  const [newCollectionName, setNewCollectionName] = useState('');
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState('');
+  /* ── Sort and view (founder, 14 Dec): remembered on this device ── */
+  const [prefs, setPrefs] = useState<VenuePrefs>(loadVenuePrefs);
+  useEffect(() => saveVenuePrefs(prefs), [prefs]);
+  // Closest and Furthest measure from the phone's location; if that's refused, from a suburb typed in.
+  const [origin, setOrigin] = useState<Coord | null>(null);
+  const [originName, setOriginName] = useState<string | null>(null);
+  const [locating, setLocating] = useState(() => needsLocation(prefs.sort));
+  const [locError, setLocError] = useState<string | null>(null);
+  const [suburb, setSuburb] = useState('');
+  const locAsked = useRef(false);
+  const findMe = useCallback(async () => {
+    locAsked.current = true;
+    setLocating(true);
+    setLocError(null);
+    try {
+      setOrigin(await locateUser());
+      setOriginName(null);
+    } catch (e) {
+      setLocError(e instanceof GeolocationFailure ? e.message : 'Could not get your location. Enter a suburb or postcode instead.');
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (needsLocation(prefs.sort) && !origin && !locAsked.current) void findMe();
+  }, [prefs.sort, origin, findMe]);
+  const applySuburb = async () => {
+    const place = suburb.trim();
+    if (!place) { setLocError('Enter a suburb or postcode first.'); return; }
+    setLocating(true);
+    try {
+      const coords = await geocodeAddress(place);
+      if (!coords) { setLocError(`Couldn't find ${place}. Try another suburb or postcode.`); return; }
+      setOrigin(coords);
+      setOriginName(place);
+      setLocError(null);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // Collection tabs, and the window for New / Rename / Delete
+  const [newCollectionOpen, setNewCollectionOpen] = useState(false);
+  const [allCollectionsOpen, setAllCollectionsOpen] = useState(false);
   const [openCollectionId, setOpenCollectionId] = useState<string | null>(null);
+  useBackHandler(!!openCollectionId, () => setOpenCollectionId(null));
   const { session, subscriptionTier, premiumUnlocked } = useAuth();
   const myId = session?.user.id ?? null;
 
@@ -71,7 +170,6 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
      merges them: my rows stay live and editable, theirs render read-only. */
   const [sharedVenues, setSharedVenues] = useState<CollectionVenue[]>([]);
   const [memberCount, setMemberCount] = useState(0);
-  const [showShare, setShowShare] = useState(false);
 
   /* ── Duplicate guard ──
      Before any save, look for venues the user already has that are probably
@@ -118,26 +216,32 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
   const [collection, setCollection] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  // Typed in by hand and saved: what to do with it next (founder, 17 Dec).
+  const [justSaved, setJustSaved] = useState<SavedVenue | null>(null);
 
   const loadAll = useCallback(async () => {
     if (!hasCached('venues')) setLoading(true);
     setLoadFailed(false);
     try {
-      const [v, c, m] = await Promise.all([
+      const [v, c, m, added, pos] = await Promise.all([
         fetchSavedVenues(),
         fetchCollections(),
         fetchAllCollectionMemberships(),
+        // Only orders the collections: the page still loads without it.
+        fetchCollectionLastAdded().catch(() => null),
+        fetchCollectionPositions().catch(() => null),
       ]);
       setVenues(v);
       setCollections(c);
       setMemberships(m);
+      if (added) setLastAdded(added);
+      if (pos) setPositions(pos);
     } catch {
       setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [setVenues, setCollections, setMemberships]);
+  }, [setVenues, setCollections, setMemberships, setLastAdded, setPositions]);
 
   useEffect(() => {
     loadAll();
@@ -168,20 +272,13 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
       const theirs = sharedVenues.filter((v) => !mineIds.has(v.id) && v.user_id !== myId);
       result = [...mine, ...theirs];
     }
-    if (dietaryFilter) {
-      result = result.filter((v) => (v.tags ?? []).some((tag) => tag.toLowerCase().includes(dietaryFilter)));
-    }
+    if (dietaryFilter.length) result = result.filter((v) => matchesDietary(v.tags, dietaryFilter));
     if (q) {
-      result = result.filter((v) => {
-        const inName = v.name.toLowerCase().includes(q);
-        const inAddress = v.address.toLowerCase().includes(q);
-        const inTags = (v.tags ?? []).some((t) => t.toLowerCase().includes(q));
-        const inCollection = (v.collection ?? '').toLowerCase().includes(q);
-        return inName || inAddress || inTags || inCollection || matchesTaxonomy({ ...v, tags: v.tags ?? [] }, q);
-      });
+      const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
+      result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
-    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter as import("../lib/taxonomy").Category));
-  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter]);
+    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
+  }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);
 
   const resetForm = () => {
     setName('');
@@ -208,33 +305,27 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
     setTags(tags.filter((t) => t !== tag));
   };
 
-  const handleCreateCollection = async () => {
-    const n = newCollectionName.trim();
-    if (!n) return;
+  const handleCreateCollection = async (n: string) => {
     try {
       const c = await createCollection(n);
       setCollections((prev) => [c, ...prev]);
-      setNewCollectionName('');
-      setShowNewCollection(false);
+      setOpenCollectionId(c.id);
     } catch {
-      setError('Failed to create collection');
+      setPageError('Could not create that collection. Try again.');
     }
   };
 
-  const handleRenameCollection = async (id: string) => {
-    const n = renameValue.trim();
-    if (!n) return;
+  const handleRenameCollection = async (id: string, n: string) => {
     try {
       await renameCollection(id, n);
       setCollections((prev) => prev.map((c) => (c.id === id ? { ...c, name: n } : c)));
-      setRenamingId(null);
     } catch {
-      setError('Failed to rename collection');
+      setPageError('Could not rename that collection. Try again.');
     }
   };
 
+  // The window asks twice before this runs.
   const handleDeleteCollection = async (id: string) => {
-    if (!window.confirm('Delete this collection? Venues will remain saved.')) return;
     try {
       await deleteCollection(id);
       setCollections((prev) => prev.filter((c) => c.id !== id));
@@ -247,7 +338,7 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
       });
       if (openCollectionId === id) setOpenCollectionId(null);
     } catch {
-      setError('Failed to delete collection');
+      setPageError('Could not delete that collection. Try again.');
     }
   };
 
@@ -262,21 +353,24 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
         }));
       } else {
         await addVenueToCollection(collectionId, venueId);
+        setLastAdded((prev) => ({ ...prev, [collectionId]: new Date().toISOString() }));
         setMemberships((prev) => ({
           ...prev,
           [venueId]: [...(prev[venueId] ?? []), collectionId],
         }));
       }
     } catch {
-      setError('Failed to update collection membership');
+      setPageError('Could not update that collection. Try again.');
     }
   };
 
   const handleExtract = useCallback((incoming?: string) => {
     try {
-      const link = sourceUrl((incoming ?? linkInput).trim());
+      const link = sourceUrl(pastedLink(incoming ?? linkInput));
       setError(null);
       onSaveLink(link);
+      // The save runs in its own window; this one steps aside for it.
+      setShowAddForm(false);
     } catch {
       setError('Paste a valid HTTPS link first.');
     }
@@ -319,9 +413,9 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
       });
       const coords = await geocodeAddress(address.trim());
       if (coords) await updateSavedVenueCoords(savedVenue.id, coords.lat, coords.lon);
-      setSaved(true);
+      setJustSaved({ ...savedVenue, lat: coords?.lat ?? null, lon: coords?.lon ?? null });
+      setShowAddForm(false);
       resetForm();
-      setTimeout(() => setSaved(false), 2500);
       loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save venue');
@@ -330,13 +424,23 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
     }
   };
 
-  const hasFilters = search.trim() !== '' || dietaryFilter !== '';
+  const filterCount = (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
+  const hasFilters = search.trim() !== '' || filterCount > 0;
   const clearFilters = () => {
     setSearch('');
-    setDietaryFilter('');
+    setDietaryFilter([]);
+    setCategoryFilter('all');
   };
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
+  const availableDietary = useMemo(() => usedDietary(venues), [venues]);
+  const duplicates = useMemo(() => possibleDuplicates(venues.filter((v) => v.user_id === myId), kept), [venues, myId, kept]);
+  const { placed, unplaced } = useMemo(() => sortVenues(filtered, prefs.sort, origin), [filtered, prefs.sort, origin]);
+  const distanceOf = (v: SavedVenue) => {
+    if (!needsLocation(prefs.sort)) return null;
+    const km = venueKm(origin, v);
+    return km == null ? null : formatKm(km);
+  };
 
   /* ── Group collections: "Save to my venues" ──
      A member can copy someone else's venue into their own list. The original
@@ -354,152 +458,196 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
     }
   };
 
+  const removedVenue = (id: string) => {
+    setVenues((prev) => prev.filter((p) => p.id !== id));
+    setMemberships((prev) => { const next = { ...prev }; delete next[id]; return next; });
+  };
+
+  const cardProps = (v: SavedVenue) => ({
+    onOpen: () => setDetail(v),
+    venue: v,
+    readOnly: v.user_id !== myId,
+    onSaveToMine: v.user_id !== myId ? () => saveToMine(v) : undefined,
+    savedToMine: v.user_id !== myId && alreadyMine(v),
+    isEditing: false,
+    onEditStart: () => setEditVenue(v),
+    onEditEnd: () => {},
+    onSaved: (updated: SavedVenue) => setVenues((prev) => prev.map((p) => (p.id === updated.id ? updated : p))),
+    onDeleted: v.user_id === myId ? removedVenue : undefined,
+    collections,
+    venueCollectionIds: memberships[v.id] ?? [],
+    onToggleCollection: (cid: string) => handleToggleVenueInCollection(v.id, cid),
+    distanceLabel: distanceOf(v),
+  });
+
+  /** The chosen view: list rows, a grid, the full cards, or photos only (founder, 14 Dec). */
+  const chosen = (selected ?? []).flatMap((id) => venues.find((v) => v.id === id) ?? []);
+  const toggleSelected = (id: string) => setSelected((now) => !now ? [id] : now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+  const renderVenues = (list: SavedVenue[]) => {
+    // Choosing keeps the view they were in (founder, 17 Dec).
+    if (selected) return <ul aria-label="Choose venues" className={{
+      list: 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card',
+      grid: 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4', photo: 'grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6', large: 'listing-grid',
+    }[prefs.view]}>{list.map((v) =>
+      <VenueSelectItem key={v.id} view={prefs.view} venue={v} distance={distanceOf(v)} canFetch={v.user_id === myId} selected={selected.includes(v.id)} onToggle={() => toggleSelected(v.id)} />)}</ul>;
+    const tile = (v: SavedVenue) => {
+      const mine = v.user_id === myId;
+      return { venue: v, distance: distanceOf(v), onOpen: () => setDetail(v), readOnly: !mine,
+        onEdit: mine ? () => setEditVenue(v) : undefined, onRemove: mine ? () => setRemoveVenue(v) : undefined };
+    };
+    // Only your own venues group; someone else's in a shared collection stay as they are.
+    const items = groupBranches(list, split, (v) => v.user_id === myId);
+    const group = (g: BranchGroup<SavedVenue>) => ({ venue: groupCardVenue(g), distance: distanceOf(g.venues[0]), onOpen: () => setBranchGroup(g) });
+    const key = (item: SavedVenue | BranchGroup<SavedVenue>) => (isBranchGroup(item) ? `chain:${item.key}` : item.id);
+    switch (prefs.view) {
+      case 'list':
+        return <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{items.map((v) => <VenueRow key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</ul>;
+      case 'grid':
+        return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{items.map((v) => <VenueTile key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</div>;
+      case 'photo':
+        return <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6">{items.map((v) => <VenuePhoto key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</div>;
+      default:
+        return <div className="listing-grid">{items.map((v) => isBranchGroup(v)
+          ? <SavedVenueCard key={key(v)} venue={groupCardVenue(v)} readOnly isEditing={false} onEditStart={() => {}} onEditEnd={() => {}} onSaved={() => {}}
+            onOpen={() => setBranchGroup(v)} distanceLabel={distanceOf(v.venues[0])} />
+          : <SavedVenueCard key={v.id} {...cardProps(v)} />)}</div>;
+    }
+  };
+
+  const total = venues.length;
+  // The page line stays most recently added to first (founder, 14 Dec); the window has its own sort.
+  const pageCollections = useMemo(() => linedUp(rankCollections(collections, lastAdded), openCollectionId), [collections, lastAdded, openCollectionId]);
+  const windowCollections = useMemo(() => sortCollections(collections, collectionSort, lastAdded, collectionCounts, positions),
+    [collections, collectionSort, lastAdded, collectionCounts, positions]);
+  const covers = useMemo(() => collectionCovers(venues, memberships), [venues, memberships]);
+  useEffect(() => {
+    if (!allCollectionsOpen || !collections.length) return;
+    let live = true;
+    void Promise.all(collections.map((c) => fetchCollectionMembers(c.id).then((m) => [c.id, m] as const).catch(() => [c.id, []] as const)))
+      .then((rows) => { if (live) setCollectionPeople(Object.fromEntries(rows.map(([id, m]) => [id, m.filter((p) => p.user_id !== myId)]))); });
+    return () => { live = false; };
+  }, [allCollectionsOpen, collections, myId]);
+  const handleLeaveCollection = async (id: string) => {
+    if (!myId) return;
+    try {
+      await removeCollectionMember(id, myId);
+      if (openCollectionId === id) setOpenCollectionId(null);
+      setCollections((prev) => prev.filter((c) => c.id !== id));
+    } catch {
+      setPageError('Could not leave that collection. Try again.');
+    }
+  };
+  const handleReorder = (ids: string[]) => {
+    setPositions(Object.fromEntries(ids.map((id, i) => [id, i])));
+    void saveCollectionPositions(ids).catch(() => setPageError('Could not save your collection order. Try again.'));
+  };
+
   return (
-    <div className="ux-page">
+    <div className="ux-page" data-choosing={!!selected}>
       {detail && <VenueDetails venue={detail} owned={detail.user_id === myId} onClose={() => setDetail(null)}
-        onPlan={() => { onPlan?.(detail); setDetail(null); }} onEdit={() => { setEditingId(detail.id); setDetail(null); }}
-        onSaved={(updated) => { setDetail(updated); setVenues((prev) => prev.map((v) => v.id === updated.id ? updated : v)); }} />}
-      <div className="mb-5 grid grid-cols-3 gap-2 pt-12" aria-label="Venue categories"><button className={`col-span-3 min-h-11 rounded-full border px-3 text-small ${categoryFilter === 'all' ? 'border-primary bg-primary-soft text-primary-text' : 'border-border'}`} onClick={() => setCategoryFilter('all')}>All venues</button>{CATEGORIES.map((c) => <button key={c} aria-pressed={categoryFilter === c} className={`min-h-11 rounded-full border px-3 text-small ${categoryFilter === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border'}`} onClick={() => setCategoryFilter(c)} aria-label={CATEGORY_LABELS[c]}>{CATEGORY_SHORT[c]}</button>)}</div>
+        checkAddress
+        onPlan={() => { onPlan?.(detail); setDetail(null); }}
+        collections={collections} venueCollectionIds={memberships[detail.id] ?? []}
+        onToggleCollection={(cid) => handleToggleVenueInCollection(detail.id, cid)}
+        onDeleted={(id) => { setVenues((prev) => prev.filter((p) => p.id !== id)); setDetail(null); }}
+        onSaved={(updated) => { setDetail(updated); setVenues((prev) => prev.map((v) => v.id === updated.id ? updated : v)); }}
+        related={venues} onOpenVenue={setDetail} onCopied={(saved) => setVenues((prev) => [saved, ...prev.filter((v) => v.id !== saved.id)])} unreadCount={unreadCount} onNotifications={onNotifications} />}
+      {selected && <div className="ux-action-bar shadow-2" role="region" aria-label="Chosen venues">
+        <p className="min-w-0 truncate text-label tabular-nums" aria-live="polite">{chosen.length} selected</p>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" className="btn-outline" onClick={() => setSelected(null)}>Cancel</button>
+          <button type="button" className="btn-ai" disabled={!chosen.length} onClick={() => setPlanningSelected(true)}><PlanIcon size={17} />Add to plan</button>
+        </div>
+      </div>}
+      {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onPlanSaved(v); }}
+        venue={{ name: justSaved.name, address: justSaved.address, type: justSaved.type, link: justSaved.link, lat: justSaved.lat, lon: justSaved.lon, tags: justSaved.tags ?? [] }} />}
+      {planningSelected && <AddToPlanDialog venues={chosen} onClose={() => setPlanningSelected(false)} onAdded={() => setSelected(null)}
+        onNewPlan={() => { setPlanningSelected(false); setSelected(null); onPlanMany?.(chosen); }} />}
       <DuplicateVenueDialog
         pending={dupPending}
         onAddAnyway={() => dupProceed?.all()}
         onSkipDuplicates={dupProceed?.newOnly}
         onCancel={closeDup}
       />
-      <div className="mx-auto w-full">
-        {/* Collection detail view */}
-        {openCollection ? (
-          <>
-            <button
-              onClick={() => setOpenCollectionId(null)}
-              aria-label="Back to all venues"
-              className="-ml-2 mb-2 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
-            >
-              <ChevronLeft size={28} strokeWidth={2.5} />
-            </button>
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex min-w-0 items-center gap-2">
-                <Folder size={22} className="shrink-0 text-primary-text" />
-                <h1 className="truncate text-title text-foreground">{openCollection.name}</h1>
-                <span className="text-sm text-muted-foreground">{filtered.length}</span>
-                {memberCount > 0 && (
-                  <span className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-foreground" title="Shared collection">
-                    <Users size={12} /> {memberCount + 1}
-                  </span>
-                )}
-              </div>
-              {openCollection.user_id === myId ? (
-                <button
-                  onClick={() => setShowShare(true)}
-                  className="flex items-center gap-2 rounded-md border border-primary px-4 py-2.5 text-sm font-bold text-primary-text transition-all active:scale-95"
-                >
-                  <Share2 size={16} /> Share
-                </button>
-              ) : (
-                <button
-                  onClick={async () => {
-                    if (!myId) return;
-                    try {
-                      await removeCollectionMember(openCollectionId!, myId);
-                      setOpenCollectionId(null);
-                      setCollections((prev) => prev.filter((c) => c.id !== openCollectionId));
-                    } catch { /* ignore */ }
-                  }}
-                  className="flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground transition-all active:scale-95"
-                >
-                  <UserMinus size={16} /> Leave
-                </button>
-              )}
-              {TRIPS_ENABLED && <button
-                onClick={() => navigate(hasPremium(subscriptionTier, premiumUnlocked) ? `/trip-setup?collection=${openCollectionId}` : '/subscription')}
-                className="btn-secondary btn-sm"
-              >
-                <MapPin size={16} /> Plan a Trip <Crown size={13} aria-label="Premium" />
-              </button>}
-            </div>
-            <button className="btn-primary mb-5 w-full" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><Plus size={16} />Plan from this collection</button>
-            <div className="relative mb-4">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search in this collection..."
-                className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-              />
-            </div>
-            <ShareCollectionModal
-              collection={openCollection}
-              open={showShare}
-              onOpenChange={setShowShare}
-              onChanged={() => loadCollectionContents(openCollection.id)}
-            />
-            <div className="listing-grid">
-              {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 size={24} className="animate-spin text-muted-foreground" />
-                </div>
-              ) : filtered.length === 0 ? (
-                <div className="rounded-md border border-border bg-background py-12 text-center">
-                  <p className="text-sm text-muted-foreground">No venues in this collection yet.</p>
-                </div>
-              ) : (
-                filtered.map((v) => (
-                  <SavedVenueCard
-                    onOpen={() => setDetail(v)}
-                    key={v.id}
-                    venue={v}
-                    readOnly={v.user_id !== myId}
-                    onSaveToMine={() => saveToMine(v)}
-                    savedToMine={v.user_id !== myId && alreadyMine(v)}
-                    isEditing={editingId === v.id}
-                    onEditStart={() => setEditingId(v.id)}
-                    onEditEnd={() => setEditingId(null)}
-                    onSaved={(updated) =>
-                      setVenues((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-                    }
-                    onDeleted={(id) => {
-                      setVenues((prev) => prev.filter((p) => p.id !== id));
-                      setEditingId(null);
-                    }}
-                    collections={collections}
-                    venueCollectionIds={memberships[v.id] ?? []}
-                    onToggleCollection={(cid) => handleToggleVenueInCollection(v.id, cid)}
-                  />
-                ))
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h1 className="text-title text-foreground">Saved Venues</h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Your saved spots, searchable and filterable.
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowAddForm(!showAddForm);
-                  if (!showAddForm) resetForm();
-                }}
-                className={`${showAddForm ? 'btn-outline' : 'btn-primary'} btn-sm shrink-0`}
-              >
-                {showAddForm ? <X size={18} /> : <Plus size={18} />}
-                {showAddForm ? 'Close' : 'Save Venues'}
-              </button>
-            </div>
+      <VenueFilterDialog
+        open={filterOpen} onOpenChange={setFilterOpen}
+        category={categoryFilter} onCategory={setCategoryFilter}
+        dietary={dietaryFilter} onDietary={setDietaryFilter}
+        availableDietary={availableDietary}
+        sort={prefs.sort} onSort={(sort) => setPrefs((p) => ({ ...p, sort }))}
+        view={prefs.view} onView={(view) => setPrefs((p) => ({ ...p, view }))}
+        onSelect={onPlanMany && venues.length > 0 ? () => { setFilterOpen(false); setSelected(selected ?? []); } : undefined}
+        resultCount={filtered.length}
+      />
+      <Dialog open={!!editVenue} onOpenChange={(open) => { if (!open) setEditVenue(null); }}>
+        <DialogContent className="sm:max-w-2xl"><div className="min-w-0">
+          <DialogHeader><DialogTitle>Edit venue</DialogTitle><DialogDescription>Changes update your saved venues.</DialogDescription></DialogHeader>
+          {editVenue && <SavedVenueCard venue={editVenue} isEditing onEditStart={() => {}} onEditEnd={() => setEditVenue(null)}
+            onSaved={(updated) => setVenues((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))}
+            collections={collections} venueCollectionIds={memberships[editVenue.id] ?? []}
+            onToggleCollection={(cid) => handleToggleVenueInCollection(editVenue.id, cid)}
+            onDeleted={(id) => { setEditVenue(null); removedVenue(id); }} />}
+        </div></DialogContent>
+      </Dialog>
+      <RemoveVenueDialog venue={removeVenue} onOpenChange={(open) => { if (!open) setRemoveVenue(null); }} onRemoved={removedVenue} />
+      <BranchGroupWindow group={branchGroup} distanceOf={distanceOf} onClose={() => setBranchGroup(null)}
+        onOpen={(v) => { setBranchGroup(null); setDetail(v); }}
+        onSplit={(chain) => { setSplit(new Set(splitChain(chain))); setBranchGroup(null); }} />
+      <DuplicatesWindow open={showDupes} pairs={duplicates} onClose={() => setShowDupes(false)}
+        onOpen={(v) => { setShowDupes(false); setDetail(v); }} onRemove={setRemoveVenue}
+        onKeep={(a, b) => setKept(new Set(keepPair(pairKey(a, b))))} />
+      <AllCollectionsDialog
+        open={allCollectionsOpen}
+        onOpenChange={setAllCollectionsOpen}
+        collections={windowCollections}
+        counts={collectionCounts}
+        covers={covers}
+        members={collectionPeople}
+        myId={myId}
+        active={openCollectionId}
+        sort={collectionSort}
+        onSort={setCollectionSort}
+        onSelect={setOpenCollectionId}
+        onNew={() => { setAllCollectionsOpen(false); setNewCollectionOpen(true); }}
+        onShare={setShareTarget}
+        onRename={handleRenameCollection}
+        onDelete={handleDeleteCollection}
+        onLeave={handleLeaveCollection}
+        onReorder={handleReorder}
+      />
+      <ConfirmDialog
+        open={!!leaveTarget}
+        onOpenChange={(o) => { if (!o) setLeaveTarget(null); }}
+        title={leaveTarget ? `Leave “${leaveTarget.name}”?` : ''}
+        body="You'll stop seeing this collection. Your own saved venues stay saved. The owner can add you again."
+        confirm="Leave collection"
+        onConfirm={async () => { if (leaveTarget) await handleLeaveCollection(leaveTarget.id); }}
+      />
+      <CollectionDialog
+        open={newCollectionOpen}
+        onOpenChange={setNewCollectionOpen}
+        onCreate={handleCreateCollection}
+      />
+      {shareTarget && (
+        <ShareCollectionModal
+          collection={shareTarget}
+          open
+          onOpenChange={(o) => { if (!o) setShareTarget(null); }}
+          onChanged={() => {
+            if (openCollectionId === shareTarget.id) void loadCollectionContents(shareTarget.id);
+            void fetchCollectionMembers(shareTarget.id).then((m) => setCollectionPeople((prev) => ({ ...prev, [shareTarget.id]: m.filter((p) => p.user_id !== myId) }))).catch(() => {});
+          }}
+        />
+      )}
 
-            {saved && (
-              <div className="mt-4 flex items-center gap-2 rounded-md border border-success/30 bg-success-soft px-4 py-3 text-sm font-medium text-success">
-                <Check size={18} /> Venue saved!
-              </div>
-            )}
-
-            {/* Add Venue Form */}
-            {showAddForm && (
-              <div className="mt-4 rounded-lg border border-border bg-card p-5 animate-fade-in">
+      {/* Add a venue: a window in the middle of the screen, not a form pushing the list down (founder, 14 Dec). */}
+      <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Save a place</DialogTitle>
+            <DialogDescription className="sr-only">Paste a link, pick screenshots, or enter a venue yourself.</DialogDescription>
+          </DialogHeader>
+          <div>
                 {error && (
                   <p className="mb-4 rounded-xl border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
                     {error}
@@ -525,8 +673,10 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
                     onClick={() => handleExtract()}
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-2.5 text-sm font-medium text-foreground transition-all active:scale-[0.98] disabled:opacity-50"
                   >
-                    <Sparkles size={18} />Save Venues
+                    <Sparkles size={18} />Save from this link
                   </button>
+                  <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()}
+                    onPlan={(venue, more) => { setShowAddForm(false); onPlanSaved(venue, more); }} />
                 </div>
 
                 <div className="border-t border-border pt-4">
@@ -610,231 +760,155 @@ export function VenuesPage({ initialAdd = false, sharedLink, onSaveLink, saveVer
                       {saving ? 'Saving...' : 'Save manually'}
                     </button>
                 </div>
-              </div>
-            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
-            {/* Collections strip */}
-            <div className="mt-6">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Folder size={16} className="text-muted-foreground" />
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Collections</h2>
-                </div>
-                <button
-                  onClick={() => setShowNewCollection(!showNewCollection)}
-                  className="btn-add h-9 px-3 text-sm font-medium"
-                >
-                  <FolderPlus size={16} /> New
-                </button>
-              </div>
+      <div className="mx-auto w-full">
+        {head}
 
-              {showNewCollection && (
-                <div className="mb-3 flex gap-2">
-                  <input
-                    type="text"
-                    value={newCollectionName}
-                    onChange={(e) => setNewCollectionName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleCreateCollection();
-                      }
-                    }}
-                    placeholder="Collection name (e.g. Bali dinners)"
-                    autoFocus
-                    className="flex-1 rounded-md border border-input bg-card dark:bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-                  />
-                  <button
-                    onClick={handleCreateCollection}
-                    disabled={!newCollectionName.trim()}
-                    className="btn-secondary btn-sm"
-                  >
-                    Create
-                  </button>
-                  <button
-                    onClick={() => { setShowNewCollection(false); setNewCollectionName(''); }}
-                    className="flex items-center justify-center rounded-md border border-border px-3 py-2.5 text-sm text-muted-foreground transition-all active:scale-90"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              )}
-
-              {collections.length === 0 && !showNewCollection ? (
-                <p className="text-xs text-muted-foreground">No collections yet. Tap New to start one.</p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {collections.map((c) => {
-                    const count = collectionCounts[c.id] ?? 0;
-                    const isRenaming = renamingId === c.id;
-                    return (
-                      <div
-                        key={c.id}
-                        className="group relative inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-all hover:border-input"
-                      >
-                        {isRenaming ? (
-                          <>
-                            <input
-                              type="text"
-                              value={renameValue}
-                              onChange={(e) => setRenameValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleRenameCollection(c.id);
-                                }
-                              }}
-                              autoFocus
-                              className="w-24 rounded border border-input bg-card dark:bg-background px-1.5 py-0.5 text-xs text-foreground focus:border-ring focus:outline-none"
-                            />
-                            <button
-                              onClick={() => handleRenameCollection(c.id)}
-                              className="text-muted-foreground hover:text-primary-text"
-                            >
-                              <Check size={12} />
-                            </button>
-                            <button
-                              onClick={() => setRenamingId(null)}
-                              className="text-muted-foreground hover:text-destructive-text"
-                            >
-                              <X size={12} />
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              onClick={() => setOpenCollectionId(c.id)}
-                              className="flex items-center gap-1"
-                            >
-                              {c.user_id === myId ? <Folder size={11} className="text-primary-text" /> : <Users size={11} className="text-primary-text" />}
-                              {c.name}
-                              <span className="text-muted-foreground">{count}</span>
-                            </button>
-                            {/* Rename and delete are owner-only; members see the shared icon instead. */}
-                            {c.user_id === myId && (
-                              <>
-                                <button
-                                  onClick={() => { setRenamingId(c.id); setRenameValue(c.name); }}
-                                  className="ml-0.5 text-accent-highlight transition-opacity hover:text-accent-highlight/80 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                                  aria-label="Rename collection"
-                                >
-                                  <Pencil size={10} />
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteCollection(c.id)}
-                                  className="text-muted-foreground transition-opacity hover:text-destructive-text sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                                  aria-label="Delete collection"
-                                >
-                                  <Trash2 size={10} />
-                                </button>
-                              </>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <p className="mt-4 text-xs text-muted-foreground">Use tags such as vegan, halal, vegetarian, or gluten-free to narrow your saved spots.</p>
-
-            {/* Search bar */}
-            <div className="mt-6 relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name, address, or tag..."
-                className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-              />
-            </div>
-            <div className="mt-3 flex items-center gap-3">
-              <label htmlFor="dietary-filter" className="text-sm text-muted-foreground">Dietary tag</label>
-              <input
-                id="dietary-filter"
-                type="text"
-                value={dietaryFilter}
-                onChange={(e) => setDietaryFilter(e.target.value.trim().toLowerCase())}
-                placeholder="e.g. vegan, halal, gluten-free"
-                className="min-w-0 flex-1 rounded-md border border-input bg-card dark:bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-              />
-            </div>
-
-            {/* Results count */}
-            <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                {loading ? 'Loading...' : `${filtered.length} venue${filtered.length === 1 ? '' : 's'}`}
-              </p>
-              {hasFilters && !loading && filtered.length === 0 && (
-                <button
-                  onClick={clearFilters}
-                  className="text-sm font-medium text-info underline-offset-2 hover:underline"
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
-
-            {/* Venue list */}
-            <div className="listing-grid mt-3">
-              {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 size={24} className="animate-spin text-muted-foreground" />
-                </div>
-              ) : loadFailed && venues.length === 0 ? (
-                <LoadError onRetry={loadAll} />
-              ) : filtered.length === 0 ? (
-                <div className="rounded-md border border-border bg-background py-12 text-center">
-                  {hasFilters ? (
-                    <>
-                      <p className="text-sm text-muted-foreground">No venues match your filters.</p>
-                      <button
-                        onClick={clearFilters}
-                        className="mt-2 text-sm font-medium text-info underline-offset-2 hover:underline"
-                      >
-                        Clear filters
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm text-muted-foreground">No saved venues yet.</p>
-                      <button
-                        onClick={() => setShowAddForm(true)}
-                        className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ai-soft px-4 text-small text-ai-soft-foreground transition-colors hover:bg-ai-soft/80"
-                      >
-                        <Plus size={16} /> Add your first venue
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : (
-                filtered.map((v) => (
-                  <SavedVenueCard
-                    onOpen={() => setDetail(v)}
-                    key={v.id}
-                    venue={v}
-                    isEditing={editingId === v.id}
-                    onEditStart={() => setEditingId(v.id)}
-                    onEditEnd={() => setEditingId(null)}
-                    onSaved={(updated) =>
-                      setVenues((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-                    }
-                    onDeleted={(id) => {
-                      setVenues((prev) => prev.filter((p) => p.id !== id));
-                      setEditingId(null);
-                    }}
-                    collections={collections}
-                    venueCollectionIds={memberships[v.id] ?? []}
-                    onToggleCollection={(cid) => handleToggleVenueInCollection(v.id, cid)}
-                  />
-                ))
-              )}
-            </div>
-          </>
+        {pageError && (
+          <p role="alert" className="mt-4 flex items-center justify-between gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
+            {pageError}
+            <button type="button" aria-label="Dismiss" onClick={() => setPageError(null)} className="shrink-0"><X size={16} /></button>
+          </p>
         )}
+
+        {/* Search, with sort, view, type, dietary and choosing several behind one button (founder, 26 Dec 2026) */}
+        <div className="mt-3 flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label={openCollection ? 'Search in this collection' : 'Search saved venues'}
+              placeholder={openCollection ? 'Search in this collection' : total ? `Search ${total} ${total === 1 ? 'place' : 'places'}` : 'Search your places'}
+              className="h-12 w-full rounded-md border border-input bg-card pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background"
+            />
+          </div>
+          <FilterButton count={filterCount} onClick={() => setFilterOpen(true)} />
+        </div>
+
+        {/* All, as many collections as fit on one line, then the All button (founder, 14 Dec) */}
+        <CollectionTabs
+          className="mt-3"
+          collections={pageCollections}
+          allCount={collections.length}
+          counts={collectionCounts}
+          total={total}
+          active={openCollectionId}
+          onSelect={setOpenCollectionId}
+          onShowAll={() => setAllCollectionsOpen(true)}
+        />
+
+        {openCollection && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {memberCount > 0 && (
+              <span className="flex min-h-9 items-center gap-1 rounded-full border border-border px-3 text-small text-foreground" title="Shared collection">
+                <Users size={14} aria-hidden /> {memberCount + 1} people
+              </span>
+            )}
+            {openCollection.user_id === myId ? (
+              <button onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
+                <Share2 size={16} /> Share
+              </button>
+            ) : (
+              <button
+                onClick={() => setLeaveTarget(openCollection)}
+                className="btn-outline btn-sm text-muted-foreground"
+              >
+                <UserMinus size={16} /> Leave
+              </button>
+            )}
+            {TRIPS_ENABLED && <button
+              onClick={() => navigate(hasPremium(subscriptionTier, premiumUnlocked) ? `/trip-setup?collection=${openCollectionId}` : '/subscription')}
+              className="btn-secondary btn-sm"
+            >
+              <MapPin size={16} /> Plan a Trip <Crown size={13} aria-label="Premium" />
+            </button>}
+            <button className="btn-brand btn-sm ml-auto" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}>
+              <PlanIcon size={16} />Plan from this collection
+            </button>
+          </div>
+        )}
+
+        {needsLocation(prefs.sort) && (
+          <div className="mt-3 text-small text-muted-foreground">
+            {locating ? (
+              <p className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> Finding your location…</p>
+            ) : !origin ? (
+              <div>
+                <p className={locError ? "text-destructive-text" : undefined}>{locError ?? "Enter a suburb or postcode to measure from."}</p>
+                <div className="mt-2 flex gap-2">
+                  <label htmlFor="sort-suburb" className="sr-only">Suburb or postcode</label>
+                  <input id="sort-suburb" type="text" value={suburb} onChange={(e) => { setSuburb(e.target.value); setLocError(null); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void applySuburb(); } }}
+                    placeholder="Newtown or 2042"
+                    className="h-11 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background" />
+                  <button type="button" className="btn-outline btn-sm" onClick={() => void applySuburb()}>Use</button>
+                  <button type="button" className="btn-ghost btn-sm text-info" aria-label="Use my location" onClick={() => void findMe()}><LocateFixed size={16} aria-hidden /></button>
+                </div>
+              </div>
+            ) : (
+              <p className="flex flex-wrap items-center gap-x-2">
+                <span className="flex items-center gap-1"><LocateFixed size={14} className="text-info" aria-hidden />Distances from {originName ?? 'your location'}</span>
+                <button type="button" className="text-info underline-offset-2 hover:underline" onClick={() => { setOrigin(null); setLocError(null); }}>Change</button>
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Results */}
+        <div className="mt-3">
+          {loading ? (
+            <QuokkaLoading />
+          ) : loadFailed && venues.length === 0 ? (
+            <LoadError onRetry={loadAll} />
+          ) : filtered.length === 0 ? (
+            <div className="rounded-md border border-border bg-background py-12 text-center">
+              {hasFilters ? (
+                <>
+                  <p className="text-sm text-muted-foreground">No venues match your filters.</p>
+                  <button onClick={clearFilters} className="mt-2 text-sm font-medium text-info underline-offset-2 hover:underline">
+                    Clear filters
+                  </button>
+                </>
+              ) : openCollection ? (
+                <p className="text-sm text-muted-foreground">No venues in this collection yet. Add one from a venue's page.</p>
+              ) : (
+                <>
+                  <h2 className="text-heading">Places you save live here</h2>
+                  <p className="mt-1 text-small text-muted-foreground">Save one from a video, a link or Quick Find.</p>
+                  <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-primary mt-4"><Plus size={18} aria-hidden />Save a place</button>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              {hasFilters && (
+                <p className="mb-2 flex items-center justify-between text-sm text-muted-foreground">
+                  <span className="tabular-nums">{filtered.length} venue{filtered.length === 1 ? '' : 's'}</span>
+                  <button onClick={clearFilters} className="font-medium text-info underline-offset-2 hover:underline">Clear filters</button>
+                </p>
+              )}
+              {duplicates.length > 0 && !openCollection && (
+                <p className="mb-3 flex items-center justify-between gap-3 rounded-md bg-info-soft px-3 py-2 text-small text-foreground">
+                  <span className="min-w-0">{duplicates.length === 1 ? '1 venue looks' : `${duplicates.length} venues look`} saved twice.</span>
+                  <button type="button" className="shrink-0 font-medium text-info underline-offset-2 hover:underline" onClick={() => setShowDupes(true)}>Check duplicates</button>
+                </p>
+              )}
+              {renderVenues(placed)}
+              {unplaced.length > 0 && (
+                <section className="mt-8" aria-labelledby="no-location">
+                  <h2 id="no-location" className="text-heading text-foreground">No location</h2>
+                  <p className="mb-3 mt-1 text-small text-muted-foreground">These addresses couldn't be found on the map, so they can't be sorted by distance. Edit a venue to fix its address.</p>
+                  {renderVenues(unplaced)}
+                </section>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Share2 } from 'lucide-react';
+import { Check, Copy, MessageCircle, Send, Share2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { copyToClipboard, shareOrCopy } from '../lib/invite';
 
@@ -61,7 +61,7 @@ export function ShareOnSocialDialog({
             {copied ? <Check size={18} /> : <Copy size={18} />} {copied ? 'Copied!' : 'Copy link'}
           </button>
           <a href={`https://wa.me/?text=${encodeURIComponent(full)}`} target="_blank" rel="noopener noreferrer" className={OPTION}>
-            <span aria-hidden="true">💬</span> WhatsApp
+            <MessageCircle size={18} className="text-info" aria-hidden /> WhatsApp
           </a>
           <a
             href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(message)}`}
@@ -69,7 +69,7 @@ export function ShareOnSocialDialog({
             rel="noopener noreferrer"
             className={OPTION}
           >
-            <span aria-hidden="true">✈️</span> Telegram
+            <Send size={18} className="text-info" aria-hidden /> Telegram
           </a>
             <button onClick={shareMore} className={OPTION}>
               <Share2 size={18} /> Instagram, Messages &amp; more

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import {
   ChevronLeft, ShieldCheck, Plus, Search, Loader2, Pencil, Trash2, Check, Pause, Play, X,
   Building2, Mail, Phone, MapPin, Users, Lock, UserRound, Clock, Wallet,
@@ -6,8 +7,8 @@ import {
 import {
   fetchAdminPartners, adminUpdatePartner, adminDeletePartner,
   fetchTeam, setTeamRole, setCommission, fetchVisitRate, setVisitRate, fetchPayouts, recordPayout, deletePayout,
-  partnerStatus, isManagerRole, ROLE_LABELS,
-  type AdminPartner, type AppRole, type Payout, type TeamMember, type PartnerStatus,
+  partnerStatus, isManagerRole, ROLE_LABELS, fetchAiUsageSummary,
+  type AiUsageSummary, type AdminPartner, type AppRole, type Payout, type TeamMember, type PartnerStatus,
 } from '../lib/supabase';
 import { navigate } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
@@ -15,17 +16,23 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { AppSelect } from '../components/ui/select';
 import { PartnerForm } from '../components/PartnerForm';
+import { AiSaveResultsPanel } from '../components/AiSaveResultsPanel';
+import { PostReportsPanel } from '../components/PostReportsPanel';
 import { MyVenuesPage } from './MyVenues';
 import { Badge, Figure, RatingLine, Stat, StatusBadge } from '../components/PartnerBits';
-import { money, typeWithIcon } from '../lib/partners';
+import { money } from '../lib/partners';
+import { TypeTag } from '../components/CategoryChips';
 import { cn } from '../lib/utils';
+import { QuokkaLoading } from '../components/Quokka';
 
-type Tab = 'overview' | 'approvals' | 'venues' | 'team';
+type Tab = 'overview' | 'approvals' | 'venues' | 'team' | 'results' | 'reports';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'approvals', label: 'Approvals' },
   { key: 'venues', label: 'Venues' },
   { key: 'team', label: 'Team' },
+  { key: 'results', label: 'AI Save results' },
+  { key: 'reports', label: 'Reported posts' },
 ];
 const goTab = (t: Tab) => navigate(t === 'overview' ? '/admin' : `/admin/${t}`);
 
@@ -53,7 +60,9 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
   const { role, profileLoaded } = useAuth();
   const isAdmin = role === 'admin';
   const canManage = isManagerRole(role);
-  const tab: Tab = TABS.some((t) => t.key === tabParam) ? (tabParam as Tab) : 'overview';
+  // The AI Save results are for admins only (the database enforces it too).
+  const tabs = TABS.filter((t) => (t.key !== 'results' && t.key !== 'reports') || isAdmin);
+  const tab: Tab = tabs.some((t) => t.key === tabParam) ? (tabParam as Tab) : 'overview';
 
   const [partners, setPartners] = useState<AdminPartner[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -119,12 +128,12 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
           <button
             onClick={onBack}
             aria-label="Back to the app"
-            className="-ml-2 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+            className="page-round"
           >
-            <ChevronLeft size={28} strokeWidth={2.5} />
+            <ChevronLeft size={24} aria-hidden />
           </button>
           <ShieldCheck size={28} className="text-muted-foreground" />
-          <h1 className="text-title text-foreground">Admin</h1>
+          <PageTitle>Admin</PageTitle>
           {canManage && <Badge tone="gold">{ROLE_LABELS[role]}</Badge>}
         </div>
 
@@ -139,14 +148,14 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
             {/* Sections. Sticky so they're always one tap away. */}
             <nav aria-label="Admin sections" className="sticky top-0 z-30 -mx-4 mb-6 overflow-x-auto bg-background px-4 py-3 sm:-mx-6 sm:px-6">
               <div className="flex gap-2">
-                {TABS.map((t) => (
+                {tabs.map((t) => (
                   <button
                     key={t.key}
                     onClick={() => goTab(t.key)}
                     aria-current={tab === t.key ? 'page' : undefined}
                     className={cn(
                       'text-small whitespace-nowrap rounded-full border px-3.5 py-2 transition-colors',
-                      tab === t.key ? 'border-transparent bg-primary-soft text-primary-soft-foreground' : 'border-border bg-muted text-foreground hover:border-input'
+                      tab === t.key ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary' : 'border-border bg-muted text-foreground hover:border-input'
                     )}
                   >
                     {t.label}
@@ -169,7 +178,7 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
             )}
 
             {loading && partners.length === 0 && team.length === 0 ? (
-              <div className="flex justify-center py-16"><Loader2 size={24} className="animate-spin text-muted-foreground" /></div>
+              <QuokkaLoading />
             ) : tab === 'overview' ? (
               <Overview partners={partners} team={team} isAdmin={isAdmin} onRateChanged={load} />
             ) : tab === 'approvals' ? (
@@ -186,6 +195,10 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
                 onTogglePause={(p) => act(p.id, () => adminUpdatePartner(p.id, { active: !p.active }))}
                 onDelete={(p) => act(p.id, () => adminDeletePartner(p.id))}
               />
+            ) : tab === 'results' ? (
+              <AiSaveResultsPanel />
+            ) : tab === 'reports' ? (
+              <PostReportsPanel />
             ) : (
               <TeamTab team={team} payouts={payouts} isAdmin={isAdmin} onChanged={load} />
             )}
@@ -220,6 +233,40 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
 
 /* ── Overview ─────────────────────────────────────────────── */
 
+/** Admin only: what the AI calls have used and cost, for pricing decisions. */
+function AiUsagePanel() {
+  const [usage, setUsage] = useState<AiUsageSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    fetchAiUsageSummary(30).then(setUsage).catch(() => setFailed(true));
+  }, []);
+  const usd = (value: number) => `$${value.toFixed(2)}`;
+  return (
+    <section className="mb-6 rounded-lg border border-border bg-card p-5">
+      <h2 className="mb-3 text-sm font-bold text-foreground">AI usage, last 30 days</h2>
+      {failed ? <p className="text-sm text-destructive-text">Could not load AI usage.</p>
+        : !usage ? <p className="text-sm text-muted-foreground">Loading…</p> : <>
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="AI calls" value={String(usage.totals.calls)} hint={`${usage.totals.users} people`} />
+            <Stat label="Tokens used" value={usage.totals.tokens.toLocaleString()} />
+            <Stat label="Cost (estimate)" value={usd(usage.totals.cost_usd)} hint="Check against OpenRouter" />
+            <Stat label="Cost per call" value={usd(usage.totals.calls ? usage.totals.cost_usd / usage.totals.calls : 0)} />
+          </div>
+          {usage.by_purpose.length === 0 ? <p className="text-sm text-muted-foreground">No AI calls in this period.</p> : (
+            <ul className="divide-y divide-border text-sm">
+              {usage.by_purpose.map((row) => (
+                <li key={`${row.purpose}-${row.model}`} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span className="font-semibold">{row.purpose} <span className="font-normal text-muted-foreground">· {row.model}</span></span>
+                  <span className="tabular-nums text-muted-foreground">{row.calls} calls · {row.tokens.toLocaleString()} tokens · {usd(row.cost_usd)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>}
+    </section>
+  );
+}
+
 function Overview({ partners, team, isAdmin, onRateChanged }: { partners: AdminPartner[]; team: TeamMember[]; isAdmin: boolean; onRateChanged: () => Promise<void> }) {
   const counts = useMemo(() => {
     const c = { live: 0, pending: 0, rejected: 0, paused: 0 };
@@ -243,6 +290,8 @@ function Overview({ partners, team, isAdmin, onRateChanged }: { partners: AdminP
       </div>
 
       <RateSetting isAdmin={isAdmin} onChanged={onRateChanged} />
+
+      {isAdmin && <AiUsagePanel />}
 
       <section className="mb-6 rounded-lg border border-border bg-card p-5">
         <h2 className="mb-3 text-sm font-bold text-foreground">Pending, approved and rejected</h2>
@@ -467,7 +516,7 @@ function Venues({
             onClick={() => setFilter(f.key)}
             className={cn(
               'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all',
-              filter === f.key ? 'border-transparent bg-primary-soft text-primary-soft-foreground' : 'border-border bg-muted text-foreground hover:border-input'
+              filter === f.key ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary' : 'border-border bg-muted text-foreground hover:border-input'
             )}
           >
             {f.label}
@@ -524,7 +573,7 @@ function PartnerCard({ p, children }: { p: AdminPartner; children: React.ReactNo
           <p className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><MapPin size={13} className="shrink-0 text-muted-foreground" /> <span className="truncate">{p.address}</span></p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-          <Badge tone="gold">{typeWithIcon(p.type)}</Badge>
+          <Badge tone="gold"><TypeTag type={p.type} /></Badge>
           <StatusBadge status={partnerStatus(p)} />
         </div>
       </div>
@@ -683,7 +732,7 @@ function TeamTab({ team, payouts, isAdmin, onChanged }: { team: TeamMember[]; pa
                 role="tab"
                 aria-selected={view === v}
                 onClick={() => setView(v)}
-                className={cn('rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-all', view === v ? 'bg-primary-soft text-primary-soft-foreground' : 'text-muted-foreground')}
+                className={cn('rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-all', view === v ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground')}
               >
                 {v}
               </button>

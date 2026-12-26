@@ -1,0 +1,96 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { EventCalendar } from './EventCalendar';
+vi.mock('../lib/postPhotos', () => ({ postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
+
+const mark = (id: string, dates: string[], token = '--primary') => ({ id, dates, token });
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 10, 12)); });
+afterEach(() => { vi.useRealTimers(); });
+const days = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed')).map((b) => b.textContent);
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+it('shows the whole month first, keeps it open when a day is chosen, and folds to a week (founder, 12 Dec)', () => {
+  const onSelect = vi.fn();
+  const { rerender } = render(<EventCalendar marks={[mark('a', ['2026-12-12'])]} selected={null} onSelect={onSelect} />);
+  expect(days()).toHaveLength(31);
+  expect(screen.getAllByRole('button', { name: /1 event planned/ })).toHaveLength(1);
+  click(/^25\/12\/2026/);
+  expect(onSelect).toHaveBeenLastCalledWith('2026-12-25');
+  rerender(<EventCalendar marks={[mark('a', ['2026-12-12'])]} selected="2026-12-25" onSelect={onSelect} />);
+  expect(days()).toHaveLength(31);
+  click(/December 2026/);
+  expect(days()).toEqual(['21', '22', '23', '24', '25', '26', '27']);
+});
+
+it('moves a week at a time, names the month most of the week is in, and comes back with Today', () => {
+  render(<EventCalendar marks={[]} selected={null} onSelect={vi.fn()} />);
+  click(/December 2026/);
+  expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+  for (let i = 0; i < 3; i++) click('Next week');
+  expect(days()).toEqual(['28', '29', '30', '31', '1', '2', '3']);
+  expect(screen.getByRole('button', { name: /December 2026/ })).toBeInTheDocument();
+  click('Today');
+  expect(days()[0]).toBe('7');
+  click(/December 2026/); click('Next month');
+  expect(screen.getByRole('button', { name: /January 2027/ })).toBeInTheDocument();
+  click(/January 2027/);
+  expect(days()).toContain('1');
+});
+
+it('a multi-day event has a thin line under its dates, joined across the week and broken at its ends (founder, 20 Dec)', () => {
+  // Fri 18 to Tue 22 Dec 2026: over a weekend, so the row ends on Sunday and starts again on Monday.
+  const trip = ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'];
+  render(<EventCalendar marks={[mark('t', trip, '--info')]} selected={null} onSelect={vi.fn()} />);
+  const line = (day: number) => screen.getByRole('button', { name: new RegExp(`^${day}/12/2026`) }).querySelector('[data-trip-line]');
+  expect(line(17)).toBeNull();
+  expect(line(18)).toHaveClass('trip-line-start');
+  expect(line(18)).not.toHaveClass('trip-line-end');
+  expect(line(19)!.className).toBe('trip-line');
+  expect(line(20)).toHaveClass('trip-line-end');
+  expect(line(21)).toHaveClass('trip-line-start');
+  expect(line(22)).toHaveClass('trip-line-end');
+  expect(screen.getAllByRole('button', { name: /part of a multi-day event/ })).toHaveLength(5);
+  // The line stands in for the dot.
+  expect(screen.getByRole('button', { name: /^19\/12\/2026/ }).querySelector('.event-dot')).toBeNull();
+});
+
+it('shows two lines at most on one day', () => {
+  const a = ['2026-12-14', '2026-12-15'], b = ['2026-12-15', '2026-12-16'], c = ['2026-12-15', '2026-12-17'];
+  render(<EventCalendar marks={[mark('a', a), mark('b', b), mark('c', c)]} selected={null} onSelect={vi.fn()} />);
+  expect(screen.getByRole('button', { name: /^15\/12\/2026/ }).querySelectorAll('[data-trip-line]')).toHaveLength(2);
+});
+
+it('each event is a dot in its own colour, three at most and then how many more (founder, 23 Dec)', () => {
+  const day = ['2026-12-24'];
+  render(<EventCalendar marks={[mark('a', day), mark('b', day, '--ai'), mark('c', day, '--event-pink'), mark('d', day), mark('e', day)]} selected={null} onSelect={vi.fn()} />);
+  const cell = screen.getByRole('button', { name: /^24\/12\/2026, 5 events planned/ });
+  expect([...cell.querySelectorAll<HTMLElement>('.event-dot')].map((d) => d.getAttribute('style'))).toEqual(
+    ['--primary', '--ai', '--event-pink'].map((token) => expect.stringContaining(token)));
+  expect(cell).toHaveTextContent('24+2');
+});
+
+it('only today and the chosen day stand out, not every day with an event (founder, 23 Dec)', () => {
+  render(<EventCalendar marks={[mark('a', ['2026-12-12'])]} selected="2026-12-14" onSelect={vi.fn()} />);
+  expect(screen.getByRole('button', { name: /^10\/12\/2026, today/ })).toHaveAttribute('data-today');
+  expect(screen.getByRole('button', { name: /^12\/12\/2026/ })).not.toHaveAttribute('data-today');
+  expect(screen.getAllByRole('button', { pressed: true }).map((b) => b.textContent)).toEqual(['14']);
+});
+
+it("a second multi-day event's line stays on its row when the first one ends (regression, 24 Dec)", () => {
+  render(<EventCalendar marks={[mark('a', ['2026-12-14', '2026-12-15']), mark('b', ['2026-12-15', '2026-12-16'], '--ai')]} selected={null} onSelect={vi.fn()} />);
+  const rowOfB = (date: string) => {
+    const spans = [...screen.getByRole('button', { name: new RegExp(`^${date}/12/2026`) }).querySelectorAll('span')].slice(1);
+    return spans.findIndex((span) => span.getAttribute('style')?.includes('--ai'));
+  };
+  expect([rowOfB('15'), rowOfB('16')]).toEqual([1, 1]);
+});
+
+it('a day that has been shows its photo in place of its dot (founder, 26 Dec)', async () => {
+  render(<EventCalendar marks={[mark('a', ['2026-12-05']), mark('b', ['2026-12-06']), mark('c', ['2026-12-06'])]} pictures={new Map([['2026-12-05', { photo: 'me/1.jpg' }], ['2026-12-06', { url: 'https://y.example/2.jpg' }]])} selected={null} onSelect={vi.fn()} />);
+  const day = screen.getByRole('button', { name: /^5\/12\/2026|^05\/12\/2026/ });
+  await vi.waitFor(() => expect(day.querySelector('img')).toHaveAttribute('src', 'https://x.example/me/1.jpg'));
+  expect(day.querySelector('.event-dot')).toBeNull();
+  // Two on one day: the dots still say so.
+  expect(screen.getByRole('button', { name: /^0?6\/12\/2026/ }).querySelectorAll('.event-dot')).toHaveLength(2);
+});

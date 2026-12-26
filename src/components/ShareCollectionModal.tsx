@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { QuokkaLoading } from './Quokka';
 
 /**
  * Owner-side sheet for adding friends to a group collection, and for seeing /
@@ -112,7 +113,7 @@ export function ShareCollectionModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Share2 size={18} className="text-muted-foreground" /> Share “{collection.name}”
+            <Share2 size={18} className="shrink-0 text-muted-foreground" /> Collab on “{collection.name}” with friends
           </DialogTitle>
           <DialogDescription>
             Everyone you add can see every venue in it, add their own, and save any of them to their own venues.
@@ -120,9 +121,7 @@ export function ShareCollectionModal({
         </DialogHeader>
 
         {loading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 size={22} className="animate-spin text-muted-foreground" />
-          </div>
+          <QuokkaLoading />
         ) : (
           <Tabs defaultValue="friends">
             <TabsList className="w-full">
@@ -149,7 +148,7 @@ export function ShareCollectionModal({
                             onClick={() => toggle(f.user_id)}
                             className={cn(
                               'flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors',
-                              on ? 'border-primary bg-primary-soft' : 'border-border hover:bg-muted'
+                              on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border hover:bg-muted'
                             )}
                           >
                             <span className={cn(

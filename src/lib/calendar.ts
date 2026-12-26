@@ -1,5 +1,10 @@
-import type { Plan, Stop } from './supabase';
+import { Capacitor } from '@capacitor/core';
+import { nativeShare } from './nativeShare';
+import { addDays, lastDay } from './planDays';
+import { localDate } from './planner';
+import { sortStops, type Plan, type Stop } from './supabase';
 import { formatTime } from './time';
+import { eventStart, isAllDay, isUntimed } from './allDay';
 
 /**
  * Calendar export for a plan.
@@ -14,8 +19,10 @@ import { formatTime } from './time';
 const DEFAULT_START = '19:00';
 const DEFAULT_DURATION_HOURS = 3;
 
-type CalendarEvent = {
+export type CalendarEvent = {
   title: string;
+  /** No time set: `start` is midnight on the first day and `end` midnight after the last, as calendars expect. */
+  allDay: boolean;
   start: Date;
   end: Date;
   location: string;
@@ -25,31 +32,36 @@ type CalendarEvent = {
 };
 
 /**
- * Derives the calendar event from a plan. Starts at the first stop's time
+ * Derives the calendar event from a plan. Starts when the event does
  * (or 7pm), ends after the last stop's time (or three hours later).
  */
 export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
-  const ordered = [...stops].sort((a, b) => a.sort_order - b.sort_order || a.time.localeCompare(b.time));
-  const firstTime = ordered[0]?.time.slice(0, 5) ?? DEFAULT_START;
+  const ordered = sortStops(stops);
+  const allDay = isAllDay(plan, ordered);
+  const firstTime = eventStart(plan, ordered) ?? DEFAULT_START;
 
-  const start = new Date(`${plan.date}T${firstTime}:00`);
+  const start = new Date(`${plan.date}T${allDay ? '00:00' : firstTime}:00`);
   let end: Date;
-  if (plan.end_time && plan.end_date) {
+  if (allDay) {
+    end = new Date(`${addDays(lastDay(plan), 1)}T00:00:00`);
+  } else if (plan.end_time && plan.end_date) {
     end = new Date(`${plan.end_date}T${plan.end_time.slice(0, 5)}:00`);
   } else {
     // Export-only default duration, never displayed or persisted as an event end.
     end = new Date(start.getTime() + DEFAULT_DURATION_HOURS * 60 * 60 * 1000);
   }
 
-  const description = ordered.length
-    ? ordered.map((s, i) => `${i + 1}. ${formatTime(s.time)} — ${s.name}, ${s.address}`).join('\n')
+  const itinerary = ordered.length
+    ? ordered.map((s, i) => `${i + 1}. ${isUntimed(plan, s) ? '' : `${formatTime(s.time)} — `}${[s.name, s.address].filter(Boolean).join(', ')}`).join('\n')
     : '';
+  const description = [plan.event_info?.trim(), itinerary].filter(Boolean).join('\n\n');
 
   return {
     title: plan.title,
+    allDay,
     start,
     end,
-    location: ordered[0]?.address ?? plan.location ?? '',
+    location: ordered.find((s) => s.address)?.address ?? plan.location ?? '',
     description,
     uid: `plan-${plan.id}@openfinds`,
   };
@@ -60,11 +72,16 @@ function stamp(d: Date): string {
   return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
+/** An all-day event's day, "20261224", whatever the time zone. */
+function dayStamp(d: Date): string {
+  return localDate(d).replace(/-/g, '');
+}
+
 export function buildGoogleCalendarUrl(ev: CalendarEvent): string {
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: ev.title,
-    dates: `${stamp(ev.start)}/${stamp(ev.end)}`,
+    dates: ev.allDay ? `${dayStamp(ev.start)}/${dayStamp(ev.end)}` : `${stamp(ev.start)}/${stamp(ev.end)}`,
     details: ev.description,
     location: ev.location,
   });
@@ -77,8 +94,9 @@ export function buildOutlookCalendarUrl(ev: CalendarEvent): string {
     path: '/calendar/action/compose',
     rru: 'addevent',
     subject: ev.title,
-    startdt: ev.start.toISOString(),
-    enddt: ev.end.toISOString(),
+    startdt: ev.allDay ? localDate(ev.start) : ev.start.toISOString(),
+    enddt: ev.allDay ? localDate(ev.end) : ev.end.toISOString(),
+    ...(ev.allDay ? { allday: 'true' } : {}),
     body: ev.description,
     location: ev.location,
   });
@@ -90,34 +108,41 @@ function icsText(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 }
 
-/** Folds lines at 75 octets as the spec requires; long descriptions otherwise break some parsers. */
+/** Folds lines at 75 octets as the spec requires, never through the middle of an emoji or accented letter. */
 function fold(line: string): string {
+  const bytes = new TextEncoder();
   const out: string[] = [];
-  let rest = line;
-  while (rest.length > 75) {
-    out.push(rest.slice(0, 75));
-    rest = ' ' + rest.slice(75);
+  let current = '';
+  let size = 0;
+  for (const char of line) {
+    const length = bytes.encode(char).length;
+    if (size + length > 75) { out.push(current); current = ' '; size = 1; }
+    current += char;
+    size += length;
   }
-  out.push(rest);
+  out.push(current);
   return out.join('\r\n');
 }
 
-export function buildIcs(ev: CalendarEvent): string {
+/** One calendar file with one event or many. */
+export function buildIcs(events: CalendarEvent[]): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//The Unsaved//Plan//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'BEGIN:VEVENT',
-    `UID:${ev.uid}`,
-    `DTSTAMP:${stamp(new Date())}`,
-    `DTSTART:${stamp(ev.start)}`,
-    `DTEND:${stamp(ev.end)}`,
-    `SUMMARY:${icsText(ev.title)}`,
-    `LOCATION:${icsText(ev.location)}`,
-    `DESCRIPTION:${icsText(ev.description)}`,
-    'END:VEVENT',
+    ...events.flatMap((ev) => [
+      'BEGIN:VEVENT',
+      `UID:${ev.uid}`,
+      `DTSTAMP:${stamp(new Date())}`,
+      ev.allDay ? `DTSTART;VALUE=DATE:${dayStamp(ev.start)}` : `DTSTART:${stamp(ev.start)}`,
+      ev.allDay ? `DTEND;VALUE=DATE:${dayStamp(ev.end)}` : `DTEND:${stamp(ev.end)}`,
+      `SUMMARY:${icsText(ev.title)}`,
+      `LOCATION:${icsText(ev.location)}`,
+      `DESCRIPTION:${icsText(ev.description)}`,
+      'END:VEVENT',
+    ]),
     'END:VCALENDAR',
   ];
   return lines.map(fold).join('\r\n') + '\r\n';
@@ -136,8 +161,8 @@ export function prefersIcs(): boolean {
  * Hands the .ics to the browser. iOS Safari opens it straight into the
  * Add-to-Calendar sheet; desktop browsers save it and the OS calendar opens it.
  */
-export function downloadIcs(ev: CalendarEvent, filename = 'the-unsaved-plan.ics'): void {
-  const blob = new Blob([buildIcs(ev)], { type: 'text/calendar;charset=utf-8' });
+function downloadIcs(ics: string, filename: string): void {
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -148,4 +173,12 @@ export function downloadIcs(ev: CalendarEvent, filename = 'the-unsaved-plan.ics'
   a.remove();
   // Give the navigation a tick before revoking, or Safari can lose the blob.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Gives the person the file: the Android app opens it in the phone's calendar (a download link does nothing there), a browser downloads it. */
+export async function saveCalendarFile(events: CalendarEvent[], name: string): Promise<void> {
+  const fileName = `${name.replace(/[^\w\- ]+/g, '').trim() || 'plan'}.ics`;
+  const ics = buildIcs(events);
+  if (Capacitor.getPlatform() === 'android') await nativeShare.openCalendarFile({ ics, name: fileName });
+  else downloadIcs(ics, fileName);
 }

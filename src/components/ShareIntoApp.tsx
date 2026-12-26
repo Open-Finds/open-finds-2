@@ -23,7 +23,7 @@ export function ShareIntoApp() {
   const num = 'flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary-text';
 
   return (
-    <section className="mb-6 rounded-lg border border-border bg-card p-5">
+    <section className="mb-6 flow-box border border-border bg-card p-5">
       <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
         <Share2 size={13} /> Share reels into The Unsaved
       </h2>

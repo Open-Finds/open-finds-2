@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Bell, CheckCheck, ChevronLeft } from 'lucide-react';
+import { PageHead } from '../components/PageHead';
+import { Bell, CheckCheck, X } from 'lucide-react';
 import {
   fetchNotifications, markNotificationRead, markAllNotificationsRead,
   type NotificationItem,
@@ -8,9 +9,15 @@ import { navigate } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
 import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
+import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '../lib/aiSaveInbox';
+import { QuokkaLoading } from '../components/Quokka';
 
-export function NotificationsPage({ onBack, onOpenFriends }: { onBack: () => void; onOpenFriends: () => void }) {
-  const { refreshProfile } = useAuth();
+export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
+  onBack: () => void; /** A memory of mine, or without one Discover; `people` opens the list of friends on it. */
+  onOpenFriends: (memory?: string, people?: boolean) => void; onOpenAiSave: (item: AiSaveItem) => void;
+}) {
+  const { refreshProfile, session } = useAuth();
+  const aiSaves = useAiSaveInbox(session?.user.id);
   const [notifications, setNotifications] = useCachedState<NotificationItem[]>('notifications', []);
   // Seen before: show that while the fresh list loads.
   const [loading, setLoading] = useState(() => !hasCached('notifications'));
@@ -46,8 +53,17 @@ export function NotificationsPage({ onBack, onOpenFriends }: { onBack: () => voi
 
     switch (n.type) {
       case 'friend_request':
+        onOpenFriends(undefined, true);
+        return;
       case 'friend_accepted':
+      case 'free_keen':
         onOpenFriends();
+        return;
+      case 'post_like':
+      case 'post_comment':
+      case 'memory_added':
+      case 'memory_photos':
+        onOpenFriends(typeof data.post_id === 'string' ? data.post_id : undefined);
         return;
       case 'collection_shared':
         if (typeof data.collection_id === 'string') navigate(`/venues?collection=${data.collection_id}`);
@@ -89,18 +105,11 @@ export function NotificationsPage({ onBack, onOpenFriends }: { onBack: () => voi
   };
 
   return (
-    <div className="relative min-h-screen overflow-y-auto bg-background px-6 pt-20 pb-24">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
-      >
-        <ChevronLeft size={28} strokeWidth={2.5} />
-      </button>
+    <div className="ux-page">
+      <PageHead title="Notifications" onBack={onBack} />
 
       <div className="mx-auto w-full">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-title text-foreground">Notifications</h1>
+        <div className="mb-4 flex items-center justify-end">
           {notifications.some((n) => !n.read) && (
             <button
               onClick={handleMarkAll}
@@ -111,11 +120,42 @@ export function NotificationsPage({ onBack, onOpenFriends }: { onBack: () => voi
           )}
         </div>
 
+        {aiSaves.length > 0 && (
+          <section aria-label="AI Save" className="mb-4 space-y-2">
+            {aiSaves.map((item) => {
+              const { title, body, ready } = describeItem(item);
+              return (
+                <div key={item.link} className="flex items-stretch gap-1 rounded-md border border-border bg-card">
+                  <button
+                    onClick={() => onOpenAiSave(item)}
+                    disabled={!ready}
+                    className="flex min-w-0 flex-1 items-start gap-3 rounded-md p-4 text-left"
+                  >
+                    <div className={`mt-1 h-2 w-2 shrink-0 rounded-full ${ready && !item.doneAt ? 'bg-primary' : 'bg-transparent'}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-sm font-bold text-foreground">{title}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{body}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">AI Save · {formatTime(new Date(item.at).toISOString())}</p>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => void removeFromInbox(item.link)}
+                    aria-label={`Remove ${title}`}
+                    className="flex size-11 shrink-0 items-center justify-center self-center rounded-full text-muted-foreground hover:bg-muted"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+        )}
+
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <QuokkaLoading />
         ) : failed && notifications.length === 0 ? (
           <LoadError onRetry={load} />
-        ) : notifications.length === 0 ? (
+        ) : notifications.length === 0 ? aiSaves.length === 0 && (
           <div className="rounded-lg border border-border bg-card p-8 text-center">
             <Bell size={32} className="mx-auto mb-3 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">No notifications yet.</p>

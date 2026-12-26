@@ -8,7 +8,8 @@ CREATE SCHEMA IF NOT EXISTS auth;
 
 CREATE TABLE auth.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email text
+  email text,
+  created_at timestamptz DEFAULT now()
 );
 
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
@@ -33,3 +34,13 @@ GRANT SELECT ON auth.users TO anon, authenticated, service_role;
 -- not close a function to signed-out callers. Without this line the stub hid
 -- exactly that gap (sales_summary_for / partner_billing, Stage 1 task S1-04).
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+
+-- Supabase Storage exists on every real project; event and stop photo
+-- migrations (20261207130000) add a bucket and policies on storage.objects.
+CREATE SCHEMA IF NOT EXISTS storage;
+CREATE TABLE IF NOT EXISTS storage.buckets (
+  id text PRIMARY KEY, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+CREATE TABLE IF NOT EXISTS storage.objects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text, owner uuid);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;

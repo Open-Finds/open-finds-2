@@ -1,9 +1,11 @@
 import type { TravelMode } from './apiKeys';
 import type { SavedVenue, SponsoredVenue, Stop } from './supabase';
+import { validDays, type DayPlan } from './trip';
 import { CATEGORIES, categoryOf, normalizeTags, type Category } from './taxonomy';
+import { chainTaken, oneBranchEach } from './venueBranches';
 export { CATEGORIES, CATEGORY_LABELS, categoryOf } from './taxonomy';
 export type { Category } from './taxonomy';
-export type PlannerMode = 'random' | 'saved' | 'picks' | 'ai';
+export type PlannerMode = 'random' | 'saved' | 'own' | 'picks' | 'ai';
 export const MODES: { id: PlannerMode; label: string; description: string }[] = [
   { id: 'random', label: 'Random Night', description: 'A little spontaneity, from your saved spots.' },
   { id: 'saved', label: 'Saved Venues', description: 'Your favourites. Your kind of plan.' },
@@ -17,14 +19,32 @@ export type PlannerVenue = {
   // Future dated experiences remain distinct from permanent venues.
   entityKind: 'venue' | 'experience'; startsAt?: string; endsAt?: string; ticketUrl?: string;
 };
-export type DraftStop = PlannerVenue & { time: string; addedFrom: PlannerMode; existingStopId?: string };
+/** `timeSet` false: no time was chosen for this stop, so none is shown (founder, 17 Dec). */
+export type DraftStop = PlannerVenue & { time: string; timeSet?: boolean; /** Which day, from 1; set when a plan is saved. */ day?: number; addedFrom: PlannerMode; existingStopId?: string };
+/** How one day of a plan is picked (founder, 20 Dec): Surprise me, from saved venues, no venues needed, or left free. */
+export type DayWay = 'random' | 'saved' | 'own' | 'free';
+/** The Create plan page that grows one card at a time (founder, 20 Dec): what is answered, and each day's way and whether it is finished. */
+export type PlanFlow = { span?: boolean; when?: boolean; ways?: (DayWay | null)[]; done?: boolean[] };
 export type PlannerDraft = {
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
   mode: PlannerMode; step: number; counts: Record<Category, number>; stops: DraftStop[];
   collectionId: string; pendingPlanId?: string; editPlanId?: string; originalType?: string; savedAt: number;
   endTime: string; endNextDay: boolean; vibes: string[];
+  /** Optional finish date; blank ends the same day (or next morning). */
+  endDate?: string;
+  /** A plan over several days: see trip.ts. `stops` and `counts` are then the open day's. */
+  days?: DayPlan[]; day?: number; want?: number;
+  /** The name, date and times typed for a new plan; blank means the default. */
+  details?: PlanDetails;
+  /** What guests should know (founder, 10 Dec). */
+  eventInfo?: string;
+  /** Whether a new event starts public; left out, the database's default. */
+  isPublic?: boolean;
+  flow?: PlanFlow;
 };
+export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
+export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
 export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -43,6 +63,15 @@ export function partnerCandidate(v: SponsoredVenue): PlannerVenue {
     category: categoryOf({ type: v.type, tags: null, name: v.business_name }), link: v.instagram_link || v.website, source: 'partner', lat: v.lat, lon: v.lon,
     tags: [], entityKind: 'venue' };
 }
+/** Stands in for a place until the host adds one; it holds the event's start time (founder, 10 Dec). */
+export const NO_PLACE = 'Place to be confirmed';
+/** A place typed in by hand: a house, a park, a beach. Null when both boxes are blank. */
+export function ownPlace(p: { name: string; address: string }): PlannerVenue | null {
+  const name = p.name.trim(); const address = p.address.trim();
+  if (!name && !address) return null;
+  return { id: `own:${name}|${address}`, name: name || address, address, category: 'activity', source: 'external',
+    link: null, lat: null, lon: null, tags: [], entityKind: 'venue' };
+}
 export function venueKey(v: Pick<PlannerVenue, 'name' | 'address'>): string {
   return `${v.name}|${v.address}`.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
@@ -56,6 +85,8 @@ export type DraftAction = { type: 'patch'; patch: Partial<Omit<PlannerDraft, 'st
   | { type: 'time'; key: string; time: string } | { type: 'move'; index: number; delta: number }
   | { type: 'count'; category: Category; delta: number } | { type: 'random'; venues: PlannerVenue[] }
   | { type: 'reorder'; keys: string[] } | { type: 'proposal'; venues: PlannerVenue[]; replace: boolean }
+  /** A place from Google, once its full address and position are known: found by its key, on whichever day it is. */
+  | { type: 'located'; key: string; name: string; address: string; lat: number | null; lon: number | null }
   | { type: 'reset'; draft?: PlannerDraft };
 export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
   if (a.type === 'reset') return a.draft ?? emptyDraft();
@@ -72,23 +103,32 @@ export function plannerReducer(d: PlannerDraft, a: DraftAction): PlannerDraft {
     if (d.stops.length >= 6 || d.stops.some((v) => venueKey(v) === venueKey(a.venue))) return d;
     return { ...next, stops: [...d.stops, { ...a.venue, time: minutesAfter(d.startTime, d.stops.length * 90), addedFrom: d.mode }] };
   }
+  if (a.type === 'located') {
+    const place = { name: a.name, address: a.address, lat: a.lat, lon: a.lon };
+    const fill = (list: DraftStop[]) => list.some((s) => venueKey(s) !== a.key && venueKey(s) === venueKey(place)) ? list
+      : list.map((s) => venueKey(s) === a.key ? { ...s, ...place } : s);
+    return { ...next, stops: fill(d.stops), days: d.days?.map((x) => ({ ...x, stops: fill(x.stops) })) };
+  }
   if (a.type === 'remove') {
     const stops = d.stops.filter((s) => venueKey(s) !== a.key);
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'time') {
-    const stops = d.stops.map((s) => venueKey(s) === a.key ? { ...s, time: a.time } : s);
+    // A time typed on a stop is that stop's own (founder, 20 Dec); clearing it leaves the stop with no time.
+    const stops = d.stops.map((s) => venueKey(s) === a.key ? { ...s, time: a.time || s.time, timeSet: !!a.time } : s);
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'move') {
     const stops = [...d.stops]; const target = a.index + a.delta;
     if (a.index < 0 || a.index >= stops.length || target < 0 || target >= stops.length) return d;
-    [stops[a.index], stops[target]] = [{ ...stops[target], time: stops[a.index].time }, { ...stops[a.index], time: stops[target].time }];
+    // The times stay where they are and the places swap: 12 pm never ends up after 1 pm (founder, 20 Dec).
+    const into = (s: DraftStop, slot: DraftStop): DraftStop => ({ ...s, time: slot.time, timeSet: slot.timeSet });
+    [stops[a.index], stops[target]] = [into(stops[target], stops[a.index]), into(stops[a.index], stops[target])];
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'reorder') {
     if (a.keys.length !== d.stops.length || new Set(a.keys).size !== d.stops.length || a.keys.some((k) => !d.stops.some((s) => venueKey(s) === k))) return d;
-    const stops = a.keys.map((k, i) => ({ ...d.stops.find((s) => venueKey(s) === k)!, time: d.stops[i].time }));
+    const stops = a.keys.map((k, i) => ({ ...d.stops.find((x) => venueKey(x) === k)!, time: d.stops[i].time, timeSet: d.stops[i].timeSet }));
     return { ...next, stops, startTime: stops[0]?.time ?? d.startTime };
   }
   if (a.type === 'proposal') {
@@ -120,12 +160,17 @@ export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lo
   const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
-export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Math.random): PlannerVenue[] {
+/**
+ * Surprise me. A chain is one choice however many branches are saved, only its branch nearest `centre` can come up,
+ * and a chain already in the plan doesn't come up again (founder, 21 Dec 2026).
+ */
+export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Math.random, centre?: { lat: number; lon: number } | null): PlannerVenue[] {
   const retained = d.stops.filter((s) => s.addedFrom !== 'random');
   const keys = new Set(retained.map(venueKey));
   const seen = new Set<string>();
-  const pool = saved.filter((v) => v.source === 'saved' && !keys.has(venueKey(v))).filter((v) => { const k = venueKey(v); if (seen.has(k)) return false; seen.add(k); return true; });
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const unique = saved.filter((v) => v.source === 'saved' && !keys.has(venueKey(v))).filter((v) => { const k = venueKey(v); if (seen.has(k)) return false; seen.add(k); return true; });
+  for (let i = unique.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [unique[i], unique[j]] = [unique[j], unique[i]]; }
+  const pool = oneBranchEach(unique, centre).filter((v) => !chainTaken(v, retained));
   const wanted = Object.values(d.counts).reduce((sum, n) => sum + n, 0);
   if (!wanted) {
     const varied = [...CATEGORIES.flatMap((c) => pool.find((v) => v.category === c) ?? [])];
@@ -141,7 +186,15 @@ export function draftFromStops(d: PlannerDraft, stops: Stop[], known: PlannerVen
   return { ...d, stops: stops.map((s) => ({ id: s.id, name: s.name, address: s.address,
     category: 'activity', source: s.venue_partner_id ? 'partner' : 'event', partnerId: s.venue_partner_id ?? undefined,
     link: s.vibe_link, lat: null, lon: null, tags: [], entityKind: 'venue',
-    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), addedFrom: 'saved' })) };
+    ...known.find((v) => venueKey(v) === venueKey(s)), existingStopId: s.id, time: s.time.slice(0, 5), timeSet: s.time_set !== false, addedFrom: 'saved' })) };
+}
+const WAYS: (DayWay | null)[] = ['random', 'saved', 'own', 'free', null];
+function validFlow(f: unknown): f is PlanFlow {
+  if (!f || typeof f !== 'object') return false;
+  const { span, when, ways, done } = f as PlanFlow;
+  return (span === undefined || typeof span === 'boolean') && (when === undefined || typeof when === 'boolean')
+    && (ways === undefined || (Array.isArray(ways) && ways.every((w) => WAYS.includes(w))))
+    && (done === undefined || (Array.isArray(done) && done.every((x) => typeof x === 'boolean')));
 }
 export function readPlannerDraft(owner: string): PlannerDraft {
   try {
@@ -152,10 +205,17 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       d.travelMode = ['driving', 'walking', 'transit'].includes(d.travelMode) ? d.travelMode : 'driving';
       d.maxTravelMinutes = (Number.isInteger(d.maxTravelMinutes) && d.maxTravelMinutes >= 1 && d.maxTravelMinutes <= 60) ? d.maxTravelMinutes : 20;
       d.endTime ??= ''; d.endNextDay ??= false; d.vibes ??= [];
+      const det = d.details as Partial<PlanDetails> | undefined;
+      if (det !== undefined && !(det && typeof det === 'object' && (['name', 'date', 'endDate', 'startTime', 'endTime'] as const).every((k) => typeof det[k] === 'string'))) delete d.details;
+      if (d.eventInfo !== undefined && typeof d.eventInfo !== 'string') delete d.eventInfo;
+      if (d.endDate !== undefined && typeof d.endDate !== 'string') delete d.endDate;
+      if (d.days !== undefined && !validDays(d.days, d.day)) { delete d.days; delete d.day; }
+      if (d.want !== undefined && !(Number.isInteger(d.want) && d.want >= 1 && d.want <= 6)) delete d.want;
+      if (d.flow !== undefined && !validFlow(d.flow)) delete d.flow;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'
-      && MODES.some((m) => m.id === d.mode) && Number.isInteger(d.step) && d.step >= 0 && d.step <= 3
+      && (d.mode === 'own' || MODES.some((m) => m.id === d.mode)) && Number.isInteger(d.step) && d.step >= 0 && d.step <= 3
       && d.counts && CATEGORIES.every((c) => Number.isInteger(d.counts[c]) && d.counts[c] >= 0)
       && Object.values(d.counts).reduce((sum, n) => sum + n, 0) <= 6
       && Array.isArray(d.stops) && d.stops.length <= 6 && d.stops.every((s) => typeof s.name === 'string' && typeof s.address === 'string' && typeof s.time === 'string')

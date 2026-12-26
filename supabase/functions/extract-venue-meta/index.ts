@@ -7,6 +7,8 @@ import { assertPublicUrl, followRedirects, safeFetch } from "../_shared/urlguard
 import {
   configureStagingProviders, EXTRACT_VENUE_META, isStagingProviderTarget, providerFetch, withStagingProviderControls,
 } from "../_shared/stagingProviders.ts";
+import { instagramProfile } from "./profile.ts";
+import { tiktokPost } from "./tiktok.ts";
 
 // Staging only: requests pass the access/budget/ledger controls and trim retries.
 // Everywhere else this is a pass-through. See _shared/stagingProviders.ts.
@@ -39,7 +41,52 @@ type MetaResult = {
   location?: { name: string; address: string; kind: string } | null;
   /** The page's own search keywords: creators often list the venue and its suburb here. */
   keywords?: string | null;
+  /** An Instagram carousel's slide pictures (Instagram's own image links), for AI Save's slide reading. */
+  slides?: string[];
+  /** The accounts that shared an Instagram collab post together, poster first. Absent when one account posted it. */
+  accounts?: string[];
 };
+
+/** Hosts Instagram serves post pictures from. Nothing else is ever passed on. */
+export const SLIDE_HOSTS = [".cdninstagram.com", ".fbcdn.net"];
+export const MAX_SLIDES = 10;
+
+/**
+ * The slide pictures of an Instagram carousel, from its public embed page: each slide's display_url, in order,
+ * once each. Empty for a single picture or video, and for any link not on Instagram's picture hosts.
+ */
+export function carouselSlides(html: string | null | undefined): string[] {
+  if (!html || !html.includes("GraphSidecar")) return [];
+  const text = html.replace(/\\u0026/g, "&").replace(/\\/g, "").replace(/&amp;/g, "&");
+  const slides: string[] = [];
+  const seen = new Set<string>();
+  for (const [, raw] of text.matchAll(/"display_url"\s*:\s*"(https:\/\/[^"\s]{1,1500})"/g)) {
+    let url: URL;
+    try { url = new URL(raw); } catch { continue; }
+    if (url.protocol !== "https:" || !SLIDE_HOSTS.some((host) => url.hostname.endsWith(host))) continue;
+    // The post's own cover repeats its first slide: the same picture file.
+    const file = url.pathname.split("/").pop() ?? url.pathname;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    slides.push(url.href);
+    if (slides.length >= MAX_SLIDES) break;
+  }
+  return slides;
+}
+
+/**
+ * The accounts named on an Instagram collab post ("eunicexplores and aperitivosyd"), from its public embed page, in
+ * the order shown. A venue often shares a creator's post this way while the caption never names it. Empty when one
+ * account posted it. Read from the post's header only, never from the caption or the rest of the page.
+ */
+export function collabAccounts(html: string | null | undefined): string[] {
+  const row = html?.match(/<div\b[^>]*class=["']CollabUsernameRow["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+  if (!row) return [];
+  const names = [...row.matchAll(/<span\b[^>]*class=["']UsernameText\b[^"']*["'][^>]*>\s*([A-Za-z0-9._]{2,30})\s*<\/span>/gi)]
+    .map(([, name]) => name.toLowerCase());
+  const accounts = [...new Set(names)].slice(0, 5);
+  return accounts.length > 1 ? accounts : [];
+}
 
 /**
  * The location tag in a TikTok page: a flat "poi" object with a name, an address
@@ -343,16 +390,18 @@ function canonicalTikTokUrl(url: string): string {
  * TikTok turns away some requests from cloud servers (about one in three in
  * testing, for any video), sometimes for a few seconds at a time, so a failed
  * lookup is retried over ~6s. The AI step after this takes far longer.
- * On staging every attempt is a counted provider call, so it tries once.
+ * Staging retries too: without them about one in three TikTok lookups failed in testing.
  */
 async function fetchTikTokOEmbed(
-  videoUrl: string
+  videoUrl: string,
+  captionOnPage: () => Promise<boolean>,
 ): Promise<{ title: string | null; author: string | null; handle: string | null } | null> {
   const url = canonicalTikTokUrl(videoUrl);
-  for (let attempt = 0; attempt < (isStagingProviderTarget() ? 1 : 4); attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 1000 * attempt));
     const result = await fetchTikTokOEmbedOnce(url);
-    if (result?.title || result?.author) return result;
+    // An answer without a caption (every post since Dec 2026) is still TikTok's answer: asking again changes nothing.
+    if (result || await captionOnPage()) return result;
   }
   return null;
 }
@@ -427,18 +476,25 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     const contentType = detectContentType(target, platform);
     const handle = extractHandle(target, platform);
 
+    // A carousel's slide pictures, from the same embed page (no extra request).
+    let slides: string[] = [];
+    // The accounts of a collab post, from that page too.
+    let accounts: string[] = [];
+
     // The public caption embed often has the caption when the Reel page serves a login shell.
     if (platform === "instagram" && (contentType === "post" || contentType === "reel")) {
       const shortcode = new URL(target).pathname.match(/\/(?:p|reel)\/([A-Za-z0-9_-]+)\/?$/)?.[1];
       if (shortcode) {
         const embed = await fetchWithHeaders("https://www.instagram.com/p/" + shortcode + "/embed/captioned/", false);
+        slides = carouselSlides(embed);
+        accounts = collabAccounts(embed);
         const captionHtml = embed?.match(/<div\b[^>]*class=["']Caption["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
         const caption = captionHtml ? extractMeta(captionHtml).rawText?.slice(0, 1200) : null;
         if (caption) {
           stageLog("extract-venue-meta", "extract", started, "caption_embed", {
-            platform, content: contentType, caption_chars: caption.length, has_handle: !!handle,
+            platform, content: contentType, caption_chars: caption.length, has_handle: !!handle, slides: slides.length, accounts: accounts.length,
           });
-          return json(req, { platform, contentType, url: target, handle, ogDescription: caption, fetched: true });
+          return json(req, { platform, contentType, url: target, handle, ogDescription: caption, fetched: true, ...(slides.length ? { slides } : {}), ...(accounts.length ? { accounts } : {}) });
         }
       }
     }
@@ -456,11 +512,6 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       oembedPromises.push(Promise.resolve(null));
     }
 
-    // TikTok oEmbed for TikTok videos
-    const tiktokPromise = platform === "tiktok" && contentType === "video"
-      ? fetchTikTokOEmbed(target)
-      : Promise.resolve(null);
-
     // HTML scrape — try mobile UA first for Instagram reels, desktop for everything else
     const scrapePromise = (async () => {
       if (platform === "instagram" && contentType === "reel") {
@@ -477,9 +528,17 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       }
     })();
 
-    const [metaOembed, tiktokOembed, html] = await Promise.all([
+    // TikTok's caption: from the page we already read, else from oEmbed (which stopped sending captions in Dec 2026).
+    const isTikTokPost = platform === "tiktok" && contentType === "video";
+    const tiktokPagePromise = isTikTokPost ? scrapePromise.then((page) => tiktokPost(page, target)) : Promise.resolve(null);
+    const tiktokPromise = isTikTokPost
+      ? fetchTikTokOEmbed(target, async () => await tiktokPagePromise !== null)
+      : Promise.resolve(null);
+
+    const [metaOembed, tiktokOembed, tiktokPage, html] = await Promise.all([
       oembedPromises[0],
       tiktokPromise,
+      tiktokPagePromise,
       scrapePromise,
     ]);
 
@@ -496,6 +555,10 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     if (tiktokOembed) {
       oembedTitle = tiktokOembed.title || oembedTitle;
       oembedAuthor = tiktokOembed.author || oembedAuthor;
+    }
+    if (tiktokPage) {
+      oembedTitle = tiktokPage.caption;
+      oembedAuthor = oembedAuthor ?? tiktokPage.author;
     }
     // The @handle: from the link itself, else what TikTok says the creator is.
     const creatorHandle = handle || tiktokOembed?.handle || null;
@@ -517,7 +580,8 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
         oembedTitle,
         oembedAuthor,
         oembedHtml,
-        fetched: oembedTitle !== null || oembedAuthor !== null,
+        fetched: oembedTitle !== null || oembedAuthor !== null || slides.length > 0,
+        ...(slides.length ? { slides } : {}),
       };
       stageLog("extract-venue-meta", "extract", started, result.fetched ? "oembed_only" : "nothing_fetched", {
         platform, content: contentType, caption_chars: oembedTitle?.length ?? 0, has_handle: !!creatorHandle,
@@ -527,6 +591,13 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     }
 
     const meta = extractMeta(html);
+    // An Instagram profile's summary no longer carries its bio: read it from the page's data (see profile.ts).
+    const profile = platform === "instagram" && contentType === "profile" && handle ? instagramProfile(html, handle) : null;
+    if (profile) {
+      meta.ogTitle = profile.title;
+      meta.ogDescription = profile.description;
+      meta.metaDescription = null;
+    }
 
     // Prefer oEmbed title/author if HTML scrape returned generic data
     // (e.g. Instagram returns just "Instagram" as page title).
@@ -573,11 +644,14 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       fetched: true,
       location: platform === "tiktok" ? tiktokLocation(html) : null,
       keywords: meta.keywords,
+      ...(slides.length ? { slides } : {}),
+      ...(accounts.length ? { accounts } : {}),
     };
 
     stageLog("extract-venue-meta", "extract", started, finalOgDescription ? "ok" : "no_caption", {
       platform, content: contentType, caption_chars: finalOgDescription?.length ?? 0, has_handle: !!result.handle,
       tiktok_oembed: tiktokOembed !== null, meta_oembed: metaOembed !== null, html: true,
+      tiktok_page: tiktokPage !== null,
     });
     return json(req, result);
   } catch (err) {

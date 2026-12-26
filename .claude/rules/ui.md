@@ -1,0 +1,114 @@
+---
+paths:
+  - "src/**/*.tsx"
+  - "src/**/*.css"
+  - "tailwind.config.js"
+---
+
+# UI and UX rules
+
+These are the standards every screen is held to. They set quality and consistency, not one fixed look. If research supports something better, propose it, then change it everywhere.
+
+## The gold standard: the album page
+`src/components/AlbumHome.tsx` is the founder's favourite screen. Copy its principles, not its exact layout:
+- **A real photo leads.** Content is the decoration.
+- **Tiles preview what is inside.** The ranking tile shows the ranking, the comment tile shows the latest comment. Never a bare link or an icon in a box.
+- **The whole tile is the button** and opens one thing.
+- **Size shows importance.** One main action stands out; the rest is quieter.
+- **One family.** Same corners, same gaps, aligned edges, no box inside a box.
+- **It fits one screen** when the content allows. Detail opens on tap.
+
+Use tiles for overview pages: Home, an album, an event, a plan, a venue. Do not use them for long lists, forms, search results or the calendar, where people scan or fill in order.
+
+Known room to improve on it: names cut off on small photos, an empty ranking row using space, photos repeated when an album has few, and tiles that do not show they open.
+
+## Principles, and what each means here
+| Principle | Rule |
+| --- | --- |
+| Familiarity (Jakob) | Use the pattern people know from popular apps. Be original in style, not in how things work. |
+| Consistency (Nielsen 4) | Same job, same control, same place, same words, on every page. |
+| Fewer choices (Hick) | One main action per screen. Put rarely used actions behind "…". |
+| Reach and size (Fitts) | Main actions low on the phone and large. Destructive ones away from them. |
+| Recognition (Nielsen 6) | Icons have words, except back, close, "…" and others people truly know. |
+| Status (Nielsen 1, Doherty) | Respond visibly to every tap at once. If the result takes over 0.4 seconds, show progress. |
+| Safe to explore (Nielsen 3, 5) | Prefer Undo. Ask "are you sure?" only for what cannot be undone. |
+| Grouping (proximity, common region) | Group with space first, a tile second. Never add a border just to separate. |
+| Hidden complexity (Tesler) | The app does the work: good defaults, remembered choices, nothing asked twice. |
+| Peak and end | Spend delight on the best moment and the last one: a plan made, everyone in, an album shared. |
+
+## One way to do each thing
+Reuse these. Do not write a new version. If one does not fit, improve the shared one.
+
+| Job | Use |
+| --- | --- |
+| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, the quiet soft one for the second and for small ones, soft red for taking away. No hand-styled action buttons. |
+| Page heading | `PageTitle`, or `YouHead` on both sides of You |
+| A screen over a page, with Back | `FullPage` |
+| The top of a page in the app's own frame, with Back | `PageHead` |
+| A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
+| More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
+| A choice between two or more big answers | `ChoiceTile` and `AnswerLine` (`src/components/PlanFlow.tsx`): one question at a time |
+| Several photos at once | `PhotoBar` and `usePhotoJobs` (`src/components/PhotoJobs.tsx`) |
+| Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
+| Just happened, with Undo | `useUndoNote` |
+| Confirm something permanent | `ConfirmDialog` |
+| A few cards to swipe in one tile | `SwipeTile`: five at most, with orange dots that move with the finger and no arrow, never moving by itself |
+| Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
+| Name on a photo | `VenueLabel` / `.venue-label`: straight, two lines before it is cut. A label says something worth knowing ("2 friends saved this", "Next up"), never decoration. Only an album's own name leans |
+| Loading | `PageSkeleton`, or the searching quokka |
+| Failed to load | `LoadError`, with a way to try again |
+
+**Hold and drag.** Hold and let go opens the same options as the item's "…", everywhere. Hold and drag moves it, where things can be moved, and it is saved at once with Undo. Selecting several and moving things start from a visible button. Anything done by holding, swiping or dragging can also be done by tapping.
+
+**Chosen.** A solid orange frame and a tick on the thing's own background, in light and dark. Never an amber or brown tint (founder, 26 Dec).
+
+**Words.** One name per thing across the app. Photos: "Move to album" (it leaves this one), "Add to album" (it stays too), "Delete". Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
+
+## Measurements
+- **Corners:** 16px tiles and windows (`rounded-lg`), 12px fields (`rounded-md`), 10px inside a control (`rounded-sm`), full for buttons, chips and round buttons. No others, except a theme's own shapes.
+- **Space:** 8px between tiles, 16px page edge, 24 to 32px between sections. Stay on multiples of 4.
+- **Tap area:** never under 44px, 48px or more for main actions. Buttons look 48 (main), 40 (second) or 36 (small) high. A small-looking control still gets the full tap area.
+- **Text:** the named roles only (`text-title`, `text-heading`, `text-body`, `text-small`, `text-label`...), not `text-sm` or `text-xs`. Nothing under 12px.
+- **Contrast:** 4.5:1 for text, 3:1 for large text, icons and control outlines. Words on a photo need a fade or a label behind them.
+- **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.
+
+## Colour, themes and type
+- Colour has meaning, not decoration. Orange is the main action, and the frame round what is chosen. Purple is the second colour: second buttons, tiles without a photo, when the next plan is, and Visited (founder, 26 Dec 2026). Everything else is a plain background, black (or white) words and photos. Red: destructive. Blue only inside an album, for a ranking's letters, for people's initials and for calendar dots (founder, 26 Dec 2026). These are defaults: propose a better use if there is a reason, and apply it everywhere.
+- Never rely on colour alone. Add a word or an icon.
+- Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
+- Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
+- Eight themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- The brush font is never on anything people use or scan: no buttons, menu words, dates or details.
+- Body text is Bricolage Grotesque. Keep the existing logo artwork.
+
+## Bringing it to life
+- Lead with people's own photos, faces and words. That is what makes it feel alive, more than effects.
+- Motion explains: where something came from, that a tap worked, that something was finished. 150 to 300ms, never blocking the next tap.
+- One celebration per journey, at the end. Everyday actions stay quick and quiet.
+- One quokka on screen at a time. It moves between spots, never jumps. Loops only while something loads.
+- Respect reduced motion.
+- Empty states show what the page will become and offer one action.
+- If a lively idea makes a task slower or less clear, the task wins.
+
+## Fixed places
+- The menu never moves: Home, Discover, Add, Plans, You. You is the person's own picture, or their first letter, with an orange ring when they are there. Add opens one window for saving a place, making a plan and adding photos. Discover is one page to scroll, with no tabs: a large Quick Find tile, then Your mates, newest first, one card for each thing (`MatesFeed`), and it ends. What mates save is never there. Under Your mates is one small bar to share something (`ShareBar`): places, photos, rankings and events, never a box for writing.
+- You has two sides, Places and Albums, and opens on the last one used. Albums are all in one list, and one nobody else is in says "Only you" or "Mates can see" (founder, 26 Dec 2026).
+- Venues that pay always say "Sponsored" and are never mixed with places people chose for free. Made-up ones are for staging only and always say "Sample" (`src/lib/samples.ts`).
+- A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
+- The bell is top right on every main page, level with the page heading. Settings is the gear on You; the photo is changed at the top of Settings.
+- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
+- That is our own Home. Everyone can change theirs in Edit Home (in Settings, or hold a tile; no button on Home): which widgets, their order, and Small, Tall or Wide. Every Small is the same size, half across; no tile has a width of its own. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
+- Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right in the Android app (`src/lib/swipeBack.ts`), from anywhere that does not move sideways itself, which presses the arrow on screen. A short message with Undo can be swiped away (`SwipeAway`).
+- The keyboard opens only when someone taps a field.
+
+## Before you say it is done
+Open the screen and look at it. Take screenshots. Do not report from code alone.
+1. **Phone sizes:** 360 and 412 wide, then a computer width. Nothing cut off, overlapping or scrolling sideways.
+2. **Real content:** empty, one item, many items, a very long name, no photo, slow or failed loading.
+3. **Themes:** Simple light and dark. All eight for a new page or a shared component.
+4. **Beside its neighbours:** compare with the album page and the page before it in the journey. Same buttons, corners, gaps, back arrow, wording?
+5. **By someone new:** is the main action obvious in a few seconds? Can every mistake be undone?
+6. **Access:** labels on icon buttons, visible keyboard focus, larger phone text still works.
+7. **Consistency sweep** done (see `CLAUDE.md`).
+
+Fix what you find, then report. List anything you could not check.

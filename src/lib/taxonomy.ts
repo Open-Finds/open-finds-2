@@ -7,7 +7,6 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   nightlife: 'Nightlife', outdoors: 'Nature',
 };
 export const CATEGORY_SHORT: Record<Category, string> = { ...CATEGORY_LABELS };
-export const CATEGORY_EMOJI: Record<Category, string> = { food: '🍔', dessert: '🍰', cafe: '☕', bar: '🍸', activity: '🎯', nightlife: '🎵', outdoors: '🏞️' };
 export type StorageType = 'food' | 'dessert' | 'bar' | 'activity';
 const key = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim();
 const aliases: Record<string, string> = {
@@ -55,6 +54,14 @@ export function normalizeTags(tags: string[]): string[] {
     const raw = t.trim();
     return aliases[key(raw)] ?? raw;
   }).filter((t) => { const id = key(t); if (!t || seen.has(id)) return false; seen.add(id); return true; });
+}
+/** Known tags someone may be typing ("mat" → matcha), an exact one first. For Quick Find's search. */
+export function tagSuggestions(text: string, limit = 3): string[] {
+  const needle = key(text);
+  if (needle.length < 2) return [];
+  const hits = Object.entries(aliases).filter(([alias]) => alias.startsWith(needle))
+    .sort(([a], [b]) => Number(b === needle) - Number(a === needle));
+  return [...new Set(hits.map(([, tag]) => tag))].slice(0, limit);
 }
 /** Descriptive tags for display. Category tags are shown once as the category chip, not repeated as tags. */
 export function displayTags(tags: string[]): string[] {

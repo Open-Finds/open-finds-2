@@ -67,12 +67,12 @@ describe('verifyVenuePlace contract', () => {
     expect(error).toMatchObject({ reason, status, code });
   });
 
-  it('reports a network failure, a timeout and an unreadable answer as unavailable', async () => {
+  it('reports a network failure as unreachable, and a timeout or an unreadable answer as unavailable', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))
       .mockResolvedValueOnce(new Response('<html>', { status: 200 }));
-    for (let i = 0; i < 3; i++) {
-      expect(await failure(verifyVenuePlace(input))).toMatchObject({ name: 'ProviderUnavailableError', reason: 'unavailable' });
+    for (const reason of ['unreachable', 'unavailable', 'unavailable']) {
+      expect(await failure(verifyVenuePlace(input))).toMatchObject({ name: 'ProviderUnavailableError', reason });
     }
   });
 

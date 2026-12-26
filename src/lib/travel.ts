@@ -8,6 +8,23 @@ export function validCoordinate(p: Coordinate | null | undefined): p is Coordina
 export function journeyLabel(seconds: number, mode: TravelMode): string {
   return `${Math.max(1, Math.ceil(seconds / 60))} min ${MODE_LABELS[mode]}`;
 }
+
+/**
+ * Estimated travel time with no provider call: straight-line distance, a detour allowance and
+ * typical Sydney speeds, plus parking or waiting time. Staging blocks routing (no routing budget
+ * approved), and Random night filters by it (founder, 6 Dec).
+ */
+const SPEED_KMH: Record<TravelMode, number> = { driving: 28, walking: 4.8, transit: 16 };
+const EXTRA_MINUTES: Record<TravelMode, number> = { driving: 3, walking: 0, transit: 6 };
+const DETOUR = 1.35;
+export function straightLineKm(a: Coordinate, b: Coordinate): number {
+  const rad = (d: number) => d * Math.PI / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+export function estimateSeconds(from: Coordinate, to: Coordinate, mode: TravelMode): number {
+  return Math.round((straightLineKm(from, to) * DETOUR / SPEED_KMH[mode] * 60 + EXTRA_MINUTES[mode]) * 60);
+}
 type Entry = { expires: number; result: VenueDistance };
 const cache = new Map<string, Entry>();
 const pending = new Map<string, Promise<VenueDistance[] | null>>();

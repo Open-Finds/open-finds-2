@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { navigate } from '../lib/router';
 import {
@@ -172,9 +173,9 @@ export function TripRsvpPage({ tripId }: { tripId: string }) {
 
       <button
         onClick={() => navigate(`/trip/${tripId}`)}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {/* Trip Header */}
@@ -185,7 +186,7 @@ export function TripRsvpPage({ tripId }: { tripId: string }) {
             Trip RSVP
           </span>
         </div>
-        <h1 className="mt-1 text-title leading-tight">{trip.name}</h1>
+        <PageTitle className="mt-1">{trip.name}</PageTitle>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <MapPin size={15} /> {trip.destination}

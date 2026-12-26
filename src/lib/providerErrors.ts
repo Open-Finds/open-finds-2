@@ -5,7 +5,12 @@ export type ProviderReason =
   /** The attempt id is too old for the server to accept. A new attempt starts on retry. */
   | 'attempt_expired'
   /** The attempt made too many requests. A new attempt starts on retry. */
-  | 'attempt_limit';
+  | 'attempt_limit'
+  /**
+   * The request never reached the server: no internet, or the server refused this website (its allowed-sites list,
+   * ALLOWED_ORIGINS, as on staging on 2 Dec 2026). The browser cannot tell these apart.
+   */
+  | 'unreachable';
 
 /**
  * A paid-provider call was refused or could not run (sign-in, an access or
@@ -57,5 +62,8 @@ export async function providerFailure(res: Response, label?: string): Promise<Pr
 /** Any failure to reach a provider (no session, no network, a timeout) as a typed error. */
 export function asProviderError(error: unknown): ProviderUnavailableError {
   if (error instanceof ProviderUnavailableError) return error;
-  return new ProviderUnavailableError(error instanceof Error && /sign in/i.test(error.message) ? 'auth' : 'unavailable');
+  if (error instanceof Error && /sign in/i.test(error.message)) return new ProviderUnavailableError('auth');
+  // fetch() rejects with a TypeError only when no answer came back at all (offline, or blocked before the server).
+  if (error instanceof TypeError) return new ProviderUnavailableError('unreachable');
+  return new ProviderUnavailableError('unavailable');
 }

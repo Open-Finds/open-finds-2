@@ -2,7 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { requireUser } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
+import { isAdmin } from "../_shared/admin.ts";
 import { stageLog } from "../_shared/stagelog.ts";
+import { categoryFromGoogle, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
 import { type Coord, geocodeAU, getGoogleMapsApiKey, logGoogleError } from "../_shared/maps.ts";
 import {
   configureStagingProviders, isStagingProviderTarget, providerFetch, RESOLVE_PLACE, withStagingProviderControls,
@@ -25,6 +27,9 @@ type PlaceResult = {
   hint?: "review";
   /** Google's place id, when the answer is one Google place. */
   placeId?: string;
+  /** Kept server-side for the venue stamp; never sent to the app. */
+  suburb?: string | null;
+  category?: VenueCategory | null;
 };
 
 const EMPTY: PlaceResult = { name: null, address: null, lat: null, lon: null };
@@ -181,6 +186,28 @@ function extractPlaceId(url: string): string | null {
   }
 }
 
+/**
+ * Google's own number for the place (its "CID"), which every Maps place link carries in its data part
+ * (!1s0x…:0x<cid in hex>), even the phone's share links that have no pin, no place id and no address.
+ */
+function extractCid(url: string): string | null {
+  const hex = url.match(/!1s0x[0-9a-f]+:0x([0-9a-f]{1,16})(?![0-9a-f])/i)?.[1];
+  if (!hex) return null;
+  const cid = BigInt(`0x${hex}`);
+  return cid > 0n ? cid.toString() : null;
+}
+
+/** The CID in a Places result's googleMapsUri (https://maps.google.com/?cid=…). */
+function cidFromMapsUri(uri: string | undefined): string | null {
+  if (!uri) return null;
+  try {
+    const cid = new URL(uri).searchParams.get("cid");
+    return cid && /^\d{1,20}$/.test(cid) ? cid : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Search links append the area: "Malibu Sydney, Surry Hills, NSW" is "Malibu Sydney". */
 function displayName(query: string): string {
   return query.split(",")[0].trim() || query;
@@ -211,12 +238,18 @@ function venueTypeFrom(types: (string | undefined | null)[]): VenueType | null {
 /** A Places result with its Google place id, for exact matching. */
 type Place = {
   id: string | null;
+  /** Google's own number for the place (see extractCid), when Google sent its Maps link. */
+  cid: string | null;
   name: string | null;
   address: string | null;
   lat: number | null;
   lon: number | null;
   type: VenueType | null;
   outdoor: boolean;
+  suburb: string | null;
+  category: VenueCategory | null;
+  /** Only when the search asked for photos. */
+  photo?: StampedPhoto | null;
 };
 
 const OUTDOOR_TYPES = ["hiking_area", "park", "national_park", "beach"];
@@ -229,26 +262,46 @@ type PlacesApiResult = {
   location?: { latitude?: number; longitude?: number };
   types?: string[];
   primaryType?: string;
+  addressComponents?: unknown;
+  googleMapsUri?: string;
+  photos?: { name?: unknown; authorAttributions?: { displayName?: unknown; uri?: unknown }[] }[];
 };
+
+/** Google's first photo of a place and who took it; null when it has none. */
+function firstPhoto(photos: PlacesApiResult["photos"]): StampedPhoto | null {
+  const photo = photos?.[0];
+  if (typeof photo?.name !== "string") return null;
+  const author = photo.authorAttributions?.[0];
+  return { name: photo.name, by: typeof author?.displayName === "string" ? author.displayName : null, uri: typeof author?.uri === "string" ? author.uri : null };
+}
 
 /**
  * Places API (New) Text Search: up to `pageSize` candidates with the real
  * name, address, pin, kind of place and Google place id.
  */
 async function searchPlaces(
-  query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null = "AU",
+  query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null = "AU", radius = 500, withPhotos = false,
 ): Promise<Place[]> {
+  return (await searchPage(query, near, apiKey, pageSize, region, radius, withPhotos)).places;
+}
+
+/** The same, one page at a time: `page` is what the last answer gave as `next` (null: that was all). Google stops at 60 places. */
+async function searchPage(
+  query: string, near: Coord | null, apiKey: string, pageSize: number, region: string | null, radius: number, withPhotos: boolean, paged = false, page?: string,
+): Promise<{ places: Place[]; next: string | null }> {
   // The region only biases the ranking; it is left off for places outside Australia.
-  const body: Record<string, unknown> = { textQuery: query, languageCode: "en", ...(region ? { regionCode: region } : {}), pageSize };
+  const body: Record<string, unknown> = { textQuery: query, languageCode: "en", ...(region ? { regionCode: region } : {}), pageSize, ...(page ? { pageToken: page } : {}) };
   if (near) {
-    body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 500 } };
+    body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius } };
   }
   const res = await providerFetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
-      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType",
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.addressComponents,places.googleMapsUri" +
+        // Photo names are in the same price tier as the rest of this list, so asking for them adds no cost.
+        (withPhotos ? ",places.photos.name,places.photos.authorAttributions" : "") + (paged ? ",nextPageToken" : ""),
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
@@ -256,15 +309,20 @@ async function searchPlaces(
   if (!res.ok) throw new Error(`Places search returned ${res.status}`);
   const data = await res.json();
   const places = Array.isArray(data?.places) ? data.places : [];
-  return places.map((p: PlacesApiResult): Place => ({
+  const next = paged && typeof data?.nextPageToken === "string" && data.nextPageToken ? data.nextPageToken : null;
+  return { next, places: places.map((p: PlacesApiResult): Place => ({
     id: p.id ?? null,
+    cid: cidFromMapsUri(p.googleMapsUri),
     name: p.displayName?.text ?? null,
     address: p.formattedAddress ?? null,
     lat: typeof p.location?.latitude === "number" ? p.location.latitude : null,
     lon: typeof p.location?.longitude === "number" ? p.location.longitude : null,
     type: venueTypeFrom([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
     outdoor: [p.primaryType, ...(Array.isArray(p.types) ? p.types : [])].some((type) => OUTDOOR_TYPES.includes(type)),
-  }));
+    suburb: suburbFromGoogle(p.addressComponents),
+    category: categoryFromGoogle([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
+    ...(withPhotos ? { photo: firstPhoto(p.photos) } : {}),
+  })) };
 }
 
 /** The top Places result for a link's name, or null when there is none (callers fall back to geocoding). */
@@ -417,7 +475,11 @@ type VerifyDiagnostics = {
  * More than one match, or none, is "no match".
  */
 /** A place offered to the user to choose from (never saved by itself). */
-export type Candidate = { name: string; address: string; lat: number; lon: number; type: VenueType | null; placeId?: string };
+export type Candidate = {
+  name: string; address: string; lat: number; lon: number; type: VenueType | null; placeId?: string;
+  /** Kept server-side for the venue stamp; never sent to the app. */
+  suburb?: string | null; category?: VenueCategory | null; photo?: StampedPhoto | null;
+};
 /** Why a name+address check did not verify, and the Google places the user can choose from instead. */
 export type VerifyOutcome = { reason?: "ambiguous" | "no_match"; candidates?: Candidate[]; weak?: boolean };
 
@@ -471,7 +533,8 @@ function toCandidates(places: Place[], limit = 3): Candidate[] {
   return places.filter(validCoords).slice(0, limit)
     .map((place) => ({
       name: place.name, address: place.address, lat: place.lat, lon: place.lon, type: place.type,
-      ...(place.id ? { placeId: place.id } : {}),
+      ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category,
+      ...(place.photo !== undefined ? { photo: place.photo } : {}),
     }));
 }
 
@@ -481,10 +544,12 @@ async function verifyPlace(
   diagnostics?: VerifyDiagnostics,
   outcome?: VerifyOutcome,
 ): Promise<(PlaceResult & { verified: true }) | null> {
-  let { name } = input;
-  const { address } = input;
+  let { name, address } = input;
+  // The address came from the source itself (the post, or Google's own Maps link): a stricter, exact check applies.
+  let addressFromSource = input.addressFromSource === true;
   let pin: Coord | null = null;
   let placeId: string | null = null;
+  let cid: string | null = null;
   if (input.url) {
     const fullUrl = await expandShortLink(input.url, true);
     if (!isMapsUrl(fullUrl)) return null;
@@ -495,17 +560,30 @@ async function verifyPlace(
       pin = { lat: Number(exactPin[1]), lng: Number(exactPin[2]) };
       if (Math.abs(pin.lat) > 90 || Math.abs(pin.lng) > 180) return null;
     }
-    if (!placeId && !pin) return null;
-    name = extractPlaceName(fullUrl) ?? undefined;
+    if (!placeId && !pin) {
+      // Some Maps shares carry no pin and no place id, only the name (Wilksch Walk) or "Name, address" (Dorrigo National
+      // Park) in the path, Dec 2026. Google is searched for that name: the place whose CID is the link's is the one;
+      // without a CID match, the address written in the link is checked like a venue's own. Otherwise the user chooses.
+      cid = extractCid(fullUrl);
+      const written = url.pathname.startsWith("/maps/place/") ? extractPlaceName(fullUrl) : null;
+      const [first = "", ...rest] = (written ?? "").split(",").map((part) => part.trim());
+      const writtenAddress = rest.filter(Boolean).join(", ");
+      if (!first || (!writtenAddress && !cid)) return null;
+      name = first;
+      address = writtenAddress || undefined;
+      addressFromSource = true;
+    } else {
+      name = extractPlaceName(fullUrl) ?? undefined;
+    }
   }
-  if (!name || (!placeId && !pin && !address)) return null;
+  if (!name || (!placeId && !pin && !cid && !address)) return null;
   const expectedName = nameKey(name);
   if (!expectedName) return null;
   const fullStreet = !!address && (!!australianStreetAddress(address) ||
     /^\s*(?:[^,]{0,30},\s*)?\d+[a-z]?(?:[-/]\d+[a-z]?)?\s+[^,]+,\s*\S/i.test(address));
   // A suburb or city is enough to search Google with the name; the match still needs the name and place words to agree.
   const areaOnly = !fullStreet && !!address && addressWords(address).length > 0;
-  if (!placeId && !pin && !fullStreet && !areaOnly) return null;
+  if (!placeId && !pin && !cid && !fullStreet && !areaOnly) return null;
   const query = address ? `${name}, ${address}` : name;
   if (diagnostics) diagnostics.query = query;
   const places = await searchPlaces(query, pin, apiKey, 5, regionFor(address));
@@ -525,12 +603,14 @@ async function verifyPlace(
     return [expectedName, baseName ?? "", coreKey].some((key) => !!key && (placeCore === key || sameWords(placeKey, key) || sameWords(placeCore, key)));
   };
   const streetMatches = (found: string): boolean => !!address && (australianStreetAddress(address)
-    ? matchesStreetAddress(address, found, input.addressFromSource === true) : looseStreetMatch(address, found));
-  const ambiguousName = !placeId && !pin && !input.addressFromSource &&
+    ? matchesStreetAddress(address, found, addressFromSource) : looseStreetMatch(address, found));
+  const ambiguousName = !placeId && !pin && !addressFromSource &&
     places.filter((place) => nameFits(place)).length > 1;
   const compare = (place: Place): string => {
     if (!validCoords(place)) return "missing_or_invalid_place_data";
     if (placeId) return place.id === placeId ? "match" : "place_id_mismatch";
+    // Google's own number for the place is exact, like a place id. A result without one falls back to the checks below.
+    if (cid && place.cid) return place.cid === cid ? "match" : "cid_mismatch";
     // The locality part of the name must really be in Google's address, or the short name is not enough.
     if (!looseFits(place)) return "name_mismatch";
     if (locality && nameKey(place.name ?? "") !== expectedName && !hasPlaceWords(place.address, locality)) return "name_mismatch";
@@ -587,7 +667,7 @@ async function verifyPlace(
   const [place] = matches;
   return {
     name: place.name, address: place.address, lat: place.lat, lon: place.lon, type: place.type, verified: true,
-    ...(place.id ? { placeId: place.id } : {}),
+    ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category,
   };
 }
 
@@ -701,8 +781,51 @@ async function resolve(url: string, apiKey: string): Promise<PlaceResult> {
   return name ? { ...EMPTY, name } : EMPTY;
 }
 
+/**
+ * Replaces the server-only suburb, category and photo with a signed venue stamp for this user, so a later save can link the
+ * shared venue with Google's own details (save-verified-venue). No stamp when the place has no Google id or no key is set.
+ */
+async function stamped<T extends { name?: string | null; address?: string | null; lat?: number | null; lon?: number | null;
+  placeId?: string; suburb?: string | null; category?: VenueCategory | null; photo?: StampedPhoto | null }>(place: T, userId: string): Promise<Omit<T, "suburb" | "category" | "photo"> & { venueToken?: string }> {
+  const { suburb, category, photo, ...rest } = place;
+  if (!place.placeId || !place.name || !place.address || place.lat == null || place.lon == null) return rest;
+  const venueToken = await signVenueToken({
+    google_place_id: place.placeId, name: place.name, address: place.address, suburb: suburb ?? null,
+    lat: place.lat, lon: place.lon, category: category ?? null, ...(photo !== undefined ? { photo } : {}),
+  }, userId);
+  return venueToken ? { ...rest, venueToken } : rest;
+}
+
+/** A rough position to rank search results by: real coordinates, rounded to about 1 km. Anything else is ignored. */
+export function nearHint(value: unknown): Coord | null {
+  const v = value as { lat?: unknown; lon?: unknown } | null;
+  if (!v || typeof v !== "object" || typeof v.lat !== "number" || typeof v.lon !== "number") return null;
+  if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180) return null;
+  return { lat: Math.round(v.lat * 100) / 100, lng: Math.round(v.lon * 100) / 100 };
+}
+
+const stampAll = <T extends Candidate>(list: T[], userId: string) => Promise.all(list.map((item) => stamped(item, userId)));
+
 const RATE_LIMIT = 60;
 const RATE_WINDOW_SECONDS = 60 * 60;
+/** Quick Find: searches a person can make in a day (founder, 24 Dec 2026). Swiping is unlimited; each search is what costs. */
+const DISCOVER_DAILY_LIMIT = 10;
+const DAY_SECONDS = 24 * 60 * 60;
+const DISCOVER_CATEGORIES = ["food", "dessert", "cafe", "bar", "nightlife", "activity", "outdoors"];
+
+/**
+ * Counts one Quick Find search. Past the daily limit, admins go on, and so does the first search of the day in a category
+ * the app says the person has few saves in (`first`), so someone with one saved activity can always look for another.
+ * The app is trusted on that because there are seven categories: at most seven more searches, inside the hourly cap.
+ */
+async function countDiscover(userId: string, first: unknown): Promise<{ allowed: boolean; left: number; retryAfter: number }> {
+  const category = DISCOVER_CATEGORIES.includes(first as string) ? first as string : null;
+  const [daily, opening] = await Promise.all([
+    consumeRateLimit("quick-find-search", userId, DISCOVER_DAILY_LIMIT, DAY_SECONDS, { failClosed: true }),
+    category ? consumeRateLimit(`quick-find-first-${category}`, userId, 1, DAY_SECONDS, { failClosed: true }) : null,
+  ]);
+  return { allowed: daily.allowed || !!opening?.allowed || await isAdmin(userId), left: daily.remaining, retryAfter: daily.retryAfter };
+}
 
 Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => {
   const pre = preflight(req);
@@ -719,7 +842,7 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query } = await req.json();
+    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page } = await req.json();
     // Verification and search gate what gets saved, so if the limit cannot be checked they fail closed.
     const gated = verify === true || search === true;
     const limit = await consumeRateLimit(
@@ -743,9 +866,26 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
       if (typeof query !== "string" || !query.trim() || query.length > 200) {
         return json(req, { error: "A place search of 1–200 characters is required" }, 400);
       }
-      const places = await searchPlaces(query.trim(), null, await resolverMapsKey(), 5);
+      // `near` (optional, the phone's rough position) only ranks nearby places first; it never filters. With it, the
+      // Australia bias is dropped, so a user in the UK sees the UK branch first.
+      const hint = nearHint(near);
+      // Five by default (AI Save's "Change location" list); Quick Find asks for up to 20 so Another has more to show.
+      // Google charges per search, not per place, so a longer list costs the same.
+      const size = Number.isInteger(wanted) && wanted >= 1 && wanted <= 20 ? wanted : 5;
+      // Quick Find is the only search that asks for a number of places, and the only one whose cards show photos.
+      const quickFind = wanted !== undefined;
+      // `discover`: browsing a category or tag, which has a daily limit. Looking a venue up by name does not send it.
+      if (discover === true) {
+        if (page !== undefined && (typeof page !== "string" || !page || page.length > 4000)) return json(req, { error: "Invalid page" }, 400);
+        const counted = await countDiscover(auth.user.id, page ? null : first);
+        if (!counted.allowed) return json(req, { error: "Daily search limit reached", code: "daily_searches" }, 429, { "Retry-After": String(counted.retryAfter) });
+        const found = await searchPage(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, true, true, page);
+        stageLog("resolve-place", "discover", started, found.places.length ? "found" : "none", { count: found.places.length });
+        return json(req, { candidates: await stampAll(toCandidates(found.places, size), auth.user.id), next: found.next, left: counted.left }, 200, { "Cache-Control": "no-store" });
+      }
+      const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, quickFind);
       stageLog("resolve-place", "search", started, places.length ? "found" : "none", { count: places.length });
-      return json(req, { candidates: toCandidates(places, 5) }, 200, { "Cache-Control": "no-store" });
+      return json(req, { candidates: await stampAll(toCandidates(places, size), auth.user.id) }, 200, { "Cache-Control": "no-store" });
     }
 
     if (verify === true) {
@@ -754,20 +894,23 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
         (Deno.env.get("STAGING_PROVIDER_USERS") ?? "").split(",").some((id) => id.trim() === auth.user.id);
       const diagnostics: VerifyDiagnostics | undefined = canDiagnose ? { outcome: "insufficient_source_evidence" } : undefined;
       // A non-match carries its reason and Google's candidates only when there are some; otherwise it is the plain empty result.
-      const verificationResponse = (place: PlaceResult | null, outcome: VerifyOutcome = {}, mode = "name_address") => {
+      const verificationResponse = async (place: PlaceResult | null, outcome: VerifyOutcome = {}, mode = "name_address") => {
         stageLog("resolve-place", "verify", started, place ? "match" : (outcome.reason ?? "empty"), {
           mode, count: outcome.candidates?.length ?? 0, weak: outcome.weak === true, outdoor: outdoor === true,
           source_address: addressFromSource === true,
         });
         const choices = outcome.candidates?.length
-          ? { reason: outcome.reason, candidates: outcome.candidates, ...(outcome.weak ? { weak: true } : {}) } : {};
-        const body = place ?? { ...EMPTY, ...choices };
+          ? { reason: outcome.reason, candidates: await stampAll(outcome.candidates, auth.user.id), ...(outcome.weak ? { weak: true } : {}) } : {};
+        const body = place ? await stamped(place, auth.user.id) : { ...EMPTY, ...choices };
         return diagnostics
           ? json(req, { ...body, verificationDiagnostics: diagnostics }, 200, { "Cache-Control": "no-store" })
           : json(req, body);
       };
       if (typeof url === "string" && url.length <= 2048 && isMapsUrl(url)) {
-        return verificationResponse(await verifyPlace({ url }, await resolverMapsKey(), diagnostics), {}, "maps_link");
+        // Choices only come back for a link with no pin or place id (see verifyPlace); a pinned link is exact or nothing.
+        const linkOutcome: VerifyOutcome = {};
+        const linked = await verifyPlace({ url }, await resolverMapsKey(), diagnostics, linkOutcome);
+        return verificationResponse(linked, linkOutcome, "maps_link");
       }
       if (typeof name !== "string" || typeof address !== "string" || !name.trim() || name.length > 200 || !address.trim() || address.length > 500) {
         return json(req, { error: "A Maps link or venue name and address are required" }, 400);
