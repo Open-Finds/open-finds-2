@@ -7,7 +7,7 @@ export type GuidePage = 'home' | 'discover' | 'saved' | 'quickfind' | 'planner' 
 /** `page`: where its Open button goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
   { title: 'Home', page: 'home', lines: [
-    ['Quokka', 'Tap it for a tip.'],
+    ['Visited', 'Tap it and the quokka gives you a tip.'],
     ['Menu', 'Four pages that stay in place; tap the page you are on to go back to its start.'],
     ['Orange plus', 'Save a place, make a plan or add photos, from any page.'],
     ['Bell', 'Your notifications and finished saves.'],
