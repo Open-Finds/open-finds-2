@@ -121,7 +121,7 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
       {problem}
       {picked.length > 0 ? <button type="button" className="btn-primary btn-lg w-full" onClick={carryOn}>Carry on with {picked.length} {picked.length === 1 ? 'photo' : 'photos'}</button>
         : <><label className="btn-primary btn-lg w-full cursor-pointer focus-within:ring-2 focus-within:ring-ring"><ImagePlus size={20} aria-hidden />Choose photos{input('Choose photos and videos')}</label>
-          <button type="button" className="btn-ghost -mt-2 min-h-11 w-full" onClick={() => void send([], {})}>Add photos later</button></>}
+          <button type="button" className="btn-ghost -mt-2 w-full" onClick={() => void send([], {})}>Add photos later</button></>}
     </DialogContent></Dialog>}
 
     {step === 'look' && <FullPage title="Your photos" onBack={() => setStep('ask')} footer={<button type="button" className="btn-primary btn-lg w-full" disabled={adding || !picked.length} onClick={() => void send([], {})}>{adding && <Loader2 size={18} className="animate-spin" aria-hidden />}{adding ? 'Getting them ready…' : 'Make the album'}</button>}>
@@ -133,7 +133,7 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
     {step === 'shop' && <FullPage title="Which shop?" onBack={() => { setPhotoError(''); if (at) setAt(at - 1); else setStep('ask'); }} action={<span className="text-small text-muted-foreground" aria-live="polite">{Math.min(at + 1, total)} of {total}</span>}>
       <div aria-hidden className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${100 * at / Math.max(1, total)}%` }} /></div>
       {problem}
-      {!photo ? <div className="mt-3 grid h-[36dvh] place-items-center rounded-lg bg-muted">{adding ? <Loader2 size={28} className="animate-spin text-muted-foreground" aria-label="Getting it ready" /> : <button type="button" className="btn-primary min-h-11" onClick={() => { if (picked.length) finish(list, shopOf); else setStep('ask'); }}>Carry on</button>}</div> : <>
+      {!photo ? <div className="mt-3 grid h-[36dvh] place-items-center rounded-lg bg-muted">{adding ? <Loader2 size={28} className="animate-spin text-muted-foreground" aria-label="Getting it ready" /> : <button type="button" className="btn-primary" onClick={() => { if (picked.length) finish(list, shopOf); else setStep('ask'); }}>Carry on</button>}</div> : <>
         <div className="relative mt-3 h-[36dvh] overflow-hidden rounded-lg bg-muted">
           {photo.blob.type.startsWith('video/') ? <video key={photo.key} src={`${photo.url}#t=0.1`} muted playsInline preload="metadata" aria-label={`Your video ${at + 1}`} className="size-full object-cover" /> : <>
             <img key={photo.key} src={photo.url} alt={`Yours, ${at + 1} of ${total}`} className="size-full object-cover" />
@@ -141,11 +141,11 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
           <button type="button" className="absolute right-2 top-2 grid size-11 place-items-center rounded-full bg-card text-foreground shadow-1" aria-label="Leave this one out" disabled={adding} onClick={leaveOut}><X size={19} aria-hidden /></button></div>
         {letter ? <section aria-label="How good was it?" className="mt-4"><h2 className="look-heading text-heading">{mine.name}</h2><p className="mb-3 text-small text-muted-foreground">How good was it? S is the best, D is never again.</p>
           <TierButtons value={null} name={mine.name} onChoose={(tier) => { const ranks = putIn(list, mine.id, tier); setList(ranks); next(ranks); }} />
-          <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className="btn-ghost min-h-11" onClick={() => setShopOf(without(shopOf, photo.key))}>Another shop</button><button type="button" className="btn-ghost min-h-11" onClick={() => next()}>Not sure yet</button></div></section> : <>
+          <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className="btn-ghost" onClick={() => setShopOf(without(shopOf, photo.key))}>Another shop</button><button type="button" className="btn-ghost" onClick={() => next()}>Not sure yet</button></div></section> : <>
           {offered.length > 0 && <div role="group" aria-label="Shops so far" className="mt-4 flex flex-wrap gap-2">{offered.map((s) => <button key={s.id} type="button" aria-pressed={s === mine} onClick={() => pick(s)}
-            className={`inline-flex min-h-12 max-w-full items-center gap-2 rounded-md border px-4 py-1 text-left font-semibold ${s === mine ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}><MapPin size={16} className="shrink-0 text-primary-text" aria-hidden /><span className="min-w-0">{s === before && <span className="block text-xs font-normal text-muted-foreground">Same as last</span>}{s.name}</span></button>)}</div>}
+            className={`inline-flex min-h-12 max-w-full items-center gap-2 rounded-md border px-4 py-1 text-left font-semibold ${s === mine ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}><MapPin size={16} className="shrink-0 text-primary-text" aria-hidden /><span className="min-w-0">{s === before && <span className="block text-xs font-normal text-muted-foreground">Same as last</span>}{s.name}</span></button>)}</div>}
           {shops.length < ALBUM_PLACES_MAX && <div className="mt-4"><PlaceSearch key={photo.key} chosen={shops} onAdd={pick} /></div>}
-          <button type="button" className="btn-ghost mt-3 min-h-11 w-full" onClick={() => { const of = without(shopOf, photo.key); setShopOf(of); next(list, of); }}>Skip this photo</button></>}</>}
+          <button type="button" className="btn-ghost mt-3 w-full" onClick={() => { const of = without(shopOf, photo.key); setShopOf(of); next(list, of); }}>Skip this photo</button></>}</>}
     </FullPage>}
 
     {step === 'order' && <FullPage title="Best first" onBack={() => { setAt(total - 1); setStep('shop'); }} footer={<button type="button" className="btn-primary btn-lg w-full" onClick={() => void send(list, shopOf)}>Make the album</button>}>
@@ -153,8 +153,8 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
     </FullPage>}
 
     {step === 'send' && <FullPage title={error ? 'Not finished' : 'Making your album'} onBack={() => { if (!error) return; if (made.current) onMade(made.current.id, true, people.length > 0); else setStep(!picked.length ? 'ask' : kind === 'photos' ? 'look' : list.length > 1 && kind === 'numbers' ? 'order' : 'shop'); }}>
-      <div className="grid justify-items-center gap-4 py-16 text-center">{error ? <><p role="alert" className="text-destructive-text">{error}</p><button type="button" className="btn-primary min-h-12 w-full" onClick={() => void send(list, shopOf)}>Try again</button>
-        {made.current && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => onMade(made.current!.id, true, people.length > 0)}>Open the album</button>}</>
+      <div className="grid justify-items-center gap-4 py-16 text-center">{error ? <><p role="alert" className="text-destructive-text">{error}</p><button type="button" className="btn-primary w-full" onClick={() => void send(list, shopOf)}>Try again</button>
+        {made.current && <button type="button" className="btn-ghost w-full" onClick={() => onMade(made.current!.id, true, people.length > 0)}>Open the album</button>}</>
         : <><Loader2 size={34} className="animate-spin text-primary-text" aria-hidden /><p role="status" className="text-muted-foreground">{picked.length ? `Sending ${picked.length} ${picked.length === 1 ? 'photo' : 'photos'}. Keep the app open.` : 'Nearly there.'}</p></>}</div>
     </FullPage>}
 

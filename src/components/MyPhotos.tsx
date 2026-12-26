@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, MapPin, UserPlus } from 'lucide-react';
+import { CheckCircle2, Images, Loader2, MapPin, Share2, Tag, UserPlus, X } from 'lucide-react';
 import { ALBUM_PHOTOS_PAGE, fetchAlbumPhotos, fetchPhotosOfMe, removeMemoryItem, tagPhotoMate, type AlbumPhoto } from '../lib/supabase';
-import { monthOf } from '../lib/albums';
+import { monthOf, type Shot } from '../lib/albums';
 import { hasCached, useCachedState, useRefreshOnReturn } from '../lib/cache';
 import { localDate } from '../lib/planner';
 import { useNameShops } from '../lib/nameShops';
+import { usePhotoActions } from '../lib/photoActions';
 import { isVideo, removePostPhotos } from '../lib/postPhotos';
+import { useUndoNote } from '../lib/undoNote';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { suburbOf } from '../lib/venuePage';
 import { FullPage } from './FullPage';
 import { LoadError } from './LoadError';
 import { Media } from './Media';
+import { MoreWindow, type MoreAction } from './MoreMenu';
 import { FeedSkeleton } from './PageSkeleton';
+import { jobActions, PhotoBar, usePhotoJobs } from './PhotoJobs';
 import { PhotoMosaic } from './PhotoMosaic';
 import { PhotoWindow } from './PhotoWindow';
 import { VenueLabel } from './VenuePhotoCard';
@@ -55,10 +59,19 @@ type List = ReturnType<typeof usePhotos>;
 const mineFrom = (skip: number) => fetchAlbumPhotos(null, skip), ofMe = () => fetchPhotosOfMe();
 
 /** Photos from many albums, on a page that scrolls: by month and day, in even rows, like the phone's own gallery (founder, 25 and 26 Dec 2026). */
-function PhotoPage({ title, list, none, filters, onAlbum, onUntag, onBack }: { title: string; list: List; none?: string; filters?: boolean; onAlbum: (id: string) => void; onUntag?: (id: string) => Promise<void>; onBack: () => void }) {
+function PhotoPage({ title, list, none, mine, onAlbum, onUntag, onBack }: { title: string; list: List; none?: string; /** All of them are mine: filters, and choosing several to move, add to another album or delete. */ mine?: { userId: string; onChanged: () => void }; onAlbum: (id: string) => void; onUntag?: (id: string) => Promise<void>; onBack: () => void }) {
   const { photos, setPhotos, loading, failed, more, load, patch } = list;
-  const [busy, setBusy] = useState(false), [days, setDays] = useState(DAYS), [show, setShow] = useState<Show>('all'), [viewing, setViewing] = useState<string | null>(null), [error, setError] = useState('');
+  const [busy, setBusy] = useState(false), [days, setDays] = useState(DAYS), [show, setShow] = useState<Show>('all'), [viewing, setViewing] = useState<{ id: string; opens?: 'place' } | null>(null), [error, setError] = useState('');
   const { name, notice, settled } = useNameShops({ onPatch: patch });
+
+  /** Choosing several (founder, 26 Dec 2026): null while not. And the photo whose options are open. */
+  const [picked, setPicked] = useState<string[] | null>(null), [held, setHeld] = useState<string | null>(null);
+  const { node: note, say, clear } = useUndoNote(), { share, note: shared } = usePhotoActions(patch);
+  useEffect(() => { if (shared) say(shared.text); }, [shared, say]);
+  const start = (ids: string[]) => { clear(); setPicked(ids); };
+  const pick = (id: string) => setPicked((now) => now && (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
+  const jobs = usePhotoJobs({ userId: mine?.userId ?? '', onDone: (words) => { setPicked(null); say(words); void load(); mine?.onChanged(); },
+    onGone: (ids) => { setPhotos((now) => now.filter((p) => !ids.includes(p.id))); setPicked((now) => now && now.filter((id) => !ids.includes(id))); mine?.onChanged(); } });
 
   const wanted = photos.filter((p) => show === 'all' || (show === 'loved' ? p.likes > 0 : p.comments > 0));
   const byDay: { day: string; shots: AlbumPhoto[] }[] = [];
@@ -79,11 +92,25 @@ function PhotoPage({ title, list, none, filters, onAlbum, onUntag, onBack }: { t
     if (gone?.is_own) void removePostPhotos([gone.photo]);
     setPhotos((now) => now.filter((p) => p.id !== id));
   };
-  return <FullPage title={title} onBack={onBack}>
+  const untag = (p: Shot) => { setError(''); setPhotos((now) => now.filter((x) => x.id !== p.id)); onUntag!(p.id).catch(() => { setError('Your tag could not be taken off. Check your connection and try again.'); void load(); }); };
+  // Only the ones on show: what can't be seen can't be deleted by mistake.
+  const chosen = shots.filter((p) => picked?.includes(p.id)), all = chosen.length === shots.length;
+  const it = shots.find((p) => p.id === held), itsLink = it && link(it.photo);
+  const actions = (p: AlbumPhoto): MoreAction[] => [
+    ...(mine ? [{ label: 'Select', icon: CheckCircle2, onChoose: () => start([p.id]) }] : []),
+    { label: 'Open its album', hint: p.title, icon: Images, onChoose: () => onAlbum(p.post_id) },
+    ...(mine ? [{ label: p.place_name ? 'Change the shop' : 'Add the shop', icon: Tag, onChoose: () => setViewing({ id: p.id, opens: 'place' }) }] : []),
+    ...(onUntag ? [{ label: 'Take my tag off', icon: X, onChoose: () => untag(p) }] : []),
+    ...(!isVideo(p.photo) && itsLink ? [{ label: 'Share', icon: Share2, onChoose: () => void share(p, itsLink) }] : []),
+    ...(mine ? jobActions(p, jobs.start) : [])];
+  return <FullPage title={title} onBack={() => { if (picked) setPicked(null); else onBack(); }} note={note}
+    action={mine && shots.length > 0 && <button type="button" className="min-h-11 px-2 font-semibold text-info" onClick={() => start([])}>Select</button>}
+    mode={picked && { words: chosen.length ? `${chosen.length} chosen` : 'Tap photos', stop: 'Stop choosing', action: shots.length > 0 && <button type="button" className="btn-outline btn-sm" onClick={() => setPicked(all ? [] : shots.map((p) => p.id))}>{all ? 'Clear' : 'Select all'}</button> }}
+    bar={picked && <PhotoBar shots={chosen} onJob={(job) => jobs.start(job, chosen)} />}>
     {loading && !photos.length ? <FeedSkeleton /> : failed && !photos.length ? <LoadError className="mt-6" onRetry={list.retry} /> : <>
-    {filters && <div role="group" aria-label="Which photos" className="mt-3 flex gap-2">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => { setShow(value); setDays(DAYS); }}
+    {mine && <div role="group" aria-label="Which photos" className="mt-3 flex gap-2">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => { setShow(value); setDays(DAYS); setPicked((now) => now && []); }}
       className={`min-h-11 rounded-full border px-5 text-small font-semibold ${show === value ? 'border-ai bg-ai-soft text-ai-soft-foreground' : 'border-border bg-card'}`}>{label}</button>)}</div>}
-    {linksFailed && <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>}
+    {linksFailed && <button type="button" className="btn-outline btn-sm mt-3 w-full" onClick={retry}>Photos didn't load. Try again</button>}
     {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
     {!shown.length && <p className="mt-8 text-center text-small text-muted-foreground">{none ?? SHOW.find((s) => s.value === show)!.none}</p>}
     {shown.map(({ day, shots: these }, i) => {
@@ -92,14 +119,16 @@ function PhotoPage({ title, list, none, filters, onAlbum, onUntag, onBack }: { t
         {(i === 0 || monthOf(`${shown[i - 1].day}T12:00`) !== month) && <h2 className="look-heading mt-6 text-title">{month}</h2>}
         <div className="mb-2 mt-3 flex items-center justify-between gap-3"><h3 className="shrink-0 font-semibold">{new Date(at).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }).replace(',', '')}</h3>
           {suburbs.length > 0 && <p className="flex min-w-0 items-center gap-1 text-small font-semibold text-info"><MapPin size={15} className="shrink-0" aria-hidden /><span className="truncate">{suburbs.slice(0, 2).join(', ')}</span></p>}</div>
-        <PhotoMosaic even shots={these} link={link} label="Your photos" shopOf={(p) => p.place_name} onOpen={setViewing} />
+        <PhotoMosaic even shots={these} link={link} label="Your photos" shopOf={(p) => p.place_name} onOpen={(id) => setViewing({ id })} onHold={setHeld} picking={picked ? { has: (id) => picked.includes(id), onPick: pick } : undefined} />
       </section>;
     })}
     {(byDay.length > days || more) && <button type="button" className="btn-outline mt-5 w-full" disabled={busy} onClick={() => void showMore()}>{busy && <Loader2 size={16} className="animate-spin" aria-hidden />}Show more</button>}</>}
-    {viewing && <PhotoWindow shots={shots} start={viewing} picture={null} grewFrom={null} link={link} stops={[]} placeOf={() => null} only={false} group={!!onUntag} rankError="" onPlace={nothing} onSave={nothing} onWrong={nothing}
+    {viewing && <PhotoWindow shots={shots} start={viewing.id} opens={viewing.opens} onJob={mine && ((job, p) => { setViewing(null); jobs.start(job, [p]); })} picture={null} grewFrom={null} link={link} stops={[]} placeOf={() => null} group={!!onUntag} rankError="" onPlace={nothing} onSave={nothing} onWrong={nothing}
       onPatch={patch} onName={name} notice={notice} onRemove={remove} onAlbum={(p) => onAlbum(p.post_id)}
-      onUntag={onUntag && ((p) => { setError(''); setPhotos((now) => now.filter((x) => x.id !== p.id)); onUntag(p.id).catch(() => { setError('Your tag could not be taken off. Check your connection and try again.'); void load(); }); })}
+      onUntag={onUntag && untag}
       onClose={() => { setViewing(null); void settled().then(load); }} />}
+    {it && <MoreWindow title={it.place_name ?? it.title} picture={itsLink && <Media name={it.photo} url={itsLink} className="size-full object-cover" />} actions={actions(it)} onClose={() => setHeld(null)} />}
+    {jobs.windows}
   </FullPage>;
 }
 
@@ -117,7 +146,7 @@ function MyPlaces({ photos, onAlbum, onClose }: { photos: AlbumPhoto[]; onAlbum:
 
 const widget = 'album-hero relative h-24 min-w-0 overflow-hidden rounded-lg text-left';
 /** On My albums: the photos mates tagged me in, my places, and every photo I added, as three small widgets (founder, 26 Dec 2026). */
-export function MyPhotos({ userId, refresh, onAlbum }: { userId: string; refresh: number; onAlbum: (id: string) => void }) {
+export function MyPhotos({ userId, refresh, onChanged, onAlbum }: { userId: string; refresh: number; /** Photos went to another album, or away. */ onChanged: () => void; onAlbum: (id: string) => void }) {
   const again = `${userId}:${refresh}`, mine = usePhotos('albums:mine', mineFrom, again), me = usePhotos('albums:of-me', ofMe, again);
   const [open, setOpen] = useState<'me' | 'places' | 'mine' | null>(null);
   const face = (list: List) => list.photos.find((p) => !isVideo(p.photo))?.photo ?? list.photos[0]?.photo;
@@ -133,7 +162,7 @@ export function MyPhotos({ userId, refresh, onAlbum }: { userId: string; refresh
       <button type="button" className={`${widget} bg-info-soft`} aria-label={`My places, ${places}`} onClick={() => setOpen('places')}><span className="look-heading absolute left-2.5 top-2 flex items-center gap-1 text-heading tabular-nums"><MapPin size={19} className="text-info" aria-hidden />{places}{mine.more && '+'}</span><span className="absolute bottom-2.5 left-3 text-small font-bold leading-tight">My<br />places</span></button>
       <button type="button" className={`${widget} bg-muted`} aria-label="All my photos" onClick={() => setOpen('mine')}>{picture(1)}<span className={words(1)}>All my<br />photos</span></button>
     </div>
-    {open === 'mine' && <PhotoPage title="All my photos" filters list={mine} onAlbum={go} onBack={() => setOpen(null)} />}
+    {open === 'mine' && <PhotoPage title="All my photos" mine={{ userId, onChanged }} list={mine} onAlbum={go} onBack={() => setOpen(null)} />}
     {open === 'me' && <PhotoPage title="Photos of you" none="When you are tagged in a photo, it shows here." list={me} onUntag={async (id) => { await tagPhotoMate(id, userId, false); }} onAlbum={go} onBack={() => setOpen(null)} />}
     {open === 'places' && <MyPlaces photos={mine.photos} onAlbum={go} onClose={() => setOpen(null)} />}
   </>;

@@ -7,7 +7,7 @@ export function PostPhotos({ photos, about }: { photos: string[]; about: string 
   const { links, failed, retry } = usePostPhotos(photos);
   const [open, setOpen] = useState<number | null>(null);
 
-  if (failed) return <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>;
+  if (failed) return <button type="button" className="btn-outline btn-sm mt-3 w-full" onClick={retry}>Photos didn't load. Try again</button>;
   const label = (i: number) => `Photo ${photos.length > 1 ? `${i + 1} of ${photos.length} ` : ''}of ${about}`;
   return <>
     <div className={`mt-3 grid gap-2 ${photos.length > 1 ? 'grid-cols-2' : ''}`}>

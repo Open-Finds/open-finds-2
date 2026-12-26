@@ -557,13 +557,13 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
       <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
         <header className="flex min-h-16 items-center gap-2 pr-14">
-          <button type="button" onClick={goBack} className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label={searching ? 'Back to the cards' : 'Close Quick Find'}>
+          <button type="button" onClick={goBack} className="page-round" aria-label={searching ? 'Back to the cards' : 'Close Quick Find'}>
             <ChevronLeft size={24} />
           </button>
           <BrandWordmark className="block w-[clamp(84px,27vw,130px)] min-w-0" />
           <span className="flex-1" />
           {visitSaves.length > 0 && !searching && <button type="button" onClick={() => setListOpen(true)} aria-label={`Saved ${visitSaves.length}`}
-            className="btn-ai-soft btn-sm min-h-11 shrink-0 rounded-full px-3 tabular-nums"><Bookmark size={16} aria-hidden /><span className="max-[359px]:hidden">Saved</span> {visitSaves.length}</button>}
+            className="btn-ai-soft btn-sm shrink-0 rounded-full px-3 tabular-nums"><Bookmark size={16} aria-hidden /><span className="max-[359px]:hidden">Saved</span> {visitSaves.length}</button>}
           {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 
@@ -588,7 +588,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
             <div role="group" aria-label="Categories" className="mt-2 grid grid-cols-7 gap-0.5 max-[359px]:flex max-[359px]:[&>button]:flex-auto">
               {QUICK_CATEGORIES.map((c) => (
                 <button key={c.id} type="button" aria-pressed={c.id === activeCategory} onClick={() => pickCategory(c.id)}
-                  className={`flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-md border px-0 text-xs font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.id === activeCategory ? 'border-primary bg-primary-soft text-primary-text' : 'border-transparent hover:bg-muted'}`}>
+                  className={`flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-md border px-0 text-xs font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.id === activeCategory ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-transparent hover:bg-muted'}`}>
                   <c.Icon size={20} className="text-info" aria-hidden />{c.label}
                 </button>
               ))}
@@ -613,7 +613,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
             <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
               <h1 className="text-heading min-w-0 truncate outline-none">{viewTitle(view)} {view.kind === 'name' ? '' : where}</h1>
               {origin && view.kind !== 'name' && <button type="button" onClick={() => setReachOpen(true)} aria-label={`Distance: ${reachLabel(reach)}, ${travel.label}`}
-                className="btn-outline btn-sm min-h-11 shrink-0 rounded-full px-3 tabular-nums text-info"><travel.Icon size={16} aria-hidden />{reachLabel(reach)}<ChevronDown size={16} aria-hidden /></button>}
+                className="btn-outline btn-sm shrink-0 rounded-full px-3 tabular-nums text-info"><travel.Icon size={16} aria-hidden />{reachLabel(reach)}<ChevronDown size={16} aria-hidden /></button>}
             </div>
             {activeCategory === 'outdoors' && <SegmentedControl ariaLabel="Kind of nature" tone="brand" value={nature}
               onChange={(next) => show({ kind: 'category', id: 'outdoors', nature: next })}

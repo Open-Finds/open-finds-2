@@ -469,9 +469,9 @@ export function TripSetupPage() {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-24 pt-8">
       <button
         onClick={() => (step === 'details' ? navigate('/') : setStep('details'))}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round mb-6"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {step === 'details' && (
@@ -547,7 +547,7 @@ export function TripSetupPage() {
                     onClick={() => handleSelectCollection(null)}
                     className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-all active:scale-90 ${
                       !selectedCollectionId
-                        ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                        ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                         : 'border-border bg-background text-muted-foreground hover:border-input'
                     }`}
                   >
@@ -559,7 +559,7 @@ export function TripSetupPage() {
                       onClick={() => handleSelectCollection(c.id)}
                       className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-all active:scale-90 ${
                         selectedCollectionId === c.id
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground hover:border-input'
                       }`}
                     >
@@ -624,7 +624,7 @@ export function TripSetupPage() {
                 onClick={() => setCurrentDay(dayIdx)}
                 className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold transition-all ${
                   currentDay === dayIdx
-                    ? 'border-transparent bg-primary-soft text-primary-soft-foreground'
+                    ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary'
                     : 'border-border bg-muted text-foreground'
                 }`}
               >
@@ -725,7 +725,7 @@ export function TripSetupPage() {
                                   key={v.value}
                                   onClick={() => updateStopVibe(dayIdx, stop.id, v.value)}
                                   className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-all ${
-                                    stop.vibe === v.value ? 'bg-primary-soft text-primary-soft-foreground' : 'border border-border bg-muted text-foreground'
+                                    stop.vibe === v.value ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'border border-border bg-muted text-foreground'
                                   }`}
                                 >
                                   <CategoryIcon category={categoryOf({ type: v.value })} />
@@ -833,7 +833,7 @@ export function TripSetupPage() {
                     onClick={() => setVenuePickerCollection(null)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                       !venuePickerCollection
-                        ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                        ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                         : 'border-border bg-background text-muted-foreground'
                     }`}
                   >
@@ -845,7 +845,7 @@ export function TripSetupPage() {
                       onClick={() => setVenuePickerCollection(c.id)}
                       className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                         venuePickerCollection === c.id
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground'
                       }`}
                     >

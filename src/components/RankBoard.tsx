@@ -181,7 +181,7 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
         <span className="relative block"><ShopPicture url={photoOf(r.id)} className={`h-12 w-full ${p.me ? 'ring-2 ring-ai' : ''}`} /><Face name={p.me ? 'You' : p.name} className="absolute bottom-1 right-1 size-6 border-2 border-card text-xs" /></span>
         <span className="mt-1 block truncate text-xs font-semibold">{nameOf(r.id)}</span></button></span>;
     })}</li>)}</ol>
-    {deep > few && <button type="button" className="btn-ghost min-h-11 w-full text-info" onClick={() => setEvery(!every)}>{every ? `Show the top ${few}` : `See all ${deep}`}</button>}
+    {deep > few && <button type="button" className="btn-ghost w-full text-info" onClick={() => setEvery(!every)}>{every ? `Show the top ${few}` : `See all ${deep}`}</button>}
   </>;
 
   const words = ({ id, tier }: Ranked, i: number) => <><span className="w-8 shrink-0">{number(i)}</span><ShopPicture url={photoOf(id)} className="size-12" />
@@ -209,7 +209,7 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
       {moves && waiting.length > 0 && <div role="group" aria-label="You haven't ranked these yet" className="mt-2 flex items-center gap-3 rounded-md border-2 border-dashed border-border p-2">
         <div className="min-w-0 flex-1"><p className="text-xs font-semibold">Not ranked yet</p>
           <div className="mt-1 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">{waiting.map((s) => <button key={s.id} type="button" className={`size-11 shrink-0 ${loose} ${heldId === s.id ? 'opacity-40' : wiggles(s.id)}`} {...holds(s.id)} aria-label={`Rank ${s.name}`} onClick={tap(() => onQuick?.([s.id]))}><ShopPicture url={photoOf(s.id)} className="size-11" /></button>)}</div></div>
-        {onQuick && <button type="button" className="btn-primary btn-sm min-h-11 shrink-0" onClick={tap(() => onQuick(waiting.map((s) => s.id)))}>Rank now</button>}</div>}
+        {onQuick && <button type="button" className="btn-primary btn-sm shrink-0" onClick={tap(() => onQuick(waiting.map((s) => s.id)))}>Rank now</button>}</div>}
     </div>
     {hint && <p className="mt-2 text-center text-small text-muted-foreground">{hint}</p>}
 

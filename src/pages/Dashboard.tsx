@@ -266,9 +266,9 @@ export function DashboardPage({
       {onBack && <button
         onClick={onBack}
         aria-label="Back"
-        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 flex size-11 items-center justify-center rounded-full bg-card/90 text-foreground shadow-1 transition-colors hover:bg-muted active:scale-95 lg:left-[calc(16rem+1rem)]"
+        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 page-round shadow-1 lg:left-[calc(16rem+1rem)]"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>}
 
       <div className="mx-auto w-full">
@@ -388,7 +388,7 @@ export function DashboardPage({
             return <>
               <div className="mb-2 flex min-h-11 items-center justify-between gap-3">
                 <h3 className="text-subheading text-foreground">{dayHeading(undecided ? null : plan.date, day)}</h3>
-                {dayUrl && <a className="btn-ghost btn-sm min-h-11 shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${day}`}><Navigation size={16} aria-hidden />Directions</a>}
+                {dayUrl && <a className="btn-ghost btn-sm shrink-0 text-info" href={dayUrl} target="_blank" rel="noreferrer" aria-label={`Directions for day ${day}`}><Navigation size={16} aria-hidden />Directions</a>}
               </div>
               {own.length ? <div className="space-y-3">{own.map(stopRow)}</div>
                 : <p className="rounded-lg border border-dashed border-border p-4 text-small text-muted-foreground">A free day to explore.</p>}
