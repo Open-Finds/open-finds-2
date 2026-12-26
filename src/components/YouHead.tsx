@@ -9,10 +9,7 @@ import { ProfileButton, ProfilePicture } from './ProfileButton';
 import { PageTabs } from './ui/page-tabs';
 
 export type YouSide = 'places' | 'albums';
-const SIDE = 'you:side', NO_PHOTO = 'you:no-photo';
-/** The side they were on last, or Places the first time. */
-export const lastSide = (): YouSide => readCached<YouSide>(SIDE) === 'albums' ? 'albums' : 'places';
-export const keepSide = (side: YouSide) => writeCached(SIDE, side);
+const NO_PHOTO = 'you:no-photo';
 
 function OwnFriends() {
   const list = useFriends(), [open, setOpen] = useState(false);
@@ -24,7 +21,7 @@ export function YouHead({ side, onSide, onSettings, friends }: { side: YouSide; 
   const { session } = useAuth(), [asked, setAsked] = useState(() => !!readCached<boolean>(NO_PHOTO));
   return <>
     <header className="page-head page-head-bell !gap-2"><h1 className="sr-only">You</h1>
-      <div className="mr-auto min-w-0"><PageTabs label="You" value={side} onChange={onSide} options={[{ value: 'places', label: 'Places' }, { value: 'albums', label: 'Albums' }]} /></div>
+      <div className="mr-auto min-w-0"><PageTabs label="You" value={side} onChange={onSide} options={[{ value: 'albums', label: 'Albums' }, { value: 'places', label: 'Places' }]} /></div>
       <button type="button" aria-label="Settings" onClick={onSettings} className="reference-bell shrink-0 border border-border"><Settings size={21} aria-hidden /></button>
       {friends ?? <OwnFriends />}
     </header>

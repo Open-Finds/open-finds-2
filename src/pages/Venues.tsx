@@ -3,7 +3,8 @@ import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { type ReactNode, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
-import { Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
+import { EmptySide, PlacesToCome } from '../components/EmptySide';
+import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
@@ -64,9 +65,10 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onFind, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
   /** The top of You, which it is a side of. */
   head?: ReactNode;
+  /** To Quick Find, while nothing is saved. */ onFind?: () => void;
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
@@ -515,6 +517,8 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   };
 
   const total = venues.length;
+  /** Nothing to search, filter or sort yet, so none of that is there. */
+  const nothingSaved = !loading && !loadFailed && !total && !collections.length && !hasFilters;
   // The page line stays most recently added to first (founder, 14 Dec); the window has its own sort.
   const pageCollections = useMemo(() => linedUp(rankCollections(collections, lastAdded), openCollectionId), [collections, lastAdded, openCollectionId]);
   const windowCollections = useMemo(() => sortCollections(collections, collectionSort, lastAdded, collectionCounts, positions),
@@ -775,7 +779,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         )}
 
         {/* Search, with sort, view, type, dietary and choosing several behind one button (founder, 26 Dec 2026) */}
-        <div className="mt-3 flex gap-2">
+        {!nothingSaved && <><div className="mt-3 flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
             <input
@@ -800,7 +804,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
           active={openCollectionId}
           onSelect={setOpenCollectionId}
           onShowAll={() => setAllCollectionsOpen(true)}
-        />
+        /></>}
 
         {openCollection && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -865,6 +869,11 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
             <QuokkaLoading />
           ) : loadFailed && venues.length === 0 ? (
             <LoadError onRetry={loadAll} />
+          ) : nothingSaved ? (
+            <EmptySide picture={<PlacesToCome />} title="Nothing saved yet" text="Seen somewhere good on TikTok or Instagram? Share it to The Unsaved and it lands here.">
+              <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-primary h-12"><Plus size={18} aria-hidden />Save a place</button>
+              {onFind && <button type="button" onClick={onFind} className="btn-ai-soft"><Compass size={18} aria-hidden />Look in Quick Find</button>}
+            </EmptySide>
           ) : filtered.length === 0 ? (
             <div className="rounded-md border border-border bg-background py-12 text-center">
               {hasFilters ? (
@@ -876,13 +885,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
                 </>
               ) : openCollection ? (
                 <p className="text-sm text-muted-foreground">No venues in this collection yet. Add one from a venue's page.</p>
-              ) : (
-                <>
-                  <h2 className="text-heading">Places you save live here</h2>
-                  <p className="mt-1 text-small text-muted-foreground">Save one from a video, a link or Quick Find.</p>
-                  <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-primary mt-4"><Plus size={18} aria-hidden />Save a place</button>
-                </>
-              )}
+              ) : null}
             </div>
           ) : (
             <>

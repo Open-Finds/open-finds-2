@@ -46,7 +46,7 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
   const ink = plain ? 'text-foreground' : 'album-line';
   return <div className={cn('relative min-w-0', className)}>
     <button type="button" aria-label={label} onClick={onClick} className="album-hero absolute inset-0 size-full select-none overflow-hidden rounded-lg bg-ai-soft text-left">
-      <span aria-hidden className={`absolute grid text-ai ${big ? `left-5 ${tag ? 'top-12' : 'top-5'}` : 'inset-x-0 bottom-20 top-9 place-items-center'}`}>{icon}</span>
+      <span aria-hidden className={`absolute grid text-ai ${big ? `left-5 ${tag ? 'top-[3.75rem]' : 'top-5'}` : 'inset-x-0 bottom-20 top-9 place-items-center'}`}>{icon}</span>
       {children}
       {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', !big && 'home-fade-small', stacked && 'home-fade-deep')} />}
       {tag && <span className="venue-label album-tag look-heading home-tag"><span className="line-clamp-2">{tag}</span></span>}

@@ -24,7 +24,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Plans', 'A widget you can add: your next seven days, with a dot for each plan.'],
   ] },
   { title: 'Discover', page: 'discover', lines: [
-    ['Quick Find and Friends', 'The two sides of Discover; tap the words at the top to change.'],
+    ['Quick Find and Friends', 'The two sides of Discover; tap the words at the top, or swipe the space around the card.'],
     ['Orange dot on Friends', 'A friend did something since you last looked.'],
     ['Been somewhere good?', 'Share a visit, photos, a ranking or an open event with your friends.'],
     ['Friends', 'Their new albums, rankings, comments and visits, newest first.'],
@@ -58,14 +58,15 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Decide later', 'Create the plan now and pick the date later.'],
   ] },
   { title: 'Plans', page: 'events', lines: [
-    ['Month name', 'Tap it to switch between one week and the whole month.'],
-    ['A day', "Tap it to bring that day's events to the top, or start one."],
+    ['Month at the top', 'Tap it to switch between one week and the whole month, and the arrows to move.'],
+    ['A day', "Tap it to see that day's events in the big photo, or start one."],
+    ['Next up', 'Swipe the big photo for your next five plans.'],
     ['Colours', 'Orange you host, purple you are invited to, blue is a trip.'],
     ['Three dots on an event', 'Share it, add it to another calendar, change its colour or cancel it.'],
     ['Add all to my calendar', 'One file with every upcoming event.'],
-    ['New', 'Start a plan.'],
   ] },
   { title: 'You: Albums', page: 'friends', lines: [
+    ['Albums and Places', 'The two sides of You; tap the words at the top, or swipe across the page.'],
     ['Person with a plus', 'Add friends and answer requests.'],
     ['Gear', 'Settings, and where you change your photo.'],
     ['Your albums', 'Just yours and with friends in one list, newest first.'],

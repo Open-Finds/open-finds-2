@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Images, Plus } from 'lucide-react';
-import { AlbumCard, AlbumHero, ReadyAlbum, RecapLink } from '../components/AlbumCards';
+import { Plus } from 'lucide-react';
+import { AlbumCard, AlbumHero, AlbumTag, ReadyAlbum, RecapLink } from '../components/AlbumCards';
+import { EmptySide, PhotosToCome } from '../components/EmptySide';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { FriendsButton } from '../components/FriendsButton';
 import { MyPhotos } from '../components/MyPhotos';
@@ -67,12 +68,8 @@ export function AlbumsPage({ you, memory = null, opens, friendsFirst = false, st
     return <>
       {newest && <AlbumHero {...card(newest)} />}
       {waiting.map((plan) => <ReadyAlbum key={plan.plan_id} plan={plan} yesterday={yesterday} onAdd={() => { setStatus(''); setMaking(plan); }} onSkip={() => setSkipped(skipPlan(plan.plan_id))} />)}
-      {!newest && <div className="reference-panel mt-5 p-6 text-center">
-        <Images size={34} className="mx-auto mb-3 text-muted-foreground" aria-hidden />
-        <h2 className="text-heading">Keep the good days</h2>
-        <p className="mt-1 text-small text-muted-foreground">Make an album for yourself, or add friends so everyone can put photos in.</p>
-        <button type="button" className="btn-primary mt-4" onClick={() => setMaking('new')}><Plus size={18} aria-hidden />Start an album</button>
-      </div>}
+      {!newest && <EmptySide picture={<><PhotosToCome /><AlbumTag name="Your first album" /></>} title="Keep the good days" text="Photos, places and rankings from a day out, all in one album. Just for you, or with friends.">
+        <button type="button" className="btn-primary h-12" onClick={() => setMaking('new')}><Plus size={18} aria-hidden />Start an album</button></EmptySide>}
       {rest.length > 0 && <ul aria-label="More albums" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{rest.map((item) => <li key={item.item_id} className="min-w-0"><AlbumCard {...card(item)} /></li>)}</ul>}
       {newest && <button type="button" className="btn-ai-soft mt-4 w-full" onClick={() => { setStatus(''); setMaking('new'); }}><Plus size={18} aria-hidden />New album</button>}
       <MyPhotos userId={userId!} refresh={made} onChanged={() => setMade((n) => n + 1)} onAlbum={setOpenId} />

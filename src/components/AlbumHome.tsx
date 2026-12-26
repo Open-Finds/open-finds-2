@@ -8,6 +8,7 @@ import { coverShops, inTier, nth, TIER_LOOK, TIERS, type Ranker, type Tier } fro
 import type { RankView } from './RankBoard';
 import { Bubble } from './Bubble';
 import { Face, Faces } from './Face';
+import { PhotosToCome } from './EmptySide';
 import { Media } from './Media';
 import { ShopPicture } from './ShopPicture';
 import { VenueLabel } from './VenuePhotoCard';
@@ -74,15 +75,15 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
   const all = shots.length > 0 && <button type="button" className="relative grid min-w-0 auto-cols-fr grid-flow-col gap-1 overflow-hidden rounded-lg bg-muted" aria-label={`All photos, ${shots.length}`} onClick={onPhotos}>
           {behind.map((p) => { const url = link(p.photo); return <span key={p.id} className="relative overflow-hidden">{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}</span>; })}
           <span className="photo-chip absolute inset-y-0 right-0 grid w-1/2 place-items-center text-center text-small font-bold leading-tight">All {shots.length}<br />{shots.length === 1 ? 'photo' : 'photos'}</span></button>;
-  const Who = shared ? Users : Lock, n = places?.length ?? 0;
+  const Who = shared ? Users : Lock, n = places?.length ?? 0, bare = !hero && !cover;
   return <>
     <div className="album-hero relative flex min-h-36 flex-[2.55_1_0] overflow-hidden rounded-b-[1.5rem] bg-ai-soft">
       {hero ? tile(hero, 'rounded-none') : cover && <img src={cover} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" />}
-      <span aria-hidden className="photo-fades pointer-events-none absolute inset-0" />
+      {bare ? <PhotosToCome line /> : <span aria-hidden className="photo-fades pointer-events-none absolute inset-0" />}
       <div className="absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex gap-2">{back}
         {onOptions && <button type="button" className="photo-chip photo-round" aria-label="Album options" onClick={onOptions}><MoreHorizontal size={22} aria-hidden /></button>}</div>
       {title}
-      <button type="button" className="album-line absolute inset-x-0 bottom-0 flex min-h-12 items-center gap-1.5 px-4 pb-1 text-left text-small font-semibold" aria-label={`About this album. ${shared === undefined ? '' : shared ? 'Shared, ' : 'Private, '}${dates}`} onClick={onAbout}>
+      <button type="button" className={`${bare ? '' : 'album-line'} absolute inset-x-0 bottom-0 flex min-h-12 items-center gap-1.5 px-4 pb-1 text-left text-small font-semibold`} aria-label={`About this album. ${shared === undefined ? '' : shared ? 'Shared, ' : 'Private, '}${dates}`} onClick={onAbout}>
         {shared !== undefined && <><Who size={16} aria-hidden /><span>{shared ? 'Shared' : 'Private'} ·</span></>}<span className="min-w-0 flex-1 truncate">{dates}</span>{people.length > 1 && <Faces people={people} className="size-7 text-xs" />}<ChevronRight size={18} className="shrink-0" aria-hidden /></button>
     </div>
     <div className="flex flex-[3_1_0] flex-col gap-2 px-2.5 pt-2">
