@@ -258,6 +258,7 @@ it('the week names its plans, and the saved place is not the photo the next plan
   api.fetchAllPlans.mockResolvedValue([{ ...dinner, date: today, cover_url: cover }]);
   api.fetchStops.mockResolvedValue([]);
   api.fetchSavedVenues.mockResolvedValue([{ ...venue, visited: false, photo_url: cover }, { ...venue, id: 'v2', name: 'Cafe Sopra', visited: false, photo_url: 'https://example.com/b.jpg' }]);
+  arranged('places:tall', 'next:wide', 'week:small');
   const actions = props();
   render(<HomeDashboard {...actions} />);
   await userEvent.click(await screen.findByRole('button', { name: /^Plans, 1 coming up\. This week: .*Dinner$/ }));
@@ -287,9 +288,9 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
-  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, tall', 'Quick Find, small', 'Albums, small', 'Plans, small', 'Visited, small'];
+  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, tall', 'Quick Find, tall', 'Albums, small', 'Visited, small', 'Rankings, wide'];
   expect(onHome()).toEqual(original);
-  // Nothing to go back to yet, and Rankings isn't asked for before someone wants it.
+  // Nothing to go back to yet.
   expect(screen.queryByRole('button', { name: 'Original' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Take Friends off Home' }));
   expect(onHome()).not.toContain('Friends, wide');
@@ -308,6 +309,7 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
 });
 
 it('adds Rankings in the size they choose, with the best three of the newest ranked album', async () => {
+  arranged('next:wide', 'places:tall');
   api.fetchSavedVenues.mockResolvedValue([venue]);
   api.fetchMyMemories.mockResolvedValue([{ ...album, item_id: 'ranked', title: 'Best dinners' }]);
   const spot = (name: string) => ({ name, tier: 'S', photo: null, photo_url: null });
@@ -348,9 +350,19 @@ it('a bigger Quick Find skips and saves on Home, with Undo', async () => {
 it('holding a tile opens Edit Home, like its own button', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} />);
-  const tile = await screen.findByRole('button', { name: /^Plans/ });
+  const tile = await screen.findByRole('button', { name: /^Albums/ });
   fireEvent.contextMenu(tile);
   expect(await screen.findByRole('list', { name: 'On your Home' })).toBeInTheDocument();
+});
+
+it('our own Home has symbols, not worded buttons, and no week (founder, 26 Dec)', async () => {
+  api.fetchSavedVenues.mockResolvedValue([{ ...venue, visited: false, lat: -33.9, lon: 151 }]);
+  api.fetchAllPlans.mockResolvedValue([dinner]);
+  api.fetchSuggestedVenues.mockResolvedValue([{ ...venue, id: 's1', name: 'Tenjo', address: '5 Other St, Redfern NSW 2016', photo_url: 'https://example.com/p.jpg' }]);
+  render(<HomeDashboard {...props()} />);
+  for (const name of ['Save Tenjo', 'Skip Tenjo', 'Plan it at Supper Club', 'Add friend']) expect(await screen.findByRole('button', { name })).toHaveTextContent('');
+  expect(screen.getByRole('button', { name: 'More in Quick Find' })).toHaveTextContent('Quick Find');
+  expect(screen.queryByRole('button', { name: /^Plans,/ })).toBeNull();
 });
 
 it('an empty Home says so, and offers a widget', async () => {

@@ -12,7 +12,7 @@
 .home-fade-deep { background:linear-gradient(hsl(20 30% 6% / .3), hsl(20 30% 6% / .2) 25%, hsl(20 30% 6% / .74) 55%, hsl(20 30% 6% / .86)); }
 .home-tag { font-size:clamp(17px, 5vw, 21px); line-height:1.25; max-width:90%; }
 .home-row { position:relative; display:flex; align-items:center; gap:10px; min-height:60px; padding-block:8px; padding-left:12px; }
-.home-row:not(.pr-36) { padding-right:8px; }
+.home-row:not(.pr-16) { padding-right:8px; }
 /* The week beside Visited: seven days need more room than one number. */
 .home-grid { --home-week-extra:calc(100% - clamp(120px, 35vw, 180px)); }
 .home-grid > [data-share='more-left'] { margin-right:calc(-1 * var(--home-week-extra)); }
@@ -20,10 +20,10 @@
 .home-grid > [data-share='less-left'] { margin-right:var(--home-week-extra); }
 .home-grid > [data-share='less-right'] { margin-left:var(--home-week-extra); }
 /* Edit Home: the tiles are only to look at, so their own buttons go. */
-:is(.home-editing > * > *, .home-ghost) [inert] :is(.btn-primary, .btn-outline, .btn-ai-soft, .photo-round, .swipe-dots), .home-preview [inert] :is(.photo-round, .swipe-dots) { visibility:hidden; }
+:is(.home-editing > * > *, .home-ghost) [inert] :is(.btn-primary, .btn-outline, .btn-ai-soft, .photo-round, .page-round, .swipe-dots), .home-preview [inert] :is(.photo-round, .swipe-dots) { visibility:hidden; }
 /* The X has the corner. */
 :is(ul.home-editing, .home-ghost) [data-title] { padding-left:20px; }
-:is(ul.home-editing, .home-ghost) .home-row[data-title] { padding-left:30px; }
+:is(ul.home-editing, .home-ghost) :is(.home-row, button.album-line)[data-title] { padding-left:30px; }
 ul.home-editing [inert] { isolation:isolate; }
 :is(ul.home-editing, .home-ghost) .reference-quokka { visibility:hidden; }
 .home-off { position:absolute; left:-12px; top:-12px; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; }

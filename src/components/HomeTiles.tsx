@@ -35,13 +35,13 @@ type Person = { id: string; name: string; me?: boolean };
 /**
  * A photo that opens one thing, with its words straight on it. Only the big one's event has the purple label, which says when
  * (founder, 26 Dec 2026: a label on every tile was too much). A small one has its page's name at the top, like Plans and Visited.
- * `action` stands on it, bottom right.
+ * `action` is a round symbol in its top right corner, like Discover's bookmark, so the words have the whole width.
  */
 export function PhotoTile({ title, sticker, tag, name, label, lines, people = [], big, plain, lifted, stacked, icon, action, className, children, onClick }: {
   /** The page a small tile stands for. */ title?: string; /** Instead of it: something worth a label, such as how many friends saved a place. */ sticker?: string; /** On the purple label. */ tag?: string; name: string;
   /** What a screen reader says. */ label: string; /** Under the name. */ lines: string[];
   people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
-  action?: ReactNode; /** `action` is a row of buttons under the words, not one beside them. */ stacked?: boolean; className?: string; children?: ReactNode; onClick: () => void;
+  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; className?: string; children?: ReactNode; onClick: () => void;
 }) {
   const ink = plain ? 'text-foreground' : 'album-line';
   return <div className={cn('relative min-w-0', className)}>
@@ -51,10 +51,10 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
       {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', !big && 'home-fade-small', stacked && 'home-fade-deep')} />}
       {tag && <span className="venue-label album-tag look-heading home-tag"><span className="line-clamp-2">{tag}</span></span>}
       {sticker && <span className="absolute left-2 right-14 top-2"><span className="venue-label venue-label-small font-bold"><span className="line-clamp-2 text-balance">{sticker}</span></span></span>}
-      {title && <span data-title className={cn(ink, 'absolute inset-x-2.5 top-2 truncate text-label')}>{title}</span>}
-      <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && (big ? 'bottom-[4.25rem]' : 'bottom-[3.375rem]'), lifted && (big ? 'bottom-6' : 'bottom-7'))}>
-        <span className="min-w-0 flex-1"><span className={cn('text-label [overflow-wrap:anywhere]', action && !stacked && !big && !lifted ? 'line-clamp-1' : 'line-clamp-2')}>{name}</span>
-          {lines.filter(Boolean).map((line) => <span key={line} className={cn('block text-small', action && !stacked && 'flex h-9 items-center pr-[4.25rem]')}><span className="block truncate">{line}</span></span>)}</span>
+      {title && <span data-title className={cn(ink, 'absolute left-2.5 right-12 top-2 truncate text-label')}>{title}</span>}
+      <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (big ? 'bottom-6' : 'bottom-7'))}>
+        <span className="min-w-0 flex-1"><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{name}</span>
+          {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</span>
         {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
     </button>
     {action}
@@ -95,11 +95,11 @@ export function FriendsRow({ userId, tick, small }: { userId?: string; tick: num
   </FriendsButton>;
   return <FriendsButton list={list} open={open} onOpen={setOpen}>
     <div className="relative">
-      <button type="button" aria-label={['Friends', line].filter(Boolean).join(', ')} onClick={() => setOpen(true)} data-title className="home-row w-full rounded-lg border border-border bg-card pr-36 text-left">
+      <button type="button" aria-label={['Friends', line].filter(Boolean).join(', ')} onClick={() => setOpen(true)} data-title className="home-row w-full rounded-lg border border-border bg-card pr-16 text-left">
         {mates.length > 0 && <Faces people={mates.map((f) => ({ id: f.user_id, name: f.display_name }))} />}
         <span className="min-w-0 flex-1"><span className="block text-label">Friends</span>{line && <span className={`block truncate text-small ${asking ? 'text-primary-text' : 'text-muted-foreground'}`}>{line}</span>}</span>
       </button>
-      <button type="button" onClick={() => setOpen(true)} className="btn-outline btn-sm absolute right-3 top-1/2 -translate-y-1/2"><UserPlus size={17} aria-hidden />Add friend</button>
+      <button type="button" onClick={() => setOpen(true)} aria-label="Add friend" className="page-round absolute right-2.5 top-1/2 -translate-y-1/2"><UserPlus size={20} aria-hidden /></button>
     </div>
   </FriendsButton>;
 }
@@ -144,7 +144,7 @@ export function RankingTile({ ranking, title, size, onOpen, onStart }: { ranking
   return <button type="button" aria-label={said} onClick={open} className="flex size-full min-w-0 flex-col gap-2 rounded-lg bg-ai-soft p-2.5 text-left text-foreground">
     <span data-title className={wide ? 'flex w-full items-baseline justify-between gap-3' : 'block w-full'}><span className="block text-label">Rankings</span><span className="block min-w-0 truncate text-small text-muted-foreground">{title}</span></span>
     <span className={wide ? 'grid min-h-0 w-full flex-1 grid-cols-3 gap-2' : 'grid min-h-0 w-full flex-1 grid-rows-3 gap-1.5'}>{best.map((b, i) => wide
-      ? <span key={i} className="flex min-h-0 min-w-0 flex-col gap-1"><span className="relative min-h-0 flex-1 overflow-hidden rounded-sm">{picture(i, 'absolute inset-0 size-full')}<span className="absolute left-1.5 top-1.5">{badge(i)}</span></span><span className="truncate text-small font-semibold">{b.name}</span></span>
+      ? <span key={i} className="flex min-h-0 min-w-0 flex-col gap-1"><span className="relative min-h-0 flex-1 overflow-hidden rounded-sm">{picture(i, 'absolute inset-0 size-full')}<span className="absolute left-1.5 top-1.5">{badge(i)}</span></span><span className="line-clamp-2 min-h-10 text-small font-semibold [overflow-wrap:anywhere]">{b.name}</span></span>
       : <span key={i} className="flex min-h-0 min-w-0 items-center gap-2"><span className="relative h-full w-14 shrink-0 overflow-hidden rounded-sm">{picture(i, 'absolute inset-0 size-full')}<span className="absolute left-1 top-1">{badge(i)}</span></span><span className="line-clamp-2 min-w-0 text-small font-semibold [overflow-wrap:anywhere]">{b.name}</span></span>)}</span>
   </button>;
 }

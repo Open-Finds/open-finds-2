@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, Images, LayoutGrid, Plus, Shuffle, Zap } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, ChevronRight, Images, LayoutGrid, Plus, Shuffle, Zap } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { HomeEdit } from '../components/HomeEdit';
 import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
@@ -35,6 +35,8 @@ import { useHold } from '../lib/useHold';
 
 /** What a plan's card needs from its stops and answers. */
 type Extra = { time: string; going: Rsvp[] | null; photo?: string | null };
+/** One round symbol in a tile's top right corner, where Discover has its bookmark. It looks 40px and is 44 to tap. */
+const CORNER = "photo-round photo-chip absolute right-1.5 top-1.5";
 /** Cards to swipe in one tile: more than five and people stop looking. */
 const SWIPES = 5;
 
@@ -168,7 +170,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
       title={big ? undefined : 'Saved places'} lines={big ? ['Nothing planned yet. This one?'] : [savedWhen(shown, today) || suburbOf(shown.address) || 'Saved']} icon={!small && <Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
       action={big ? <div className="absolute inset-x-3 bottom-3 flex gap-2"><button type="button" className="btn-primary min-w-0 flex-1" aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it<ArrowRight size={18} aria-hidden /></button>
         {pool.length > 1 && <button type="button" className="btn-ai-soft" onClick={() => setAnother(another + 1)}><Shuffle size={18} aria-hidden />Another</button>}</div>
-        : <button type="button" className={`btn-outline btn-sm absolute right-2 ${lifted ? 'bottom-7' : 'bottom-2'}`} aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it</button>}>
+        : <button type="button" className={CORNER} aria-label={`Plan it at ${shown.name}`} onClick={plan}><CalendarPlus size={19} aria-hidden /></button>}>
       <VenueThumb key={shown.id} venueId={shown.id} type={shown.type} photoUrl={shown.photo_url} checked={!!shown.photo_checked_at} canFetch={onShow && shown.user_id === userId} className="absolute inset-0 size-full rounded-none" />
     </PhotoTile>;
   };
@@ -224,8 +226,8 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
       <Cover url={photo} />
     </PhotoTile>;
   };
-  // A wide next plan without one: the words decide how high it is, unless a place to try takes the spot.
-  const loose: WidgetId[] = next || place ? [] : ['next'], { placed, rows } = placeTiles(tiles, loose);
+  // Rankings with none yet is one line, not a big empty space. A wide next plan without one: the words decide how high it is, unless a place to try takes the spot.
+  const loose: WidgetId[] = [...(next || place ? [] : ['next' as const]), ...(ranking ? [] : ['ranks' as const])], { placed, rows } = placeTiles(tiles, loose);
   const widget = ({ id, size }: Tile) => {
     const wide = size === 'wide', small = size === 'small';
     if (id === 'friends') return <FriendsRow userId={userId} tick={retry} small={small} />;
@@ -247,10 +249,10 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     }
     if (id === 'find') {
       if (!find) return <SoftTile tone="info" icon={<Zap size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Quick Find" line={passed.length ? 'That is all here. Find more' : 'Find somewhere new'} onClick={onFind} />;
-      const more = <button type="button" className={`btn-outline btn-sm absolute right-2 ${small ? 'bottom-2' : 'top-2'}`} aria-label="More in Quick Find" onClick={onFind}>More</button>;
-      return <PhotoTile title="Quick Find" className="size-full" stacked={!small} name={find.name} label={`Quick Find, somewhere new. Open ${find.name}`} lines={[away ? `${away} away` : suburbOf(find.address) || 'Somewhere new']} icon={null} onClick={() => setDetail(find)}
-        action={small ? more : <>{more}<div className="absolute inset-x-2 bottom-2 flex gap-2"><button type="button" className="btn-ai-soft btn-sm min-w-0 flex-1" aria-label={`Skip ${find.name}`} onClick={() => pass(find)}>Skip</button>
-          <button type="button" className="btn-primary btn-sm min-w-0 flex-1" aria-label={`Save ${find.name}`} onClick={() => void keep(find)}>Save</button></div></>}><Cover url={find.photo_url} /></PhotoTile>;
+      return <PhotoTile className="size-full" lifted={size === 'tall' && places.length > 1} name={find.name} label={`Quick Find, somewhere new. Open ${find.name}`} lines={[away ? `${away} away` : suburbOf(find.address) || 'Somewhere new']} icon={null} onClick={() => setDetail(find)}
+        action={<><button type="button" data-title className="album-line absolute left-0 top-0 flex h-11 items-center gap-0.5 pl-2.5 pr-2 pb-2 text-label" aria-label="More in Quick Find" onClick={onFind}>Quick Find<ChevronRight size={17} strokeWidth={2.4} aria-hidden /></button>
+          <button type="button" className={CORNER} aria-label={`Save ${find.name}`} onClick={() => void keep(find)}><Bookmark size={19} aria-hidden /></button>
+          {!small && <button type="button" className="photo-round photo-chip absolute right-2 top-1/2 -mt-6" aria-label={`Skip ${find.name}`} onClick={() => pass(find)}><ChevronRight size={20} strokeWidth={2.4} aria-hidden /></button>}</>}><Cover url={find.photo_url} /></PhotoTile>;
     }
     if (next) {
       const cards = small ? shownPlans.slice(0, 1) : shownPlans, all = !small && soon.length > 1;

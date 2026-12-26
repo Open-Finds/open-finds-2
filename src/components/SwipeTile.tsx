@@ -33,7 +33,7 @@ export function SwipeTile({ label, next, className, children }: {
     <div ref={strip} onScroll={onScroll} className="flex size-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {children.map((card, i) => <div key={i} className="grid h-full w-full shrink-0 snap-center snap-always" {...(i === at ? {} : { inert: '', 'aria-hidden': true })}>{card(at)}</div>)}
     </div>
-    <button type="button" aria-label={last ? 'Back to the first' : next} onClick={() => go(last ? 0 : at + 1)} className="photo-round photo-chip absolute right-2 top-1/2 -mt-3"><Arrow size={20} strokeWidth={2.4} aria-hidden /></button>
+    <button type="button" aria-label={last ? 'Back to the first' : next} onClick={() => go(last ? 0 : at + 1)} className="photo-round photo-chip absolute right-2 top-1/2 -mt-6"><Arrow size={20} strokeWidth={2.4} aria-hidden /></button>
     <span className="sr-only" aria-live="polite">{at + 1} of {count}</span>
     <span aria-hidden className="swipe-dots">{children.map((_, i) => <i key={i} data-on={i === at || undefined} />)}</span>
   </div>;
