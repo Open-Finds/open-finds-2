@@ -37,8 +37,8 @@ type Person = { id: string; name: string; me?: boolean };
  * (founder, 26 Dec 2026: a label on every tile was too much). A small one has its page's name at the top, like Plans and Visited.
  * `action` stands on it, bottom right.
  */
-export function PhotoTile({ title, tag, name, label, lines, people = [], big, plain, lifted, stacked, icon, action, className, children, onClick }: {
-  /** The page a small tile stands for. */ title?: string; /** On the purple label. */ tag?: string; name: string;
+export function PhotoTile({ title, sticker, tag, name, label, lines, people = [], big, plain, lifted, stacked, icon, action, className, children, onClick }: {
+  /** The page a small tile stands for. */ title?: string; /** Instead of it: something worth a label, such as how many friends saved a place. */ sticker?: string; /** On the purple label. */ tag?: string; name: string;
   /** What a screen reader says. */ label: string; /** Under the name. */ lines: string[];
   people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
   action?: ReactNode; /** `action` is a row of buttons under the words, not one beside them. */ stacked?: boolean; className?: string; children?: ReactNode; onClick: () => void;
@@ -50,9 +50,10 @@ export function PhotoTile({ title, tag, name, label, lines, people = [], big, pl
       {children}
       {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', !big && 'home-fade-small', stacked && 'home-fade-deep')} />}
       {tag && <span className="venue-label album-tag look-heading home-tag"><span className="line-clamp-2">{tag}</span></span>}
+      {sticker && <span className="absolute left-2 right-14 top-2"><span className="venue-label venue-label-small font-bold"><span className="line-clamp-2 text-balance">{sticker}</span></span></span>}
       {title && <span data-title className={cn(ink, 'absolute inset-x-2.5 top-2 truncate text-label')}>{title}</span>}
       <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && (big ? 'bottom-[4.25rem]' : 'bottom-[3.375rem]'), lifted && (big ? 'bottom-6' : 'bottom-7'))}>
-        <span className="min-w-0 flex-1"><span className={cn('text-label [overflow-wrap:anywhere]', big || lifted ? 'line-clamp-2' : 'line-clamp-1')}>{name}</span>
+        <span className="min-w-0 flex-1"><span className={cn('text-label [overflow-wrap:anywhere]', action && !stacked && !big && !lifted ? 'line-clamp-1' : 'line-clamp-2')}>{name}</span>
           {lines.filter(Boolean).map((line) => <span key={line} className={cn('block text-small', action && !stacked && 'flex h-9 items-center pr-[4.25rem]')}><span className="block truncate">{line}</span></span>)}</span>
         {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
     </button>

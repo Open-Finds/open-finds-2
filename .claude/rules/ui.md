@@ -53,7 +53,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Confirm something permanent | `ConfirmDialog` |
 | A few cards to swipe in one tile | `SwipeTile`: five at most, with dots and an arrow, never moving by itself |
 | Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
-| Name on a photo | `VenueLabel` / `.venue-label` |
+| Name on a photo | `VenueLabel` / `.venue-label`: straight, two lines before it is cut. A label says something worth knowing ("2 friends saved this", "Next up"), never decoration. Only an album's own name leans |
 | Loading | `PageSkeleton`, or the searching quokka |
 | Failed to load | `LoadError`, with a way to try again |
 
@@ -77,6 +77,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
 - Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
 - Eight themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- The brush font is never on anything people use or scan: no buttons, menu words, dates or details.
 - Body text is Bricolage Grotesque. Keep the existing logo artwork.
 
 ## Bringing it to life

@@ -39,7 +39,7 @@ function Arc({ view, onChange, onAdd, addOpen }: Props) {
   const half = useHalfWidth(), reach = Math.min(half, 240), active = TABS.findIndex((tab) => tab.id === homeOf(view));
   const spots = [-0.81, -0.43, 0.43, 0.81].map((part): CSSProperties => {
     const x = part * reach;
-    return { left: half + x, top: TOP + 20 + SAG * (x / half) ** 2, transform: `rotate(${Math.atan((2 * SAG * x) / half ** 2)}rad)` };
+    return { left: half + x, top: TOP + 20 + SAG * (x / half) ** 2, }; // On the curve, but upright: tilted words are slower to read (founder, 26 Dec 2026).
   });
   // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
   return <nav className="arc-nav" aria-label="Primary" onMouseDown={(event) => event.preventDefault()}>

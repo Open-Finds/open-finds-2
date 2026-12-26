@@ -1493,6 +1493,12 @@ export async function fetchFriendEvent(itemId: string): Promise<FriendEvent | nu
   if (error) throw error;
   return data as FriendEvent | null;
 }
+/** A picture for each open event, by Discover entry. Friends get its first place's photo: the event's own address holds its id. */
+export async function fetchFriendEventPhotos(itemIds: string[]): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('friend_event_photos', { p_items: itemIds });
+  if (error) throw error;
+  return Object.fromEntries(((data ?? []) as { item_id: string; photo_url: string }[]).map((r) => [r.item_id, r.photo_url]));
+}
 export async function askToJoin(itemId: string): Promise<void> {
   const { error } = await supabase.rpc('ask_to_join', { p_item: itemId });
   if (error) throw error;

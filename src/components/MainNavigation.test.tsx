@@ -36,6 +36,11 @@ it('Add says whether its window is open', async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
+it('keeps the menu words upright (founder, 26 Dec 2026)', () => {
+  const { phone } = setup();
+  for (const button of phone.getAllByRole('button')) expect(button.style.transform).toBe('');
+});
+
 it.each([['home', 'Home', 'page'], ['venues', 'Discover', 'page'], ['planner', 'Plans', 'true'], ['discover', 'Plans', 'true'], ['settings', 'Home', 'true']] as const)('on %s, %s is marked', (view, name, current) => {
   const { phone } = setup(view);
   expect(phone.getByRole('button', { name })).toHaveAttribute('aria-current', current);

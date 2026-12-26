@@ -133,7 +133,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank
             {tagged.length > TAGS && <li className="photo-chip inline-flex h-9 items-center rounded-full px-3 text-small font-semibold">+{tagged.length - TAGS + 1}</li>}</ul>}
           {canTag && <button type="button" aria-label="Tag mates" className="photo-chip pointer-events-auto relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-small font-semibold before:absolute before:-inset-1" onClick={() => onPanel('tag')}><UserPlus size={16} aria-hidden />{tagged.length ? 'Tag' : 'Tag mates'}</button>}
         </div>}
-        {name ? <button type="button" aria-label={place ? `${name}, about this shop` : name} disabled={!place} className="pointer-events-auto mt-2.5 block min-h-11 max-w-full text-left" onClick={() => onPanel('shop')}><VenueLabel name={name} lines={2} className="venue-label-large" /></button>
+        {name ? <button type="button" aria-label={place ? `${name}, about this shop` : name} disabled={!place} className="pointer-events-auto mt-2.5 block min-h-11 max-w-full text-left" onClick={() => onPanel('shop')}><VenueLabel name={name} className="venue-label-large" /></button>
           : canName && <button type="button" className={chip} onClick={change}><MapPin size={17} aria-hidden />Add the shop</button>}
         {shot ? <DialogDescription className="mt-1 text-small text-inherit">{[by, when].filter(Boolean).join(' · ')}</DialogDescription>
           : <DialogDescription className="mt-1 text-small text-inherit">No photo in this album is from here yet. Tag one to comment on it.</DialogDescription>}
@@ -166,7 +166,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank
         {mates!.error && <p role="alert" className="mt-2 text-small text-destructive-text">{mates!.error}</p>}
         <p className="mt-2 text-small text-muted-foreground">Only people in this album. Anyone can take their own tag off.</p></SlideUp>}
       {panel === 'shop' && place && <SlideUp label={place.name} onClose={() => onPanel(null)}>
-        <div className="mb-2"><VenueLabel name={place.name} lines={2} className="venue-label-large" /><p className="mt-1.5 text-small text-muted-foreground">{suburbOf(place.address) || place.address}</p></div>
+        <div className="mb-2"><VenueLabel name={place.name} className="venue-label-large" /><p className="mt-1.5 text-small text-muted-foreground">{suburbOf(place.address) || place.address}</p></div>
         <SlideAction icon={Info} onClick={about(place)}>Open its page</SlideAction>
         {place.is_mine ? <p className="flex min-h-12 items-center gap-3 border-t border-border font-semibold text-success"><Check size={19} aria-hidden />In your venues</p> : <SlideAction icon={Bookmark} onClick={from(() => onSave(place))}>Save to my venues</SlideAction>}
         {change && <SlideAction icon={Pencil} onClick={change}>Wrong shop? Change it</SlideAction>}
