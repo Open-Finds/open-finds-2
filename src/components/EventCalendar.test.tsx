@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventCalendar } from './EventCalendar';
+vi.mock('../lib/postPhotos', () => ({ postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
 
 const mark = (id: string, dates: string[], token = '--primary') => ({ id, dates, token });
 
@@ -83,4 +84,13 @@ it("a second multi-day event's line stays on its row when the first one ends (re
     return spans.findIndex((span) => span.getAttribute('style')?.includes('--ai'));
   };
   expect([rowOfB('15'), rowOfB('16')]).toEqual([1, 1]);
+});
+
+it('a day that has been shows its photo in place of its dot (founder, 26 Dec)', async () => {
+  render(<EventCalendar marks={[mark('a', ['2026-12-05']), mark('b', ['2026-12-06']), mark('c', ['2026-12-06'])]} pictures={new Map([['2026-12-05', { photo: 'me/1.jpg' }], ['2026-12-06', { url: 'https://y.example/2.jpg' }]])} selected={null} onSelect={vi.fn()} />);
+  const day = screen.getByRole('button', { name: /^5\/12\/2026|^05\/12\/2026/ });
+  await vi.waitFor(() => expect(day.querySelector('img')).toHaveAttribute('src', 'https://x.example/me/1.jpg'));
+  expect(day.querySelector('.event-dot')).toBeNull();
+  // Two on one day: the dots still say so.
+  expect(screen.getByRole('button', { name: /^0?6\/12\/2026/ }).querySelectorAll('.event-dot')).toHaveLength(2);
 });

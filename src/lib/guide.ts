@@ -2,7 +2,7 @@
  * "How the app works", at the top of Settings: every function, one short sentence each. All the words are here so they
  * are easy to find and change. The pop-up tips that used to point at buttons are gone (founder, 22 Dec 2026).
  */
-export type GuidePage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
+export type GuidePage = 'home' | 'discover' | 'saved' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
 
 /** `page`: where its Open button goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
@@ -15,7 +15,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Can you make it?', 'Invitations you have not answered yet, always at the top.'],
     ['Big photo', 'Your next five plans, one swipe each, then all of them.'],
     ['Friends', 'See your friends, answer requests and add someone.'],
-    ['Places', 'The last five places you saved, ready to plan.'],
+    ['Saved places', 'The last five places you saved, ready to plan.'],
     ['Quick Find', 'Somewhere new that other people saved; More shows you others.'],
     ['Albums', 'Your newest album with mates.'],
     ['Plans', 'Your next seven days, with a dot for each plan.'],
@@ -23,16 +23,24 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Edit Home', 'Move, resize, add or take off widgets; holding any tile opens it too.'],
     ['Rankings', 'A widget you can add: the best three from your newest ranked album.'],
   ] },
-  { title: 'Places: Saved', page: 'venues', lines: [
-    ['Save a place', 'Paste a link, pick screenshots, or type a place in.'],
-    ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
-    ['List button beside the filter', 'Choose several places and add them to one plan.'],
+  { title: 'Discover: For you', page: 'discover', lines: [
+    ['Friends', 'Places your friends saved or went to, newest first.'],
+    ['Events', "Friends' open events: see the plan and ask to join."],
+    ['Bookmark on a photo', 'Save the place to yours.'],
+    ['Pop-ups and Our picks', 'Events on for a short time, and venues that pay to be shown.'],
+    ['Somewhere new', 'Places other people saved, near where you look.'],
+  ] },
+  { title: 'Discover: Saved', page: 'saved', lines: [
+    ['Save a place', 'Share a post to The Unsaved, or use the orange plus for a link, screenshots or a name.'],
+    ['Search', 'Find places by name, suburb or tag.'],
+    ['Filter', 'Sort, change how places look, and choose a type or dietary need.'],
+    ['Choose several', 'In Filter: pick several places and add them to one plan.'],
     ['Collections', 'Group places, like date nights or a trip.'],
     ['Share, in a collection', 'Add friends, and everyone in it can add places.'],
     ['Plan from this collection', 'Open a collection to plan with only its places.'],
     ['Mark visited', 'Open a place to tick it off.'],
   ] },
-  { title: 'Places: Find', page: 'quickfind', lines: [
+  { title: 'Discover: Quick Find', page: 'quickfind', lines: [
     ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
     ['Categories', 'Tap one to see new places of that kind nearby.'],
     ['Swipe right, or Save', 'Add the place to your saved venues.'],

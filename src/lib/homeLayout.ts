@@ -12,7 +12,7 @@ export type Tile = { id: WidgetId; size: Size };
 export const WIDGETS: Record<WidgetId, { title: string; about: string; sizes: Size[] }> = {
   ranks: { title: 'Rankings', about: 'Your best three, from your newest ranking', sizes: ['small', 'tall', 'wide'] },
   next: { title: 'Next plan', about: 'What is coming up, and who is going', sizes: ['small', 'tall', 'wide'] },
-  places: { title: 'Places', about: 'What you saved last, ready to plan', sizes: ['small', 'tall', 'wide'] },
+  places: { title: 'Saved places', about: 'What you saved last, ready to plan', sizes: ['small', 'tall', 'wide'] },
   find: { title: 'Quick Find', about: 'Somewhere new. Bigger ones can save it', sizes: ['small', 'tall', 'wide'] },
   albums: { title: 'Albums', about: 'Your newest album', sizes: ['small', 'tall', 'wide'] },
   friends: { title: 'Friends', about: 'Your friends and their requests', sizes: ['small', 'wide'] },

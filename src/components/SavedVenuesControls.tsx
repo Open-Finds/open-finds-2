@@ -52,23 +52,11 @@ export function ViewSwitch({ value, onChange }: { value: VenueView; onChange: (v
   );
 }
 
-/** Choose several venues for one plan. A picture, not the word: the word pushed the views off the row (founder, 17 Dec). */
-export function SelectButton({ on, onClick }: { on: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-pressed={on} aria-label="Select venues" title="Select venues" onClick={onClick}
-      className={cn('flex size-12 shrink-0 items-center justify-center rounded-md border transition-colors',
-        on ? 'border-ai bg-ai-soft text-ai-soft-foreground' : 'border-input bg-card text-foreground hover:bg-muted')}>
-      <ListChecks size={18} aria-hidden />
-    </button>
-  );
-}
-
 export function FilterButton({ count, onClick }: { count: number; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label={count ? `Filters, ${count} on` : 'Filters'}
-      className={cn('relative flex size-12 shrink-0 items-center justify-center rounded-md border bg-card transition-colors hover:bg-muted',
-        count ? 'border-info text-info' : 'border-input text-foreground')}>
-      <SlidersHorizontal size={18} aria-hidden />
+      className="btn-outline relative h-12 shrink-0 px-4 text-info">
+      <SlidersHorizontal size={18} aria-hidden />Filter
       {count > 0 && <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-info text-xs tabular-nums text-info-foreground">{count}</span>}
     </button>
   );
@@ -77,11 +65,15 @@ export function FilterButton({ count, onClick }: { count: number; onClick: () =>
 /* ── Filter window: type and dietary, with the same blue outline icons ── */
 
 const chip = (on: boolean) => cn('inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-small transition-colors',
-  on ? 'border-info bg-info-soft text-foreground' : 'border-border bg-card text-foreground hover:bg-muted');
+  on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card text-foreground hover:bg-muted');
 
-export function VenueFilterDialog({ open, onOpenChange, category, onCategory, dietary, onDietary, availableDietary, resultCount }: {
+export function VenueFilterDialog({ open, onOpenChange, sort, onSort, view, onView, onSelect, category, onCategory, dietary, onDietary, availableDietary, resultCount }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  sort: VenueSort; onSort: (sort: VenueSort) => void;
+  view: VenueView; onView: (view: VenueView) => void;
+  /** Choose several venues for one plan. */
+  onSelect?: () => void;
   category: Category | 'all';
   onCategory: (c: Category | 'all') => void;
   dietary: string[];
@@ -96,9 +88,13 @@ export function VenueFilterDialog({ open, onOpenChange, category, onCategory, di
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Filter venues</DialogTitle>
-          <DialogDescription className="sr-only">Choose a type and dietary needs.</DialogDescription>
+          <DialogTitle>Sort and filter</DialogTitle>
+          <DialogDescription className="sr-only">Choose the order, how places look, a type and dietary needs.</DialogDescription>
         </DialogHeader>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <section><h3 className="mb-2 text-label text-muted-foreground">Sort by</h3><SortSelect value={sort} onChange={onSort} /></section>
+          <section><h3 className="mb-2 text-label text-muted-foreground">Show as</h3><ViewSwitch value={view} onChange={onView} /></section>
+        </div>
         <section>
           <h3 className="mb-2 text-label text-muted-foreground">Type</h3>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Type">
@@ -132,8 +128,9 @@ export function VenueFilterDialog({ open, onOpenChange, category, onCategory, di
           )}
           {shown.length > 0 && <p className="mt-2 text-small text-muted-foreground">Only tags used on your venues show here.</p>}
         </section>
+        {onSelect && <button type="button" className="btn-ai-soft w-full" onClick={onSelect}><ListChecks size={18} aria-hidden />Choose several for a plan</button>}
         <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-          <button type="button" className="btn-ghost btn-sm text-info" onClick={() => { onCategory('all'); onDietary([]); }}>Clear all</button>
+          <button type="button" className="btn-ghost btn-sm text-info" onClick={() => { onCategory('all'); onDietary([]); }}>Clear filters</button>
           <button type="button" className="btn-primary" onClick={() => onOpenChange(false)}>
             Show {resultCount} venue{resultCount === 1 ? '' : 's'}
           </button>
@@ -146,8 +143,8 @@ export function VenueFilterDialog({ open, onOpenChange, category, onCategory, di
 /* ── Collections: one line on the page, the rest in a window (founder, 14 Dec), all purple ── */
 
 const pill = (on: boolean) => cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-small transition-colors',
-  on ? 'border-accent-highlight bg-accent-highlight/15 font-medium text-accent-highlight'
-    : 'border-accent-highlight/40 bg-card text-accent-highlight hover:bg-accent-highlight/10');
+  on ? 'border-primary bg-card ring-2 ring-inset ring-primary font-medium'
+    : 'border-border bg-card hover:bg-muted');
 
 /**
  * All, then as many collections as fit on one line, then the All button, which never moves to a second line.

@@ -29,7 +29,7 @@ import { useCachedState } from '../lib/cache';
 import { categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { suburbOf } from '../lib/venuePage';
-import { PlacesHead } from './PlacesHead';
+import { DiscoverHead } from './DiscoverHead';
 import { NotificationBell } from './NotificationBell';
 
 /** Where to search from: the phone's position, or a suburb the user typed. */
@@ -85,10 +85,12 @@ const tidyLocationError = (e: unknown) =>
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
  * kept, so going back to one finds the same card and costs nothing. No AI is used.
  */
-export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, startOver = 0, onTab, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
   open: boolean;
   /** Rises when Quick Find is tapped in the menu while already here: back to the cards. */
   startOver?: number;
+  /** Another side of Discover was chosen; onClose follows. */
+  onTab?: (tab: 'you' | 'saved') => void;
   onClose: () => void;
   userId: string | undefined;
   /** An admin: no daily limit on searches, so none is shown. The server decides it for itself. */
@@ -515,19 +517,19 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   const nextCategory = QUICK_CATEGORIES[(QUICK_CATEGORIES.findIndex((c) => c.id === activeCategory) + 1) % QUICK_CATEGORIES.length];
   // The card fills what is left between the categories and the menu; its photo takes all the words don't need.
   const cardSize = activeCategory === 'outdoors'
-    ? '[--card-height:clamp(200px,calc(100dvh-498px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-424px),600px)]'
-    : '[--card-height:clamp(200px,calc(100dvh-444px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-370px),600px)]';
+    ? '[--card-height:clamp(200px,calc(100dvh-550px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-476px),600px)]'
+    : '[--card-height:clamp(200px,calc(100dvh-496px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-422px),600px)]';
   const nature: NatureKind = view.kind === 'category' ? view.nature : 'walks';
   const pickCategory = (id: Category) => show({ kind: 'category', id, nature: view.kind === 'category' ? view.nature : readView(userId).nature });
 
   return (
     <>
-    {/* The Find side of Places. It is not a pop-up, so the menu works on it as on any page. */}
+    {/* The Quick Find side of Discover. It is not a pop-up, so the menu works on it as on any page. */}
     <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${cardSize}`}>
       <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
-        <header className="grid min-h-16 items-center">
-          <PlacesHead tab="find" onTab={(tab) => { if (tab === 'saved') onClose(); }} />
+        <header className="py-2.5">
+          <DiscoverHead tab="find" onTab={(tab) => { if (tab !== 'find') { onTab?.(tab); onClose(); } }} />
           {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 

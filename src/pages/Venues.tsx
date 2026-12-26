@@ -1,5 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
-import { PlacesHead } from '../components/PlacesHead';
+import { DiscoverHead, type DiscoverTab } from '../components/DiscoverHead';
 import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -10,8 +10,8 @@ import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
 import { groupBranches, groupCardVenue, isBranchGroup, keepPair, keptPairs, pairKey, possibleDuplicates, splitChain, splitChains, type BranchGroup } from '../lib/venueBranches';
 import {
-  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
-  SelectButton, VenueSelectItem,
+  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
+  VenueSelectItem,
 } from '../components/SavedVenuesControls';
 import {
   collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, needsLocation, pageCollections as linedUp, rankCollections, saveCollectionSort,
@@ -65,9 +65,9 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
-  /** The Find side of Places (Quick Find). */
-  onFind: () => void;
+export function VenuesPage({ onTab, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+  /** Another side of Discover. */
+  onTab: (tab: DiscoverTab) => void;
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
@@ -575,6 +575,9 @@ export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLi
         category={categoryFilter} onCategory={setCategoryFilter}
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
+        sort={prefs.sort} onSort={(sort) => setPrefs((p) => ({ ...p, sort }))}
+        view={prefs.view} onView={(view) => setPrefs((p) => ({ ...p, view }))}
+        onSelect={onPlanMany && venues.length > 0 ? () => { setFilterOpen(false); setSelected(selected ?? []); } : undefined}
         resultCount={filtered.length}
       />
       <Dialog open={!!editVenue} onOpenChange={(open) => { if (!open) setEditVenue(null); }}>
@@ -764,11 +767,7 @@ export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLi
 
       <div className="mx-auto w-full">
         {/* Level with the bell, which is fixed in the top right corner. */}
-        <div className="-mt-[60px]"><PlacesHead tab="saved" onTab={(tab) => { if (tab === 'find') onFind(); }} /></div>
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <p className="text-small tabular-nums text-muted-foreground">{loading ? 'Loading…' : `${total} saved`}</p>
-          <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-ai-soft btn-sm shrink-0"><Plus size={18} aria-hidden />Save a place</button>
-        </div>
+        <div className="-mt-[60px]"><DiscoverHead tab="saved" onTab={onTab} /></div>
 
         {pageError && (
           <p role="alert" className="mt-4 flex items-center justify-between gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
@@ -777,7 +776,7 @@ export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLi
           </p>
         )}
 
-        {/* Search, with type and dietary behind the filter button */}
+        {/* Search, with sort, view, type, dietary and choosing several behind one button (founder, 26 Dec 2026) */}
         <div className="mt-3 flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
@@ -786,12 +785,11 @@ export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLi
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label={openCollection ? 'Search in this collection' : 'Search saved venues'}
-              placeholder={openCollection ? 'Search in this collection' : 'Suburb, tag or category: Bankstown, pho, cafe'}
+              placeholder={openCollection ? 'Search in this collection' : total ? `Search ${total} ${total === 1 ? 'place' : 'places'}` : 'Search your places'}
               className="h-12 w-full rounded-md border border-input bg-card pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background"
             />
           </div>
           <FilterButton count={filterCount} onClick={() => setFilterOpen(true)} />
-          {onPlanMany && venues.length > 0 && <SelectButton on={!!selected} onClick={() => setSelected(selected ? null : [])} />}
         </div>
 
         {/* All, as many collections as fit on one line, then the All button (founder, 14 Dec) */}
@@ -836,12 +834,6 @@ export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLi
             </button>
           </div>
         )}
-
-        {/* Sort on the left, view on the right */}
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <SortSelect value={prefs.sort} onChange={(sort) => setPrefs((p) => ({ ...p, sort }))} />
-          <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />
-        </div>
 
         {needsLocation(prefs.sort) && (
           <div className="mt-3 text-small text-muted-foreground">

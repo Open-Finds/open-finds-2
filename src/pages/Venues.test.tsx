@@ -51,7 +51,7 @@ beforeEach(() => {
   mocks.locate.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
 });
 
-const page = () => render(<VenuesPage onFind={vi.fn()} onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
+const page = () => render(<VenuesPage onTab={vi.fn()} onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
 // The venue buttons only, not each row's "⋯".
 const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
   .filter((b) => !/^More for /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
@@ -60,6 +60,8 @@ const order = () => names().map((t) => saves.find((s) => t.startsWith(s.name))?.
 it('lists newest first, and remembers the view picked', async () => {
   page();
   await waitFor(() => expect(order()).toEqual(['c', 'b', 'd', 'a']));
+  // Sort and view are in the filter window (founder, 26 Dec 2026).
+  await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
   await userEvent.click(screen.getByRole('button', { name: 'Grid view' }));
   expect(screen.getByRole('button', { name: 'Grid view' })).toHaveAttribute('aria-pressed', 'true');
   expect(JSON.parse(localStorage.getItem('unsaved:saved-venues-view')!)).toEqual({ sort: 'newest', view: 'grid' });
@@ -92,7 +94,7 @@ it('filters by dietary need in the filter window, offering only tags in use', as
   page();
   await waitFor(() => expect(order()).toHaveLength(4));
   await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'Filter venues' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Sort and filter' }));
   const dietary = within(dialog.getByRole('group', { name: 'Dietary' }));
   expect(dietary.getAllByRole('button').map((b) => b.textContent)).toEqual(['Vegan', 'Halal']);
   await userEvent.click(dietary.getByRole('button', { name: 'Vegan' }));
@@ -183,10 +185,8 @@ it('renames in place, and deletes or leaves only after a confirmation window', a
 });
 
 it('opens Save a place as a window instead of a form above the list', async () => {
-  page();
-  await waitFor(() => expect(order()).toHaveLength(4));
-  expect(screen.queryByText('Or enter the venue manually')).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
+  // From Add in the menu, which opens this page with it (founder, 26 Dec 2026).
+  render(<VenuesPage onTab={vi.fn()} onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} initialAdd />);
   const dialog = within(await screen.findByRole('dialog', { name: 'Save a place' }));
   expect(dialog.getByText('Or enter the venue manually')).toBeInTheDocument();
 });
@@ -227,11 +227,10 @@ it.each(['grid', 'large'])('%s view has the "⋯" too; photos view does not', as
 
 it('chooses several venues in the view they were in, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {
   const many = vi.fn(); const user = userEvent.setup();
-  render(<VenuesPage onFind={vi.fn()} onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
-  await user.click(await screen.findByRole('button', { name: 'Select venues' }));
-  // The word used to push the views off the row: no word, and the views stay.
-  expect(screen.queryByText('Select')).not.toBeInTheDocument();
+  render(<VenuesPage onTab={vi.fn()} onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
+  await user.click(await screen.findByRole('button', { name: 'Filters' }));
   await user.click(screen.getByRole('button', { name: 'Photos view' }));
+  await user.click(screen.getByRole('button', { name: 'Choose several for a plan' }));
   expect(screen.getByRole('button', { name: 'Add to plan' })).toBeDisabled();
   await user.click(screen.getByRole('checkbox', { name: 'City Pho' }));
   await user.type(screen.getByLabelText('Search saved venues'), 'Parramatta');

@@ -947,7 +947,7 @@ describe('Quick Find', () => {
       await type('gle');
       await press('Clear search');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Find' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Quick Find' })).toBeChecked();
       await userEvent.click(screen.getByRole('radio', { name: 'Saved' }));
       expect(onClose).toHaveBeenCalledTimes(1);
     });

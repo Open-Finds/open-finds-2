@@ -41,8 +41,8 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 
 | Job | Use |
 | --- | --- |
-| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, soft purple for the second, soft blue for small ones, soft red for taking away. No hand-styled action buttons. |
-| Page heading | `PageTitle`, or `PlacesHead` on both sides of Places |
+| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, the quiet soft one for the second and for small ones, soft red for taking away. No hand-styled action buttons. |
+| Page heading | `PageTitle`, or `DiscoverHead` on all three sides of Discover |
 | A screen over a page, with Back | `FullPage` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
 | More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
@@ -72,10 +72,11 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.
 
 ## Colour, themes and type
-- Colour has meaning, not decoration. Orange: the main action. Purple: second actions, AI and name labels. Blue: small actions and links. Red: destructive. These are defaults: propose a better use if there is a reason, and apply it everywhere.
+- Colour has meaning, not decoration. Orange is the one brand colour: the main action, and the frame round what is chosen. Everything else is a plain background, black (or white) words and photos. Red: destructive. Purple and blue only inside an album, for a ranking's letters, for people's initials and for calendar dots (founder, 26 Dec 2026). These are defaults: propose a better use if there is a reason, and apply it everywhere.
 - Never rely on colour alone. Add a word or an icon.
 - Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
-- Seven themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
+- Eight themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
 - Body text is Bricolage Grotesque. Keep the existing logo artwork.
 
 ## Bringing it to life
@@ -88,9 +89,11 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - If a lively idea makes a task slower or less clear, the task wins.
 
 ## Fixed places
-- The menu never moves: Home, Places, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Quick Find is the Find side of Places.
+- The menu never moves: Home, Discover, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Discover has three sides: For you (friends' places, open events, pop-ups, our picks, somewhere new), Quick Find and Saved.
+- Venues that pay always say "Sponsored" and are never mixed with places people chose for free. Made-up ones are for staging only and always say "Sample" (`src/lib/samples.ts`).
+- A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
 - The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
-- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how many places were visited. Every tile shows real content, never just a link to a page. One purple label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
+- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how many places were visited. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
 - That is our own Home. Everyone can change theirs in Edit Home (the button under the tiles, or hold a tile): which widgets, their order, and Small, Tall or Wide. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
 - Back is top left. The phone's Back button does the same thing.
 - The keyboard opens only when someone taps a field.
@@ -99,7 +102,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 Open the screen and look at it. Take screenshots. Do not report from code alone.
 1. **Phone sizes:** 360 and 412 wide, then a computer width. Nothing cut off, overlapping or scrolling sideways.
 2. **Real content:** empty, one item, many items, a very long name, no photo, slow or failed loading.
-3. **Themes:** Graffiti light and dark. All seven for a new page or a shared component.
+3. **Themes:** Simple light and dark. All eight for a new page or a shared component.
 4. **Beside its neighbours:** compare with the album page and the page before it in the journey. Same buttons, corners, gaps, back arrow, wording?
 5. **By someone new:** is the main action obvious in a few seconds? Can every mistake be undone?
 6. **Access:** labels on icon buttons, visible keyboard focus, larger phone text still works.

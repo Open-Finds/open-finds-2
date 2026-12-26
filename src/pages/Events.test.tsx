@@ -10,10 +10,12 @@ const api = vi.hoisted(() => ({
   markPlanCanceled: vi.fn(), getGuestName: vi.fn(() => ''), fetchConfirmedPlanIds: vi.fn(),
   fetchPlansByIds: vi.fn(), fetchInvitedPlanIds: vi.fn(), fetchSavedPlanIds: vi.fn(async (): Promise<string[]> => []), fetchAllTrips: vi.fn(), fetchTripDays: vi.fn(),
   fetchStopCounts: vi.fn(), fetchFirstStopTimes: vi.fn(), sortStops: vi.fn((stops) => stops), fetchRsvpsForPlans: vi.fn(),
+  fetchMyMemories: vi.fn(), fetchAlbumFacts: vi.fn(), ACTIVITY_PAGE: 30,
   fetchEventColors: vi.fn(), saveEventColor: vi.fn(), fetchStopsForPlans: vi.fn(),
   supabase: { auth: { getSession: vi.fn() } },
 }));
 vi.mock('../lib/supabase', () => api);
+vi.mock('../lib/postPhotos', () => ({ isVideo: () => false, postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
 vi.mock('../components/EventCalendar', () => ({ EventCalendar: ({ marks, onSelect }: { marks: { dates: string[]; token: string }[]; onSelect: (d: string | null) => void }) => <><p>dots: {marks.flatMap((m) => m.dates).join(' ')}</p><p>colours: {marks.map((m) => m.token).join(' ')}</p>{['2099-12-19', '2099-10-17', '2020-01-01'].map((d) => <button key={d} onClick={() => onSelect(d)}>{d}</button>)}</> }));
 
 const plan = (id: string, title: string) => ({ id, title, date: '2099-10-17', canceled: false, owner_id: 'me' });
@@ -32,6 +34,7 @@ beforeEach(() => {
   api.fetchRsvpsForPlans.mockResolvedValue(new Map([['h1', [{ status: 'in', name: 'Robert' }, { status: 'pending', name: 'Jacky' }]]]));
   api.fetchStops.mockResolvedValue([{ time: '18:00' }]);
   api.fetchRsvps.mockResolvedValue([{ status: 'in', name: 'Mia' }]);
+  api.fetchMyMemories.mockResolvedValue([]); api.fetchAlbumFacts.mockResolvedValue([]);
   api.fetchEventColors.mockResolvedValue({});
   api.saveEventColor.mockResolvedValue(undefined);
   api.fetchStopsForPlans.mockResolvedValue(new Map());
@@ -60,7 +63,8 @@ it('private events show a blue lock and public ones a blue globe (founder, 8 and
 });
 
 it('the lock sits after the event name, and long names are cut short (founder, 9 Dec)', async () => {
-  api.fetchAllPlans.mockResolvedValue([{ ...plan('h1', 'Secret dinner'), guests_can_invite: false }]);
+  // The soonest is a photo tile now; this is one further down.
+  api.fetchAllPlans.mockResolvedValue([plan('h0', 'Sooner'), { ...plan('h1', 'Secret dinner'), date: '2099-10-18', guests_can_invite: false }]);
   api.fetchInvitedPlanIds.mockResolvedValue([]);
   render(<EventsPage onOpenPlan={vi.fn()} />);
   const name = await screen.findByText('Secret dinner');
@@ -95,13 +99,13 @@ it('opens a copy kept on the phone before this layout existed', async () => {
   expect(await screen.findByText('Old copy')).toBeInTheDocument();
 });
 
-it('past and canceled events are folded away until tapped (founder, 10 Dec)', async () => {
+it('canceled events are folded away until tapped (founder, 10 Dec)', async () => {
   api.fetchCanceledPlans.mockResolvedValue([{ ...plan('c1', 'Called off'), date: localDate(), canceled: true }]);
   render(<EventsPage onOpenPlan={vi.fn()} />);
   await screen.findByText('Hosted dinner');
-  expect(within(screen.getByRole('region', { name: 'Later' })).getByText('Hosted dinner')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: 'Later' })).getByText('Hosted drinks')).toBeInTheDocument();
   expect(screen.queryByText('Called off')).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: /Past & canceled \(1\)/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Canceled \(1\)/ }));
   expect(screen.getByText('Called off')).toBeInTheDocument();
   // Only upcoming hosted events can be canceled: on a past one it did nothing.
   await userEvent.click(screen.getByRole('button', { name: 'Options for Called off' }));
@@ -147,7 +151,7 @@ it('an event with no date yet has its own group at the top, no calendar dot, and
   render(<EventsPage onOpenPlan={vi.fn()} />);
   const group = within(await screen.findByRole('region', { name: 'Date to be decided' }));
   expect(group.getByText('Some day trip').closest('button')).not.toHaveTextContent(/2099|Next up|All day/);
-  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).slice(0, 2)).toEqual(['Date to be decided', 'Later']);
+  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).slice(0, 2)).toEqual(['Next up', 'Date to be decided']);
   expect(screen.getByText('dots: 2099-10-17')).toBeInTheDocument();
   expect(screen.getByText('Hosted dinner').closest('button')).toHaveTextContent('Next up');
 });
@@ -156,7 +160,7 @@ it('one canceled before a date was decided leaves the list 30 days after it was 
   const made = (id: string, title: string, days: number) => ({ ...plan(id, title), date: '2099-12-31', canceled: true, created_at: new Date(Date.now() - days * 86400000).toISOString() });
   api.fetchCanceledPlans.mockResolvedValue([made('c1', 'Old idea', 40), made('c2', 'New idea', 2)]);
   render(<EventsPage onOpenPlan={vi.fn()} />);
-  await userEvent.click(await screen.findByRole('button', { name: /Past & canceled \(1\)/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Canceled \(1\)/ }));
   expect(screen.getByText('New idea')).toBeInTheDocument();
   expect(screen.queryByText('Old idea')).toBeNull();
 });
@@ -173,7 +177,7 @@ it('the chosen day’s events move up under the calendar on bigger cards, and le
   // The Home card, not the compact one.
   expect(within(chosen).getByText('Snow trip').closest('button')).not.toHaveClass('reference-next-compact');
   expect(screen.getAllByText('Snow trip')).toHaveLength(1);
-  expect(screen.getByText('Hosted dinner').closest('button')).toHaveClass('reference-next-compact');
+  expect(within(screen.getByRole('region', { name: 'Next up' })).getByText('Hosted dinner')).toBeInTheDocument();
   // Chosen again, it goes back to its place.
   await user.click(screen.getByRole('button', { name: 'Clear day' }));
   expect(screen.queryByRole('region', { name: 'Events on the chosen day' })).toBeNull();
@@ -259,4 +263,23 @@ it('adds every event with a date to one calendar file', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Add all events to my calendar' }));
   await waitFor(() => expect(screen.getByText('2 upcoming events with a date.')).toBeInTheDocument());
   expect(api.fetchStopsForPlans).toHaveBeenCalledWith(['h1', 'g1']);
+});
+
+it('been and done: past plans and albums without one, newest first, with a photo on their days (founder, 26 Dec)', async () => {
+  const ago = (n: number) => localDate(new Date(Date.now() - n * 86400000)), user = userEvent.setup(), onAlbum = vi.fn(), onOpenPlan = vi.fn();
+  api.fetchAllPlans.mockResolvedValue([plan('h1', 'Hosted dinner'), { ...plan('old', 'Old picnic'), date: ago(9) }, ...['a', 'b', 'c'].map((id, i) => ({ ...plan(id, `Long ago ${id}`), date: ago(20 + i) }))]);
+  api.fetchInvitedPlanIds.mockResolvedValue([]);
+  const album = (item_id: string, title: string) => ({ item_id, title, name: title, happened_at: new Date().toISOString(), album: [{ id: `${item_id}1`, photo: `me/${item_id}.jpg` }], stops: [], people: [] });
+  api.fetchMyMemories.mockResolvedValue([album('m1', 'Picnic photos'), album('m2', 'Beach walk')]);
+  api.fetchAlbumFacts.mockResolvedValue([{ post_id: 'm1', day: `${ago(9)}T02:00:00`, plan_id: 'old' }, { post_id: 'm2', day: `${ago(3)}T02:00:00`, plan_id: null }]);
+  render(<EventsPage onOpenPlan={onOpenPlan} onAlbum={onAlbum} />);
+  const done = within(await screen.findByRole('region', { name: 'Been and done' }));
+  await done.findByRole('button', { name: /^Open Beach walk/ });
+  // The plan's album is on the plan, not beside it.
+  expect(done.queryByText('Picnic photos')).toBeNull();
+  expect(done.getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label')!.split(',')[0])).toEqual(['Open Beach walk', 'Open Old picnic', 'Open Long ago a', 'Open Long ago b']);
+  await user.click(done.getByRole('button', { name: 'Show all 5' }));
+  expect(done.getByRole('button', { name: /^Open Long ago c/ })).toBeInTheDocument();
+  await user.click(done.getByRole('button', { name: /^Open Beach walk/ })); expect(onAlbum).toHaveBeenCalledWith('m2');
+  await user.click(done.getByRole('button', { name: /^Open Old picnic/ })); expect(onOpenPlan).toHaveBeenCalledWith('old');
 });

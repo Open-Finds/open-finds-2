@@ -13,7 +13,7 @@ const names = (menu: ReturnType<typeof setup>['phone']) => menu.getAllByRole('bu
 it('has four pages that never move, with Add in the middle (founder, 26 Dec 2026)', () => {
   for (const view of ['home', 'friends'] as const) {
     const { phone } = setup(view);
-    expect(names(phone)).toEqual(['Home', 'Places', 'Add', 'Plans', 'Albums']);
+    expect(names(phone)).toEqual(['Home', 'Discover', 'Add', 'Plans', 'Albums']);
     const left = phone.getAllByRole('button').filter((b) => b.textContent !== 'Add').map((b) => parseFloat(b.style.left));
     expect([...left].sort((a, b) => a - b)).toEqual(left);
     document.body.innerHTML = '';
@@ -36,7 +36,7 @@ it('Add says whether its window is open', async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
-it.each([['home', 'Home', 'page'], ['venues', 'Places', 'page'], ['planner', 'Plans', 'true'], ['discover', 'Plans', 'true'], ['settings', 'Home', 'true']] as const)('on %s, %s is marked', (view, name, current) => {
+it.each([['home', 'Home', 'page'], ['venues', 'Discover', 'page'], ['planner', 'Plans', 'true'], ['discover', 'Plans', 'true'], ['settings', 'Home', 'true']] as const)('on %s, %s is marked', (view, name, current) => {
   const { phone } = setup(view);
   expect(phone.getByRole('button', { name })).toHaveAttribute('aria-current', current);
   expect(phone.getAllByRole('button').filter((b) => b.hasAttribute('aria-current'))).toHaveLength(1);
@@ -44,10 +44,10 @@ it.each([['home', 'Home', 'page'], ['venues', 'Places', 'page'], ['planner', 'Pl
 
 it('has the same names on a computer, with Settings at the end', async () => {
   const { user, side, onChange } = setup('settings');
-  expect(names(side)).toEqual(['Add', 'Home', 'Places', 'Plans', 'Albums', 'Settings']);
+  expect(names(side)).toEqual(['Add', 'Home', 'Discover', 'Plans', 'Albums', 'Settings']);
   expect(side.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   expect(side.getByRole('button', { name: 'Home' })).not.toHaveAttribute('aria-current');
-  await user.click(side.getByRole('button', { name: 'Places' }));
+  await user.click(side.getByRole('button', { name: 'Discover' }));
   expect(onChange).toHaveBeenCalledWith('venues');
 });
 

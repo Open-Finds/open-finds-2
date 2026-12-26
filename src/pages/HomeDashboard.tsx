@@ -72,7 +72,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     keepSeenTips(user.id, seen);
     void saveSeenTips([...seen]).catch(() => {});
   };
-  // Kept on the phone (founder, 8 Dec): Home shows the last copy at once and refreshes behind it. "venues" is the copy Places keeps.
+  // Kept on the phone (founder, 8 Dec): Home shows the last copy at once and refreshes behind it. "venues" is the copy Discover keeps.
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
   const [plans, setPlans] = useCachedState<HomePlan[]>('home:plans', []);
   const [invites, setInvites] = useCachedState<Plan[]>('home:invites', []);
@@ -164,8 +164,8 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const hero = tiles.some((tile) => tile.id === 'next' && tile.size === 'wide') && !next ? place : undefined;
   const placeTile = (shown: SavedVenue, big: boolean, lifted = false, onShow = true, small = false) => {
     const Icon = CATEGORY_ICONS[categoryOf(shown)], plan = () => onPlan('saved', shown);
-    return <PhotoTile big={big} stacked={big} lifted={lifted} className="size-full" plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Places, ${venues.length} saved. Open ${shown.name}`}
-      title={big ? undefined : 'Places'} lines={big ? ['Nothing planned yet. This one?'] : [savedWhen(shown, today) || suburbOf(shown.address) || 'Saved']} icon={!small && <Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
+    return <PhotoTile big={big} stacked={big} lifted={lifted} className="size-full" plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Saved places, ${venues.length}. Open ${shown.name}`}
+      title={big ? undefined : 'Saved places'} lines={big ? ['Nothing planned yet. This one?'] : [savedWhen(shown, today) || suburbOf(shown.address) || 'Saved']} icon={!small && <Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
       action={big ? <div className="absolute inset-x-3 bottom-3 flex gap-2"><button type="button" className="btn-primary min-w-0 flex-1" aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it<ArrowRight size={18} aria-hidden /></button>
         {pool.length > 1 && <button type="button" className="btn-ai-soft" onClick={() => setAnother(another + 1)}><Shuffle size={18} aria-hidden />Another</button>}</div>
         : <button type="button" className={`btn-outline btn-sm absolute right-2 ${lifted ? 'bottom-7' : 'bottom-2'}`} aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it</button>}>
@@ -243,7 +243,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     if (id === 'places') {
       const cards = small ? places.slice(0, 1) : places;
       return cards.length ? <SwipeTile className="size-full" label="Places you saved last" next="Next saved place">{cards.map((venue, i) => (at: number) => placeTile(venue, false, cards.length > 1, i === at, small))}</SwipeTile>
-        : <SoftTile tone="ai" icon={<Bookmark size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Places" line={venues.length ? `${venues.length} saved. Add another` : 'Your saves live here'} onClick={onSave} />;
+        : <SoftTile tone="ai" icon={<Bookmark size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Saved places" line={venues.length ? `${venues.length} saved. Add another` : 'Your saves live here'} onClick={onSave} />;
     }
     if (id === 'find') {
       if (!find) return <SoftTile tone="info" icon={<Zap size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Quick Find" line={passed.length ? 'That is all here. Find more' : 'Find somewhere new'} onClick={onFind} />;

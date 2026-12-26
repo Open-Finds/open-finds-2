@@ -69,7 +69,7 @@ it('leads with the next plan and who is coming, with a place still to try and th
   await userEvent.click(next);
   expect(actions.onEvent).toHaveBeenCalledWith('event-1');
   // The one already visited is not offered.
-  expect(screen.getByRole('button', { name: 'Places, 2 saved. Open Cafe Sopra' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Saved places, 2. Open Cafe Sopra' })).toBeInTheDocument();
   expect(screen.queryByText('Supper Club')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: /Open Newtown night/ }));
   expect(actions.onAlbum).toHaveBeenCalledWith('album-1');
@@ -231,7 +231,7 @@ it('Places swipes the five saved last and not visited, newest first, and plans t
   api.fetchStops.mockResolvedValue([]);
   const actions = props();
   render(<HomeDashboard {...actions} />);
-  expect(await screen.findByRole('button', { name: 'Places, 7 saved. Open Save 6' })).toHaveTextContent('Saved Jan 2020');
+  expect(await screen.findByRole('button', { name: 'Saved places, 7. Open Save 6' })).toHaveTextContent('Saved Jan 2020');
   // One plan: nothing to swipe there.
   expect(screen.queryByRole('button', { name: 'Next plan' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Next saved place' }));
@@ -262,7 +262,7 @@ it('the week names its plans, and the saved place is not the photo the next plan
   render(<HomeDashboard {...actions} />);
   await userEvent.click(await screen.findByRole('button', { name: /^Plans, 1 coming up\. This week: .*Dinner$/ }));
   expect(actions.onEvents).toHaveBeenCalledOnce();
-  await waitFor(() => expect(screen.getByRole('button', { name: /^Places, 2 saved/ })).toHaveAccessibleName(/Cafe Sopra/));
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Saved places, 2/ })).toHaveAccessibleName(/Cafe Sopra/));
 });
 
 it('has one purple label, on the event, with its dates (founder, 26 Dec)', async () => {
@@ -275,7 +275,7 @@ it('has one purple label, on the event, with its dates (founder, 26 Dec)', async
   const { container } = render(<HomeDashboard {...props()} />);
   const tags = async (n: number) => { await waitFor(() => expect(container.querySelectorAll('.venue-label')).toHaveLength(n)); return [...container.querySelectorAll('.venue-label')].map((e) => e.textContent); };
   expect(await tags(2)).toEqual([`On now · until ${says(3)}`, `Coming up · ${says(5)}`]);
-  expect(screen.getByRole('button', { name: /^Places/ })).toHaveTextContent('PlacesSupper Club');
+  expect(screen.getByRole('button', { name: /^Saved places/ })).toHaveTextContent('Saved placesSupper Club');
   expect(screen.getByRole('button', { name: /^Albums/ })).toHaveTextContent('AlbumsNewtown night');
 });
 
@@ -287,7 +287,7 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
-  const original = ['Next plan, wide', 'Friends, wide', 'Places, tall', 'Quick Find, small', 'Albums, small', 'Plans, small', 'Visited, small'];
+  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, tall', 'Quick Find, small', 'Albums, small', 'Plans, small', 'Visited, small'];
   expect(onHome()).toEqual(original);
   // Nothing to go back to yet, and Rankings isn't asked for before someone wants it.
   expect(screen.queryByRole('button', { name: 'Original' })).toBeNull();
@@ -295,10 +295,10 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   expect(onHome()).not.toContain('Friends, wide');
   await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(onHome()).toEqual(original);
-  await userEvent.click(screen.getByRole('button', { name: 'Places is tall. Make it wide' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Places, wide. Change it' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Saved places is tall. Make it wide' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Saved places, wide. Change it' }));
   await userEvent.click(screen.getByRole('button', { name: 'Move up' }));
-  expect(onHome().slice(0, 3)).toEqual(['Next plan, wide', 'Places, wide', 'Friends, wide']);
+  expect(onHome().slice(0, 3)).toEqual(['Next plan, wide', 'Saved places, wide', 'Friends, wide']);
   expect(JSON.parse(localStorage.getItem('home-layout:qa')!).tiles.slice(0, 3)).toEqual(['next:wide', 'places:wide', 'friends:wide']);
   await waitFor(() => expect(api.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({ tiles: expect.arrayContaining(['places:wide']) })), { timeout: 2000 });
   await userEvent.click(screen.getByRole('button', { name: 'Original' }));

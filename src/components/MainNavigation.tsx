@@ -1,20 +1,20 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Bookmark, CalendarDays, Compass, Home, Images, Plus, Settings, type LucideIcon } from 'lucide-react';
-import { FRIENDS_FEED } from '../lib/features';
+import { CalendarDays, Compass, Home, Images, Plus, Settings, type LucideIcon } from 'lucide-react';
 import { useKeyboardOpen } from '../lib/keyboard';
 
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 type Tab = { id: AppView; label: string; Icon: LucideIcon };
 /**
  * Four pages that never move, with Add in the middle (founder, 26 Dec 2026; it replaced the wheel of seven that turned).
- * Quick Find is inside Places, making a plan is inside Add, and Settings is behind the profile picture.
+ * Quick Find and saved places are inside Discover, making a plan is inside Add, and Settings is behind the profile picture.
  */
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
-  { id: 'venues', label: 'Places', Icon: Bookmark },
+  // Its id stays 'venues': old links use it. What friends save, Quick Find and my saved places (founder, 26 Dec 2026).
+  { id: 'venues', label: 'Discover', Icon: Compass },
   { id: 'events', label: 'Plans', Icon: CalendarDays },
-  // Its id stays 'friends': old links use it, and the friends feed can come back.
-  FRIENDS_FEED ? { id: 'friends', label: 'Discover', Icon: Compass } : { id: 'friends', label: 'Albums', Icon: Images },
+  // Its id stays 'friends': old links use it.
+  { id: 'friends', label: 'Albums', Icon: Images },
 ];
 /** The button a page belongs to: making a plan is part of Plans, and Settings opens from Home. */
 const homeOf = (view: AppView): AppView => view === 'planner' || view === 'discover' ? 'events' : view === 'settings' ? 'home' : view;
