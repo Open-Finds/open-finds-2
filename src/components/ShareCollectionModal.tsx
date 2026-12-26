@@ -148,7 +148,7 @@ export function ShareCollectionModal({
                             onClick={() => toggle(f.user_id)}
                             className={cn(
                               'flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors',
-                              on ? 'border-primary bg-primary-soft' : 'border-border hover:bg-muted'
+                              on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border hover:bg-muted'
                             )}
                           >
                             <span className={cn(

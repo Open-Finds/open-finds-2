@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Collection } from '../lib/supabase';
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -13,13 +14,15 @@ const chip = (on: boolean) => cn('inline-flex min-h-11 max-w-full items-center g
 const flip = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(other => other !== item) : [...list, item];
 
 /** MD's Settings, tracker 20: replaces the usual filter window while its toggle is on. */
-export function MdVenueFilterDialog({ open, onOpenChange, filter, onFilter, collections, availableDietary, resultCount }: {
+export function MdVenueFilterDialog({ open, onOpenChange, filter, onFilter, collections, availableDietary, resultCount, sorting, choosing }: {
   open: boolean; onOpenChange: (open: boolean) => void; filter: MultiFilter; onFilter: (filter: MultiFilter) => void;
   collections: Collection[]; availableDietary: string[]; resultCount: number;
+  /** Sort by and Show as, and Choose several: the same ones as the usual window. */ sorting?: ReactNode; choosing?: ReactNode;
 }) {
   const needs = DIETARY_OPTIONS.filter(option => availableDietary.includes(option.key) || filter.dietary.includes(option.key));
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent>
     <DialogHeader><DialogTitle>Filter venues</DialogTitle><DialogDescription>Pick as many as you like.</DialogDescription></DialogHeader>
+    {sorting}
     <div className="grid min-w-0 gap-1">
       <SegmentedControl ariaLabel="Show venues that match" className="w-full" value={filter.match} onChange={match => onFilter({ ...filter, match })}
         options={[{ value: 'any', label: 'Any (or)' }, { value: 'all', label: 'All (and)' }]} />
@@ -45,6 +48,7 @@ export function MdVenueFilterDialog({ open, onOpenChange, filter, onFilter, coll
         return <button key={option.key} type="button" aria-pressed={on} className={chip(on)} onClick={() => onFilter({ ...filter, dietary: flip(filter.dietary, option.key) })}>{Icon && <Icon size={16} className="text-info" aria-hidden />}{option.label}</button>;
       })}</div>
     </section>}
+    {choosing}
     <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
       <button type="button" className="btn-ghost btn-sm text-info" onClick={() => onFilter({ ...NO_FILTER, match: filter.match })}>Clear all</button>
       <button type="button" className="btn-primary" onClick={() => onOpenChange(false)}>Show {resultCount} venue{resultCount === 1 ? '' : 's'}</button>

@@ -1,9 +1,7 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], stops: null as unknown[] | null, removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), open: undefined as boolean | undefined, shown: false, requests: [] as { user_id: string; name: string; created_at: string }[], answer: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
-// The switch for friends is only there while the Discover feed is.
-vi.mock('../lib/features', async (real) => ({ ...await real<object>(), FRIENDS_FEED: true }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
 vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
@@ -15,13 +13,21 @@ vi.mock('../lib/supabase', async (original) => { const real = await original<typ
     { id: 'pho', name: 'Pho Vien', address: 'Ashfield', time: '19:00:00', sort_order: 0, vibe_link: null },
     { id: 'pork', name: 'Pork Roll', address: 'Dulwich Hill', time: '20:30:00', sort_order: 1, vibe_link: null },
     { id: 'abra', name: 'Abra Grillz', address: 'Ingleburn', time: '18:00:00', sort_order: 2, vibe_link: null }],
+  fetchMyMemories: async () => albums.mine, fetchAlbumFacts: async () => albums.facts, fetchAlbumHighlights: async () => [], fetchFriends: async () => [], fetchReadyPlans: async () => [],
   fetchRsvps: async () => mocks.rsvps, fetchSponsoredVenues: async () => [], fetchPlanCohosts: async () => mocks.cohosts,
   fetchJoinRequests: async () => mocks.requests, answerJoinRequest: mocks.answer, removePlanGuest: mocks.removeGuest, fetchRemovedGuests: async () => mocks.removed, letGuestBackIn: mocks.letIn, getPlanPassword: async () => 'tacos', setPlanPassword: mocks.setPassword,
   updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }; });
 import { DashboardPage } from './Dashboard';
+import { resetCacheForTests } from '../lib/cache';
+const albums = vi.hoisted(() => ({ mine: [] as unknown[], facts: [] as unknown[] }));
+vi.mock('../lib/postPhotos', async (real) => ({ ...await real<object>(), postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
 
 const editPlan = vi.fn();
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
+  // A few days before the plan: a plan that is over looks different.
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 1, 12)); localStorage.clear(); resetCacheForTests();
+  albums.mine = []; albums.facts = [];
   mocks.date = '2026-12-07'; mocks.user = 'host'; mocks.open = undefined; mocks.shown = false; mocks.requests = []; mocks.answer.mockReset(); mocks.cohosts = []; mocks.isPublic = true; mocks.privateEvent = false; mocks.rsvps = []; mocks.removed = []; mocks.stops = null; mocks.letIn.mockReset().mockResolvedValue('password'); mocks.removeGuest.mockReset().mockResolvedValue(undefined); editPlan.mockReset(); localStorage.clear();
   mocks.updatePlan.mockReset().mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', date: '2026-12-07', location: null, end_time: null, end_date: null, ...u }));
   mocks.updateStop.mockReset().mockImplementation(async (id, u) => ({ id, name: id, address: '', sort_order: 0, vibe_link: null, ...u }));
@@ -270,14 +276,14 @@ it('an event with no date yet says so, with no countdown or calendar, until the 
   mocks.date = '2099-12-31';
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
   expect(await screen.findByText('Date to be decided')).toBeInTheDocument();
-  expect(screen.queryByText(/Countdown|Add to Calendar|2099/)).toBeNull();
+  expect(screen.queryByText(/^In \d+ day|Add to Calendar|2099/)).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Pick a date' }));
   const { fireEvent } = await import('@testing-library/react');
   expect(screen.getByLabelText(/^Date/)).toHaveValue('');
   fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: '2027-01-09' } });
   await user.click(screen.getByRole('button', { name: /^Save$/ }));
   expect(await screen.findByText('Saturday 9 January 2027')).toBeInTheDocument();
-  expect(screen.getByText('Countdown')).toBeInTheDocument();
+  expect(screen.getByText(/^In \d+ days$/)).toBeInTheDocument();
   expect(screen.getByText('Add to Calendar')).toBeInTheDocument();
 });
 
@@ -351,4 +357,40 @@ it('a stop with a name but no address is still on the Maps route (regression, 22
   const params = new URL((await screen.findByRole('link', { name: /Open in Maps/ })).getAttribute('href')!).searchParams;
   expect(params.get('waypoints')).toBe('Wentworth park');
   expect(params.get('destination')).toBe('23 Mitchell St, Glebe NSW 2037');
+});
+
+const comes = (first: HTMLElement, second: HTMLElement) => !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+it('before the day: how long to go, then the plan; a guest who has not answered does that first (founder, 26 Dec)', async () => {
+  const { unmount } = render(<DashboardPage id="p1" onEditPlan={editPlan} />);
+  expect(await screen.findByText('In 6 days')).toBeInTheDocument();
+  expect(comes(screen.getByRole('heading', { name: 'The plan' }), screen.getByRole('heading', { name: 'RSVP' }))).toBe(true);
+  unmount();
+  mocks.user = 'guest';
+  render(<DashboardPage id="p1" />);
+  expect(comes(await screen.findByRole('heading', { name: 'RSVP' }), screen.getByRole('heading', { name: 'The plan' }))).toBe(true);
+});
+
+it('after the day: start its album or go again, and see who went, with nothing left to answer (founder, 26 Dec)', async () => {
+  vi.setSystemTime(new Date(2026, 11, 10, 12)); mocks.rsvps = [...guests(), { id: 'r2', plan_id: 'p1', name: 'Lee', status: 'declined', created_at: '' }];
+  const again = vi.fn();
+  render(<DashboardPage id="p1" onEditPlan={editPlan} onAlbum={vi.fn()} onAgain={again} />);
+  expect(await screen.findByRole('button', { name: 'Start the album' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Who went' })).toBeInTheDocument();
+  expect(screen.getByText('Kim')).toBeInTheDocument();
+  expect(screen.queryByText('Lee')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Invite friends|Add or change stops/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /^Go again/ }));
+  expect(again).toHaveBeenCalledWith(expect.objectContaining({ name: 'Abra Grillz' }), [expect.objectContaining({ name: 'Pho Vien' }), expect.objectContaining({ name: 'Pork Roll' })]);
+});
+
+it('after the day: the album made from it comes first, and opens (founder, 26 Dec)', async () => {
+  vi.setSystemTime(new Date(2026, 11, 10, 12));
+  albums.mine = [{ item_id: 'a1', user_id: 'host', display_name: 'Sam', kind: 'post', title: 'Pho night', name: 'Pho Vien', happened_at: '2026-12-08T10:00:00Z', is_own: true, shared: true, people: [], stops: [], photos: [], album: [{ id: 'ph1', photo: 'host/1.jpg' }] }];
+  albums.facts = [{ post_id: 'a1', day: '2026-12-07T10:00:00Z', plan_id: 'p1' }];
+  const onAlbum = vi.fn();
+  render(<DashboardPage id="p1" onAlbum={onAlbum} />);
+  await userEvent.click(await screen.findByRole('button', { name: /^Open Pho night/ }));
+  expect(onAlbum).toHaveBeenCalledWith('a1');
+  expect(screen.getByLabelText('Add photos to Pho night')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Start the album' })).toBeNull();
 });

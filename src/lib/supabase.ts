@@ -1499,6 +1499,12 @@ export async function fetchFriendEvent(itemId: string): Promise<FriendEvent | nu
   if (error) throw error;
   return data as FriendEvent | null;
 }
+/** A picture for each open event, by Discover entry. Friends get its first place's photo: the event's own address holds its id. */
+export async function fetchFriendEventPhotos(itemIds: string[]): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('friend_event_photos', { p_items: itemIds });
+  if (error) throw error;
+  return Object.fromEntries(((data ?? []) as { item_id: string; photo_url: string }[]).map((r) => [r.item_id, r.photo_url]));
+}
 export async function askToJoin(itemId: string): Promise<void> {
   const { error } = await supabase.rpc('ask_to_join', { p_item: itemId });
   if (error) throw error;
@@ -1653,6 +1659,10 @@ export const fetchPhotosOfMe = async () => (await memoryCall('photos_of_me', {})
 /** For the card of each album I am in: its newest comment ("You" for mine) and up to three best shops, null when it isn't ranked or nobody has yet. */
 export type AlbumHighlight = { post_id: string; said_by: string | null; said: string | null; /** Its ranking shows letters. */ tiers: boolean; best: { name: string; tier: 'S' | 'A' | 'B' | 'C' | 'D'; photo: string | null; photo_url: string | null }[] | null };
 export const fetchAlbumHighlights = async () => (await memoryCall('album_highlights', {}) ?? []) as AlbumHighlight[];
+/** Photos I added go to another album I am in, with their day and place (20270111120000). All of them, or none. */
+export const moveAlbumPhotos = (ids: string[], toId: string) => memoryCall('move_album_photos', { p_photos: ids, p_to: toId });
+/** The same photos once more in another album: `files` are copies of theirs, in the same order. */
+export const copyAlbumPhotos = (ids: string[], files: string[], toId: string) => memoryCall('copy_album_photos', { p_photos: ids, p_files: files, p_to: toId });
 export const setPhotoLiked = (id: string, liked: boolean) => memoryCall('set_photo_liked', { p_photo_id: id, p_liked: liked });
 export const setAlbumPlan = (postId: string, planId: string) => memoryCall('set_album_plan', { p_post_id: postId, p_plan_id: planId });
 /** A plan that ended in the last week and has no album yet: its places, and my friends who came. */
@@ -2038,6 +2048,12 @@ export async function upsertProfile(displayName: string, username?: string): Pro
 /** The quokka tips this person has seen, kept with their sign-in (like the profile photo) so another phone knows too. */
 export async function saveSeenTips(tips: string[]): Promise<void> {
   const { error } = await supabase.auth.updateUser({ data: { tips_seen: tips } });
+  if (error) throw error;
+}
+
+/** How this person arranged Home (lib/homeLayout), kept with their sign-in like the tips. */
+export async function saveHomeLayout(layout: { at: number; tiles: string[] | null }): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ data: { home_layout: layout } });
   if (error) throw error;
 }
 

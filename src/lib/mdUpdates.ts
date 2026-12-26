@@ -20,16 +20,10 @@ export const MD_UPDATES: readonly MdUpdate[] = [
     'Open a plan with a few stops and tap Show distances.',
     'Each stop shows how far it is from the one before.',
     'Tap a distance to measure from where you are instead.'] },
-  { id: '39-nav-motion', feature: 'navMotion', title: 'How the bottom menu moves', page: 'settings', steps: [
-    "In MD's Settings, pick Spins, Middle stays or Still.",
-    'Try the bottom menu on a few pages.'] },
   { id: '41-shared-checklist', feature: 'eventChecklist', title: 'Shared checklists, headings and templates', page: 'events', steps: [
     'Open a plan and add a checklist with a heading (type it, then tap the H button).',
     "Tap ⋯ on an item: turn on Anyone can tick it, or turn off Guests can see it.",
     'Tap Share checklist, then Save as template, and add a checklist to another plan from it.'] },
-  { id: '40-home-layout', feature: 'homeLayout', title: 'Choose your Home page', page: 'settings', steps: [
-    "In MD's Settings, tick Upcoming plans (tiles) and move it to the top.",
-    'Go to Home and tap a plan tile.'] },
   { id: '32-back-where-i-was', feature: 'backWhereIWas', title: 'Back to where I was', page: 'venues', steps: [
     'Scroll down your saved venues or the Calendar, then open a plan.',
     "Tap the back arrow, or the phone's Back button.",
@@ -102,9 +96,6 @@ export const MD_UPDATES: readonly MdUpdate[] = [
   { id: '14-now-first', feature: 'currentEvents', title: 'Happening now first', page: 'events', steps: [
     'An event that is on now shows at the top.',
     'It moves to past events only once it has ended.'] },
-  { id: '15-menu', feature: 'customNav', title: 'Choose the bottom menu', page: 'settings', steps: [
-    "Open Advanced settings, Developer options, MD's Settings.",
-    'Under Menu, tick pages, reorder them and give them names.'] },
 ];
 
 export const unseenUpdates = (settings: MdSettings): MdUpdate[] =>

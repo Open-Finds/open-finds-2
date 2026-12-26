@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { PageTitle } from '../components/PageTitle';
-import { Bell, CheckCheck, ChevronLeft, X } from 'lucide-react';
+import { PageHead } from '../components/PageHead';
+import { Bell, CheckCheck, X } from 'lucide-react';
 import {
   fetchNotifications, markNotificationRead, markAllNotificationsRead,
   type NotificationItem,
@@ -109,18 +109,11 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUp
   };
 
   return (
-    <div className="relative min-h-screen overflow-y-auto bg-background px-6 pt-20 pb-24">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
-      >
-        <ChevronLeft size={28} strokeWidth={2.5} />
-      </button>
+    <div className="ux-page">
+      <PageHead title="Notifications" onBack={onBack} />
 
       <div className="mx-auto w-full">
-        <div className="mb-6 flex items-center justify-between">
-          <PageTitle>Notifications</PageTitle>
+        <div className="mb-4 flex items-center justify-end">
           {notifications.some((n) => !n.read) && (
             <button
               onClick={handleMarkAll}

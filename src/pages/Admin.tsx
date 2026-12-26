@@ -128,9 +128,9 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
           <button
             onClick={onBack}
             aria-label="Back to the app"
-            className="-ml-2 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+            className="page-round"
           >
-            <ChevronLeft size={28} strokeWidth={2.5} />
+            <ChevronLeft size={24} aria-hidden />
           </button>
           <ShieldCheck size={28} className="text-muted-foreground" />
           <PageTitle>Admin</PageTitle>
@@ -155,7 +155,7 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
                     aria-current={tab === t.key ? 'page' : undefined}
                     className={cn(
                       'text-small whitespace-nowrap rounded-full border px-3.5 py-2 transition-colors',
-                      tab === t.key ? 'border-transparent bg-primary-soft text-primary-soft-foreground' : 'border-border bg-muted text-foreground hover:border-input'
+                      tab === t.key ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary' : 'border-border bg-muted text-foreground hover:border-input'
                     )}
                   >
                     {t.label}
@@ -516,7 +516,7 @@ function Venues({
             onClick={() => setFilter(f.key)}
             className={cn(
               'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all',
-              filter === f.key ? 'border-transparent bg-primary-soft text-primary-soft-foreground' : 'border-border bg-muted text-foreground hover:border-input'
+              filter === f.key ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary' : 'border-border bg-muted text-foreground hover:border-input'
             )}
           >
             {f.label}
@@ -732,7 +732,7 @@ function TeamTab({ team, payouts, isAdmin, onChanged }: { team: TeamMember[]; pa
                 role="tab"
                 aria-selected={view === v}
                 onClick={() => setView(v)}
-                className={cn('rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-all', view === v ? 'bg-primary-soft text-primary-soft-foreground' : 'text-muted-foreground')}
+                className={cn('rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-all', view === v ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground')}
               >
                 {v}
               </button>

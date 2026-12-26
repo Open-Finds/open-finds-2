@@ -72,7 +72,7 @@ export function PlaceSearch({ chosen, disabled, onAdd }: { chosen: { name: strin
     {found && found.length > 0 && <ul className="mt-1" aria-label="Places found">{found.map(option)}</ul>}
     {found && !found.length && <p role="status" className="mt-2 text-small text-muted-foreground">Nothing found. Try the name with its suburb.</p>}
     {error && <p role="alert" className="mt-2 text-small text-destructive-text">{error}</p>}
-    {words.length > 1 && (!found || canAskGoogle) && <button type="button" className="btn-outline btn-sm mt-2 min-h-11 w-full" disabled={looking || disabled} onClick={() => void look(!!found)}>
+    {words.length > 1 && (!found || canAskGoogle) && <button type="button" className="btn-outline btn-sm mt-2 w-full" disabled={looking || disabled} onClick={() => void look(!!found)}>
       {looking ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Search size={16} aria-hidden />}{looking ? 'Looking…' : found ? 'Not here? Look further' : 'Not in your venues? Look it up'}
     </button>}
   </div>;

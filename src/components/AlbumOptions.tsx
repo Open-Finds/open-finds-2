@@ -39,13 +39,13 @@ export function AlbumOptions({ item, lists, friends, onAddFriends, onSaved, onDe
   };
   if (!item.is_own) return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
     <DialogHeader><DialogTitle>Album options</DialogTitle><DialogDescription>{item.display_name} is the host and looks after the name, the mates and who can see it. Your own ranking is always yours.</DialogDescription></DialogHeader>
-    <button type="button" className="btn-outline min-h-12 w-full text-destructive-text" onClick={() => { onClose(); onLeave(); }}><LogOut size={18} aria-hidden />Leave album</button>
+    <button type="button" className="btn-outline w-full text-destructive-text" onClick={() => { onClose(); onLeave(); }}><LogOut size={18} aria-hidden />Leave album</button>
   </DialogContent></Dialog>;
   // Someone in it can be taken out, whether or not we are still friends.
   const others = (item.people ?? []).filter((p) => !friends.some((f) => f.user_id === p.id)).map((p): FriendWithProfile => ({ friendship_id: p.id, user_id: p.id, display_name: p.name, username: '', status: 'accepted', direction: 'incoming', created_at: '' })), known = [...friends, ...others];
   const names = people.flatMap((id) => known.find((f) => f.user_id === id)?.display_name ?? []);
   const leaves = was.some((id) => !people.includes(id)), field = 'ux-field mt-1.5 w-full';
-  const list = (on: boolean, name: string, sign: ReactNode, next: Lists) => <button type="button" aria-pressed={on} disabled={busy} onClick={() => setShow(next)} className={`flex min-h-12 items-center justify-center gap-2 rounded-md border-2 px-2 text-small font-semibold ${on ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>{sign}{name}</button>;
+  const list = (on: boolean, name: string, sign: ReactNode, next: Lists) => <button type="button" aria-pressed={on} disabled={busy} onClick={() => setShow(next)} className={`flex min-h-12 items-center justify-center gap-2 rounded-md border-2 px-2 text-small font-semibold ${on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card'}`}>{sign}{name}</button>;
   return <Dialog open onOpenChange={(o) => { if (!o) void close(); }}><DialogContent className="max-w-md gap-3 overflow-clip" aria-describedby={undefined} onEscapeKeyDown={(e) => { if (words) { e.preventDefault(); setWords(null); } }}>
     <DialogHeader><DialogTitle>Album options</DialogTitle></DialogHeader>
     <button type="button" className="flex min-h-12 w-full items-center gap-3 text-left" disabled={busy} aria-label={`Change the name and note. ${title}`} onClick={() => setWords({ title, body })}><Pencil size={19} className="shrink-0 text-info" aria-hidden />
@@ -59,13 +59,13 @@ export function AlbumOptions({ item, lists, friends, onAddFriends, onSaved, onDe
     <div><AlbumPrivacy shared={shared} people={names} disabled={busy} onChange={setShared} />
       {shared && !item.shared && names.length > 0 && <p className="mt-1.5 text-small text-muted-foreground">That includes what other people added. Check with them first.</p>}</div>
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-    <button type="button" className="btn-primary min-h-12 w-full" disabled={busy} onClick={() => void close()}>{busy && <Loader2 size={17} className="animate-spin" aria-hidden />}{busy ? 'Saving…' : 'Done'}</button>
-    <button type="button" className="btn-ghost -mb-2 -mt-2 min-h-11 w-full text-destructive-text" disabled={busy} onClick={() => { onClose(); onDelete(); }}><Trash2 size={17} aria-hidden />Delete album</button>
+    <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void close()}>{busy && <Loader2 size={17} className="animate-spin" aria-hidden />}{busy ? 'Saving…' : 'Done'}</button>
+    <button type="button" className="btn-ghost -mb-2 -mt-2 w-full text-destructive-text" disabled={busy} onClick={() => { onClose(); onDelete(); }}><Trash2 size={17} aria-hidden />Delete album</button>
     {words && <SlideUp label="Name and note" onClose={() => setWords(null)}><form onSubmit={(e) => { e.preventDefault(); setTitle(words.title.trim() || item.title!); setBody(words.body); setWords(null); }}>
       <label className="text-label" htmlFor="album-name">Name</label>
       <input id="album-name" className={field} maxLength={MEMORY_TITLE_MAX} value={words.title} onChange={(e) => setWords({ ...words, title: e.target.value })} placeholder={item.title!} />
       <label className="mt-3 block text-label" htmlFor="album-note">Note <span className="font-normal text-muted-foreground">(optional)</span></label>
       <textarea id="album-note" rows={3} className={`${field} py-3`} maxLength={POST_MAX} value={words.body} onChange={(e) => setWords({ ...words, body: e.target.value })} />
-      <button type="submit" className="btn-primary mt-3 min-h-12 w-full">Save</button></form></SlideUp>}
+      <button type="submit" className="btn-primary mt-3 w-full">Save</button></form></SlideUp>}
   </DialogContent></Dialog>;
 }

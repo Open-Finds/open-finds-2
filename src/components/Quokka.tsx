@@ -33,18 +33,20 @@ function Searching({ flip, small, picture }: { flip?: boolean; small?: boolean; 
 }
 
 /** A page or a list is loading (founder, 16 Dec: the quokka searches). Small spinners stay inside buttons. */
-export function QuokkaLoading({ label = 'Loading…', page = false, className }: {
+export function QuokkaLoading({ label = 'Loading…', page = false, leaves = page, className }: {
   label?: string;
   /** Fills the screen. */
   page?: boolean;
+  /** Home comes next: its quokka carries on from where this one stood. */
+  leaves?: boolean;
   className?: string;
 }) {
   const picture = useRef<HTMLImageElement>(null);
   // The app's loading screen: Home's quokka carries on from where this one stood.
   useLayoutEffect(() => {
     const img = picture.current;
-    return () => { if (page) quokkaLeaves(img); };
-  }, [page]);
+    return () => { if (leaves) quokkaLeaves(img); };
+  }, [leaves]);
   // It fades in a moment late, so a quick load doesn't flash it.
   return <div role="status" className={cn('quokka-late flex flex-col items-center justify-center gap-3 text-center', page ? 'min-h-screen bg-background' : 'py-8', className)}>
     <Searching small={!page} picture={picture} />

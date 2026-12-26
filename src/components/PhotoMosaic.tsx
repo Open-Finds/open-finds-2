@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircle } from 'lucide-react';
+import { Check, MessageCircle } from 'lucide-react';
 import { mosaic, type Shot, type Span } from '../lib/albums';
 import { isVideo } from '../lib/postPhotos';
+import { HOLD, swallowNextClick } from '../lib/useHold';
 import { wiggleWithSpeed } from '../lib/wiggle';
 import { Bubble } from './Bubble';
 import { Face } from './Face';
@@ -10,8 +11,8 @@ import { Media } from './Media';
 import { VenueLabel } from './VenuePhotoCard';
 
 const WIDE = { 1: '', 2: 'col-span-2', 3: 'col-span-3' }, HIGH = { 1: '', 2: 'row-span-2' };
-/** How long to hold before a photo comes loose: longer the first time, so scrolling never starts it by accident. */
-const HOLD = 400, HOLD_AGAIN = 130;
+/** Further than this and it is being dragged; less, and it was only held. */
+const STILL = 10;
 /** This close to the top or bottom, a dragged photo scrolls the page. */
 const EDGE = 90;
 /** The photos' own spaces: `lead` has one too. */
@@ -27,20 +28,26 @@ const reshape = (tile: Element | null | undefined, [x, y, w, h]: number[], [toW,
 };
 
 /** `away`: it has been over another space, so from then on it takes the shape of the one it is over. */
-type Drag = { id: string; x: number; y: number; to: number; away: boolean; shape: string };
-/** For whoever made the album: hold a photo and the others wiggle until it is let go; it takes the shape of the space it is dragged over (founder, 25 Dec 2026). */
-export type Moving = { on: boolean; onStart: () => void; onSwap: (a: string, b: string) => void };
+type Drag = { id: string; x: number; y: number; from: { x: number; y: number }; moved: boolean; to: number; away: boolean; shape: string };
+/** While choosing several: a tap adds one or takes it out. `can` leaves out the ones nothing can be done with. */
+export type Picking = { has: (id: string) => boolean; can?: (id: string) => boolean; onPick: (id: string) => void };
+/** Rearranging without dragging: a tap on one photo, then on another, swaps them. */
+export type Swapping = { first: string | null; onTap: (id: string) => void };
 
-/** Photos in different sizes, three across, with where they are from and what mates said on them. `even`: two across, all the same height. */
-export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; moving?: Moving }) {
+/**
+ * Photos in different sizes, three across, with where they are from and what mates said on them. `even`: two across, all the same height.
+ * One rule for holding (founder, 26 Dec 2026): hold and let go for the photo's options (`onHold`), or keep holding and drag to move it
+ * (`onSwap`, for whoever made the album). The others wiggle until it is let go, and it takes the shape of the space it is over (25 Dec).
+ */
+export function PhotoMosaic({ shots, link, label, onOpen, onHold, onSwap, picking, swapping, noShop, lead, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; onHold?: (id: string) => void; onSwap?: (a: string, b: string) => void; picking?: Picking; swapping?: Swapping }) {
   const total = shots.length + (lead ? 1 : 0), every = even ? Array.from({ length: total }, (_, i): Span => ({ w: !i && total % 2 ? 2 : 1, h: 1 })) : mosaic(total), leadAt = lead ? Math.min(1, shots.length) : -1, sizes = every.filter((_, i) => i !== leadAt), ids = shots.map((s) => s.id);
   const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
-  const down = useRef<{ id: string; x: number; y: number; type: string } | null>(null), held = useRef<Drag | null>(null);
-  /** The tap that ends a hold must not open the photo. */
+  const down = useRef<{ id: string; x: number; y: number } | null>(null), held = useRef<Drag | null>(null);
+  /** The options of the photo under the finger are open already. */
   const wasHeld = useRef(false);
-  const latest = useRef({ ids, moving });
-  latest.current = { ids, moving };
+  const latest = useRef({ ids, onHold, onSwap });
+  latest.current = { ids, onHold, onSwap };
 
   // What is on screen: the photo being dragged has changed places with the one whose space it is over.
   const at = drag ? ids.indexOf(drag.id) : -1;
@@ -50,18 +57,20 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
   const spots = useRef(new Map<string, number[]>()), order = shown.map((s) => s.id).join();
   useLayoutEffect(() => {
     const before = spots.current, now = new Map<string, number[]>();
+    // Only when they change places: not when one is added, or others are shown.
+    const same = before.size === shown.length && shown.every((s) => before.has(s.id));
     for (const li of list.current ? spacesOf(list.current) : []) {
       const id = li.dataset.photo!, to = [li.offsetLeft, li.offsetTop, li.offsetWidth, li.offsetHeight], was = before.get(id);
       now.set(id, to);
-      if (moving?.on && was && was.some((n, i) => n !== to[i])) reshape(li.firstElementChild, [was[0] - to[0], was[1] - to[1], was[2], was[3]], [to[2], to[3]]);
+      if (same && was && was.some((n, i) => n !== to[i])) reshape(li.firstElementChild, [was[0] - to[0], was[1] - to[1], was[2], was[3]], [to[2], to[3]]);
     }
     spots.current = now;
-  }, [order, moving?.on]);
+  }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const movable = !!moving;
+  const holds = !!(onHold || onSwap) && !picking;
   useEffect(() => {
     const el = list.current;
-    if (!el || !movable) return;
+    if (!el || !holds) return;
     let frame = 0, wiggle = wiggleWithSpeed();
     const scroller = el.closest<HTMLElement>('.overflow-y-auto');
     const place = () => {
@@ -92,12 +101,13 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
       frame = requestAnimationFrame(follow);
     };
     const lift = () => {
-      const d = down.current, m = latest.current.moving, to = d ? latest.current.ids.indexOf(d.id) : -1, li = spacesOf(el)[to] as HTMLElement | undefined;
-      if (!d || !m || !li) return;
+      const d = down.current, to = d ? latest.current.ids.indexOf(d.id) : -1, li = spacesOf(el)[to] as HTMLElement | undefined;
+      if (!d || !li) return;
       const box = el.getBoundingClientRect(), w = li.offsetWidth, h = li.offsetHeight;
       wasHeld.current = true; wiggle = wiggleWithSpeed(); navigator.vibrate?.(15);
-      if (!m.on) m.onStart();
-      held.current = { id: d.id, x: d.x, y: d.y, to, away: false, shape: '' };
+      held.current = { id: d.id, x: d.x, y: d.y, from: { x: d.x, y: d.y }, moved: false, to, away: false, shape: '' };
+      // It can't be moved: its options open at once.
+      if (!latest.current.onSwap) { latest.current.onHold?.(d.id); return; }
       setDrag({ id: d.id, w, h, fx: (d.x - box.left - li.offsetLeft) / (w || 1), fy: (d.y - box.top - li.offsetTop) / (h || 1), to });
       frame = requestAnimationFrame(follow);
     };
@@ -105,31 +115,34 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
       const id = (e.target as Element).closest<HTMLElement>('[data-photo]')?.dataset.photo;
       wasHeld.current = false;
       if (e.button || !id || held.current) return;
-      down.current = { id, x: e.clientX, y: e.clientY, type: e.pointerType };
+      down.current = { id, x: e.clientX, y: e.clientY };
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(lift, latest.current.moving?.on ? HOLD_AGAIN : HOLD);
+      timer.current = window.setTimeout(lift, HOLD);
     };
     // While dragging, the page underneath stays still. Only a listener that may refuse scrolling can do that.
     const still = (e: TouchEvent) => { if (held.current) e.preventDefault(); };
     const move = (e: globalThis.PointerEvent) => {
-      if (held.current) { held.current.x = e.clientX; held.current.y = e.clientY; return; }
+      const h = held.current;
+      if (h) { h.x = e.clientX; h.y = e.clientY; if (Math.hypot(h.x - h.from.x, h.y - h.from.y) > STILL) h.moved = true; return; }
       const d = down.current;
       if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9) return;
       window.clearTimeout(timer.current);
-      // A finger that moves first is scrolling. A mouse is dragging, once they wiggle.
-      if (d.type === 'mouse' && latest.current.moving?.on) { lift(); return; }
+      // One that moves first is scrolling.
       down.current = null;
     };
     const end = (e: Event) => {
       const h = held.current;
       window.clearTimeout(timer.current); cancelAnimationFrame(frame); down.current = null; held.current = null;
       if (!h) return;
-      const other = latest.current.ids[h.to];
+      const other = latest.current.ids[h.to], up = e.type === 'pointerup';
+      if (up) swallowNextClick();
       // Let go: it settles from the hand into its space.
       const from = ghost.current?.firstElementChild?.getBoundingClientRect(), li = spacesOf(el).find((x) => x.dataset.photo === h.id);
-      if (e.type === 'pointerup' && from && li) { const at = li.getBoundingClientRect(); reshape(li.firstElementChild, [from.left - at.left, from.top - at.top, from.width, from.height], [li.offsetWidth, li.offsetHeight], true); }
-      if (e.type === 'pointerup' && other && other !== h.id) latest.current.moving?.onSwap(h.id, other);
+      if (up && from && li) { const at = li.getBoundingClientRect(); reshape(li.firstElementChild, [from.left - at.left, from.top - at.top, from.width, from.height], [li.offsetWidth, li.offsetHeight], true); }
       setDrag(null);
+      if (!up || !latest.current.onSwap) return;
+      if (!h.moved) latest.current.onHold?.(h.id);
+      else if (other && other !== h.id) latest.current.onSwap?.(h.id, other);
     };
     el.addEventListener('pointerdown', start); el.addEventListener('touchmove', still, { passive: false });
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
@@ -138,28 +151,26 @@ export function PhotoMosaic({ shots, link, label, onOpen, moving, noShop, lead, 
       el.removeEventListener('pointerdown', start); el.removeEventListener('touchmove', still);
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
     };
-  }, [movable]);
+  }, [holds]);
 
-  const click = (id: string) => { if (wasHeld.current) { wasHeld.current = false; return; } if (!moving?.on) onOpen(id); };
-  // Without a finger or mouse: the menu key starts it, the arrow keys move the photo.
-  const keys = (e: KeyboardEvent, i: number) => {
-    if (!moving) return;
-    if (!moving.on && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); moving.onStart(); }
-    const to = !moving.on ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? i - 1 : -1;
-    if (ids[to]) { e.preventDefault(); moving.onSwap(ids[i], ids[to]); }
-  };
+  const click = (id: string) => { if (picking) { if (picking.can?.(id) !== false) picking.onPick(id); } else if (swapping) swapping.onTap(id); else onOpen(id); };
+  // A right click, or the menu key. A phone sends one too, in the middle of a hold.
+  const menu = (e: MouseEvent, id: string) => { if (!holds) return; e.preventDefault(); if (!held.current && !wasHeld.current) onHold?.(id); };
+  const keys = (e: KeyboardEvent, id: string) => { if (holds && onHold && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); onHold(id); } };
   const lifted = drag && shots.find((s) => s.id === drag.id), liftedUrl = lifted && link(lifted.photo);
-  return <><ul ref={list} aria-label={label} className={`relative grid grid-flow-dense ${even ? 'auto-rows-[9.5rem] grid-cols-2 gap-1.5' : 'auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-cols-3 gap-1'} ${moving ? 'select-none' : ''}`}>{[...shown.slice(0, leadAt < 0 ? undefined : leadAt), ...(lead ? [null] : []), ...(leadAt < 0 ? [] : shown.slice(leadAt))].map((p) => {
+  return <><ul ref={list} aria-label={label} className={`relative grid grid-flow-dense ${even ? 'auto-rows-[9.5rem] grid-cols-2 gap-1.5' : 'auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-cols-3 gap-1'} ${holds ? 'select-none' : ''}`}>{[...shown.slice(0, leadAt < 0 ? undefined : leadAt), ...(lead ? [null] : []), ...(leadAt < 0 ? [] : shown.slice(leadAt))].map((p) => {
     if (!p) return <li key="lead" className={`min-w-0 ${WIDE[every[leadAt].w]} ${HIGH[every[leadAt].h]}`}>{lead}</li>;
     const i = shown.indexOf(p), { w, h } = sizes[i], url = link(p.photo), video = isVideo(p.photo), what = video ? 'video' : 'photo';
     // Room for the words only on a wide one.
-    const quote = !adders && w > 1 && p.said, shop = shopOf?.(p);
+    const quote = !adders && w > 1 && p.said, shop = shopOf?.(p), can = picking?.can?.(p.id) !== false, on = picking ? picking.has(p.id) : swapping?.first === p.id;
     return <li key={p.id} data-photo={p.id} className={`min-w-0 ${WIDE[w]} ${HIGH[h]}`}>
-      <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${moving ? '[-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''}`}
+      <button type="button" className={`relative block size-full overflow-hidden rounded-sm bg-muted text-left ${holds ? 'photo-press select-none [-webkit-touch-callout:none]' : ''} ${drag?.id === p.id ? 'opacity-40 ring-4 ring-primary' : drag ? 'photo-wiggle' : ''} ${picking && !can ? 'opacity-50' : ''}`}
         style={drag ? { animationDelay: `${(i % 5) * -70}ms` } : undefined}
-        onClick={() => click(p.id)} onKeyDown={(e) => keys(e, i)} onContextMenu={moving ? (e) => e.preventDefault() : undefined} aria-keyshortcuts={moving && !moving.on ? 'Shift+F10' : undefined}
-        aria-label={moving?.on ? `Move ${what} ${i + 1} of ${shots.length} with the arrow keys` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}${noShop?.(p) ? ', no shop' : ''}`}>
+        onClick={() => click(p.id)} onContextMenu={(e) => menu(e, p.id)} onKeyDown={(e) => keys(e, p.id)} aria-keyshortcuts={holds && onHold ? 'Shift+F10' : undefined} aria-pressed={picking || swapping ? on : undefined} aria-disabled={picking && !can ? true : undefined}
+        aria-label={picking ? `Choose ${what} ${i + 1} of ${shots.length}${can ? '' : `, added by ${p.by_name}`}` : swapping ? `${on ? 'Chosen' : swapping.first ? 'Swap with' : 'Move'} ${what} ${i + 1} of ${shots.length}` : `Open ${what} ${i + 1} of ${shots.length}, added by ${p.is_own ? 'you' : p.by_name}${p.comments ? `, ${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}` : ''}${noShop?.(p) ? ', no shop' : ''}`}>
         {url && <Media name={p.photo} url={url} className="pointer-events-none size-full object-cover" />}
+        {on && <span aria-hidden className="absolute inset-0 z-[1] rounded-sm ring-[3px] ring-inset ring-primary" />}
+        {((picking && can) || (swapping && on)) && <span aria-hidden className={`absolute left-2 top-2 z-[2] grid size-7 place-items-center rounded-full border-2 ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-card bg-background/40'}`}>{on && <Check size={16} strokeWidth={3.2} />}</span>}
         {noShop?.(p) && <span aria-hidden className="absolute left-1.5 top-1.5 rounded-full bg-info-soft px-2 py-0.5 text-xs font-bold text-info">No shop</span>}
         {!quote && p.comments > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-foreground"><MessageCircle size={12} />{p.comments}</span>}
         <span aria-hidden className="absolute inset-x-1.5 bottom-1.5 flex flex-col items-start gap-1.5">{quote && <Bubble by={p.said_by!} text={p.said!} lines={2} />}

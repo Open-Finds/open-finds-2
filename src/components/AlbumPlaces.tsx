@@ -20,7 +20,7 @@ export function AlbumPlaces({ stops, facts, idle, disabled, onOpen, onPlace, onS
         <ShopPicture url={picture} className="size-12" />
         <span className="min-w-0 flex-1"><span className="flex items-center"><VenueLabel name={stop.name} className="min-w-0" />{stop.is_mine && <BookmarkCheck size={15} className="ml-1.5 shrink-0 text-success" role="img" aria-label="in your venues" />}</span><span className="mt-1 block text-small text-muted-foreground">{suburbOf(stop.address) || stop.address}</span>
           {stop.note && <span className="block text-small">{stop.note}</span>}</span>{badge}</button>
-      {idle(stop.id) && stop.can_remove ? <button type="button" className="btn-outline btn-sm min-h-11 shrink-0 text-destructive-text" disabled={disabled} aria-label={`Remove ${stop.name}`} onClick={() => onRemove(stop)}>Remove</button>
+      {idle(stop.id) && stop.can_remove ? <button type="button" className="btn-outline btn-sm shrink-0 text-destructive-text" disabled={disabled} aria-label={`Remove ${stop.name}`} onClick={() => onRemove(stop)}>Remove</button>
         : <MoreMenu label={`More for ${stop.name}`} title={stop.name} about={`${suburbOf(stop.address) || stop.address}${stop.is_mine ? '. In your venues.' : ''}`} disabled={disabled} actions={[
           { label: 'About this shop', icon: Info, onChoose: () => onPlace(stop) },
           ...(stop.is_mine ? [] : [{ label: 'Save to my venues', icon: Bookmark, onChoose: () => onSave(stop) }]),

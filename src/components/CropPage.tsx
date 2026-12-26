@@ -67,7 +67,7 @@ export function CropPage({ photo, onCrop, onBack }: { photo: Picked; onCrop: (cr
     <label className="mt-4 flex min-h-11 items-center gap-3"><ZoomIn size={20} className="shrink-0 text-info" aria-hidden /><span className="sr-only">Zoom</span>
       <input type="range" className="h-11 w-full accent-primary" min={1} max={ZOOM_MAX} step={.01} value={now.zoom} disabled={!size || busy} onChange={(e) => change((v) => ({ ...v, zoom: +e.target.value }))} /></label>
     <div role="group" aria-label="Shape" className="mt-2 grid grid-cols-4 gap-2">{SHAPES.map((s) => <button key={s.id} type="button" aria-pressed={shape === s.id} disabled={busy} onClick={() => { setShape(s.id); setView(START); }}
-      className={`min-h-11 rounded-full border px-1 text-small font-semibold ${shape === s.id ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{s.label}</button>)}</div>
-    {!whole && <button type="button" className="btn-ghost mt-3 min-h-11 w-full" disabled={busy} onClick={() => { setShape('own'); setView(START); }}><RotateCcw size={17} aria-hidden />Back to the whole photo</button>}
+      className={`min-h-11 rounded-full border px-1 text-small font-semibold ${shape === s.id ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}>{s.label}</button>)}</div>
+    {!whole && <button type="button" className="btn-ghost mt-3 w-full" disabled={busy} onClick={() => { setShape('own'); setView(START); }}><RotateCcw size={17} aria-hidden />Back to the whole photo</button>}
   </FullPage>;
 }

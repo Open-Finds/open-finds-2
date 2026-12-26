@@ -54,7 +54,7 @@ function Comments({ item, change }: { item: FriendActivity; change: (id: string,
 }
 
 /** The buttons over the feed (founder, 25 Dec 2026). */
-type Show = 'all' | 'free' | 'reviews' | 'albums' | 'saves' | 'events';
+export type Show = 'all' | 'free' | 'reviews' | 'albums' | 'saves' | 'events';
 const SHOW: { value: Show; label: string; none: string }[] = [
   { value: 'all', label: 'All', none: '' }, { value: 'free', label: 'Free days', none: 'Nobody has said they are free yet. You could be the first.' },
   { value: 'reviews', label: 'Reviews', none: 'No reviews yet. Share a photo review of a place you know.' }, { value: 'albums', label: 'Albums', none: 'No albums yet. Share one from a day out.' },
@@ -62,9 +62,15 @@ const SHOW: { value: Show; label: string; none: string }[] = [
 ];
 /** Stars for one place. An album of several places is an album, whatever was rated in it. */
 const isReview = (item: FriendActivity) => item.kind === 'post' && (!isMemory(item) || (!!item.rating && (item.stops?.length ?? 0) < 2));
-const kindOf = (item: FriendActivity): Show => item.kind === 'event' ? 'events' : item.kind !== 'post' ? 'saves' : isReview(item) ? 'reviews' : 'albums';
+export const kindOf = (item: FriendActivity): Show => item.kind === 'event' ? 'events' : item.kind !== 'post' ? 'saves' : isReview(item) ? 'reviews' : 'albums';
 /** A plan whose day has gone is old news. One with no day yet stays. */
-const stillOn = (item: FriendActivity) => item.kind !== 'event' || !item.event_date || item.event_date >= localDate();
+export const stillOn = (item: FriendActivity) => item.kind !== 'event' || !item.event_date || item.event_date >= localDate();
+/** What a page that draws the feed itself can do with it. */
+export type FeedDoes = {
+  open: (item: FriendActivity) => void; hold: (item: FriendActivity) => (() => void) | undefined;
+  /** A friend's open event. */ openEvent: (item: FriendActivity) => void;
+  /** Any place, a friend's or not: its page, and the window that saves it. */ openPlace: (venue: SavedVenue) => void; save: (venue: SavedVenue) => void;
+};
 /** A short list under a button looks further back by itself, this many pages at most. */
 const LOOK_BACK = 5;
 
@@ -72,7 +78,7 @@ const LOOK_BACK = 5;
  * Friends: what they show, save, visit and plan, and my own memories that friends can see, newest first.
  * My memories (`mine`): every album I made or was added to.
  */
-export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [], layout, albumsOnly = false }: {
+export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, refresh, openId, onOpen, onFriends, onPlan, unreadCount, onNotifications, free = [], layout, filter, onKept, albumsOnly = false }: {
   mine: boolean;
   userId: string;
   friends: FriendWithProfile[];
@@ -87,8 +93,12 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   unreadCount?: number; onNotifications?: () => void;
   /** Friends' free days, put in by when they were shared. */
   free?: { id: string; at: string; card: ReactNode }[];
-  /** With `mine`: draws the albums itself (the Albums page). An empty list too. */
-  layout?: (items: FriendActivity[], does: { open: (item: FriendActivity) => void; hold: (item: FriendActivity) => (() => void) | undefined }) => ReactNode;
+  /** Draws the list itself (the Albums and Discover pages). An empty list too. */
+  layout?: (items: FriendActivity[], does: FeedDoes) => ReactNode;
+  /** With `layout`: the button chosen on the page, in place of the feed's own row. */
+  filter?: Show;
+  /** A place was just saved from here. */
+  onKept?: (place: { name: string; address: string }) => void;
   /** Only albums friends show to all their friends, not the ones I am in, and nothing at all when there are none. */
   albumsOnly?: boolean;
 }) {
@@ -125,7 +135,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const [kept, setKept] = useState<FriendActivity | null>(null);
   // A refresh starts the list again, so an older "Show more" must not add to it.
   const run = useRef(0);
-  const [show, setShow] = useState<Show>(albumsOnly ? 'albums' : 'all');
+  const [chosen, setShow] = useState<Show>(albumsOnly ? 'albums' : 'all'), show = filter ?? chosen;
   /** Pages fetched by themselves for the button chosen. */
   const lookedBack = useRef(0);
   /** News that came while they were reading further down: it waits, so the list never jumps. */
@@ -185,6 +195,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   // Opened from a photo or a notification, and further back than the list goes.
   const missing = mine && !!openId && more && !moreFailed && !items.some((i) => i.item_id === openId);
   useEffect(() => { if (missing && !loadingMore) void loadMore(); }, [missing, loadingMore, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { lookedBack.current = 0; setMoreFailed(false); }, [filter]);
   const choose = (next: Show) => { lookedBack.current = 0; setMoreFailed(false); setShow(next); };
 
   /** Changes what the list shows, and the memory on screen. */
@@ -201,9 +212,9 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
       setHolding(null);
     } catch { setHoldError('That could not be changed. Check your connection and try again.'); } finally { setHoldBusy(false); }
   };
-  const markSaved = (place: { name: string; address: string }) => everywhere((i) => i.kind === 'event' ? i : {
+  const markSaved = (place: { name: string; address: string }) => { onKept?.(place); everywhere((i) => i.kind === 'event' ? i : {
     ...i, is_mine: i.is_mine || samePlace(i, place), ...(i.stops ? { stops: i.stops.map((s) => samePlace(s, place) ? { ...s, is_mine: true } : s) } : {}),
-  });
+  }); };
   const plan = (v: Parameters<typeof shared>[0]) => onPlan(shared(v));
   const saveAll = async (item: FriendActivity) => {
     let failed: unknown = null;
@@ -332,7 +343,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const keep = (item: FriendActivity) => <>
     {item.is_mine
       ? <span className="inline-flex min-h-11 items-center justify-center gap-1.5 text-small font-semibold text-success"><Check size={16} aria-hidden />In your venues</span>
-      : <button type="button" className="btn-outline btn-sm min-h-11 text-info" aria-label={`Save ${item.name}`} onClick={() => setSaving(activityVenue(item))}><Bookmark size={16} aria-hidden />Save</button>}
+      : <button type="button" className="btn-outline btn-sm text-info" aria-label={`Save ${item.name}`} onClick={() => setSaving(activityVenue(item))}><Bookmark size={16} aria-hidden />Save</button>}
     <button type="button" aria-label={`Plan it at ${item.name}`} onClick={() => plan(item)}
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight text-small font-extrabold text-accent-highlight">Plan It <ArrowRight size={16} aria-hidden /></button>
   </>;
@@ -383,13 +394,13 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   return (
     <div>
       {reported && <p role="status" className="mt-4 text-small text-muted-foreground">Thanks. We'll take a look.</p>}
-      {!mine && !albumsOnly && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
-        className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
-      {waiting && !albumsOnly && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 min-h-11 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
+      {!mine && !albumsOnly && !layout && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
+        className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
+      {waiting && !albumsOnly && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
       {albumsOnly ? cards.length > 0 && <><h2 className="mt-8 text-heading">From your friends</h2><ul className="listing-grid mt-3 items-start" aria-label="From your friends">{cards.map(row)}</ul></>
         : loading && nothing ? (mine && !layout ? <QuokkaLoading label="Loading your memories…" /> : <FeedSkeleton />)
         : failed && nothing && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
-        : layout ? layout(items, { open: openIt, hold })
+        : layout ? layout(mine ? items : withoutRepeats(items).filter(stillOn), { open: openIt, hold, openEvent: setEventOpen, openPlace: setDetail, save: setSaving })
         : nothing && looking && lookedBack.current < LOOK_BACK ? <FeedSkeleton />
         : nothing ? (
           mine ? <p className="mt-6 text-center text-small text-muted-foreground">Nothing here yet. Make your first memory above, and add the friends who were there.</p>

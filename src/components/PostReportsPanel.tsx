@@ -40,16 +40,16 @@ export function PostReportsPanel() {
       <p className="mt-2 whitespace-pre-line">{r.body}</p>
       {r.photos?.length > 0 && <PostPhotos photos={r.photos} about={r.name} />}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="btn-destructive btn-sm min-h-11" disabled={!!busy} onClick={() => void resolve(r.post_id, true)}>Remove post</button>
-        <button type="button" className="btn-outline btn-sm min-h-11" disabled={!!busy} onClick={() => void resolve(r.post_id, false)}>Keep it</button>
+        <button type="button" className="btn-destructive btn-sm" disabled={!!busy} onClick={() => void resolve(r.post_id, true)}>Remove post</button>
+        <button type="button" className="btn-outline btn-sm" disabled={!!busy} onClick={() => void resolve(r.post_id, false)}>Keep it</button>
       </div>
     </article>)}
     {reportedComments.map((r) => <article key={r.comment_id} className="rounded-lg border border-border bg-card p-4 [overflow-wrap:anywhere]">
       <p className="text-small text-muted-foreground">Comment · reported {activityDay(r.created_at).toLowerCase()} · by {comments.filter((x) => x.comment_id === r.comment_id).length}</p>
       <p className="mt-2 whitespace-pre-line">{r.body}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="btn-destructive btn-sm min-h-11" disabled={!!busy} onClick={() => void resolveComment(r.comment_id, true)}>Remove comment</button>
-        <button type="button" className="btn-outline btn-sm min-h-11" disabled={!!busy} onClick={() => void resolveComment(r.comment_id, false)}>Keep it</button>
+        <button type="button" className="btn-destructive btn-sm" disabled={!!busy} onClick={() => void resolveComment(r.comment_id, true)}>Remove comment</button>
+        <button type="button" className="btn-outline btn-sm" disabled={!!busy} onClick={() => void resolveComment(r.comment_id, false)}>Keep it</button>
       </div>
     </article>)}
   </section>;

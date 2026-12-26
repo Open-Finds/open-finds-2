@@ -9,6 +9,7 @@ import { suburbOf } from '../lib/venuePage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Face } from './Face';
 import { Media, VideoPlayer } from './Media';
+import { jobActions, type PhotoJob } from './PhotoJobs';
 import { PostComments } from './PostComments';
 import { ShopPicture } from './ShopPicture';
 import { SlideAction, SlideUp } from './SlideUp';
@@ -23,12 +24,12 @@ type Props = {
   /** To swipe through; none for a shop without photos. */
   shots: Shot[]; start: string | null; /** The shop, when it is one shop's. */ shop?: MemoryStop; picture: string | null;
   link: (photo: string) => string | null | undefined; stops: MemoryStop[]; placeOf: (shot: Shot) => string | null;
-  /** Every photo is from the album's one place. */
-  only: boolean;
   /** More than one person adds to it, so it says who added this. */
   group: boolean;
-  /** It was opened to answer a comment. */
-  talk?: boolean;
+  /** Opened on its comments, on who is in it, or on which shop it is from. */
+  opens?: 'talk' | 'tag' | 'place';
+  /** Moving it to another album, or adding it to one as well. */
+  onJob?: (job: PhotoJob, shot: Shot) => void;
   /** Where everyone has this shop. */
   rank?: (stop: MemoryStop) => ReactNode; rankError: string; onTakeOff?: (stop: MemoryStop) => (() => void) | undefined;
   onPlace: (stop: MemoryStop) => void; onSave: (stop: MemoryStop) => void; onWrong: (stop: MemoryStop) => void;
@@ -46,17 +47,17 @@ type Props = {
  * photo and shows all of it; comments unfold under it and the rest slides up over it, so the window never scrolls.
  */
 export function PhotoWindow(props: Props) {
-  const [panel, setPanel] = useState<Panel>(props.talk ? 'talk' : null);
+  const [panel, setPanel] = useState<Panel>(props.opens === 'place' ? null : props.opens ?? null);
   return <Dialog open onOpenChange={(o) => { if (!o) props.onClose(); }}>
-    <DialogContent className="photo-window max-w-[min(28rem,calc(100dvh-9rem))] overflow-clip border-0 p-0 sm:p-0" closeClassName="photo-chip mr-2.5 mt-2.5 hover:text-inherit"
+    <DialogContent className="photo-window max-w-[min(28rem,calc(100dvh-9rem))] overflow-clip border-0 p-0 sm:p-0" closeClassName="photo-chip size-10 mr-2.5 mt-2.5 hover:text-inherit"
       // Back closes what slid up first, then the window.
       onEscapeKeyDown={(e) => { if (panel) { e.preventDefault(); setPanel(null); } }}><Inside {...props} panel={panel} onPanel={setPanel} /></DialogContent></Dialog>;
 }
 
-const chip = 'photo-chip pointer-events-auto inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 font-bold tabular-nums';
-function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group, rank, rankError, onTakeOff, onPlace, onSave, onWrong, onPatch, onName, notice, onRemove, mates, onAlbum, onUntag, grewFrom, onClose, panel, onPanel }: Props & { panel: Panel; onPanel: (panel: Panel) => void }) {
+const chip = 'photo-chip pointer-events-auto relative inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-2.5 font-bold tabular-nums after:absolute after:-inset-0.5';
+function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank, rankError, onTakeOff, onPlace, onSave, onWrong, onPatch, onName, notice, onRemove, mates, onAlbum, onUntag, onJob, opens, grewFrom, onClose, panel, onPanel }: Props & { panel: Panel; onPanel: (panel: Panel) => void }) {
   const strip = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
-  const [id, setId] = useState(start), [ask, setAsk] = useState<'place' | 'remove' | null>(null);
+  const [id, setId] = useState(start), [ask, setAsk] = useState<'place' | 'remove' | null>(opens === 'place' ? 'place' : null);
   /** Nothing on the photo, and all of it on show. */
   const [clear, setClear] = useState(false);
   const { like, share, sharing, note, setNote } = usePhotoActions(onPatch);
@@ -124,7 +125,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group
                 : <img src={src} alt={alt} draggable={false} className={fit} />}</div>; })}</div>}
       <span aria-hidden className={`photo-fades pointer-events-none absolute inset-0 ${hidden}`} />
       {many && <span className={`photo-chip pointer-events-none absolute left-3 top-3 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${hidden}`} aria-live="polite">{at + 1} of {shots.length}</span>}
-      {playing && !panel && <button type="button" className={`${chip} absolute left-2.5 top-2.5 z-10`} onClick={() => setClear(false)}><Info size={18} aria-hidden />Details</button>}
+      {playing && !panel && <button type="button" className={`${chip.replace('relative ', '')} absolute left-2.5 top-2.5 z-10`} onClick={() => setClear(false)}><Info size={18} aria-hidden />Details</button>}
       <div className={`photo-info pointer-events-none absolute inset-x-3.5 bottom-3.5 ${hidden}`}>
         {place && rank?.(place)}
         {(tagged.length > 0 || canTag) && <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -132,7 +133,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group
             {tagged.length > TAGS && <li className="photo-chip inline-flex h-9 items-center rounded-full px-3 text-small font-semibold">+{tagged.length - TAGS + 1}</li>}</ul>}
           {canTag && <button type="button" aria-label="Tag mates" className="photo-chip pointer-events-auto relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-small font-semibold before:absolute before:-inset-1" onClick={() => onPanel('tag')}><UserPlus size={16} aria-hidden />{tagged.length ? 'Tag' : 'Tag mates'}</button>}
         </div>}
-        {name ? <button type="button" aria-label={place ? `${name}, about this shop` : name} disabled={!place} className="pointer-events-auto mt-2.5 block min-h-11 max-w-full text-left" onClick={() => onPanel('shop')}><VenueLabel name={name} lines={2} className="venue-label-large" /></button>
+        {name ? <button type="button" aria-label={place ? `${name}, about this shop` : name} disabled={!place} className="pointer-events-auto mt-2.5 block min-h-11 max-w-full text-left" onClick={() => onPanel('shop')}><VenueLabel name={name} className="venue-label-large" /></button>
           : canName && <button type="button" className={chip} onClick={change}><MapPin size={17} aria-hidden />Add the shop</button>}
         {shot ? <DialogDescription className="mt-1 text-small text-inherit">{[by, when].filter(Boolean).join(' · ')}</DialogDescription>
           : <DialogDescription className="mt-1 text-small text-inherit">No photo in this album is from here yet. Tag one to comment on it.</DialogDescription>}
@@ -151,9 +152,10 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group
         {change && <SlideAction icon={MapPin} onClick={change}>{name ? 'Change the shop' : 'Add the shop'}</SlideAction>}
         {place && <SlideAction icon={Info} onClick={about(place)}>About this shop</SlideAction>}
         {shot && !film && url && !sharing && <SlideAction icon={Share2} onClick={from(() => void share(shot, url))}>Share this photo</SlideAction>}
+        {shot && onJob && jobActions(shot, (job) => onJob(job, shot)).filter((a) => !a.danger).map((a) => <SlideAction key={a.label} icon={a.icon} onClick={from(a.onChoose)}>{a.label}</SlideAction>)}
         {off && <SlideAction icon={X} onClick={from(off)}>Take off my ranking</SlideAction>}
         {place?.can_remove && <SlideAction icon={Pencil} onClick={from(() => { onClose(); onWrong(place); })}>Wrong shop on all its photos</SlideAction>}
-        {shot?.can_remove && <SlideAction danger icon={Trash2} onClick={from(() => setAsk('remove'))}>{`Remove this ${what}`}</SlideAction>}
+        {shot?.can_remove && <SlideAction danger icon={Trash2} onClick={from(() => setAsk('remove'))}>{`Delete this ${what}`}</SlideAction>}
       </SlideUp>}
       {panel === 'tag' && canTag && <SlideUp label="Who is in this photo?" onClose={() => onPanel(null)}>
         <h3 className="look-heading text-subheading">Who is in this photo?</h3>
@@ -164,7 +166,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group
         {mates!.error && <p role="alert" className="mt-2 text-small text-destructive-text">{mates!.error}</p>}
         <p className="mt-2 text-small text-muted-foreground">Only people in this album. Anyone can take their own tag off.</p></SlideUp>}
       {panel === 'shop' && place && <SlideUp label={place.name} onClose={() => onPanel(null)}>
-        <div className="mb-2"><VenueLabel name={place.name} lines={2} className="venue-label-large" /><p className="mt-1.5 text-small text-muted-foreground">{suburbOf(place.address) || place.address}</p></div>
+        <div className="mb-2"><VenueLabel name={place.name} className="venue-label-large" /><p className="mt-1.5 text-small text-muted-foreground">{suburbOf(place.address) || place.address}</p></div>
         <SlideAction icon={Info} onClick={about(place)}>Open its page</SlideAction>
         {place.is_mine ? <p className="flex min-h-12 items-center gap-3 border-t border-border font-semibold text-success"><Check size={19} aria-hidden />In your venues</p> : <SlideAction icon={Bookmark} onClick={from(() => onSave(place))}>Save to my venues</SlideAction>}
         {change && <SlideAction icon={Pencil} onClick={change}>Wrong shop? Change it</SlideAction>}
@@ -173,7 +175,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, only, group
     <DialogTitle className="sr-only">{name ?? `A ${what} of ${shot?.title ?? 'this album'}`}</DialogTitle>
     {panel === 'talk' && shot && <SlideUp unfolds label="Comments" onClose={() => onPanel(null)}>
       <PostComments key={shot.id} bubbles postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counters.get(shot.id)!} seenBy={seenBy(shot)} /></SlideUp>}
-    <WhichShop open={ask === 'place'} stops={stops} chosen={place?.id ?? null} none={only ? undefined : 'No shop'} onChoose={choose} onClose={() => setAsk(null)} />
-    <ConfirmDialog open={ask === 'remove'} onOpenChange={(o) => { if (!o) setAsk(null); }} title={`Remove this ${what}?`} body="It disappears from this album for everyone." confirm={`Remove ${what}`} onConfirm={() => onRemove(shot!.id)} />
+    <WhichShop open={ask === 'place'} stops={stops} chosen={place?.id ?? null} none="No shop" onChoose={choose} onClose={() => setAsk(null)} />
+    <ConfirmDialog open={ask === 'remove'} onOpenChange={(o) => { if (!o) setAsk(null); }} title={`Delete this ${what}?`} body="It disappears from this album for everyone." confirm={`Delete ${what}`} onConfirm={() => onRemove(shot!.id)} />
   </div>;
 }

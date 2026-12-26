@@ -19,7 +19,6 @@ import { addVenueToPlan } from '../lib/mdAddToPlan';
 import { eventPhase } from '../lib/eventNow';
 import { askCollection } from '../lib/askCollection';
 import { cleanSettings } from '../lib/mdSettings';
-import { MainNavigation } from './MainNavigation';
 import { MdAddToPlan } from './MdAddToPlan';
 import { MdAskCollection } from './MdAskCollection';
 import { MdSideMenu } from './MdSideMenu';
@@ -100,25 +99,7 @@ describe('tracker 16: add a place to an existing plan', () => {
 
 describe('tracker 15: the menus', () => {
   const pages = [{ id: 'venues' as const, label: 'Places' }, { id: 'home' as const }];
-  it('shows only the chosen pages, in order and named, and they open', async () => {
-    const onChange = vi.fn();
-    render(<MainNavigation view="friends" onChange={onChange} onQuickFind={vi.fn()} pages={pages} />);
-    const nav = within(screen.getByRole('navigation', { name: 'Primary' }));
-    const names = nav.getAllByRole('button').map(button => button.getAttribute('aria-label'));
-    expect(names).toEqual(['Places', 'Home']);
-    for (const name of ['Places', 'Home']) expect(Number(nav.getByRole('button', { name }).style.opacity)).toBeGreaterThan(0.5);
-    // Friends isn't in this menu, so no page is marked as the current one, and the middle one still opens.
-    expect(nav.queryByRole('button', { current: 'page' })).toBeNull();
-    fireEvent.click(nav.getByRole('button', { name: 'Places' }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith('venues'));
-  });
-  it('works with a single page', async () => {
-    const onChange = vi.fn();
-    render(<MainNavigation view="friends" onChange={onChange} onQuickFind={vi.fn()} pages={[{ id: 'home' }]} />);
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Home' }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith('home'));
-  });
-  it('opens the side menu from the top left', async () => {
+  it('opens the side menu with the chosen pages, in order and named', async () => {
     const onChoose = vi.fn();
     render(<MdSideMenu pages={pages} current="home" onChoose={onChoose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open side menu' }));

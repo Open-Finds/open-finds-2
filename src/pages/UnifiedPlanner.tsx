@@ -256,7 +256,7 @@ export function UnifiedPlanner({ mode, seed = [], collectionId = '', editPlanId,
     <section ref={discoveryRef} tabIndex={-1} className="plan-section" aria-labelledby="discover-heading"><p className="text-caption text-info">01 — Discover</p><h2 id="discover-heading" className="mb-5 mt-1 text-title">Discover venues &amp; vibes</h2>
 
       <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">{MODES.map((m) => <button key={m.id} onClick={() => { dispatch({ type: 'patch', patch: { mode: m.id } }); setNotice(''); setError(''); }} aria-pressed={draft.mode === m.id}
-        className={`min-h-20 rounded-lg border px-3 py-4 text-label ${draft.mode === m.id ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{m.label}</button>)}</div>
+        className={`min-h-20 rounded-lg border px-3 py-4 text-label ${draft.mode === m.id ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}>{m.label}</button>)}</div>
       <h3 className="text-subheading">{MODES.find((m) => m.id === draft.mode)?.label}</h3><p className="mb-5 mt-1 text-small text-muted-foreground">{MODES.find((m) => m.id === draft.mode)?.description}</p>
       {draft.mode !== 'saved' && <CategoryCounters counts={draft.counts} onChange={(category, delta) => dispatch({ type: 'count', category, delta })} />}
       <div className="mb-6 rounded-lg border border-border bg-card p-4" aria-labelledby="travel-heading">

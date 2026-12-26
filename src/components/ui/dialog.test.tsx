@@ -17,16 +17,16 @@ it('still closes on a tap outside', async () => {
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
-it('leaves the menu wheel working behind it (regression: a pop-up blocked the wheel)', async () => {
+it('leaves the menu working behind it (regression: a pop-up blocked it)', async () => {
   const onOpenChange = vi.fn();
   const onChange = vi.fn();
   render(<>
-    <MainNavigation view="planner" onChange={onChange} onQuickFind={vi.fn()} />
+    <MainNavigation view="planner" onChange={onChange} onAdd={vi.fn()} />
     <Dialog open onOpenChange={onOpenChange}><DialogContent aria-describedby={undefined}><DialogTitle>Start your plan</DialogTitle></DialogContent></Dialog>
   </>);
   await new Promise((resolve) => setTimeout(resolve, 10));
   // jsdom has no stylesheet, so the menu's own pointer-events are not there to override the pop-up's.
-  await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getAllByRole('button', { name: 'Calendar', hidden: true })[0]);
+  await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getAllByRole('button', { name: 'Plans', hidden: true })[0]);
   await waitFor(() => expect(onChange).toHaveBeenCalledWith('events'));
   expect(onOpenChange).not.toHaveBeenCalled();
 });

@@ -23,12 +23,14 @@ export const DID_YOU_KNOW = [
   'share a plan with friends who don\'t have the app',
   'have up to five friends co-host your event',
   'tap the page you are on to go back to its start',
-  'give an event its own colour in Calendar',
-  'tap the month name in Calendar to see the whole month',
-  'find a new place nearby to save with Quick Find',
+  'give an event its own colour in Plans',
+  'tap the month name in Plans to see the whole month',
+  'find a new place nearby with Quick Find, in Discover',
+  'see what your friends saved in Discover',
   'start an album from a plan that just ended',
   'share your month with mates as one picture',
   'let friends add their own photos to your album',
+  'hold any tile on Home to move it, resize it or add your rankings',
 ].map((what) => `Did you know you can ${what}?`);
 
 /** A new order each time. `after`: the tip just shown, so it never comes twice in a row. */

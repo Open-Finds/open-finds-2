@@ -977,7 +977,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             if (editingRow === index) return <div key={index} className="rounded-lg border border-border bg-card p-3">
               <VenueRowEditor row={row} attemptId={progress.current.attemptId} onDone={next => editRow(index, next)} onCancel={() => setEditingRow(undefined)} />
             </div>;
-            return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
+            return <div key={index} className={cn('relative rounded-lg border p-3', on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card')}>
               <button type="button" role="checkbox" aria-checked={on} aria-label={`Save ${row.venue.name}`} disabled={!hasAddress || !!done || saving}
                 onClick={() => toggleRow(index)}
                 className="flex w-full items-center gap-3 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:cursor-default">
@@ -1034,7 +1034,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             return <button key={index} type="button" role="checkbox" aria-checked={selected}
               onClick={() => setChosen(now => now.includes(index) ? now.filter(i => i !== index) : [...now, index].sort((a, b) => a - b))}
               className={cn('flex w-full items-center rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                selected ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
+                selected ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card')}>
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="look-heading break-words font-semibold">{candidate.name}</span>
                 <span className="break-words text-sm">{candidate.address}</span>

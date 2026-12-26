@@ -24,7 +24,6 @@ export type MdFeatureKey =
   | 'quickEvent'
   | 'collectionEverywhere'
   | 'currentEvents'
-  | 'customNav'
   | 'sideMenu'
   | 'addToPlan'
   | 'editPlanBeforeShare'
@@ -49,9 +48,7 @@ export type MdFeatureKey =
   | 'savedMessages'
   | 'calendarFormat'
   | 'stopEnds'
-  | 'stopDistances'
-  | 'navMotion'
-  | 'homeLayout';
+  | 'stopDistances';
 
 export type MdFeature = { key: MdFeatureKey; category: string; label: string; description: string; tracker: string };
 
@@ -127,23 +124,17 @@ export const MD_FEATURES: readonly MdFeature[] = [
     description: "The pencil on a stop lets you set when you leave it. It doesn't have to be when the next stop starts." },
   { key: 'stopDistances', category: 'Events', tracker: '36', label: 'Distances between stops',
     description: 'Tap Show distances on a plan to see how far each stop is from the one before, or tap a distance to measure from where you are.' },
-  { key: 'homeLayout', category: 'Home', tracker: '40', label: 'Choose your Home page',
-    description: 'Pick what Home shows and in what order, including tiles for your upcoming plans.' },
-  { key: 'navMotion', category: 'Menu', tracker: '39', label: 'How the bottom menu moves',
-    description: 'Keep it spinning, keep the middle button the same while the rest spin, or keep every button still.' },
   { key: 'backWhereIWas', category: 'Menu', tracker: '32', label: 'Back to where I was',
     description: 'Closing a plan, with its back arrow or the phone\'s Back button, returns to the page you opened it from, at the same spot.' },
-  { key: 'customNav', category: 'Menu', tracker: '15', label: 'Choose the bottom menu',
-    description: 'Tick the pages to show in the phone menu, put them in your own order and give them your own names.' },
   { key: 'sideMenu', category: 'Menu', tracker: '15', label: 'Side menu',
-    description: 'A menu button at the top left opens a side menu with the pages you tick.' },
+    description: 'A menu button at the bottom left opens a side menu with the pages you tick, in your own order and with your own names.' },
 ];
 
-/** The pages either menu can show (tracker 15), in the phone menu's usual order. */
+/** The pages the side menu can show (tracker 15). */
 export const NAV_PAGES = [
   { id: 'friends', label: 'Albums' },
   { id: 'planner', label: 'Create plans' },
-  { id: 'events', label: 'Calendar' },
+  { id: 'events', label: 'Plans' },
   { id: 'home', label: 'Home' },
   { id: 'quickfind', label: 'Quick Find' },
   { id: 'venues', label: 'Saved' },
@@ -166,10 +157,10 @@ function cleanNav(value: unknown): NavItem[] {
   return [...items, ...DEFAULT_NAV.filter(({ id }) => !items.some(item => item.id === id))];
 }
 
-/** The pages for one menu, named. Undefined when its toggle is off, or nothing is ticked: the usual menu stays. */
-export function menuPages(settings: MdSettings, menu: 'bottom' | 'side'): { id: NavPage; label?: string }[] | undefined {
-  if (!isOn(settings, menu === 'bottom' ? 'customNav' : 'sideMenu')) return undefined;
-  const pages = settings.nav.filter(item => item[menu]).map(({ id, label }) => ({ id, label: label.trim() || undefined }));
+/** The side menu's pages, named. Undefined when its toggle is off, or nothing is ticked. */
+export function menuPages(settings: MdSettings): { id: NavPage; label?: string }[] | undefined {
+  if (!isOn(settings, 'sideMenu')) return undefined;
+  const pages = settings.nav.filter(item => item.side).map(({ id, label }) => ({ id, label: label.trim() || undefined }));
   return pages.length ? pages : undefined;
 }
 
@@ -185,9 +176,9 @@ export const QUICK_ACTIONS: readonly { id: QuickAction; label: string }[] = [
   { id: 'quickEvent', label: 'Quick event (no venue)' },
 ];
 
-/** What the middle button opens. Quick Find unless the toggle is on and something is ticked. */
+/** What the middle button opens. Empty, for the app's own Add window, unless the toggle is on and something is ticked. */
 export function quickActions(settings: MdSettings): QuickAction[] {
-  if (!isOn(settings, 'customQuickButton') || !settings.quickButton.length) return ['quickFind'];
+  if (!isOn(settings, 'customQuickButton') || !settings.quickButton.length) return [];
   return QUICK_ACTIONS.map(action => action.id).filter(id => settings.quickButton.includes(id));
 }
 
@@ -227,9 +218,9 @@ export type MdSettings = {
   calendar: CalendarFormat;
   /** Tracker 36: kilometres and metres, or miles and feet. */
   units: DistanceUnit;
-  /** Tracker 39. */
+  /** Tracker 39. The menu has stayed still since 26 Dec 2026, so nothing reads this; kept so an older export still restores. */
   navMotion: NavMotion;
-  /** Tracker 40: Home's sections, in order. */
+  /** Tracker 40: replaced by Edit Home (26 Dec 2026), so nothing reads this; kept so an older export still restores. */
   home: HomeItem[];
   /** Tracker 41: saved checklists to start a new one from. */
   checklistTemplates: ChecklistTemplate[];

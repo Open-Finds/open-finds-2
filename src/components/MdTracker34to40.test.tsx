@@ -13,7 +13,6 @@ vi.mock('../lib/invite', async original => ({ ...(await original<object>()), sha
 vi.mock('../lib/supabase', async original => ({ ...(await original<object>()), getPlanPassword: mocks.password }));
 
 import { MdSavedMessages } from './MdSavedMessages';
-import { MainNavigation } from './MainNavigation';
 import { calendarItems } from '../lib/mdCalendar';
 import { cleanStopEnds } from '../lib/mdPlanExtras';
 import { formatDistance } from '../lib/mdDistance';
@@ -104,16 +103,4 @@ it('tracker 34: an empty box above the link, Save keeps a message, and a private
   await user.click(screen.getByRole('button', { name: 'Delete saved message: Old one' }));
   await user.click(screen.getByRole('button', { name: 'Delete' }));
   expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ messages: [] }));
-});
-
-it('tracker 39: a still menu opens the page tapped straight away and marks the page you are on', async () => {
-  const user = userEvent.setup();
-  const change = vi.fn();
-  render(<MainNavigation view="events" onChange={change} onQuickFind={vi.fn()} motion="static" />);
-  const nav = screen.getByRole('navigation', { name: 'Primary' });
-  expect(nav.querySelector('[aria-current="page"]')).toHaveAttribute('aria-label', 'Calendar');
-  // Home is the middle page of the usual order: it sits in the circle and stays there.
-  expect(nav.querySelector('[data-centre]')).toHaveAttribute('aria-label', 'Home');
-  await user.click(nav.querySelector('[aria-label="Saved"]')!);
-  expect(change).toHaveBeenCalledWith('venues');
 });

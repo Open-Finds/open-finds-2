@@ -12,9 +12,9 @@ import { setChecklistOn, useChecklistOn } from '../lib/eventChecklist';
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
-  CALENDAR_TOKENS, DEFAULT_CALENDAR, DEFAULT_LAYOUT, HOME_SECTIONS, LAYOUT_TOKENS, MD_FEATURES, MESSAGES_MAX, MESSAGE_MAX, NAV_NAME_MAX, NAV_PAGES, QUICK_ACTIONS,
+  CALENDAR_TOKENS, DEFAULT_CALENDAR, DEFAULT_LAYOUT, LAYOUT_TOKENS, MD_FEATURES, MESSAGES_MAX, MESSAGE_MAX, NAV_NAME_MAX, NAV_PAGES, QUICK_ACTIONS,
   exportSettings, importSettings, renderLayout, useMdSettings,
-  type CalendarFormat, type HomeItem, type MdFeatureKey, type MdSettings, type NavItem, type QuickShareLayout,
+  type CalendarFormat, type MdFeatureKey, type MdSettings, type NavItem, type QuickShareLayout,
 } from '../lib/mdSettings';
 
 const sample = { message: 'anyone want to go?', name: 'Sydney Camera Market', address: '200 Stanmore Rd, Stanmore NSW 2048', link: 'https://www.instagram.com/p/example/' };
@@ -128,7 +128,7 @@ export function MdSettingsPanel() {
                 {action.label}
               </label>;
             })}
-            {!settings.quickButton.length && <p className="text-small text-muted-foreground">Nothing ticked: it stays Quick Find.</p>}
+            {!settings.quickButton.length && <p className="text-small text-muted-foreground">Nothing ticked: it stays Add.</p>}
           </fieldset>}
           {feature.key === 'eventChecklist' && settings.features.eventChecklist && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
             <p className="text-label">Show the checklist</p>
@@ -145,14 +145,6 @@ export function MdSettingsPanel() {
               options={[{ value: 'public', label: 'Public' }, { value: 'private', label: 'Private' }, { value: 'ask', label: 'Ask me' }]} />
             <p className="text-small text-muted-foreground">{settings.planPrivacy === 'ask' ? 'Create plan asks public or private each time.' : settings.planPrivacy === 'private' ? 'Only people you invite, or give the password to, can see new plans.' : 'Anyone with the link can see new plans. Plans at your own place still start private.'}</p>
           </div>}
-          {feature.key === 'navMotion' && settings.features.navMotion && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
-            <p className="text-label">The bottom menu</p>
-            <SegmentedControl ariaLabel="How the bottom menu moves" className="w-full [&>button]:px-2" value={settings.navMotion} onChange={navMotion => void update({ ...settings, navMotion })}
-              options={[{ value: 'moving', label: 'Spins' }, { value: 'middle', label: 'Middle stays' }, { value: 'static', label: 'Still' }]} />
-            <p className="text-small text-muted-foreground">{settings.navMotion === 'static' ? 'Every button stays where it is. The page you are on is coloured.'
-              : settings.navMotion === 'middle' ? 'The middle button (the middle page in your menu order) always stays. The others turn round it.'
-              : 'The usual menu: the page you are on turns into the middle.'}</p>
-          </div>}
           {feature.key === 'stopDistances' && settings.features.stopDistances && <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
             <p className="text-label">Show distances in</p>
             <SegmentedControl ariaLabel="Distance units" className="w-full [&>button]:px-2" value={settings.units} onChange={units => void update({ ...settings, units })}
@@ -162,14 +154,12 @@ export function MdSettingsPanel() {
             <CalendarEditor format={settings.calendar} onChange={calendar => void update({ ...settings, calendar })} />}
           {feature.key === 'savedMessages' && settings.features.savedMessages &&
             <MessagesEditor messages={settings.messages} onChange={messages => void update({ ...settings, messages })} />}
-          {feature.key === 'homeLayout' && settings.features.homeLayout &&
-            <HomeEditor items={settings.home} onChange={home => void update({ ...settings, home })} />}
           {feature.key === 'updateNotices' && settings.features.updateNotices && settings.seenUpdates.length > 0 &&
             <Button variant="outline" size="sm" className="col-span-2" onClick={() => void update({ ...settings, seenUpdates: [] })}>Show them all again</Button>}
         </div>;
       })}
-      {category === 'Menu' && (settings.features.customNav || settings.features.sideMenu) &&
-        <MenuEditor items={settings.nav} bottom={!!settings.features.customNav} side={!!settings.features.sideMenu} onChange={nav => void update({ ...settings, nav })} />}
+      {category === 'Menu' && settings.features.sideMenu &&
+        <MenuEditor items={settings.nav} onChange={nav => void update({ ...settings, nav })} />}
     </fieldset>)}
 
     <LayoutEditor layouts={settings.layouts} onChange={setLayouts} />
@@ -200,7 +190,7 @@ export function MdSettingsPanel() {
 }
 
 /** Tracker 15: which pages each menu shows, their order and their names. One list for both menus. */
-function MenuEditor({ items, bottom, side, onChange }: { items: NavItem[]; bottom: boolean; side: boolean; onChange: (items: NavItem[]) => void }) {
+function MenuEditor({ items, onChange }: { items: NavItem[]; onChange: (items: NavItem[]) => void }) {
   const change = (id: string, patch: Partial<NavItem>) => onChange(items.map(item => item.id === id ? { ...item, ...patch } : item));
   const move = (index: number, by: number) => {
     const next = [...items];
@@ -220,13 +210,10 @@ function MenuEditor({ items, bottom, side, onChange }: { items: NavItem[]; botto
             <Button size="icon" variant="ghost" aria-label={`Move ${usual} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
           </span>
         </div>
-        <div className="flex flex-wrap gap-x-6">
-          {bottom && <label className="flex min-h-11 items-center gap-3 text-body"><Checkbox aria-label={`${usual} in the bottom menu`} checked={item.bottom} onCheckedChange={on => change(item.id, { bottom: on === true })} />Bottom menu</label>}
-          {side && <label className="flex min-h-11 items-center gap-3 text-body"><Checkbox aria-label={`${usual} in the side menu`} checked={item.side} onCheckedChange={on => change(item.id, { side: on === true })} />Side menu</label>}
-        </div>
+        <label className="flex min-h-11 items-center gap-3 text-body"><Checkbox aria-label={`${usual} in the side menu`} checked={item.side} onCheckedChange={on => change(item.id, { side: on === true })} />Side menu</label>
       </div>;
     })}
-    <p className="text-small text-muted-foreground">If nothing is ticked, the usual menu stays. The gear at the top of the page still opens Settings.</p>
+    <p className="text-small text-muted-foreground">If nothing is ticked, the side menu is not shown.</p>
   </div>;
 }
 
@@ -335,32 +322,6 @@ function MessagesEditor({ messages, onChange }: { messages: string[]; onChange: 
     <label htmlFor="md-new-message" className="text-label">New message</label>
     <Textarea id="md-new-message" rows={2} maxLength={MESSAGE_MAX} value={text} onChange={event => setText(event.target.value)} />
     <Button variant="outline" size="sm" disabled={!text.trim() || messages.length >= MESSAGES_MAX || messages.includes(text.trim())} onClick={add}><Plus aria-hidden="true" />Add message</Button>
-  </div>;
-}
-
-/** Tracker 40: Home's sections, shown or not, in order. */
-function HomeEditor({ items, onChange }: { items: HomeItem[]; onChange: (items: HomeItem[]) => void }) {
-  const move = (index: number, by: number) => {
-    const next = [...items];
-    [next[index], next[index + by]] = [next[index + by], next[index]];
-    onChange(next);
-  };
-  return <div className="col-span-2 grid gap-2 rounded-md border border-border p-3">
-    <p className="text-label">Home shows, top to bottom</p>
-    {items.map((item, index) => {
-      const label = HOME_SECTIONS.find(section => section.id === item.id)!.label;
-      return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <label className="flex min-h-11 min-w-0 items-center gap-3 text-body">
-          <Checkbox aria-label={`Show ${label}`} checked={item.show} onCheckedChange={on => onChange(items.map(i => i.id === item.id ? { ...i, show: on === true } : i))} />
-          <span className="min-w-0">{label}</span>
-        </label>
-        <span className="flex shrink-0">
-          <Button size="icon" variant="ghost" aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
-          <Button size="icon" variant="ghost" aria-label={`Move ${label} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
-        </span>
-      </div>;
-    })}
-    {!items.some(item => item.show) && <p className="text-small text-muted-foreground">Nothing ticked: Home shows only the greeting.</p>}
   </div>;
 }
 

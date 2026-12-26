@@ -27,7 +27,7 @@ export function DayTabs({ days, open, date, onOpen }: { days: { stops: unknown[]
     const [label, when] = dayHeading(date, i + 1).split(' · ');
     const n = day.stops.length;
     return <button key={i} type="button" aria-pressed={i === open} aria-label={`${label}${when ? `, ${when}` : ''}, ${n} ${n === 1 ? 'stop' : 'stops'}`} onClick={() => onOpen(i)}
-      className={cn('min-h-11 shrink-0 rounded-lg border px-3 py-1.5 text-center', i === open ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
+      className={cn('min-h-11 shrink-0 rounded-lg border px-3 py-1.5 text-center', i === open ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card')}>
       <span className="block whitespace-nowrap text-label">{label}</span>
       <span className="block whitespace-nowrap text-small tabular-nums text-muted-foreground">{when ?? `${n} ${n === 1 ? 'stop' : 'stops'}`}</span>
     </button>;

@@ -99,7 +99,7 @@ export function SponsoredVenuePicker({
               key={v.id}
               className={cn(
                 'flex w-full items-start gap-3 rounded-md border p-4 transition-all',
-                isSelected ? 'border-primary bg-primary-soft' : 'border-border bg-card hover:border-input'
+                isSelected ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card hover:border-input'
               )}
             >
               <button onClick={() => setOpen(v)} className="min-w-0 flex-1 text-left" aria-label={`${v.business_name}: reviews`}>

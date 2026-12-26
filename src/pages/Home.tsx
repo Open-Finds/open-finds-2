@@ -178,9 +178,9 @@ function BackButton({ onClick }: { onClick: () => void }) {
     <button
       onClick={onClick}
       aria-label="Back"
-      className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+      className="page-round fixed left-4 z-30 shadow-1 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
     >
-      <ChevronLeft size={28} strokeWidth={2.5} />
+      <ChevronLeft size={24} aria-hidden />
     </button>
   );
 }
@@ -1061,7 +1061,7 @@ export function HomePage({
                       key={idx}
                       onClick={() => qaToggleItem(idx)}
                       className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-all active:scale-[0.98] ${
-                        isSelected ? 'border-primary bg-primary-soft' : 'border-border bg-background opacity-60'
+                        isSelected ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-background opacity-60'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -1304,7 +1304,7 @@ export function HomePage({
                   onClick={() => toggleVibe(vibe)}
                   className={`flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 text-small transition-colors active:scale-95 ${
                     selected
-                      ? 'border-transparent bg-primary-soft text-primary-soft-foreground'
+                      ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary'
                       : 'border-border bg-muted text-foreground hover:border-input'
                   }`}
                 >
@@ -1340,7 +1340,7 @@ export function HomePage({
               aria-label="Use my location"
               className={`flex shrink-0 items-center justify-center rounded-md border px-4 py-3.5 text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 ${
                 originCoord
-                  ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                  ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                   : 'border-border bg-background text-primary-text hover:bg-muted'
               }`}
             >
@@ -1440,7 +1440,7 @@ export function HomePage({
                       key={v.id}
                       className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-all active:scale-[0.98] ${
                         isSelected
-                          ? 'border-primary bg-primary-soft'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary'
                           : 'border-border bg-card hover:border-input'
                       }`}
                     >
@@ -1556,7 +1556,7 @@ export function HomePage({
                   onClick={() => toggleVibe(vibe)}
                   className={`flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 text-small transition-colors active:scale-95 ${
                     selected
-                      ? 'border-transparent bg-primary-soft text-primary-soft-foreground'
+                      ? 'border-transparent bg-card text-foreground ring-2 ring-inset ring-primary'
                       : 'border-border bg-muted text-foreground hover:border-input'
                   }`}
                 >
@@ -1633,7 +1633,7 @@ export function HomePage({
               aria-label="Use my location"
               className={`flex shrink-0 items-center justify-center rounded-md border px-4 py-3.5 text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 ${
                 originCoord
-                  ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                  ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                   : 'border-border bg-background text-primary-text hover:bg-muted'
               }`}
             >

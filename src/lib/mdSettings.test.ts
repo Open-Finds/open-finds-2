@@ -56,9 +56,9 @@ describe('MD settings', () => {
     expect(readPendingShares()).toEqual([]);
   });
 
-  it('opens Quick Find from the middle button unless the toggle is on and something is ticked', () => {
-    expect(quickActions(cleanSettings({ quickButton: ['pasteText'] }))).toEqual(['quickFind']);
-    expect(quickActions(cleanSettings({ features: { customQuickButton: true } }))).toEqual(['quickFind']);
+  it('keeps the app\'s own Add on the middle button unless the toggle is on and something is ticked', () => {
+    expect(quickActions(cleanSettings({ quickButton: ['pasteText'] }))).toEqual([]);
+    expect(quickActions(cleanSettings({ features: { customQuickButton: true } }))).toEqual([]);
     expect(quickActions(cleanSettings({ features: { customQuickButton: true }, quickButton: ['quickEvent', 'pasteText', 'bogus'] })))
       .toEqual(['pasteText', 'quickEvent']);
   });
@@ -67,19 +67,19 @@ describe('MD settings', () => {
     const on = cleanSettings({ features: { customQuickButton: true, sideMenu: true }, quickButton: ['pasteText'] });
     const off = cleanSettings({ ...on, paused: true });
     expect(isOn(off, 'sideMenu')).toBe(false);
-    expect(quickActions(off)).toEqual(['quickFind']);
-    expect(menuPages(off, 'side')).toBeUndefined();
+    expect(quickActions(off)).toEqual([]);
+    expect(menuPages(off)).toBeUndefined();
     expect(cleanSettings({ ...off, paused: false })).toEqual(on);
   });
 
-  it('gives each menu its ticked pages, in order, with their names (tracker 15)', () => {
-    const settings = cleanSettings({ features: { customNav: true }, nav: [{ id: 'venues', label: ' Places ' }, { id: 'venues' }, { id: 'nope' }, { id: 'home', bottom: false }] });
+  it('gives the side menu its ticked pages, in order, with their names (tracker 15)', () => {
+    const settings = cleanSettings({ features: { sideMenu: true }, nav: [{ id: 'venues', label: ' Places ' }, { id: 'venues' }, { id: 'nope' }, { id: 'home', side: false }] });
     expect(settings.nav).toHaveLength(7);
-    expect(menuPages(settings, 'bottom')!.slice(0, 2)).toEqual([{ id: 'venues', label: 'Places' }, { id: 'friends', label: undefined }]);
-    expect(menuPages(settings, 'bottom')!.some(page => page.id === 'home')).toBe(false);
-    expect(menuPages(settings, 'side')).toBeUndefined();
-    const none = cleanSettings({ ...settings, nav: settings.nav.map(item => ({ ...item, bottom: false })) });
-    expect(menuPages(none, 'bottom')).toBeUndefined();
+    expect(menuPages(settings)!.slice(0, 2)).toEqual([{ id: 'venues', label: 'Places' }, { id: 'friends', label: undefined }]);
+    expect(menuPages(settings)!.some(page => page.id === 'home')).toBe(false);
+    expect(menuPages(cleanSettings({ nav: settings.nav }))).toBeUndefined();
+    const none = cleanSettings({ ...settings, nav: settings.nav.map(item => ({ ...item, side: false })) });
+    expect(menuPages(none)).toBeUndefined();
   });
 
   it('fills date and time tokens for events', () => {

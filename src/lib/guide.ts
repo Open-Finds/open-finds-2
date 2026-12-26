@@ -2,27 +2,45 @@
  * "How the app works", at the top of Settings: every function, one short sentence each. All the words are here so they
  * are easy to find and change. The pop-up tips that used to point at buttons are gone (founder, 22 Dec 2026).
  */
-export type GuidePage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
+export type GuidePage = 'home' | 'discover' | 'saved' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
 
 /** `page`: where its Open button goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
   { title: 'Home', page: 'home', lines: [
     ['Quokka', 'Tap it for a tip.'],
-    ['Menu', 'Swipe or tap to swap pages; tap the page you are on to go back to its start.'],
+    ['Menu', 'Four pages that stay in place; tap the page you are on to go back to its start.'],
+    ['Orange plus', 'Save a place, make a plan or add photos, from any page.'],
     ['Bell', 'Your notifications and finished saves.'],
-    ['Your picture', 'Change your photo.'],
-    ['Turned real', "How many of your saved places you've visited."],
+    ['Your picture', 'Change your photo, and open Settings.'],
+    ['Can you make it?', 'Invitations you have not answered yet, always at the top.'],
+    ['Big photo', 'Your next five plans, one swipe each, then all of them.'],
+    ['Friends', 'See your friends, answer requests and add someone.'],
+    ['Saved places', 'The last five places you saved, ready to plan.'],
+    ['Quick Find', 'A new place each time you open the app; tap it to see it in Quick Find.'],
+    ['Albums', 'Your newest album with mates.'],
+    ['Visited', 'How many of your saved places you have been to.'],
+    ['Edit Home', 'Hold any tile, or open it in Settings, to move, resize, add or take off widgets.'],
+    ['Rankings', 'The best three from your newest ranked album.'],
+    ['Plans', 'A widget you can add: your next seven days, with a dot for each plan.'],
   ] },
-  { title: 'Saved', page: 'venues', lines: [
-    ['Save Venues', 'Paste a link, pick screenshots, or type a place in.'],
-    ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
-    ['List button beside the filter', 'Choose several places and add them to one plan.'],
+  { title: 'Discover: For you', page: 'discover', lines: [
+    ['Friends', 'Places your friends saved or went to, newest first.'],
+    ['Events', "Friends' open events: see the plan and ask to join."],
+    ['Bookmark on a photo', 'Save the place to yours.'],
+    ['Pop-ups and Our picks', 'Events on for a short time, and venues that pay to be shown.'],
+    ['Somewhere new', 'Places other people saved, near where you look.'],
+  ] },
+  { title: 'Discover: Saved', page: 'saved', lines: [
+    ['Save a place', 'Share a post to The Unsaved, or use the orange plus for a link, screenshots or a name.'],
+    ['Search', 'Find places by name, suburb or tag.'],
+    ['Filter', 'Sort, change how places look, and choose a type or dietary need.'],
+    ['Choose several', 'In Filter: pick several places and add them to one plan.'],
     ['Collections', 'Group places, like date nights or a trip.'],
     ['Share, in a collection', 'Add friends, and everyone in it can add places.'],
     ['Plan from this collection', 'Open a collection to plan with only its places.'],
     ['Mark visited', 'Open a place to tick it off.'],
   ] },
-  { title: 'Quick Find', page: 'quickfind', lines: [
+  { title: 'Discover: Quick Find', page: 'quickfind', lines: [
     ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
     ['Categories', 'Tap one to see new places of that kind nearby.'],
     ['Swipe right, or Save', 'Add the place to your saved venues.'],
@@ -30,7 +48,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Undo', 'Go back to the last place, and take back its save.'],
     ['Tap a place', 'Open its page for directions, sharing and planning.'],
   ] },
-  { title: 'Create plans', page: 'planner', lines: [
+  { title: 'Make a plan', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
     ['My saved places', 'Search, sort or filter your saved venues, and add several at once.'],
     ['Search on Maps', "Find any place or address, like a friend's house; no saved venues needed."],
@@ -39,7 +57,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Edit time', "Tap it on a stop's photo to set when you'll be there."],
     ['Decide later', 'Create the plan now and pick the date later.'],
   ] },
-  { title: 'Calendar', page: 'events', lines: [
+  { title: 'Plans', page: 'events', lines: [
     ['Month name', 'Tap it to switch between one week and the whole month.'],
     ['A day', "Tap it to bring that day's events to the top, or start one."],
     ['Colours', 'Orange you host, purple you are invited to, blue is a trip.'],

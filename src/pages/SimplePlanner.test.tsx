@@ -82,7 +82,12 @@ it('asks a day or a few, then when, then shows the three ways to fill the day', 
   expect(screen.getByRole('heading', { level: 1, name: 'Create plan' })).toBeInTheDocument();
   expect(screen.queryByLabelText('Pick a date')).toBeNull();
   await user.click(screen.getByRole('button', { name: /^Just one day/ }));
-  expect(screen.getByRole('button', { name: /How long.*Just one day/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('heading', { name: 'When are you heading out?' })).toBeInTheDocument();
+  // One question at a time; the answer can be changed, and Back goes to the question before.
+  await user.click(screen.getByRole('button', { name: /How long.*Just one day.*Change/ }));
+  expect(screen.queryByLabelText('Pick a date')).toBeNull(); expect(screen.getByRole('button', { name: /^Just one day/ })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(screen.getByRole('button', { name: /^Just one day/ })); await user.click(screen.getByRole('button', { name: 'Back' }));
+  await user.click(screen.getByRole('button', { name: /^Just one day/ }));
   pickDate('2099-12-11');
   expect(screen.getByRole('button', { name: /Fri 11 Dec, 1 day/ })).toBeInTheDocument();
   for (const way of [/^Surprise me/, /^My saved places/, /^Search on Maps/]) expect(screen.getByRole('button', { name: way })).toBeInTheDocument();
@@ -406,10 +411,10 @@ it('a plan in progress reopens where it was', async () => {
   expect(screen.getByRole('button', { name: /Fri 11 Dec, 1 day/ })).toBeInTheDocument();
 });
 
-it('the X leaves Create plan', async () => {
+it('Back on the first question leaves Create plan', async () => {
   const cancel = vi.fn();
   renderPlanner({ onCancel: cancel }); const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Close planner' }));
+  await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(cancel).toHaveBeenCalled();
 });
 
