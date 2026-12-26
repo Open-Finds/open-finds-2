@@ -117,7 +117,7 @@ function Shell({
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
       {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
       {/* Home only, to the left of the bell; it scrolls away with the page's heading (founder, 16 Dec). */}
-      {isHome && <ProfileButton onSettings={() => onChangeView('settings')} className={`absolute right-[4.25rem] z-40 sm:right-[4.5rem] ${CORNER_TOP}`} />}
+      {isHome && <ProfileButton onSettings={() => onChangeView('settings')} className={`absolute right-[4.25rem] z-30 sm:right-[4.5rem] ${CORNER_TOP}`} />}
       <MainNavigation view={view} onChange={onMenu} onAdd={onAdd} addOpen={addOpen} addFace={addFace} />
       {guard}
     </>
