@@ -202,11 +202,11 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
     : null;
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-background px-6 pt-20 pb-24">
+    <div className="min-h-screen overflow-y-auto bg-background px-6 pt-[calc(env(safe-area-inset-top,0px)+5rem)] pb-24">
       <button
         onClick={onBack}
         aria-label="Back"
-        className="page-round absolute left-4 top-3"
+        className="page-round absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
       >
         <ChevronLeft size={24} aria-hidden />
       </button>

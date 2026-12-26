@@ -15,6 +15,7 @@ import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import {
   DECK_MAX_AGE_MS, FEW_SAVES, FAR_KM, NATURE_KINDS, QUICK_CATEGORIES, REACH_MODES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
   markSeen, pickSuburb, placeKey, reachFor, reachKm, reachLabel, reachMinutes, readReach, rememberReach, widen, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
+  readPlace, readView, rememberPlace, rememberView,
   type Decision, type Deck, type NatureKind, type QuickCard, type QuickView, type Reach,
 } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
@@ -25,7 +26,7 @@ import { asVenue } from '../lib/alsoLike';
 import type { PlannerVenue } from '../lib/planner';
 import { copyVenueToLibrary, deleteSavedVenue, fetchSavedVenues, fetchSuggestedVenues, type SavedVenue } from '../lib/supabase';
 import { useCachedState } from '../lib/cache';
-import { CATEGORIES, categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
+import { categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { suburbOf } from '../lib/venuePage';
 import { PlacesHead } from './PlacesHead';
@@ -34,20 +35,6 @@ import { NotificationBell } from './NotificationBell';
 /** Where to search from: the phone's position, or a suburb the user typed. */
 type Origin = { coord: Coord; label: string; source: 'device' | 'suburb'; query?: string };
 
-/** The last place searched from is the default next time (founder, 4 Dec). Kept on this phone only. */
-type Remembered = { source: 'device'; coord?: Coord } | { source: 'suburb'; query: string; label: string; coord: Coord };
-const areaKey = (userId: string | undefined) => `unsaved:quick-find:place:${userId ?? 'signed-out'}`;
-function readPlace(userId: string | undefined): Remembered | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(areaKey(userId)) ?? 'null') as Remembered | null;
-    if (value?.source === 'device') {
-      return Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon) ? value : { source: 'device' };
-    }
-    if (value?.source === 'suburb' && typeof value.query === 'string' && typeof value.label === 'string'
-      && Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon)) return value;
-  } catch { /* unreadable or unavailable storage: no default */ }
-  return null;
-}
 const suburbKey = (userId: string | undefined) => `unsaved:quick-find:suburbs:${userId ?? 'signed-out'}`;
 function readSuburb(userId: string | undefined, query: string): { coord: Coord; label: string } | null {
   try {
@@ -62,22 +49,6 @@ function rememberSuburb(userId: string | undefined, query: string, found: { coor
     localStorage.setItem(suburbKey(userId), JSON.stringify({ ...Object.fromEntries(keys.map((k) => [k, all[k]])), [query]: { coord: found.coord, label: found.label } }));
   } catch { /* storage unavailable */ }
 }
-function rememberPlace(userId: string | undefined, value: Remembered) {
-  try { localStorage.setItem(areaKey(userId), JSON.stringify(value)); } catch { /* storage unavailable */ }
-}
-/** The category shown last is where Quick Find opens next time; Cafe the first time. Kept on this phone only. */
-const viewKey = (userId: string | undefined) => `unsaved:quick-find:category:${userId ?? 'signed-out'}`;
-function readView(userId: string | undefined): Extract<QuickView, { kind: 'category' }> {
-  try {
-    const value = JSON.parse(localStorage.getItem(viewKey(userId)) ?? 'null') as { id?: Category; nature?: NatureKind } | null;
-    if (value?.id && CATEGORIES.includes(value.id)) return { kind: 'category', id: value.id, nature: value.nature === 'parks' ? 'parks' : 'walks' };
-  } catch { /* unreadable or unavailable storage: the default */ }
-  return { kind: 'category', id: 'cafe', nature: 'walks' };
-}
-function rememberView(userId: string | undefined, id: Category, nature: NatureKind) {
-  try { localStorage.setItem(viewKey(userId), JSON.stringify({ id, nature })); } catch { /* storage unavailable */ }
-}
-
 type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: string };
 type Detail = { venue: SavedVenue; owned: boolean; plan: () => PlannerVenue; card?: { place: QuickCard; deck: string; category: Category; credit: PlacePhoto['credit'] } };
 type SaveResult = { row: SavedVenue; made: boolean };
@@ -114,8 +85,10 @@ const tidyLocationError = (e: unknown) =>
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
  * kept, so going back to one finds the same card and costs nothing. No AI is used.
  */
-export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, first, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
   open: boolean;
+  /** Home showed this place: its page opens first, with the cards behind it. */
+  first?: SavedVenue | null;
   /** Rises when Quick Find is tapped in the menu while already here: back to the cards. */
   startOver?: number;
   onClose: () => void;
@@ -195,6 +168,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
       return;
     }
     visit.current++;
+    if (first) setDetail({ venue: first, owned: false, plan: () => planFromSaved(first) });
     const mine = ++whereChoice.current;
     let live = true;
     const current = () => live && mine === whereChoice.current;

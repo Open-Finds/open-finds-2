@@ -2,7 +2,7 @@ import type { GooglePlaceChoice } from './apiKeys';
 import type { SavedVenue } from './supabase';
 import { distanceKm, savedCandidate, venueKey, type PlannerVenue } from './planner';
 import { Car, Coffee, Compass, Footprints, IceCream, Mountain, Music2, TrainFront, TreePine, Utensils, Wine, type LucideIcon } from 'lucide-react';
-import { CATEGORY_LABELS, categoryOf, categoryStorage, tagLabel, type Category } from './taxonomy';
+import { CATEGORIES, CATEGORY_LABELS, categoryOf, categoryStorage, tagLabel, type Category } from './taxonomy';
 import type { SharedVenue } from './aiSave';
 import type { Coord } from './geolocation';
 import type { TravelMode } from './apiKeys';
@@ -352,4 +352,34 @@ export function restamp(places: GooglePlaceChoice[], again: GooglePlaceChoice[])
 /** Whether saving made a new row (Undo may remove it) or found one saved before (Undo never does). When unsure, it was there before. */
 export function madeBySave(row: { id: string; created_at: string }, known: Set<string> | null, startedAt: number): boolean {
   return !!known && !known.has(row.id) && Date.parse(row.created_at) > startedAt - 5 * 60 * 1000;
+}
+
+/** The last place searched from is the default next time (founder, 4 Dec). Kept on this phone only. */
+export type Remembered = { source: 'device'; coord?: Coord } | { source: 'suburb'; query: string; label: string; coord: Coord };
+const areaKey = (userId: string | undefined) => `unsaved:quick-find:place:${userId ?? 'signed-out'}`;
+export function readPlace(userId: string | undefined): Remembered | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(areaKey(userId)) ?? 'null') as Remembered | null;
+    if (value?.source === 'device') {
+      return Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon) ? value : { source: 'device' };
+    }
+    if (value?.source === 'suburb' && typeof value.query === 'string' && typeof value.label === 'string'
+      && Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon)) return value;
+  } catch { /* unreadable or unavailable storage: no default */ }
+  return null;
+}
+export function rememberPlace(userId: string | undefined, value: Remembered) {
+  try { localStorage.setItem(areaKey(userId), JSON.stringify(value)); } catch { /* storage unavailable */ }
+}
+/** The category shown last is where Quick Find opens next time; Cafe the first time. Kept on this phone only. */
+const viewKey = (userId: string | undefined) => `unsaved:quick-find:category:${userId ?? 'signed-out'}`;
+export function readView(userId: string | undefined): Extract<QuickView, { kind: 'category' }> {
+  try {
+    const value = JSON.parse(localStorage.getItem(viewKey(userId)) ?? 'null') as { id?: Category; nature?: NatureKind } | null;
+    if (value?.id && CATEGORIES.includes(value.id)) return { kind: 'category', id: value.id, nature: value.nature === 'parks' ? 'parks' : 'walks' };
+  } catch { /* unreadable or unavailable storage: the default */ }
+  return { kind: 'category', id: 'cafe', nature: 'walks' };
+}
+export function rememberView(userId: string | undefined, id: Category, nature: NatureKind) {
+  try { localStorage.setItem(viewKey(userId), JSON.stringify({ id, nature })); } catch { /* storage unavailable */ }
 }

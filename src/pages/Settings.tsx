@@ -160,7 +160,7 @@ export function SettingsPage({ onBack, onOpenPage }: { onBack: () => void; onOpe
       <button
         onClick={onBack}
         aria-label="Back"
-        className="page-round absolute left-4 top-3"
+        className="page-round absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
       >
         <ChevronLeft size={24} aria-hidden />
       </button>

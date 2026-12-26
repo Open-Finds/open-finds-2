@@ -108,6 +108,23 @@ describe('Quick Find', () => {
       expect(screen.queryByText('Closer Diner')).toBeNull();
     });
 
+    it('opens on the place Home showed, with the cards behind it', async () => {
+      known();
+      // The test before took its Back entry off the history a moment ago; the app waits for that too (closeWindows).
+      await act(() => new Promise<void>((done) => { setTimeout(done, 50); }));
+      const onPlan = vi.fn(), first = { ...venue('s1', 'Tenjo'), user_id: '' };
+      const { rerender } = show({ first, onPlan });
+      expect(await screen.findByRole('dialog', { name: 'Venue page Tenjo' })).toHaveAttribute('data-owned', 'false');
+      await press('Back');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Venue page Tenjo' })).toBeNull();
+      // Opened from the menu next time, it is the cards.
+      rerender(<QuickFind open={false} {...props} onPlan={onPlan} />);
+      rerender(<QuickFind open {...props} onPlan={onPlan} />);
+      expect(await cardNamed('Another New One')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Venue page Tenjo' })).toBeNull();
+    });
+
     it('asks where to look when it has no place yet, and searches only once told', async () => {
       show();
       expect(await screen.findByRole('heading', { name: 'Where should we look?' })).toBeInTheDocument();
