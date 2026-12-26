@@ -973,15 +973,15 @@ describe('Quick Find', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('the X closes the search list, and Saved at the top goes back to saved places', async () => {
+    it('the X closes the search list, and Back at the top goes back to Discover', async () => {
       const onClose = vi.fn();
       show({ onClose });
       await cardNamed('New Noodle Bar');
       await type('gle');
       await press('Clear search');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Quick Find' })).toBeChecked();
-      await userEvent.click(screen.getByRole('radio', { name: 'Saved' }));
+      expect(screen.getByRole('heading', { name: 'Quick Find' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }));
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });

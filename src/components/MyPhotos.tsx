@@ -18,8 +18,6 @@ import { FeedSkeleton } from './PageSkeleton';
 import { jobActions, PhotoBar, usePhotoJobs } from './PhotoJobs';
 import { PhotoMosaic } from './PhotoMosaic';
 import { PhotoWindow } from './PhotoWindow';
-import { VenueLabel } from './VenuePhotoCard';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 type Show = 'all' | 'loved' | 'comments';
 const SHOW: { value: Show; label: string; none: string }[] = [
@@ -31,7 +29,6 @@ const when = (p: AlbumPhoto) => p.taken_at ?? p.added_at;
 /** Days drawn at first, and more each time: every photo needs its own link. */
 const DAYS = 12;
 const nothing = () => {};
-const placeKey = (p: AlbumPhoto) => `${p.place_name}|${p.place_address}`;
 
 /** A list of photos from all my albums, as it was last time until it is read. */
 function usePhotos(key: string, fetchPage: (skip: number) => Promise<AlbumPhoto[]>, again: string) {
@@ -132,38 +129,17 @@ function PhotoPage({ title, list, none, mine, onAlbum, onUntag, onBack }: { titl
   </FullPage>;
 }
 
-/** Every place my photos are from, each with one of them, and a tap to see them. */
-function MyPlaces({ photos, onAlbum, onClose }: { photos: AlbumPhoto[]; onAlbum: (id: string) => void; onClose: () => void }) {
-  const places = [...new Map(photos.filter((p) => p.place_name).map((p) => [placeKey(p), photos.filter((x) => placeKey(x) === placeKey(p))])).values()];
-  const covers = places.map((of) => (of.find((p) => !isVideo(p.photo)) ?? of[0]).photo), { links } = usePostPhotos(covers);
-  return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
-    <DialogHeader><DialogTitle>My places</DialogTitle><DialogDescription>{places.length ? 'Tap one to open the album it is in.' : 'Add the place to a photo and it shows here.'}</DialogDescription></DialogHeader>
-    <ul aria-label="My places" className="max-h-[52dvh] overflow-y-auto overscroll-contain">{places.map((of, i) => <li key={placeKey(of[0])} className="border-t border-border first:border-0"><button type="button" className="flex min-h-16 w-full items-center gap-3 py-2 text-left" onClick={() => { onClose(); onAlbum(of[0].post_id); }}>
-      <span className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted">{links?.[i] && <Media name={covers[i]} url={links[i]!} className="size-full object-cover" />}</span>
-      <span className="min-w-0 flex-1"><VenueLabel name={of[0].place_name!} /><span className="mt-1 block truncate text-small text-muted-foreground">{[suburbOf(of[0].place_address ?? ''), `${of.length} ${of.length === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ')}</span></span></button></li>)}</ul>
-  </DialogContent></Dialog>;
-}
-
-const widget = 'album-hero relative h-24 min-w-0 overflow-hidden rounded-lg text-left';
-/** On My albums: the photos mates tagged me in, my places, and every photo I added, as three small widgets (founder, 26 Dec 2026). */
+/** On You: every photo I added, and the ones mates tagged me in. Their places are on You already, under Places (founder, 26 Dec 2026). */
 export function MyPhotos({ userId, refresh, onChanged, onAlbum }: { userId: string; refresh: number; /** Photos went to another album, or away. */ onChanged: () => void; onAlbum: (id: string) => void }) {
   const again = `${userId}:${refresh}`, mine = usePhotos('albums:mine', mineFrom, again), me = usePhotos('albums:of-me', ofMe, again);
-  const [open, setOpen] = useState<'me' | 'places' | 'mine' | null>(null);
-  const face = (list: List) => list.photos.find((p) => !isVideo(p.photo))?.photo ?? list.photos[0]?.photo;
-  const covers = [face(me), face(mine)], { links } = usePostPhotos(covers.flatMap((c) => c ?? [])), link = (at: number) => { const c = covers[at]; return c ? links?.[covers.filter(Boolean).indexOf(c)] : null; };
-  const places = new Set(mine.photos.filter((p) => p.place_name).map(placeKey)).size;
-  const go = (id: string) => { setOpen(null); onAlbum(id); };
-  const picture = (at: number) => { const url = link(at); return url && <><Media name={covers[at]!} url={url} className="absolute inset-0 size-full object-cover" /><span aria-hidden className="photo-words absolute inset-0" /></>; };
-  const words = (at: number) => `absolute bottom-2.5 left-3 text-small font-bold leading-tight ${covers[at] ? 'album-line' : ''}`;
+  const [open, setOpen] = useState<'me' | 'mine' | null>(null), go = (id: string) => { setOpen(null); onAlbum(id); };
+  if (!mine.photos.length && !me.photos.length && !open) return null;
   return <>
-    <div className="mt-3 grid auto-cols-fr grid-flow-col gap-2.5">
-      {/* Left out where the app's database can't say yet who is in a photo. */}
-      {!(me.failed && !me.photos.length) && <button type="button" className={`${widget} bg-ai-soft`} aria-label={`Photos of you, ${me.photos.length}`} onClick={() => setOpen('me')}>{picture(0) || <UserPlus size={20} className="absolute left-3 top-3 text-ai" aria-hidden />}<span className={words(0)}>Photos<br />of you</span></button>}
-      <button type="button" className={`${widget} bg-info-soft`} aria-label={`My places, ${places}`} onClick={() => setOpen('places')}><span className="look-heading absolute left-2.5 top-2 flex items-center gap-1 text-heading tabular-nums"><MapPin size={19} className="text-info" aria-hidden />{places}{mine.more && '+'}</span><span className="absolute bottom-2.5 left-3 text-small font-bold leading-tight">My<br />places</span></button>
-      <button type="button" className={`${widget} bg-muted`} aria-label="All my photos" onClick={() => setOpen('mine')}>{picture(1)}<span className={words(1)}>All my<br />photos</span></button>
+    <div className="mt-3 grid auto-cols-fr grid-flow-col gap-2">
+      <button type="button" className="btn-ai-soft w-full px-3" onClick={() => setOpen('mine')}><Images size={18} aria-hidden />See all my photos</button>
+      {me.photos.length > 0 && <button type="button" className="btn-ai-soft w-full px-3" onClick={() => setOpen('me')}><UserPlus size={18} aria-hidden />Photos of you</button>}
     </div>
     {open === 'mine' && <PhotoPage title="All my photos" mine={{ userId, onChanged }} list={mine} onAlbum={go} onBack={() => setOpen(null)} />}
     {open === 'me' && <PhotoPage title="Photos of you" none="When you are tagged in a photo, it shows here." list={me} onUntag={async (id) => { await tagPhotoMate(id, userId, false); }} onAlbum={go} onBack={() => setOpen(null)} />}
-    {open === 'places' && <MyPlaces photos={mine.photos} onAlbum={go} onClose={() => setOpen(null)} />}
   </>;
 }

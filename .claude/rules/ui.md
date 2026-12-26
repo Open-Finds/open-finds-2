@@ -42,7 +42,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Job | Use |
 | --- | --- |
 | Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, the quiet soft one for the second and for small ones, soft red for taking away. No hand-styled action buttons. |
-| Page heading | `PageTitle`, or `DiscoverHead` on all three sides of Discover |
+| Page heading | `PageTitle`, or `YouHead` on both sides of You |
 | A screen over a page, with Back | `FullPage` |
 | The top of a page in the app's own frame, with Back | `PageHead` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
@@ -91,10 +91,11 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - If a lively idea makes a task slower or less clear, the task wins.
 
 ## Fixed places
-- The menu never moves: Home, Discover, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Discover has three sides: For you (friends' places, open events, pop-ups, our picks, somewhere new), Quick Find and Saved.
+- The menu never moves: Home, Discover, Add, Plans, You. You is the person's own picture, or their first letter, with an orange ring when they are there. Add opens one window for saving a place, making a plan and adding photos. Discover is one page to scroll, with no tabs: a large Quick Find tile, then Your mates, newest first, one card for each thing (`MatesFeed`), and it ends. What mates save is never there. Under Your mates is one small bar to share something (`ShareBar`): places, photos, rankings and events, never a box for writing.
+- You has two sides, Places and Albums, and opens on the last one used. Albums are all in one list, and one nobody else is in says "Only you" or "Mates can see" (founder, 26 Dec 2026).
 - Venues that pay always say "Sponsored" and are never mixed with places people chose for free. Made-up ones are for staging only and always say "Sample" (`src/lib/samples.ts`).
 - A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
-- The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
+- The bell is top right on every main page, level with the page heading. Settings is the gear on You; the photo is changed at the top of Settings.
 - Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
 - That is our own Home. Everyone can change theirs in Edit Home (in Settings, or hold a tile; no button on Home): which widgets, their order, and Small, Tall or Wide. Every Small is the same size, half across; no tile has a width of its own. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
 - Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right in the Android app (`src/lib/swipeBack.ts`), from anywhere that does not move sideways itself, which presses the arrow on screen. A short message with Undo can be swiped away (`SwipeAway`).

@@ -3,7 +3,7 @@ import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageHead } from '../components/PageHead';
 import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
-import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
+import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, updatePlan, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { plannerReducer, savedCandidate, venueKey,
   readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace,
@@ -79,13 +79,16 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string): 
   return d;
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, onDone, onCancel, onDirty }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, forMates = false, onDone, onCancel, onDirty }: {
   /** Rises when Create plans is tapped in the menu while already here: back to the first card. */
   startOver?: number;
   /** The calendar day the plan was started from. */
   date?: string;
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
-  onDone: (id: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
+  /** Started as an open event: mates see it in Discover once it is made, unless it is private (a typed-in address starts that way). */
+  forMates?: boolean;
+  /** `hidden`: it was meant for mates, but could not be shown to them. */
+  onDone: (id: string, hidden?: boolean) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
 }) {
   const { session, displayName, subscriptionTier, premiumUnlocked } = useAuth();
   const { look } = useLook();
@@ -299,7 +302,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const byDay = finalStops();
       const list = byDay.flat();
       // Left out for a plan of saved places whose switch wasn't touched: the usual privacy.
-      const visible = editPlanId || (publicChoice === null && !list.some((s) => s.addedFrom === 'own')) ? undefined : isPublic;
+      const visible = editPlanId || (publicChoice === null && !forMates && !list.some((s) => s.addedFrom === 'own')) ? undefined : isPublic;
       const final: PlannerDraft = {
         ...draft, name: d.name.trim() || suggestedName, date: d.date, startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
@@ -314,7 +317,9 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       });
       if (visible === false) requestPasswordPrompt(id);
       keepEarlierPlaces(owner, list);
-      finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false); onDone(id);
+      finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false);
+      const open = forMates && isPublic && !editPlanId;
+      if (open && !await updatePlan(id, { show_to_friends: true, open_to_friends: true }).then(() => true, () => false)) onDone(id, true); else onDone(id);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create this plan. Your venues are kept.'); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }
     finally { setBusy(false); }
   };
@@ -370,7 +375,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={suggestedName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
     {infoSupported && <div className="mt-6"><EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} /></div>}
     <div className="mt-6 flex items-center justify-between gap-3">
-      <p className="min-w-0 text-small text-muted-foreground">{isPublic ? 'Anyone with the link can see this plan.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
+      <p className="min-w-0 text-small text-muted-foreground">{isPublic ? forMates ? 'Your mates see this plan in Discover and can ask to join.' : 'Anyone with the link can see this plan.' : forMates ? 'Private, so your mates will not see this plan in Discover.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
       <div className="shrink-0"><PrivacySwitch isPublic={isPublic} onChange={setPublicChoice} /></div>
     </div>
   </PlanPage>;

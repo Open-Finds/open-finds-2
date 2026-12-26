@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Camera, Settings } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Camera } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { clearProfilePhoto, profilePhotoUrl, setProfilePhoto } from '../lib/profilePhoto';
 import { cn } from '../lib/utils';
@@ -18,10 +18,10 @@ export function ProfilePicture({ className }: { className?: string }) {
 }
 
 /**
- * The person's picture on Home, to the left of the bell (founder, 16 Dec). Opens a small window with their name, where they
- * change the photo and open Settings, which is not in the phone's menu any more (founder, 26 Dec 2026). Nothing when signed out.
+ * Whatever is inside it opens a small window with the person's name, where they change their photo: a row at the top of
+ * Settings and, until there is a photo, one on the You page. Nothing when signed out.
  */
-export function ProfileButton({ onSettings, className }: { onSettings?: () => void; className?: string }) {
+export function ProfileButton({ label = 'Change your photo', className, children }: { label?: string; className?: string; children: ReactNode }) {
   const { session, displayName, username } = useAuth();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,9 +38,9 @@ export function ProfileButton({ onSettings, className }: { onSettings?: () => vo
   };
 
   return <>
-    <button type="button" aria-label="Your profile" onClick={() => { setError(''); setOpen(true); }}
-      className={cn('block shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      <ProfilePicture />
+    <button type="button" aria-label={label} onClick={() => { setError(''); setOpen(true); }}
+      className={cn('focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+      {children}
     </button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-w-sm">
@@ -56,8 +56,7 @@ export function ProfileButton({ onSettings, className }: { onSettings?: () => vo
         }} />
         {error && <p role="alert" className="text-center text-small text-destructive-text">{error}</p>}
         <div className="grid gap-2">
-          {onSettings && <button type="button" className="btn-primary w-full" onClick={() => { setOpen(false); onSettings(); }}><Settings size={17} aria-hidden />Settings</button>}
-          <button type="button" className={`${onSettings ? 'btn-ai-soft' : 'btn-primary'} w-full`} disabled={busy} onClick={() => picker.current?.click()}>
+          <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => picker.current?.click()}>
             <Camera size={17} aria-hidden />{busy ? 'Saving…' : photo ? 'Change photo' : 'Add a photo'}
           </button>
           {user.user_metadata?.profile_photo && <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => void run(() => clearProfilePhoto(user))}>Remove photo</button>}

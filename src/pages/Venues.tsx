@@ -1,8 +1,7 @@
 import { tagLabel } from '../lib/taxonomy';
-import { DiscoverHead, type DiscoverTab } from '../components/DiscoverHead';
 import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { type ReactNode, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
@@ -65,9 +64,9 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ onTab, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
-  /** Another side of Discover. */
-  onTab: (tab: DiscoverTab) => void;
+export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+  /** The top of You, which it is a side of. */
+  head?: ReactNode;
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
@@ -766,8 +765,7 @@ export function VenuesPage({ onTab, initialAdd = false, initialSearch, sharedLin
       </Dialog>
 
       <div className="mx-auto w-full">
-        {/* Level with the bell, which is fixed in the top right corner. */}
-        <div className="-mt-[60px]"><DiscoverHead tab="saved" onTab={onTab} /></div>
+        {head}
 
         {pageError && (
           <p role="alert" className="mt-4 flex items-center justify-between gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
@@ -880,13 +878,9 @@ export function VenuesPage({ onTab, initialAdd = false, initialSearch, sharedLin
                 <p className="text-sm text-muted-foreground">No venues in this collection yet. Add one from a venue's page.</p>
               ) : (
                 <>
-                  <p className="text-sm text-muted-foreground">No saved venues yet.</p>
-                  <button
-                    onClick={() => { resetForm(); setShowAddForm(true); }}
-                    className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ai-soft px-4 text-small text-ai-soft-foreground transition-colors hover:bg-ai-soft/80"
-                  >
-                    <Plus size={16} /> Add your first venue
-                  </button>
+                  <h2 className="text-heading">Places you save live here</h2>
+                  <p className="mt-1 text-small text-muted-foreground">Save one from a video, a link or Quick Find.</p>
+                  <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-primary mt-4"><Plus size={18} aria-hidden />Save a place</button>
                 </>
               )}
             </div>

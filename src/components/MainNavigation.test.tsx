@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'Robin', username: 'robin', session: { user: { id: 'me', user_metadata: { profile_photo: 'https://example.com/me.jpg' } } } }) }));
+vi.mock('../lib/supabase', () => ({ supabase: {} }));
 import { MainNavigation, type AppView } from './MainNavigation';
 
 function setup(view: AppView = 'home', addOpen = false) {
@@ -8,21 +11,27 @@ function setup(view: AppView = 'home', addOpen = false) {
   render(<MainNavigation view={view} onChange={onChange} onAdd={onAdd} addOpen={addOpen} />);
   return { user: userEvent.setup(), onChange, onAdd, phone: within(screen.getByRole('navigation', { name: 'Primary' })), side: within(screen.getByRole('navigation', { name: 'Desktop primary' })) };
 }
-const names = (menu: ReturnType<typeof setup>['phone']) => menu.getAllByRole('button').map((b) => b.textContent);
+const names = (menu: ReturnType<typeof setup>['phone']) => menu.getAllByRole('button').map((b) => b.querySelector('span:last-child:not([aria-hidden])')?.textContent ?? [...b.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join(''));
 
 it('has four pages that never move, with Add in the middle (founder, 26 Dec 2026)', () => {
   for (const view of ['home', 'friends'] as const) {
     const { phone } = setup(view);
-    expect(names(phone)).toEqual(['Home', 'Discover', 'Add', 'Plans', 'Albums']);
+    expect(names(phone)).toEqual(['Home', 'Discover', 'Add', 'Plans', 'You']);
     const left = phone.getAllByRole('button').filter((b) => b.textContent !== 'Add').map((b) => parseFloat(b.style.left));
     expect([...left].sort((a, b) => a - b)).toEqual(left);
     document.body.innerHTML = '';
   }
 });
 
+it('You is my own picture, with the word under it (founder, 26 Dec 2026)', () => {
+  const { phone } = setup();
+  expect(phone.getByRole('button', { name: 'You' }).querySelector('img')).toHaveAttribute('src', 'https://example.com/me.jpg');
+  expect(phone.getByRole('button', { name: 'Plans' }).querySelector('img')).toBeNull();
+});
+
 it('opens a page with one tap, and the page they are on again', async () => {
   const { user, phone, onChange } = setup('events');
-  await user.click(phone.getByRole('button', { name: 'Albums' }));
+  await user.click(phone.getByRole('button', { name: 'You' }));
   await user.click(phone.getByRole('button', { name: 'Plans' }));
   expect(onChange.mock.calls).toEqual([['friends'], ['events']]);
 });
@@ -41,7 +50,7 @@ it('keeps the menu words upright (founder, 26 Dec 2026)', () => {
   for (const button of phone.getAllByRole('button')) expect(button.style.transform).toBe('');
 });
 
-it.each([['home', 'Home', 'page'], ['venues', 'Discover', 'page'], ['planner', 'Plans', 'true'], ['discover', 'Plans', 'true'], ['settings', 'Home', 'true']] as const)('on %s, %s is marked', (view, name, current) => {
+it.each([['home', 'Home', 'page'], ['venues', 'Discover', 'page'], ['planner', 'Plans', 'true'], ['discover', 'Plans', 'true'], ['settings', 'You', 'true']] as const)('on %s, %s is marked', (view, name, current) => {
   const { phone } = setup(view);
   expect(phone.getByRole('button', { name })).toHaveAttribute('aria-current', current);
   expect(phone.getAllByRole('button').filter((b) => b.hasAttribute('aria-current'))).toHaveLength(1);
@@ -49,7 +58,7 @@ it.each([['home', 'Home', 'page'], ['venues', 'Discover', 'page'], ['planner', '
 
 it('has the same names on a computer, with Settings at the end', async () => {
   const { user, side, onChange } = setup('settings');
-  expect(names(side)).toEqual(['Add', 'Home', 'Discover', 'Plans', 'Albums', 'Settings']);
+  expect(names(side)).toEqual(['Add', 'Home', 'Discover', 'Plans', 'You', 'Settings']);
   expect(side.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   expect(side.getByRole('button', { name: 'Home' })).not.toHaveAttribute('aria-current');
   await user.click(side.getByRole('button', { name: 'Discover' }));

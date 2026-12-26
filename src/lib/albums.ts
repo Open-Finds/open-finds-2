@@ -103,3 +103,10 @@ export function latestRecap(items: FriendActivity[], facts: AlbumFact[], me: str
 
 /** Who can read the comments on a photo. */
 export const seenBy = (shot: Shot) => shot.shared ? `${shot.maker === 'You' || (shot.is_own && shot.maker === shot.by_name) ? 'Your' : `${shot.maker}'s`} friends can see comments.` : 'Only the people in this album see comments.';
+
+/* ── A plan that has just ended ── */
+
+const SKIPPED = 'albums:skipped';
+/** Plans I don't want an album of. */
+export const skippedPlans = () => readCached<string[]>(SKIPPED) ?? [];
+export function skipPlan(id: string): string[] { const next = [...skippedPlans(), id].slice(-50); writeCached(SKIPPED, next); return next; }
