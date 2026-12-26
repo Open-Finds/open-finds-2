@@ -228,7 +228,11 @@ export type Deck = { view: QuickView; coord: Coord; places: GooglePlaceChoice[];
   /** Each "20 more", in the order asked for, and what asks for the next. */
   more?: GooglePlaceChoice[][]; next?: string | null;
   /** Made with no searches left today, so it has nothing from Google. */
-  limited?: boolean };
+  limited?: boolean;
+  /** Only the free cards so far: Google is asked once someone swipes or chooses something. */
+  held?: boolean;
+  /** What had been swiped and what was on top when Google's places joined, in order: they stay there, so Undo still goes back one. */
+  pinned?: string[] };
 /** A place's stamp lasts 60 minutes; an older set is fetched again so a save still links to the shared venue. */
 export const DECK_MAX_AGE_MS = 50 * 60 * 1000;
 
@@ -342,7 +346,11 @@ export function deckCards(deck: Deck, saved: SavedVenue[], mine: SavedVenue[] = 
   }
   // Taken out last, so a swipe never reorders what is left.
   const done = new Set(deck.decided.map((d) => d.key));
-  return cards.filter((p) => !done.has(placeKey(p)));
+  const isOne = (p: QuickCard, keys: { has: (key: string) => boolean }) => keys.has(placeKey(p)) || (!!p.shared && keys.has(placeKey(p.shared)));
+  const left = cards.filter((p) => !isOne(p, done));
+  if (!deck.pinned?.length) return left;
+  const pinned = deck.pinned.flatMap((key) => left.find((p) => isOne(p, new Set([key]))) ?? []);
+  return [...pinned, ...left.filter((p) => !pinned.includes(p))];
 }
 
 /** The same places with new stamps. Ones Google left out this time keep their old stamp. */

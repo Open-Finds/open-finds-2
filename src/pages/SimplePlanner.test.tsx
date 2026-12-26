@@ -612,7 +612,7 @@ it('an open event is shown to mates once it is made, and says when it could not 
   const { unmount } = renderPlanner({ forMates: true }); const user = userEvent.setup();
   await begin(user, 'My saved places'); await add(user, 'Cafe One');
   await user.click(await screen.findByRole('button', { name: 'Continue' }));
-  expect(await screen.findByText('Your mates see this plan in Discover and can ask to join.')).toBeInTheDocument();
+  expect(await screen.findByText('Your friends see this plan in Discover and can ask to join.')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   expect(sent().isPublic).toBe(true);
@@ -627,7 +627,7 @@ it('an open event with a typed-in address starts private, and mates are not show
   await begin(user, 'Search on Maps');
   await user.type(screen.getByLabelText(maps), '1 Home St, Newtown'); await user.click(await place('1 Home St, Newtown'));
   await user.click(screen.getByRole('button', { name: 'Add 1 place' })); await user.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(await screen.findByText('Private, so your mates will not see this plan in Discover.')).toBeInTheDocument();
+  expect(await screen.findByText('Private, so your friends will not see this plan in Discover.')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   expect(sent().isPublic).toBe(false); expect(mocks.update).not.toHaveBeenCalled();

@@ -17,7 +17,7 @@ type CardProps = { item: FriendActivity; userId: string; day: string; /** Its ne
 const coverOf = (item: FriendActivity) => { const all = (item.album ?? []).map((p) => p.photo); return all.find((p) => !isVideo(p)) ?? all[0]; };
 const names = (item: FriendActivity) => item.title ?? item.name;
 /** On an album nobody else is in: who can see it (founder, 26 Dec 2026: private and shared ones are in one list). */
-const seenBy = (item: FriendActivity) => item.shared ? 'Mates can see' : 'Only you';
+const seenBy = (item: FriendActivity) => item.shared ? 'Friends can see' : 'Only you';
 const said = (item: FriendActivity, day: string, fresh: number, solo: boolean) => `Open ${names(item)}, ${shortDay(day)}${solo ? `, ${seenBy(item).toLowerCase()}` : ''}${fresh ? `, ${fresh} new ${fresh === 1 ? 'photo' : 'photos'}` : ''}`;
 const about = (item: FriendActivity, day: string, small = false) => { const n = item.album?.length ?? 0; return `${small ? shortDay(day).replace(/^\p{L}+,? /u, '') : shortDay(day)} · ${n} ${n === 1 ? 'photo' : 'photos'}`; };
 const AlbumTag = ({ name, small }: { name: string; small?: boolean }) => <span className={`venue-label album-tag look-heading ${small ? 'album-tag-small' : ''}`}><span className="line-clamp-2">{name}</span></span>;
@@ -80,5 +80,5 @@ export function ReadyAlbum({ plan, yesterday, onAdd, onSkip }: { plan: ReadyPlan
 
 export function RecapLink({ recap, onOpen }: { recap: Recap; onOpen: () => void }) {
   return <button type="button" onClick={onOpen} className="mt-7 flex min-h-[4.5rem] w-full items-center gap-3 rounded-lg bg-ai px-5 py-3 text-left text-ai-foreground shadow-2">
-    <span className="min-w-0 flex-1"><span className="look-heading block text-heading">{recap.month} with mates</span><span className="block text-small">Your month in one picture</span></span><ChevronRight size={24} aria-hidden /></button>;
+    <span className="min-w-0 flex-1"><span className="look-heading block text-heading">{recap.month} with friends</span><span className="block text-small">Your month in one picture</span></span><ChevronRight size={24} aria-hidden /></button>;
 }

@@ -51,7 +51,7 @@ const PLACE = 'unsaved:quick-find:place:me';
 const HERE = { source: 'suburb', query: 'Sydney', label: 'Sydney NSW 2000', coord: { lat: -33.8701, lon: 151.2101 } };
 const known = (value: unknown = HERE) => localStorage.setItem(PLACE, JSON.stringify(value));
 
-const props = { userId: 'me', onClose: () => {}, onPlan: () => {} };
+const props = { userId: 'me', onPlan: () => {} };
 const show = (over: Partial<Parameters<typeof QuickFind>[0]> = {}) => render(<QuickFind open {...props} {...over} />);
 const cardNamed = (name: string) => screen.findByRole('article', { name });
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
@@ -101,7 +101,7 @@ describe('Quick Find', () => {
       known();
       show();
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 2, name: 'Cafe near Sydney' })).toHaveFocus();
+      expect(screen.getByRole('heading', { level: 2, name: 'Cafe near Sydney' })).toBeInTheDocument();
       expect(mocks.search).toHaveBeenCalledTimes(1);
       expect(mocks.search).toHaveBeenCalledWith('cafe', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
       expect(mocks.locate).not.toHaveBeenCalled();
@@ -420,9 +420,13 @@ describe('Quick Find', () => {
     it('mixes in a place other people saved, labelled, with its free photo; saving it links to the shared venue', async () => {
       mocks.copy.mockResolvedValue({ venue: venue('copied', 'Member Cafe'), existed: false });
       show();
-      await cardNamed('New Noodle Bar');
+      // The free card is first; Google is asked once it is swiped, and Undo goes back to it.
+      await cardNamed('Member Cafe');
+      expect(mocks.search).not.toHaveBeenCalled();
       expect(mocks.suggested).toHaveBeenCalledWith({ lat: -33.87, lon: 151.21 }, 'cafe');
       await press('Skip');
+      await cardNamed('New Noodle Bar');
+      await press('Undo');
       const card = await cardNamed('Member Cafe');
       expect(within(card).getByText('On The Unsaved')).toBeInTheDocument();
       expect(card.querySelector('img')).toHaveAttribute('src', 'https://lh3.example/member.jpg');
@@ -702,6 +706,48 @@ describe('Quick Find', () => {
     });
   });
 
+  describe('free until someone uses it (founder, 27 Dec 2026: Discover opens on it)', () => {
+    const member = (id: string, name: string) => ({ id, name, address: `${id} Old St`, type: 'food', link: null, lat: -33.8715, lon: 151.21, tags: ['category:cafe'], photo_url: `https://lh3.example/${id}.jpg`, is_mine: false });
+    beforeEach(() => { known(); mocks.saves.mockResolvedValue([]); mocks.search.mockResolvedValue([NOODLE]); mocks.suggested.mockResolvedValue([member('m1', 'First Cafe'), member('m2', 'Second Cafe'), member('m3', 'Third Cafe')]); });
+
+    it('opening it twice asks Google for nothing; the first swipe asks once, and the card on top stays', async () => {
+      const { rerender } = show();
+      await cardNamed('First Cafe');
+      // To Friends and back is the same card; opening Discover again starts on another.
+      rerender(<QuickFind {...props} open={false} />); rerender(<QuickFind {...props} open keep />);
+      await cardNamed('First Cafe');
+      rerender(<QuickFind {...props} open={false} />); rerender(<QuickFind {...props} open />);
+      await cardNamed('Second Cafe');
+      expect(mocks.search).not.toHaveBeenCalled();
+      await press('Skip');
+      await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(1));
+      await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+      expect(await cardNamed('Third Cafe')).toBeInTheDocument();
+      await press('Undo');
+      expect(await cardNamed('Second Cafe')).toBeInTheDocument();
+      await press('Skip'); await press('Skip');
+      await waitFor(() => expect(screen.queryByRole('article', { name: 'Third Cafe' })).toBeNull());
+      expect(mocks.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('choosing a kind of place asks at once', async () => {
+      show();
+      await cardNamed('First Cafe');
+      await press('Food');
+      await waitFor(() => expect(queries()).toEqual(['restaurant']));
+    });
+
+    it('when Google fails, the free cards go on, and the end offers another try', async () => {
+      mocks.suggested.mockResolvedValue([member('m1', 'First Cafe')]);
+      mocks.search.mockRejectedValueOnce(new Error('busy'));
+      show();
+      await cardNamed('First Cafe');
+      await press('Skip');
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+    });
+  });
+
   describe('opened from the tile on Home (founder, 26 Dec 2026)', () => {
     const tenjo: SavedVenue = { ...venue('s1', 'Tenjo'), user_id: '', venue_id: 's1', photo_url: 'https://example.com/t.jpg' };
 
@@ -959,30 +1005,25 @@ describe('Quick Find', () => {
       expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Noodle Bar', source: 'external', category: 'cafe' }));
     });
 
-    it("the phone's Back closes the venue page first, then Quick Find (regression: Back left the app)", async () => {
-      const onClose = vi.fn();
-      show({ onClose });
+    it("the phone's Back closes the venue page and leaves the cards (regression: Back left the app)", async () => {
+      show();
       await cardNamed('New Noodle Bar');
       await press('Open New Noodle Bar');
       await screen.findByRole('dialog', { name: 'Venue page New Noodle Bar' });
       const top = (window.history.state as { overlayDepth: number }).overlayDepth;
       act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 1 } })); });
       expect(screen.queryByRole('dialog', { name: /Venue page/ })).toBeNull();
-      expect(onClose).not.toHaveBeenCalled();
-      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: top - 2 } })); });
-      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
     });
 
-    it('the X closes the search list, and Back at the top goes back to Discover', async () => {
-      const onClose = vi.fn();
-      show({ onClose });
+    it('the X closes the search list; a side of Discover has its words at the top and no Back', async () => {
+      show({ head: <h1>Discover</h1> });
       await cardNamed('New Noodle Bar');
       await type('gle');
       await press('Clear search');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Quick Find' })).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Back' }));
-      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('heading', { level: 1, name: 'Discover' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     });
   });
 });

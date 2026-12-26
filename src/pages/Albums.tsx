@@ -16,7 +16,7 @@ import { fetchAlbumFacts, fetchAlbumHighlights, fetchReadyPlans, setAlbumPlan, t
 import { useFriends } from '../lib/useFriends';
 
 /**
- * The Albums side of You (founder, 25 and 26 Dec 2026): every album I am in, just mine and with mates, in one list, newest first.
+ * The Albums side of You (founder, 25 and 26 Dec 2026): every album I am in, just mine and with friends, in one list, newest first.
  * Each says who can see it. Its address is still /friends. The old feed is pages/Friends.tsx, behind FRIENDS_FEED.
  */
 export function AlbumsPage({ you, memory = null, opens, friendsFirst = false, startNew = null, onLeft, onPlan, unreadCount, onNotifications }: {
@@ -70,7 +70,7 @@ export function AlbumsPage({ you, memory = null, opens, friendsFirst = false, st
       {!newest && <div className="reference-panel mt-5 p-6 text-center">
         <Images size={34} className="mx-auto mb-3 text-muted-foreground" aria-hidden />
         <h2 className="text-heading">Keep the good days</h2>
-        <p className="mt-1 text-small text-muted-foreground">Make an album for yourself, or add mates so everyone can put photos in.</p>
+        <p className="mt-1 text-small text-muted-foreground">Make an album for yourself, or add friends so everyone can put photos in.</p>
         <button type="button" className="btn-primary mt-4" onClick={() => setMaking('new')}><Plus size={18} aria-hidden />Start an album</button>
       </div>}
       {rest.length > 0 && <ul aria-label="More albums" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{rest.map((item) => <li key={item.item_id} className="min-w-0"><AlbumCard {...card(item)} /></li>)}</ul>}

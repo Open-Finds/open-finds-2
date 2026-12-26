@@ -38,7 +38,7 @@ export function AlbumOptions({ item, lists, friends, onAddFriends, onSaved, onDe
     onClose(); then?.();
   };
   if (!item.is_own) return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
-    <DialogHeader><DialogTitle>Album options</DialogTitle><DialogDescription>{item.display_name} is the host and looks after the name, the mates and who can see it. Your own ranking is always yours.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Album options</DialogTitle><DialogDescription>{item.display_name} is the host and looks after the name, the friends in it and who can see it. Your own ranking is always yours.</DialogDescription></DialogHeader>
     <button type="button" className="btn-outline w-full text-destructive-text" onClick={() => { onClose(); onLeave(); }}><LogOut size={18} aria-hidden />Leave album</button>
   </DialogContent></Dialog>;
   // Someone in it can be taken out, whether or not we are still friends.
@@ -53,7 +53,7 @@ export function AlbumOptions({ item, lists, friends, onAddFriends, onSaved, onDe
     <section aria-labelledby="album-ranking"><h3 id="album-ranking" className="mb-1.5 text-label">Ranking</h3>
       <div className="grid grid-cols-2 gap-2">{list(show.tiers, 'Tier list', <span aria-hidden className="look-heading whitespace-nowrap text-body text-ai">S A B</span>, { ...show, tiers: !show.tiers })}{list(show.numbers, 'Number list', <Crown size={19} strokeWidth={2.4} className="shrink-0 text-info" aria-hidden />, { ...show, numbers: !show.numbers })}</div>
       {!show.tiers && !show.numbers && (lists.tiers || lists.numbers) && <p className="mt-1.5 text-small text-muted-foreground">Just photos now. Everyone's order is kept.</p>}</section>
-    <section aria-labelledby="album-mates"><h3 id="album-mates" className="mb-1.5 text-label">Mates</h3>
+    <section aria-labelledby="album-mates"><h3 id="album-mates" className="mb-1.5 text-label">Friends in it</h3>
       <MateFaces friends={known} chosen={people} disabled={busy} onChange={setPeople} onAddFriends={() => void close(onAddFriends)} />
       {leaves && <p className="mt-1.5 text-small text-muted-foreground">Their photos and ranking are hidden until you add them back.</p>}</section>
     <div><AlbumPrivacy shared={shared} people={names} disabled={busy} onChange={setShared} />

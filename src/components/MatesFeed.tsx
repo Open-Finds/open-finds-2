@@ -31,7 +31,7 @@ function Album({ item, me, link, onOpen }: { item: FriendActivity; me: string; l
   const mine = picturesOf(item, 3).map((p) => (isVideo(p) ? null : link(p))), theirs = (item.stops ?? []).flatMap((s) => s.photo_url ?? []);
   const loaded = mine.length ? mine : theirs.slice(0, 3), shown = loaded.length === 2 ? loaded.slice(0, 2) : loaded;
   const photos = item.album?.length ?? item.photos?.length ?? 0, places = item.stops?.length ?? 0, others = (item.people ?? []).map((p) => ({ name: p.id === me ? 'you' : first(p.name) }));
-  const about = [photos && count(photos, 'photo'), places && count(places, 'place'), others.length && `with ${others.length > 3 ? `${count(others.length, 'mate')}` : nameList(others)}`].filter(Boolean).join(' · ');
+  const about = [photos && count(photos, 'photo'), places && count(places, 'place'), others.length && `with ${others.length > 3 ? `${count(others.length, 'friend')}` : nameList(others)}`].filter(Boolean).join(' · ');
   return <button type="button" onClick={onOpen} aria-label={`Open ${item.title ?? item.name}${about ? `, ${about}` : ''}`} className="album-hero relative block h-[264px] w-full select-none overflow-hidden rounded-lg bg-ai-soft text-left">
     {!shown.length && <span aria-hidden className="absolute inset-x-0 top-20 grid place-items-center text-ai"><Images size={52} strokeWidth={1.5} /></span>}
     {shown.length > 0 && <span aria-hidden className="absolute inset-0 grid gap-0.5" style={{ gridTemplateColumns: shown.length > 1 ? '2fr 1fr' : '1fr', gridTemplateRows: shown.length > 2 ? '1fr 1fr' : '1fr' }}>
@@ -70,7 +70,7 @@ export function MatesFeed({ news, me, does, eventPhotos, isSaved, onAlbum }: {
   const [whole, setWhole] = useState<string[]>([]);
   const wanted = [...new Set(news.flatMap((n) => n.kind === 'album' ? picturesOf(n.item, 3) : n.kind === 'visits' ? n.items.flatMap((i) => picturesOf(i, 1)) : n.kind === 'comment' ? n.news.photo ?? [] : []))].filter((p) => !isVideo(p));
   const { links } = usePostPhotos(wanted), link = (photo: string) => links?.[wanted.indexOf(photo)];
-  const report = (item: FriendActivity) => <MoreMenu label={`More for ${item.title ?? item.name}`} title={item.title ?? item.name} className="-mr-2" actions={[{ label: 'Report this post', hint: 'We look at it, and your mate is not told', icon: Flag, danger: true, onChoose: () => does.report(item) }]} />;
+  const report = (item: FriendActivity) => <MoreMenu label={`More for ${item.title ?? item.name}`} title={item.title ?? item.name} className="-mr-2" actions={[{ label: 'Report this post', hint: 'We look at it, and your friend is not told', icon: Flag, danger: true, onChoose: () => does.report(item) }]} />;
   const card = (n: News) => {
     if (n.kind === 'album') { const { item } = n;
       return <><Who name={item.display_name} did={item.is_member ? 'added you to an album' : 'shared a new album'} at={n.at} more={report(item)} /><Album item={item} me={me} link={link} onOpen={() => does.open(item)} /></>; }
@@ -90,5 +90,5 @@ export function MatesFeed({ news, me, does, eventPhotos, isSaved, onAlbum }: {
       <button type="button" onClick={() => onAlbum(it)} aria-label={`${first(it.display_name)} said: ${it.said}. Open the comments on ${it.title}`} className="album-hero relative block h-44 w-full select-none overflow-hidden rounded-lg bg-ai-soft text-left"><Cover url={url} />{url && <span aria-hidden className="home-fade absolute inset-0" />}
         <span className="absolute inset-x-3.5 bottom-3 block"><Bubble by={it.display_name} text={it.said ?? ''} lines={2} className="mb-2" /><span className={`line-clamp-1 text-label ${url ? 'album-line' : ''}`}>{it.title}</span></span></button></>;
   };
-  return <ul aria-label="Your mates" className="mt-5 grid gap-6">{news.map((n) => <li key={n.id} className="min-w-0">{card(n)}</li>)}</ul>;
+  return <ul aria-label="Your friends" className="mt-5 grid gap-6">{news.map((n) => <li key={n.id} className="min-w-0">{card(n)}</li>)}</ul>;
 }

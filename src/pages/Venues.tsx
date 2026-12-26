@@ -764,8 +764,8 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         </DialogContent>
       </Dialog>
 
+      {head}
       <div className="mx-auto w-full">
-        {head}
 
         {pageError && (
           <p role="alert" className="mt-4 flex items-center justify-between gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">

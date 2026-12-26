@@ -44,7 +44,7 @@ export function PlanAlbum({ plan, stops, rsvps, userId, onAlbum, onAgain }: {
         {again}</div>
     </> : <div className="rounded-lg bg-ai-soft p-4">
       <h2 className="flex items-center gap-2 text-subheading"><Camera size={22} className="shrink-0 text-ai" aria-hidden />How was it?</h2>
-      <p className="mb-3 mt-1 text-small text-muted-foreground">Put everyone's photos in one album. The places and your mates who came are already in.</p>
+      <p className="mb-3 mt-1 text-small text-muted-foreground">Put everyone's photos in one album. The places and your friends who came are already in.</p>
       <div className="flex gap-2"><button type="button" className="btn-primary flex-1" onClick={() => void begin()}>Start the album</button>{again}</div>
     </div>}
     {start && <NewAlbum userId={userId} friends={friends} start={start} onBack={() => setStart(null)} onAddFriends={() => setFriendsOpen(true)}

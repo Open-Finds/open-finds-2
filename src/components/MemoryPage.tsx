@@ -274,7 +274,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const arrange: MoreAction[] = canMove ? [{ label: 'Rearrange photos', icon: ArrowLeftRight, onChoose: startSwapping }] : [];
   const actions = (p: Shot): MoreAction[] => [
     ...(canPick(p) ? [{ label: 'Select', icon: CheckCircle2, onChoose: () => startPicking([p.id]) }] : []), ...arrange,
-    ...(tagging.tags && people.length > 1 && canAdd ? [{ label: 'Tag mates', icon: UserPlus, onChoose: () => openPhoto(p.id, null, 'tag', listedShots.map((s) => s.id)) }] : []),
+    ...(tagging.tags && people.length > 1 && canAdd ? [{ label: 'Tag friends', icon: UserPlus, onChoose: () => openPhoto(p.id, null, 'tag', listedShots.map((s) => s.id)) }] : []),
     ...(p.can_remove && p.likes !== null ? [{ label: p.place_name ? 'Change the shop' : 'Add the shop', icon: Tag, onChoose: () => openPhoto(p.id, null, 'place', listedShots.map((s) => s.id)) }] : []),
     ...(!isVideo(p.photo) && itsLink ? [{ label: 'Share', icon: Share2, onChoose: () => void share(p, itsLink) }] : []),
     ...jobActions(p, jobs.start)];
