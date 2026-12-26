@@ -85,7 +85,7 @@ export function FriendsRow({ userId, tick, small }: { userId?: string; tick: num
   const list = useFriends(), [open, setOpen] = useState(false), { reload } = list;
   useEffect(() => { if (tick) void reload(); }, [tick, reload]);
   const mates = list.friends.filter((f) => f.status === 'accepted'), asking = list.friends.filter((f) => f.status === 'pending' && f.direction === 'incoming').length;
-  const line = asking ? `${asking} ${asking === 1 ? 'request' : 'requests'}` : mates.length ? `${mates.length} connected` : list.loading || list.failed ? '' : 'Better with mates';
+  const line = asking ? `${asking} ${asking === 1 ? 'request' : 'requests'}` : mates.length ? `${mates.length} connected` : list.loading || list.failed ? '' : 'Better with friends';
   if (!userId) return null;
   if (small) return <FriendsButton list={list} open={open} onOpen={setOpen}>
     <button type="button" aria-label={['Friends', line].filter(Boolean).join(', ')} onClick={() => setOpen(true)} data-title className="flex size-full min-w-0 flex-col justify-between gap-2 rounded-lg border border-border bg-card p-2.5 text-left">
@@ -120,7 +120,7 @@ export function WeekTile({ plans, today, onOpen }: { plans: HomePlan[]; today: s
   </button>;
 }
 
-/** The newest album with mates in it, or my newest one. */
+/** The newest album with friends in it, or my newest one. */
 export function MemoryTile({ item, today, onOpen }: { item: FriendActivity; today: string; onOpen: () => void }) {
   const all = (item.album ?? []).map((p) => p.photo), cover = all.find((p) => !isVideo(p)) ?? all[0], { links } = usePostPhotos(cover ? [cover] : []);
   const url = cover ? links?.[0] : memoryPlacePhoto(item), name = item.title ?? item.name, day = localDate(new Date(item.happened_at));

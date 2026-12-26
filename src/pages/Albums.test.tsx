@@ -515,12 +515,12 @@ it('a plan that just ended is ready as an album, and can be waved away for good'
   expect(api.createMemory).toHaveBeenCalledWith(expect.objectContaining({ title: 'Dinner with the crew', people: ['mia'] }));
 });
 
-it('mine alone and with mates are in one list, and each says who can see it (founder, 26 Dec)', async () => {
+it('mine alone and with friends are in one list, and each says who can see it (founder, 26 Dec)', async () => {
   api.fetchMyMemories.mockResolvedValue([album(), album({ ...own, item_id: 'o2', title: 'Matcha diary', people: [] }), album({ ...own, item_id: 'o3', title: 'Solo dinners', people: [], shared: true })]);
   open();
   expect(await screen.findByRole('button', { name: /^Open Late night/ })).not.toHaveTextContent('Only you');
   expect(screen.getByRole('button', { name: /^Open Matcha.*only you/ })).toHaveTextContent('Only you');
-  expect(screen.getByRole('button', { name: /^Open Solo.*mates can see/ })).toHaveTextContent('Mates can see');
+  expect(screen.getByRole('button', { name: /^Open Solo.*friends can see/ })).toHaveTextContent('Friends can see');
 });
 
 it('a card shows the best of its album: the ranking, or what was said last', async () => {
@@ -542,7 +542,7 @@ it('mates are tagged on a photo, and All photos shows only theirs (founder, 26 D
   await userEvent.click(await within(page).findByRole('button', { name: /^Open cover photo 1/ }));
   const win = await screen.findByRole('dialog', { name: 'Ramen Lane' });
   expect(within(win).getByRole('list', { name: 'In this photo' })).toHaveTextContent('You');
-  await userEvent.click(within(win).getByRole('button', { name: 'Tag mates' }));
+  await userEvent.click(within(win).getByRole('button', { name: 'Tag friends' }));
   const panel = within(win).getByRole('group', { name: 'People in this album' });
   expect(within(panel).getByRole('button', { name: 'You' })).toHaveAttribute('aria-pressed', 'true');
   now = [{ photo_id: 'a', people: ['me', 'ari'] }];
@@ -566,7 +566,7 @@ it('someone outside the album sees who is tagged and changes nothing; an older d
   await userEvent.click(await screen.findByRole('button', { name: /^Open Late night Newtown/ }));
   let page = await screen.findByRole('dialog', { name: 'Late night Newtown' });
   await userEvent.click(await within(page).findByRole('button', { name: /^Open cover photo 1/ }));
-  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' }); expect(within(win).getByRole('list', { name: 'In this photo' })).toHaveTextContent('Ari'); expect(within(win).queryByRole('button', { name: 'Tag mates' })).toBeNull();
+  const win = await screen.findByRole('dialog', { name: 'Ramen Lane' }); expect(within(win).getByRole('list', { name: 'In this photo' })).toHaveTextContent('Ari'); expect(within(win).queryByRole('button', { name: 'Tag friends' })).toBeNull();
   unmount(); resetCacheForTests(); localStorage.clear();
   api.fetchDiscoverFeed.mockResolvedValue([]); use(album()); api.fetchAlbumPeople.mockRejectedValue(new Error('no such function')); api.fetchAlbumHighlights.mockRejectedValue(new Error('no such function'));
   open(); page = await openAlbum();
@@ -604,13 +604,13 @@ it('All my photos: by day, only loved ones when asked, and on to the album', asy
   expect(await screen.findByRole('dialog', { name: 'Late night Newtown' })).toBeInTheDocument();
 });
 
-it('the month with mates can be shared, and still works without the new database parts', async () => {
+it('the month with friends can be shared, and still works without the new database parts', async () => {
   ['fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans'].forEach((n) => api[n].mockRejectedValue(new Error('no such function')));
   share.drawRecap.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(new Blob(['x']));
   open();
-  await userEvent.click(await screen.findByRole('button', { name: /with mates/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /with friends/ }));
   await userEvent.click(await screen.findByRole('button', { name: /try again/i }));
-  expect(await screen.findByRole('img', { name: /1 day out, 2 places, 1 mate$/ })).toBeInTheDocument();
+  expect(await screen.findByRole('img', { name: /1 day out, 2 places, 1 friend$/ })).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Share recap' }));
   expect(share.sharePicture).toHaveBeenCalled();
 });
@@ -719,8 +719,8 @@ it('the host adds mates from Who is in it, and a mate is told who can (founder, 
   use(album(mates));
   open();
   let page = await openAlbum(), who = await tapFor(page, /^Who is in it/, 'Who is in it');
-  await userEvent.click(within(who).getByRole('button', { name: 'Add mates' }));
-  let add = await screen.findByRole('dialog', { name: 'Add mates' });
+  await userEvent.click(within(who).getByRole('button', { name: 'Add friends' }));
+  let add = await screen.findByRole('dialog', { name: 'Add friends' });
   expect(within(add).getByRole('button', { name: 'Add to album' })).toBeDisabled();
   await userEvent.click(within(add).getByRole('button', { name: 'Mia Chen' }));
   api.setMemoryPeople.mockRejectedValueOnce(new Error('offline'));
@@ -732,11 +732,11 @@ it('the host adds mates from Who is in it, and a mate is told who can (founder, 
   expect(api.setMemoryPeople).toHaveBeenLastCalledWith('o1', ['ari', 'mia']);
   who = await screen.findByRole('dialog', { name: 'Who is in it' });
   await waitFor(() => expect(within(who).getAllByRole('listitem')).toHaveLength(3));
-  await userEvent.click(within(who).getByRole('button', { name: 'Add mates' }));
-  add = await screen.findByRole('dialog', { name: 'Add mates' }); expect(add).toHaveTextContent('All your friends are already in it.');
+  await userEvent.click(within(who).getByRole('button', { name: 'Add friends' }));
+  add = await screen.findByRole('dialog', { name: 'Add friends' }); expect(add).toHaveTextContent('All your friends are already in it.');
   cleanup(); resetCacheForTests(); localStorage.clear();
   use(album()); open(); page = await openAlbum(); who = await tapFor(page, /^Who is in it/, 'Who is in it');
-  expect(within(who).queryByRole('button', { name: 'Add mates' })).toBeNull(); expect(who).toHaveTextContent('Only Mia Chen, the host, can add more mates.');
+  expect(within(who).queryByRole('button', { name: 'Add friends' })).toBeNull(); expect(who).toHaveTextContent('Only Mia Chen, the host, can add more friends.');
 });
 
 it('several of my photos are moved, added to another album or deleted together (founder, 26 Dec)', async () => {

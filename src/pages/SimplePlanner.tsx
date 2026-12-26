@@ -375,7 +375,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={suggestedName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
     {infoSupported && <div className="mt-6"><EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} /></div>}
     <div className="mt-6 flex items-center justify-between gap-3">
-      <p className="min-w-0 text-small text-muted-foreground">{isPublic ? forMates ? 'Your mates see this plan in Discover and can ask to join.' : 'Anyone with the link can see this plan.' : forMates ? 'Private, so your mates will not see this plan in Discover.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
+      <p className="min-w-0 text-small text-muted-foreground">{isPublic ? forMates ? 'Your friends see this plan in Discover and can ask to join.' : 'Anyone with the link can see this plan.' : forMates ? 'Private, so your friends will not see this plan in Discover.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
       <div className="shrink-0"><PrivacySwitch isPublic={isPublic} onChange={setPublicChoice} /></div>
     </div>
   </PlanPage>;

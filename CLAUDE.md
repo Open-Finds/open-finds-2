@@ -39,9 +39,9 @@ Whenever you change or add a pattern (a button, back arrow, card, menu, gesture,
 - Call the app The Unsaved. "Open Finds" is the old name and survives only in code and paths.
 
 ## What the app has
-Home, Discover (Quick Find and what mates are up to, one page to scroll), Plans (calendar and Create plan) and You (Places and Albums), on the arc menu with Add in the middle. You is the person's own picture in the menu, and Settings is the gear on it. Also AI Save (a shared link or screenshot becomes a venue), Quick Share, friends, RSVPs and notifications.
+Home, Discover (Quick Find and Friends, two small words at the top), Plans (calendar and Create plan) and You (Places and Albums), on the arc menu with Add in the middle. You is the person's own picture in the menu, and Settings is the gear on it. Also AI Save (a shared link or screenshot becomes a venue), Quick Share, friends, RSVPs and notifications.
 
-- Hidden, not deleted: trips and the old friends feed (`src/lib/features.ts`). Discover shows mates' albums, rankings, comments, visits and open events, never what they saved (founder, 26 Dec 2026).
+- Hidden, not deleted: trips and the old friends feed (`src/lib/features.ts`). Friends, on Discover, shows friends' albums, rankings, comments, visits and open events, never what they saved (founder, 26 Dec 2026).
 - Our picks and Pop-ups: hidden everywhere until there are real ones (`src/lib/picks.ts`, `src/lib/samples.ts`, `src/components/PickPage.tsx`).
 - AI Find and AI Discover are separate. Do not merge their code, prompts or UI without approval.
 - The roadmap (master.md) is in the founder's Claude Project, not here. Ask for the relevant part.

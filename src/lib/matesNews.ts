@@ -3,7 +3,7 @@ import { localDate } from './planner';
 import type { AlbumNews, FriendActivity } from './supabase';
 
 const DAY = 86_400_000;
-/** One card in "Your mates". */
+/** One card in "Your friends". */
 export type News = { id: string; at: string } & (
   | { kind: 'album'; item: FriendActivity }
   /** Somewhere they went, with or without a review: everything one person did within a week. */

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AlbumNews, FriendActivity } from '../lib/supabase';
 import { resetActivitySharing } from '../lib/activitySharing';
@@ -11,40 +11,48 @@ const api = vi.hoisted(() => ({ fetchFriends: vi.fn(), fetchDiscoverFeed: vi.fn(
   fetchMyMemories: vi.fn(), fetchMemory: vi.fn(), fetchAlbumPhotos: vi.fn(), fetchAlbumPeople: vi.fn(), fetchFeedItem: vi.fn(), fetchPostComments: vi.fn(), fetchAlbumRankings: vi.fn(), setAlbumLists: vi.fn(), fetchActivitySharing: vi.fn(), saveActivitySharing: vi.fn() }));
 vi.mock('../lib/supabase', async (real) => ({ ...await real<object>(), ...api }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me', user_metadata: {} } }, displayName: 'Robin' }) }));
+import { DiscoverHead, FindHead } from '../components/DiscoverHead';
+import { newestFromFriends } from '../lib/friendsNew';
 import { DiscoverPage } from './Discover';
 
 const item = (over: Partial<FriendActivity> = {}): FriendActivity => ({ item_id: 'i1', user_id: 'mia', display_name: 'Mia Chen', kind: 'visited', happened_at: new Date().toISOString(), dated: true, place_id: null,
   name: 'Harbour Noodle House', address: '1 Dixon St, Haymarket NSW 2000', type: 'food', lat: -33.8, lon: 151.2, tags: [], photo_url: null, rating: 4, is_mine: false, body: null, event_date: null, is_own: false, ...over } as FriendActivity);
 const news = (over: Partial<AlbumNews> = {}): AlbumNews => ({ post_id: 'a1', kind: 'comment', at: new Date().toISOString(), user_id: 'mia', display_name: 'Mia Chen', title: 'Ramen run', maker_id: 'me', maker: 'Robin', made_at: '2026-12-01T00:00:00Z', is_member: false, said: 'Best broth yet', photo: null, photo_url: null, places: 3, tiers: true, best: [], ...over });
-const place = { id: 'v1', name: 'New Wok', address: '2 King St, Newtown NSW 2042', type: 'food', link: null, lat: -33.9, lon: 151.1, tags: [], photo_url: 'https://lh3.googleusercontent.com/a' };
-const does = { onFind: vi.fn(), onPlan: vi.fn(), onNewAlbum: vi.fn(), onPhotos: vi.fn(), onRank: vi.fn(), onEvent: vi.fn() };
+const does = { onSide: vi.fn(), onPlan: vi.fn(), onNewAlbum: vi.fn(), onPhotos: vi.fn(), onRank: vi.fn(), onEvent: vi.fn() };
 const open = () => render(<DiscoverPage {...does} />);
-const feed = () => screen.findByRole('list', { name: 'Your mates' });
+const feed = () => screen.findByRole('list', { name: 'Your friends' });
 
 beforeEach(() => {
   localStorage.clear(); resetCacheForTests(); resetActivitySharing(); Object.values(api).forEach((f) => f.mockReset().mockResolvedValue([])); Object.values(does).forEach((f) => f.mockReset());
   api.fetchFriends.mockResolvedValue([{ friendship_id: 'f1', user_id: 'mia', display_name: 'Mia Chen', username: 'mia', status: 'accepted', direction: 'incoming', created_at: '2026-01-01' }]);
   api.fetchFriendEventPhotos.mockResolvedValue({}); api.fetchActivitySharing.mockResolvedValue(true);
-  api.fetchSuggestedVenues.mockImplementation(async (_: unknown, kind: string) => kind === 'food' ? [place] : []);
 });
 
-it('leads with Quick Find: a place opens it there, and the button on its usual start (founder, 26 Dec)', async () => {
-  open();
-  const find = within(await screen.findByRole('region', { name: 'Quick Find' }));
-  await userEvent.click(await find.findByRole('button', { name: /^Open New Wok, Food · Newtown/ }));
-  expect(does.onFind).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'New Wok' }));
-  await userEvent.click(find.getByRole('button', { name: 'Find a place' }));
-  expect(does.onFind).toHaveBeenLastCalledWith();
+it('says Quick Find and Friends at the top, with a dot only while something from a friend is unseen (founder, 27 Dec)', async () => {
+  api.fetchDiscoverFeed.mockResolvedValue([item()]);
+  const onSide = vi.fn(), first = render(<FindHead onSide={onSide} />);
+  const friends = await screen.findByRole('tab', { name: 'Friends, something new' });
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Quick Find', 'Friends, something new']);
+  await userEvent.click(friends); expect(onSide).toHaveBeenCalledWith('friends');
+  first.unmount();
+  const page = open(); await feed(); page.unmount();
+  render(<FindHead onSide={onSide} />);
+  expect(await screen.findByRole('tab', { name: 'Friends' })).toBeInTheDocument();
+  await waitFor(() => expect(api.fetchDiscoverFeed).toHaveBeenCalledTimes(3));
+  expect(screen.getByRole('tab', { name: 'Friends' })).toBeInTheDocument();
 });
 
-it('saves a place from its bookmark without leaving, and takes it back', async () => {
-  api.copyVenueToLibrary.mockResolvedValue({ venue: { ...place, id: 'mine' }, existed: false }); api.deleteSavedVenue.mockResolvedValue(undefined);
-  open();
-  await userEvent.click(await screen.findByRole('button', { name: 'Save New Wok' }));
-  expect(await screen.findByRole('img', { name: 'New Wok is in your places' })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  expect(await screen.findByRole('button', { name: 'Save New Wok' })).toBeInTheDocument();
-  expect(api.deleteSavedVenue).toHaveBeenCalledWith('mine');
+it('nothing of my own, and nothing they only saved, puts a dot there', () => {
+  expect(newestFromFriends([item({ is_own: true, kind: 'event', can_open: true }), item({ kind: 'saved' })], [])).toBe(0);
+  expect(newestFromFriends([], [], [{ status: 'pending', direction: 'incoming', created_at: '2026-12-01T00:00:00Z' }])).toBe(Date.parse('2026-12-01T00:00:00Z'));
+});
+
+it('the arrow keys move between the sides', async () => {
+  const onSide = vi.fn(); render(<DiscoverHead side="find" onSide={onSide} />);
+  await userEvent.tab(); await userEvent.keyboard('{ArrowRight}');
+  expect(onSide).toHaveBeenCalledWith('friends');
+  cleanup(); render(<DiscoverHead side="friends" onSide={onSide} />);
+  expect(screen.getByRole('tab', { name: 'Friends' })).toHaveFocus();
 });
 
 it('shows visits, albums, events and comments, and never what mates saved (founder, 26 Dec)', async () => {
@@ -67,12 +75,13 @@ it('works on a database that has no album news yet', async () => {
   expect(await feed()).toHaveTextContent('went to Harbour Noodle House');
 });
 
-it('a quiet week says so, and with no mates there is one way to add one and no share bar', async () => {
+it('a quiet week says so, and with no friends there is one way to add one and no share bar', async () => {
   const { unmount } = open();
   expect(await screen.findByText('Quiet week')).toBeInTheDocument();
   unmount(); resetCacheForTests(); localStorage.clear(); api.fetchFriends.mockResolvedValue([]);
   open();
-  expect(await screen.findByRole('button', { name: 'Add a mate' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'See where your friends go' })).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Add friends' })).toHaveLength(1);
   expect(screen.queryByRole('button', { name: /Been somewhere good/ })).toBeNull();
 });
 
@@ -87,10 +96,10 @@ it('the day after a plan, the bar starts its album in one tap, or is waved away'
   expect(screen.getByRole('button', { name: /Been somewhere good\?/ })).toBeInTheDocument();
 });
 
-it('the bar offers four things; an open event goes straight to the planner when mates can see me', async () => {
+it('the bar offers four things; an open event goes straight to the planner when friends can see me', async () => {
   open();
   await userEvent.click(await screen.findByRole('button', { name: /Been somewhere good\?/ }));
-  const win = within(await screen.findByRole('dialog', { name: 'Share with your mates' }));
+  const win = within(await screen.findByRole('dialog', { name: 'Share with your friends' }));
   for (const name of [/^I went somewhere/, /^Add photos/, /^Rank places/]) expect(win.getByRole('button', { name })).toBeInTheDocument();
   await waitFor(() => expect(api.fetchActivitySharing).toHaveBeenCalled()); await Promise.resolve();
   await userEvent.click(win.getByRole('button', { name: /^Open an event/ }));

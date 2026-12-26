@@ -42,7 +42,9 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Job | Use |
 | --- | --- |
 | Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, the quiet soft one for the second and for small ones, soft red for taking away. No hand-styled action buttons. |
-| Page heading | `PageTitle`, or `YouHead` on both sides of You |
+| Page heading | `PageTitle` |
+| The sides of one page | `PageTabs` (`src/components/ui/page-tabs.tsx`): small words at the top left, in place of the title, with an orange line under the chosen one. Tap to change, never swipe. Used on Discover and You |
+| Choosing a setting (size, order, light or dark) | `SegmentedControl`. Never for changing page |
 | A screen over a page, with Back | `FullPage` |
 | The top of a page in the app's own frame, with Back | `PageHead` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
@@ -62,7 +64,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 
 **Chosen.** A solid orange frame and a tick on the thing's own background, in light and dark. Never an amber or brown tint (founder, 26 Dec).
 
-**Words.** One name per thing across the app. Photos: "Move to album" (it leaves this one), "Add to album" (it stays too), "Delete". Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
+**Words.** One name per thing across the app. People are "friends", never "mates" (founder, 27 Dec 2026). Photos: "Move to album" (it leaves this one), "Add to album" (it stays too), "Delete". Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
 
 ## Measurements
 - **Corners:** 16px tiles and windows (`rounded-lg`), 12px fields (`rounded-md`), 10px inside a control (`rounded-sm`), full for buttons, chips and round buttons. No others, except a theme's own shapes.
@@ -91,8 +93,8 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - If a lively idea makes a task slower or less clear, the task wins.
 
 ## Fixed places
-- The menu never moves: Home, Discover, Add, Plans, You. You is the person's own picture, or their first letter, with an orange ring when they are there. Add opens one window for saving a place, making a plan and adding photos. Discover is one page to scroll, with no tabs: a large Quick Find tile, then Your mates, newest first, one card for each thing (`MatesFeed`), and it ends. What mates save is never there. Under Your mates is one small bar to share something (`ShareBar`): places, photos, rankings and events, never a box for writing.
-- You has two sides, Places and Albums, and opens on the last one used. Albums are all in one list, and one nobody else is in says "Only you" or "Mates can see" (founder, 26 Dec 2026).
+- The menu never moves: Home, Discover, Add, Plans, You. You is the person's own picture, or their first letter, with an orange ring when they are there. Add opens one window for saving a place, making a plan and adding photos. Discover has two sides, Quick Find and Friends (founder, 27 Dec 2026). It opens on Quick Find, which is never empty, with an orange dot on Friends when a friend did something new. Our picks is the third, hidden until a real venue pays. Quick Find starts on free places and asks Google only at the first swipe or choice. Friends starts with one small bar to share something (`ShareBar`): places, photos, rankings and events, never a box for writing. Then what friends did, newest first, one card for each thing (`MatesFeed`), and it ends. What friends save is never there.
+- You has two sides, Places and Albums, and opens on the last one used. Albums are all in one list, and one nobody else is in says "Only you" or "Friends can see" (founder, 26 Dec 2026).
 - Venues that pay always say "Sponsored" and are never mixed with places people chose for free. Made-up ones are for staging only and always say "Sample" (`src/lib/samples.ts`).
 - A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
 - The bell is top right on every main page, level with the page heading. Settings is the gear on You; the photo is changed at the top of Settings.

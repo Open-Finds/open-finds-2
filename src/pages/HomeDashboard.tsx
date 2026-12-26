@@ -242,7 +242,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     if (id === 'week') return <WeekTile plans={soon} today={today} onOpen={onEvents} />;
     if (id === 'ranks') return <RankingTile ranking={ranking} title={(ranking && albumNames[ranking.post_id]) || 'Your album'} size={size} onOpen={onAlbum} onStart={onAlbums} />;
     if (id === 'albums') return memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />
-      : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with mates" onClick={onAlbums} />;
+      : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with friends" onClick={onAlbums} />;
     // How they are doing: the quokka stands on the bar along the bottom. A tap anywhere on it gets a tip (founder, 26 Dec).
     if (id === 'visited') return <div className="home-visited rounded-lg">
       <span data-title className="block text-label">Visited</span>

@@ -32,7 +32,7 @@ it('counts what mates added since I looked, and nothing the first time the page 
   expect(newPhotos(album('a', ['Mia', 'You', 'Mia']))).toBe(0);
 });
 
-it('makes the recap from the newest month with mates: days, places and people counted once', () => {
+it('makes the recap from the newest month with friends: days, places and people counted once', () => {
   const place = { name: 'Ramen Lane', address: '1 A St' };
   const items = [album('a', ['Mia', 'You'], { stops: [place] as never }), album('b', ['Mia'], { stops: [place] as never }), album('alone', ['You'], { people: [], happened_at: '2027-01-20T00:00:00Z' }),
     album('old', ['Mia'], { happened_at: '2026-11-05T01:00:00Z' })];
