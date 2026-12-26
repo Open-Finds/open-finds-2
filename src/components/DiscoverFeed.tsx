@@ -332,7 +332,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const keep = (item: FriendActivity) => <>
     {item.is_mine
       ? <span className="inline-flex min-h-11 items-center justify-center gap-1.5 text-small font-semibold text-success"><Check size={16} aria-hidden />In your venues</span>
-      : <button type="button" className="btn-outline btn-sm min-h-11 text-info" aria-label={`Save ${item.name}`} onClick={() => setSaving(activityVenue(item))}><Bookmark size={16} aria-hidden />Save</button>}
+      : <button type="button" className="btn-outline btn-sm text-info" aria-label={`Save ${item.name}`} onClick={() => setSaving(activityVenue(item))}><Bookmark size={16} aria-hidden />Save</button>}
     <button type="button" aria-label={`Plan it at ${item.name}`} onClick={() => plan(item)}
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight text-small font-extrabold text-accent-highlight">Plan It <ArrowRight size={16} aria-hidden /></button>
   </>;
@@ -384,8 +384,8 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     <div>
       {reported && <p role="status" className="mt-4 text-small text-muted-foreground">Thanks. We'll take a look.</p>}
       {!mine && !albumsOnly && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
-        className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
-      {waiting && !albumsOnly && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 min-h-11 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
+        className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
+      {waiting && !albumsOnly && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
       {albumsOnly ? cards.length > 0 && <><h2 className="mt-8 text-heading">From your friends</h2><ul className="listing-grid mt-3 items-start" aria-label="From your friends">{cards.map(row)}</ul></>
         : loading && nothing ? (mine && !layout ? <QuokkaLoading label="Loading your memories…" /> : <FeedSkeleton />)
         : failed && nothing && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />

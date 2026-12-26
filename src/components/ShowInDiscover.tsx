@@ -13,6 +13,6 @@ export function ShowInDiscover({ checked, nameOnly, onChange, disabled }: { chec
       </div>
       <Switch id="show-in-discover" aria-describedby="show-in-discover-hint" checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </div>
-    {checked && nameOnly && <button type="button" className="btn-outline btn-sm mt-2 min-h-11" disabled={disabled} onClick={() => onChange(true)}>Let them open it and ask to join</button>}
+    {checked && nameOnly && <button type="button" className="btn-outline btn-sm mt-2" disabled={disabled} onClick={() => onChange(true)}>Let them open it and ask to join</button>}
   </div>;
 }

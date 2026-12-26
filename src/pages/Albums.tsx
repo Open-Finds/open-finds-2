@@ -72,7 +72,7 @@ export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unread
         <Images size={34} className="mx-auto mb-3 text-muted-foreground" aria-hidden />
         <h2 className="text-heading">{shared ? "One album, everyone's photos" : 'Albums just for you'}</h2>
         <p className="mt-1 text-small text-muted-foreground">{shared ? 'Start one from a day out and add the mates who came. They can add their photos too.' : 'Start one without adding mates, and only you can see it.'}</p>
-        <button type="button" className="btn-outline mt-4 min-h-11" onClick={() => setMaking('new')}>Start an album</button>
+        <button type="button" className="btn-outline mt-4" onClick={() => setMaking('new')}>Start an album</button>
       </div>}
       {!shared && <MyPhotos userId={userId!} refresh={made} onChanged={() => setMade((n) => n + 1)} onAlbum={setOpenId} />}
       {rest.length > 0 && <ul aria-label="More albums" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{rest.map((item) => <li key={item.item_id} className="min-w-0"><AlbumCard {...card(item)} /></li>)}</ul>}
@@ -84,7 +84,7 @@ export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unread
     {/* Friends sits beside the bell, which is fixed in the top right corner: the row leaves it room (founder, 17 Dec). */}
     <div className="-mt-[60px] flex min-h-11 items-center gap-2 pr-14">
       <div className="mr-auto min-w-0"><PageTitle>Albums</PageTitle></div>
-      {userId && <button type="button" aria-label="New album" onClick={() => { setStatus(''); setMaking('new'); }} className="grid size-11 shrink-0 place-items-center rounded-md bg-primary-gradient text-primary-foreground shadow-1"><Plus size={24} aria-hidden /></button>}
+      {userId && <button type="button" aria-label="New album" onClick={() => { setStatus(''); setMaking('new'); }} className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-gradient text-primary-foreground shadow-1"><Plus size={24} aria-hidden /></button>}
       <FriendsButton list={list} open={friendsOpen} onOpen={setFriendsOpen} />
     </div>
     <SegmentedControl ariaLabel="What to show" tone="brand" className="mt-4 w-full auto-cols-fr [&>button]:min-h-11 [&>button]:px-1 [&>button]:text-[0.9375rem]" value={tab} onChange={(next) => { setTab(next); setOpenId(null); setStatus(''); }}

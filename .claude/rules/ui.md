@@ -41,26 +41,31 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 
 | Job | Use |
 | --- | --- |
-| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class. No hand-styled action buttons. |
+| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, soft purple for the second, soft blue for small ones, soft red for taking away. No hand-styled action buttons. |
 | Page heading | `PageTitle` |
 | A screen over a page, with Back | `FullPage` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
-| More actions | `MoreMenu` ("…") |
+| More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
+| A choice between two or more big answers | `ChoiceTile` and `AnswerLine` (`src/components/PlanFlow.tsx`): one question at a time |
+| Several photos at once | `PhotoBar` and `usePhotoJobs` (`src/components/PhotoJobs.tsx`) |
+| Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with Undo | `useUndoNote` |
 | Confirm something permanent | `ConfirmDialog` |
-| Round button on a photo | `.photo-chip`, 44px |
+| Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
 | Name on a photo | `VenueLabel` / `.venue-label` |
 | Loading | `PageSkeleton`, or the searching quokka |
 | Failed to load | `LoadError`, with a way to try again |
 
-**Hold and drag.** Holding an item opens the same options as its "…", everywhere. Selecting several and moving things start from a visible button. Anything done by holding, swiping or dragging can also be done by tapping.
+**Hold and drag.** Hold and let go opens the same options as the item's "…", everywhere. Hold and drag moves it, where things can be moved, and it is saved at once with Undo. Selecting several and moving things start from a visible button. Anything done by holding, swiping or dragging can also be done by tapping.
 
-**Words.** One name per thing across the app. Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
+**Chosen.** A solid orange frame and a tick on the thing's own background, in light and dark. Never an amber or brown tint (founder, 26 Dec).
+
+**Words.** One name per thing across the app. Photos: "Move to album" (it leaves this one), "Add to album" (it stays too), "Delete". Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
 
 ## Measurements
-- **Corners:** 16px tiles and windows (`rounded-lg`), 12px buttons and fields (`rounded-md`), 10px inside a control (`rounded-sm`), full for chips and round buttons. No others, except a theme's own shapes.
+- **Corners:** 16px tiles and windows (`rounded-lg`), 12px fields (`rounded-md`), 10px inside a control (`rounded-sm`), full for buttons, chips and round buttons. No others, except a theme's own shapes.
 - **Space:** 8px between tiles, 16px page edge, 24 to 32px between sections. Stay on multiples of 4.
-- **Tap area:** never under 44px, 48px or more for main actions. A small-looking control still gets the full tap area.
+- **Tap area:** never under 44px, 48px or more for main actions. Buttons look 48 (main), 40 (second) or 36 (small) high. A small-looking control still gets the full tap area.
 - **Text:** the named roles only (`text-title`, `text-heading`, `text-body`, `text-small`, `text-label`...), not `text-sm` or `text-xs`. Nothing under 12px.
 - **Contrast:** 4.5:1 for text, 3:1 for large text, icons and control outlines. Words on a photo need a fade or a label behind them.
 - **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.

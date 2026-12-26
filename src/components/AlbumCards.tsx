@@ -71,7 +71,7 @@ export function ReadyAlbum({ plan, yesterday, onAdd, onSkip }: { plan: ReadyPlan
       <span className="absolute inset-y-1 left-2 right-0.5 grid rotate-6 place-items-center rounded-sm border-2 border-dashed border-primary-text bg-primary-soft text-primary-text"><Camera size={19} /></span></span>
     <span className="min-w-0 flex-1"><strong className="line-clamp-2 [overflow-wrap:anywhere]">{plan.title}</strong>
       <span className="block text-small text-muted-foreground">{plan.day === yesterday ? 'Finished yesterday' : `Finished ${shortDay(`${plan.day}T12:00`)}`}. Album ready.</span></span>
-    <button type="button" className="btn-outline btn-sm min-h-11 shrink-0" aria-label={`Add photos from ${plan.title}`} onClick={onAdd}>Add photos</button>
+    <button type="button" className="btn-outline btn-sm shrink-0" aria-label={`Add photos from ${plan.title}`} onClick={onAdd}>Add photos</button>
     <button type="button" className="absolute right-0 top-0 grid size-11 place-items-center rounded-full text-muted-foreground" aria-label={`No album for ${plan.title}`} onClick={onSkip}><X size={17} aria-hidden /></button>
   </section>;
 }

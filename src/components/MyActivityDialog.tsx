@@ -53,7 +53,7 @@ export function MyActivityDialog({ onClose }: { onClose: () => void }) {
                   {v.activity_hidden ? 'Only you' : `${v.visited ? 'Visited' : 'Saved'} · ${v.visited && !v.visited_at ? 'saved ' : ''}${activityDay(v.visited_at ?? v.created_at)}`}
                 </p>
               </div>
-              <button type="button" className="btn-outline btn-sm min-h-11 shrink-0" disabled={busy === v.id} onClick={() => void toggle(v)}
+              <button type="button" className="btn-outline btn-sm shrink-0" disabled={busy === v.id} onClick={() => void toggle(v)}
                 aria-label={`${v.activity_hidden ? 'Show' : 'Hide'} ${v.name}`}>{v.activity_hidden ? 'Show' : 'Hide'}</button>
             </li>
           ))}</ul>}

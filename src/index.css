@@ -178,6 +178,10 @@ html, body { overscroll-behavior-y: contain; }
   }
 
   /* Visible keyboard focus everywhere */
+  /* A heading is given the focus so a screen reader reads it. It is not a button, so no frame. */
+  :is(h1, h2, h3):focus-visible {
+    outline: none;
+  }
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
@@ -263,55 +267,103 @@ html, body { overscroll-behavior-y: contain; }
     @apply rounded-lg border border-border bg-card p-4 text-card-foreground shadow-1 md:p-5;
   }
   /*
-    The design system's buttons for plain <button>s; the same looks as
-    ui/button. One filled .btn-primary per view; .btn-ai only for AI actions.
+    One family of buttons (founder, 26 Dec 2026). ui/button uses these classes too, so a change here is a change everywhere.
+      Main         48 high, 24 at each side, orange. One on a screen.
+      Second       40 high, 20 at each side, soft purple. No outlines.
+      Small        36 high, 14 at each side, soft blue: add .btn-sm.
+      See-through  40 round, on photos: .photo-round. The same on a page: .page-round.
+    Each can be tapped 44 high, however small it looks. The other themes keep their own corners (looks.css).
   */
   .btn-primary,
+  .btn-brand,
+  .btn-ai,
+  .btn-destructive,
   .btn-secondary,
   .btn-outline,
-  .btn-ghost,
-  .btn-ai,
-  .btn-brand,
   .btn-ai-soft,
-  .btn-destructive {
-    @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-base transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:active:scale-100;
-  }
-  .btn-primary {
-    @apply bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover active:bg-primary-gradient-active;
-  }
-  .btn-secondary {
-    @apply bg-muted text-foreground hover:bg-accent;
-  }
-  .btn-outline {
-    @apply border border-input bg-transparent text-foreground hover:bg-muted;
-  }
   .btn-ghost {
-    @apply text-foreground hover:bg-muted;
+    @apply relative inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-label transition-[background-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:active:scale-100;
+  }
+  .btn-primary,
+  .btn-brand,
+  .btn-ai,
+  .btn-destructive {
+    @apply h-12 px-6 text-base font-semibold;
+  }
+  .btn-primary,
+  .btn-brand {
+    @apply bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover active:bg-primary-gradient-active;
   }
   .btn-ai {
     @apply bg-ai text-ai-foreground hover:bg-ai/95;
   }
-  /* Jacky's additions (2026-10-15): info for saving a venue, soft violet for
-     Settings' actions. The main planning action was the logo's ring, then
-     just the orange-yellow gradient (Robert: too much colour). */
-  .btn-brand {
-    @apply bg-primary-gradient font-semibold text-primary-foreground hover:bg-primary-gradient-hover active:bg-primary-gradient-active;
-  }
-  .btn-ai-soft {
-    @apply bg-ai-soft text-ai-soft-foreground hover:bg-ai-soft/80 dark:bg-ai dark:text-ai-foreground dark:hover:bg-ai/90;
-  }
   .btn-destructive {
-    @apply bg-destructive text-destructive-foreground hover:bg-destructive/90;
+    @apply bg-destructive-text text-background hover:bg-destructive-text/90;
   }
-  /* Add a tag, new collection: purple secondary outlines. */
-  .btn-add {
-    @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border-2 border-accent-highlight bg-transparent text-accent-highlight transition-[background-color,transform] duration-150 hover:bg-accent-highlight/10 active:scale-95;
+  .btn-secondary,
+  .btn-outline,
+  .btn-ai-soft {
+    @apply bg-ai-soft text-ai-soft-foreground hover:bg-ai-soft/80;
+  }
+  .btn-ghost {
+    @apply text-foreground hover:bg-muted;
+  }
+  /* The colour of the words says what it is for: blue for small things, red for taking away. */
+  .btn-outline:where(.text-info, .btn-sm),
+  .btn-outline:where(.text-info, .btn-sm):hover {
+    background-color: hsl(var(--info-soft));
+    color: hsl(var(--info));
+  }
+  .btn-outline:where(.text-destructive-text),
+  .btn-outline:where(.text-destructive-text):hover {
+    background-color: hsl(var(--destructive-soft));
+    color: hsl(var(--destructive-text));
+  }
+  .btn-outline:where(.text-info, .btn-sm, .text-destructive-text):hover {
+    filter: brightness(0.97);
+  }
+  /* Chosen, where several can be: a solid orange edge in light and dark, never a tint (founder, 26 Dec 2026). */
+  :is(.btn-outline, .btn-secondary, .btn-ai-soft):where([aria-pressed='true']) {
+    @apply ring-[3px] ring-inset ring-primary;
   }
   .btn-sm {
-    @apply h-9 px-3 text-sm;
+    @apply h-9 px-3.5 text-small font-semibold;
   }
   .btn-lg {
     @apply h-[52px] px-6;
+  }
+  /* Side by side with the main button they are as tall as it is: colour says which one matters. */
+  :is(.btn-outline, .btn-secondary, .btn-ai-soft, .btn-ghost):where(:has(> :is(.btn-primary, .btn-brand, .btn-ai, .btn-destructive):not(.btn-sm)) > :not(.btn-sm)) {
+    @apply h-12;
+  }
+  /* What can be tapped is 44 high. */
+  :is(.btn-secondary, .btn-outline, .btn-ai-soft, .btn-ghost)::after {
+    content: '';
+    position: absolute;
+    inset: -2px 0;
+  }
+  .btn-sm::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+  /* A round button with only an icon: on a photo (with .photo-chip), and on a page. */
+  .photo-round,
+  .page-round {
+    @apply relative grid size-10 shrink-0 place-items-center rounded-full transition-transform duration-150 active:scale-95;
+  }
+  .page-round {
+    @apply bg-muted text-foreground hover:bg-accent;
+  }
+  .photo-round::after,
+  .page-round::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+  }
+  /* Add a tag, new collection. */
+  .btn-add {
+    @apply relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-ai-soft text-ai-soft-foreground transition-[background-color,transform] duration-150 hover:bg-ai-soft/80 active:scale-95;
   }
   .touch-target {
     min-height: 44px;

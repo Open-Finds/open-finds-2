@@ -3,7 +3,7 @@
 .reference-header { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:64px; padding-inline:4px; }
 .reference-wordmark { display:block; width:clamp(154px, 53vw, 228px); max-width:calc(100% - 108px); height:auto; }
 .reference-bell,.reference-avatar { position:relative; display:grid; place-items:center; flex:none; }
-.reference-bell { width:44px; height:44px; border-radius:13px; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
+.reference-bell { width:44px; height:44px; border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
 .dark .reference-bell { background:hsl(var(--card)); border:1px solid hsl(var(--border)); }
 .reference-greeting { position:relative; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 4px 13px; }
 .reference-greeting h1 { font-size:clamp(18px, 5.5vw, 24px); font-weight:800; line-height:1.15; letter-spacing:-.035em; overflow-wrap:anywhere; }
@@ -35,7 +35,7 @@
 .reference-next-compact .reference-event-icon { width:46px; height:46px; }
 .reference-next-compact .reference-event-title { font-size:16px; margin-top:2px; }
 .reference-next-compact .reference-event-meta { margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.reference-badge { display:inline-block; padding:3px 7px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:10px; font-weight:800; line-height:1.2; }
+.reference-badge { display:inline-block; padding:3px 7px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:12px; font-weight:800; line-height:1.2; }
 .reference-next .reference-badge { text-transform:uppercase; transform:rotate(-2deg); }
 .reference-event-title { display:block; font-size:clamp(16px, 4.6vw, 22px); font-weight:800; line-height:1.15; margin-top:4px; overflow-wrap:anywhere; }
 .reference-event-meta { display:block; margin-top:3px; font-size:13px; line-height:1.25; overflow-wrap:anywhere; }
@@ -47,36 +47,37 @@
 .reference-stat { display:grid; grid-template-columns:1fr auto; align-items:center; justify-items:start; gap:3px; padding:10px 13px; text-align:left; min-height:76px; }
 .reference-stat strong,.reference-progress strong { font-size:clamp(26px, 7.5vw, 38px); font-weight:800; line-height:1; letter-spacing:-.05em; }
 .reference-stat svg { color:hsl(var(--accent-highlight)); width:25px; height:25px; }
-.reference-stat span,.reference-progress h2 { grid-column:1/-1; font-size:11px; font-weight:800; text-transform:uppercase; }
+.reference-stat span,.reference-progress h2 { grid-column:1/-1; font-size:12px; font-weight:800; text-transform:uppercase; }
 .reference-progress { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px; padding:12px 14px; }
 .reference-progress strong { display:inline-block; position:relative; isolation:isolate; }
 .reference-progress strong::before { content:''; position:absolute; inset:-4px -7px -3px; border:2px solid hsl(var(--primary)); border-radius:49% 55% 46% 49%; transform:rotate(-8deg); z-index:-1; }
 .reference-progress h2 { margin-top:4px; }
 .reference-progress p { text-align:right; font-size:12px; line-height:1.2; }
-.reference-progress-title { display:block; margin-top:4px; font-size:11px; font-weight:800; text-transform:uppercase; }
+.reference-progress-title { display:block; margin-top:4px; font-size:12px; font-weight:800; text-transform:uppercase; }
 .reference-progress-note { display:flex; align-items:center; justify-content:flex-end; gap:2px; text-align:right; font-size:12px; line-height:1.2; }
 .reference-progress progress { grid-column:1/-1; appearance:none; width:100%; height:9px; overflow:hidden; border:0; border-radius:0; clip-path:var(--urban-rip); background:hsl(var(--ai-soft)); color:hsl(var(--primary)); }
 .reference-progress progress::-webkit-progress-bar { background:hsl(var(--ai-soft)); }
 .reference-progress progress::-webkit-progress-value { background:var(--adventure-gradient); }
 .reference-progress progress::-moz-progress-bar { background:var(--adventure-gradient); }
 .reference-recommendations { margin-top:14px; }
-.reference-section-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.reference-section-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
 .reference-section-heading h2 { font-size:clamp(16px, 4.7vw, 25px); font-weight:800; line-height:1.15; letter-spacing:-.04em; }
 .reference-section-heading .reference-stroke::after { left:0; right:0; width:auto; transform:rotate(-1deg); height:6px; bottom:-7px; background:hsl(var(--ai)); }
-.reference-section-heading button { display:flex; align-items:center; gap:1px; flex:none; min-height:32px; color:hsl(var(--primary-text)); font-size:12px; font-weight:800; }
+.reference-section-heading button { display:flex; align-items:center; gap:1px; flex:none; min-height:44px; color:hsl(var(--primary-text)); font-size:12px; font-weight:800; }
 .reference-venue { overflow:hidden; display:flex; flex-direction:column; }
 .reference-venue-cover { height:clamp(64px, 17vw, 118px); position:relative; overflow:hidden; display:grid; place-items:center; background:hsl(var(--primary-soft)); }
 .reference-photo-placeholder { color:hsl(var(--primary-text)); }
 .reference-venue-cover .reference-photo { position:absolute; inset:0; width:100%; height:100%; border-radius:0; }
 .reference-venue-cover .reference-badge { position:absolute; top:7px; left:7px; border-radius:99px; }
-.reference-heart { position:absolute; top:3px; right:3px; display:grid; place-items:center; width:36px; height:36px; color:white; background:#15101bbd; border-radius:50%; }
+.reference-heart { position:absolute; top:4px; right:4px; display:grid; place-items:center; width:40px; height:40px; color:white; background:#15101bbd; border-radius:50%; }
+.reference-heart::after,.reference-plan::after { content:''; position:absolute; inset:-2px; }
 .reference-heart[aria-pressed=true] { color:#ffc4ad; }
 .reference-heart:disabled { opacity:.7; }
 .reference-venue-body { display:flex; flex:1; flex-direction:column; padding:7px 8px 8px; }
 .reference-venue-name { text-align:left; font-size:clamp(14px, 4vw, 19px); font-weight:800; line-height:1.13; overflow-wrap:anywhere; }
-.reference-venue-body p { margin:3px 0 8px; font-size:11px; line-height:1.2; overflow-wrap:anywhere; }
-.reference-plan { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:36px; margin-top:auto; border:2px solid transparent; border-radius:99px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); font-size:14px; font-weight:800; }
-.reference-venue:nth-child(even) .reference-plan { background:transparent; border-color:hsl(var(--accent-highlight)); color:hsl(var(--accent-highlight)); }
+.reference-venue-body p { margin:3px 0 8px; font-size:12px; line-height:1.2; overflow-wrap:anywhere; }
+/* The same soft purple on every card: neither place matters more than the other (founder, 26 Dec 2026). */
+.reference-plan { position:relative; display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:40px; margin-top:auto; border-radius:99px; background:hsl(var(--ai-soft)); color:hsl(var(--ai-soft-foreground)); font-size:15px; font-weight:600; }
 /* Phones (founder, 11 Dec): an arc that spins, with the page you're on in the orange circle. Hidden on computers. */
 .arc-nav { position:fixed; inset:auto 0 0; z-index:65; /* over pop-ups, so it always turns */ height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 .arc-nav button,.arc-fill { pointer-events:auto; }

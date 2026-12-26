@@ -95,7 +95,7 @@ export function StopCard({
               <label className="block text-label" htmlFor={`stop-time-${stop.id}`}>Time <span className="text-small font-normal text-muted-foreground">· optional</span></label>
               <div className="mt-2 flex items-center gap-2">
                 <input id={`stop-time-${stop.id}`} type="time" className="ux-field min-w-0 flex-1" value={time} onChange={(e) => setTime(e.target.value)} />
-                {time && <button type="button" className="btn-ghost btn-sm min-h-11 shrink-0" onClick={() => setTime('')}>Clear time</button>}
+                {time && <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setTime('')}>Clear time</button>}
               </div>
             </div>
             {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}

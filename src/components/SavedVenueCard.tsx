@@ -237,7 +237,7 @@ export function SavedVenueCard({
                       type="button"
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-all active:scale-90 ${
                         isMember
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground hover:border-input'
                       }`}
                     >

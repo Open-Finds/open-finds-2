@@ -80,7 +80,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
       {hero ? tile(hero, 'rounded-none') : cover && <img src={cover} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" />}
       <span aria-hidden className="photo-fades pointer-events-none absolute inset-0" />
       <div className="absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex gap-2">{back}
-        {onOptions && <button type="button" className="photo-chip grid size-11 place-items-center rounded-full" aria-label="Album options" onClick={onOptions}><MoreHorizontal size={22} aria-hidden /></button>}</div>
+        {onOptions && <button type="button" className="photo-chip photo-round" aria-label="Album options" onClick={onOptions}><MoreHorizontal size={22} aria-hidden /></button>}</div>
       {title}
       <button type="button" className="album-line absolute inset-x-0 bottom-0 flex min-h-12 items-center gap-1.5 px-4 pb-1 text-left text-small font-semibold" aria-label={`About this album. ${shared === undefined ? '' : shared ? 'Shared, ' : 'Private, '}${dates}`} onClick={onAbout}>
         {shared !== undefined && <><Who size={16} aria-hidden /><span>{shared ? 'Shared' : 'Private'} ·</span></>}<span className="min-w-0 flex-1 truncate">{dates}</span>{people.length > 1 && <Faces people={people} className="size-7 text-xs" />}<ChevronRight size={18} className="shrink-0" aria-hidden /></button>

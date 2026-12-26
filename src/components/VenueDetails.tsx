@@ -31,7 +31,7 @@ import { sourceOf, suburbOf, venueShareUrl } from '../lib/venuePage';
 import { displayAddress } from '../lib/publicRecommendation.js';
 import { ignoreMenu } from '../lib/menuTouch';
 
-const pill = 'inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-body font-bold transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+const pill = 'inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 text-body font-bold transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:border-border dark:shadow-none';
 
 /**
@@ -180,18 +180,18 @@ export function VenueDetails({
   const mainActions = (dock = false) => (
     <div className="grid grid-cols-2 gap-3">
       {!owned && (
-        <button type="button" className={`${pill} ${dock || copied ? 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft/80' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
+        <button type="button" className={`${pill} ${copied ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
           disabled={!!copied} aria-pressed={copied ? true : undefined} onClick={startSave} tabIndex={dock && !showDock ? -1 : undefined}>
           {copied ? <BookmarkCheck size={22} strokeWidth={2.2} /> : <Bookmark size={22} strokeWidth={2.2} />}{copied ? 'Saved' : 'Save'}
         </button>
       )}
       {owned && (
-        <button type="button" className={`${pill} ${dock || venue.visited ? 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft/80' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
+        <button type="button" className={`${pill} ${venue.visited ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
           disabled={busy} aria-pressed={venue.visited} onClick={toggleVisited} tabIndex={dock && !showDock ? -1 : undefined}>
           <Check size={22} strokeWidth={2.4} />{busy ? 'Saving…' : venue.visited ? 'Visited' : 'Mark visited'}
         </button>
       )}
-      <button type="button" className={`${pill} bg-ai text-ai-foreground hover:bg-ai/90`} onClick={plan} tabIndex={dock && !showDock ? -1 : undefined}>
+      <button type="button" className={`${pill} bg-ai-soft text-ai-soft-foreground hover:bg-ai-soft/80`} onClick={plan} tabIndex={dock && !showDock ? -1 : undefined}>
         <PlanIcon size={22} strokeWidth={2.2} />Add to plan
       </button>
     </div>
@@ -208,7 +208,7 @@ export function VenueDetails({
             <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
               {/* The bell sits in the corner, level with this row; the row leaves it room. */}
               <header className={`flex min-h-16 items-center gap-2 ${onNotifications ? 'pr-14' : ''}`}>
-                <DialogPrimitive.Close className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label="Back">
+                <DialogPrimitive.Close className="page-round" aria-label="Back">
                   <ChevronLeft size={24} />
                 </DialogPrimitive.Close>
                 <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />

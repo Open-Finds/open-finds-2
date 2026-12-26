@@ -304,7 +304,7 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   // Mine can come out again; Mia's can't.
   await userEvent.click(within(all).getByRole('button', { name: /^Open photo 1/ }));
   await userEvent.click(await screen.findByRole('button', { name: 'More for this photo' }));
-  expect(screen.queryByRole('button', { name: 'Remove this photo' })).toBeNull(); await userEvent.click(screen.getByRole('button', { name: 'Close more for this photo' }));
+  expect(screen.queryByRole('button', { name: 'Delete this photo' })).toBeNull(); await userEvent.click(screen.getByRole('button', { name: 'Close more for this photo' }));
   // No Next button: swipe, or the arrow keys; the small pictures show there are more (founder, 18 Dec).
   expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   // Each photo has its own comments.
@@ -315,8 +315,8 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   await userEvent.keyboard('{ArrowRight}');
   expect(screen.getByText('2 of 2')).toBeInTheDocument();
   await waitFor(() => expect(api.fetchPostComments).toHaveBeenLastCalledWith('o1', 'b'));
-  await userEvent.click(screen.getByRole('button', { name: 'More for this photo' })); await userEvent.click(await screen.findByRole('button', { name: 'Remove this photo' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for this photo' })); await userEvent.click(await screen.findByRole('button', { name: 'Delete this photo' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete photo' }));
   await waitFor(() => expect(api.removeMemoryItem).toHaveBeenCalledWith('b'));
 });
 

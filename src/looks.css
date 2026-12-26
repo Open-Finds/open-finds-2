@@ -112,7 +112,7 @@ html.android-share-window[data-look] body { background:transparent; }
 [data-look]:not([data-look='graffiti']) :is(.card,.reference-panel,.flow-box,.adventure-card,.adventure-intro,.ux-next,.ux-stat,.plan-section article,.ux-action-bar,.rounded-lg.border.bg-card,.rounded-xl.border.bg-card,.rounded-3xl.border.bg-card,.rounded-\[19px\].border.bg-card,[role='dialog'].bg-popover):not(.border-primary,.border-ai,[aria-pressed='true']) { border-color:var(--look-line); border-radius:var(--look-radius); box-shadow:var(--look-shadow); }
 :is([data-look='paper'],[data-look='poster']) :is(.card,.reference-panel,.flow-box,.adventure-card,.ux-next,.ux-stat,.rounded-lg.border.bg-card,[role='dialog'].bg-popover) { background-image:var(--look-grain); background-size:240px 240px; }
 /* Filled buttons. */
-[data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-ai-soft,.btn-destructive,.btn-secondary,.btn-outline,.btn-add,button.rounded-md,a.rounded-md,.reference-event-icon,.reference-bell,.ux-icon) { border-radius:var(--look-button-radius); }
+[data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-ai-soft,.btn-destructive,.btn-secondary,.btn-outline,.btn-ghost,.btn-add,button.rounded-md,a.rounded-md,.reference-event-icon,.reference-bell,.ux-icon) { border-radius:var(--look-button-radius); }
 [data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-destructive,button.bg-primary-gradient,a.bg-primary-gradient,.reference-plan):not(:focus-visible) { box-shadow:var(--look-button-shadow,none); }
 [data-look='comic'] .reference-plan { border-radius:6px; }
 [data-look='collage'] .reference-plan { border-radius:3px; }
