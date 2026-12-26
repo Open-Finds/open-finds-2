@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HomeDashboard } from './HomeDashboard';
@@ -9,14 +9,14 @@ const api = vi.hoisted(() => ({
   fetchAllPlans: vi.fn(),
   fetchInvitedPlanIds: vi.fn(), fetchSavedPlanIds: vi.fn(async (): Promise<string[]> => []),
   fetchPlansByIds: vi.fn(),
-  fetchStops: vi.fn(),
+  fetchStops: vi.fn(), fetchStopsForPlans: vi.fn(async () => new Map()),
   fetchRsvps: vi.fn(),
   sortStops: vi.fn(stops => stops),
   fetchRsvpsForPlans: vi.fn(), fetchMyMemories: vi.fn(), fetchFriends: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchEventColors: vi.fn(async () => ({})),
 }));
 vi.mock('../lib/supabase', () => api);
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'QA', session: { user: { id: 'qa' } } }) }));
-vi.mock('../components/VenueDetails', () => ({ VenueDetails: () => null }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'QA', session: { user: { id: 'qa', user_metadata: { profile_photo: 'https://example.com/me.jpg' } } } }) }));
+vi.mock('../components/VenueDetails', () => ({ VenueDetails: ({ venue, owned }: { venue: { name: string }; owned: boolean }) => <div role="dialog" aria-label={`Venue page ${venue.name}`} data-owned={owned} /> }));
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 
 const venue = { id: 'venue-1', name: 'Supper Club', address: '11 Test Street', type: 'food', user_id: 'qa', visited: true, tags: ['casual'] };
@@ -93,7 +93,7 @@ it('says so when every saved place has been visited', async () => {
   const actions = props();
   render(<HomeDashboard {...actions} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Find somewhere new' }));
-  expect(actions.onFind).toHaveBeenCalledWith();
+  expect(actions.onFind).toHaveBeenCalledOnce();
 });
 
 it('asks only about invitations not answered yet, and a yes becomes a plan', async () => {
@@ -163,26 +163,91 @@ it('one invitation says what it is and opens it', async () => {
   expect(actions.onEvent).toHaveBeenCalledWith('i1');
 });
 
-it('the Quick Find tile shows a place other people saved, never one I have, and opens on it', async () => {
-  const near = { ...venue, lat: -33.89, lon: 151.2 }, shared = { id: 's1', name: 'Tenjo', address: '5 Other Street', type: 'food', tags: [], lat: -33.9, lon: 151.2, photo_url: 'https://example.com/t.jpg' };
+const shared = { id: 's1', name: 'Tenjo', address: '5 Other Street, Redfern NSW 2016', type: 'food', tags: [], lat: -33.9, lon: 151.2, photo_url: 'https://example.com/t.jpg' };
+
+it('the Quick Find tile opens the place it shows, never one I have, and More opens Quick Find', async () => {
+  const near = { ...venue, lat: -33.89, lon: 151.2 };
   api.fetchSavedVenues.mockResolvedValue([near]);
   api.fetchSuggestedVenues.mockResolvedValue([{ ...shared, id: 's0', name: near.name, address: near.address }, { ...shared, id: 's2', name: 'No photo', photo_url: null }, shared]);
   const actions = props();
   render(<HomeDashboard {...actions} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Quick Find, somewhere new. Open Tenjo' }));
-  expect(actions.onFind).toHaveBeenCalledWith(expect.objectContaining({ venue_id: 's1', name: 'Tenjo' }));
+  const tile = await screen.findByRole('button', { name: 'Quick Find, somewhere new. Open Tenjo' });
+  expect(tile).toHaveTextContent('Redfern');
+  await userEvent.click(tile);
+  expect(screen.getByRole('dialog', { name: 'Venue page Tenjo' })).toHaveAttribute('data-owned', 'false');
+  expect(actions.onFind).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'More in Quick Find' }));
+  expect(actions.onFind).toHaveBeenCalledOnce();
 });
 
-it('shows friends, with a request first, and the places that turned real', async () => {
+it('the Quick Find tile does not go blank after looking somewhere with nothing saved (founder, 26 Dec)', async () => {
+  localStorage.setItem('unsaved:quick-find:place:qa', JSON.stringify({ source: 'device', coord: { lat: -30, lon: 150 } }));
+  localStorage.setItem('unsaved:quick-find:category:qa', JSON.stringify({ id: 'outdoors' }));
+  api.fetchSavedVenues.mockResolvedValue([{ ...venue, lat: -33.89, lon: 151.2 }]);
+  // Nobody saved anything there, and near my own saves only food.
+  api.fetchSuggestedVenues.mockImplementation(async (at: { lat: number }, kind: string) => at.lat < -33 && kind === 'food' ? [shared] : []);
+  const first = render(<HomeDashboard {...props()} />);
+  expect(await screen.findByRole('button', { name: /Open Tenjo/ })).toHaveTextContent('km away');
+  expect(api.fetchSuggestedVenues.mock.calls[0][1]).toBe('outdoors');
+  // Nothing at all next time: the last one stays.
+  first.unmount();
+  api.fetchSuggestedVenues.mockResolvedValue([]);
+  render(<HomeDashboard {...props()} />);
+  await waitFor(() => expect(api.fetchSuggestedVenues.mock.calls.length).toBeGreaterThan(16));
+  expect(screen.getByRole('button', { name: /Open Tenjo/ })).toBeInTheDocument();
+});
+
+it('swipes the next five plans, then offers all of them, and goes back to the first', async () => {
+  api.fetchAllPlans.mockResolvedValue(Array.from({ length: 7 }, (_, i) => ({ ...dinner, id: `p${i + 1}`, title: `Plan ${i + 1}`, date: `2099-10-1${i}` })));
+  api.fetchRsvpsForPlans.mockResolvedValue(new Map([['p2', [{ id: 'a', name: 'QA', status: 'in', auth_uid: 'qa' }, { id: 'b', name: 'Mia', status: 'in', auth_uid: 'm' }]]]));
+  api.fetchStops.mockResolvedValue([{ time: '19:30' }]);
+  const actions = props();
+  render(<HomeDashboard {...actions} />);
+  await screen.findByRole('button', { name: /Next up: Plan 1/ });
+  const next = () => userEvent.click(screen.getByRole('button', { name: 'Next plan' }));
+  await next();
+  const second = await screen.findByRole('button', { name: /Then: Plan 2.*2 going/ });
+  // Me, with my own picture (founder, 26 Dec).
+  expect(second.querySelector('img[src="https://example.com/me.jpg"]')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Plan 1/ })).toBeNull();
+  await userEvent.click(second);
+  expect(actions.onEvent).toHaveBeenCalledWith('p2');
+  await next(); await next(); await next(); await next();
+  const all = screen.getByRole('button', { name: /See all plans/ });
+  expect(all).toHaveTextContent('2 more after these');
+  await userEvent.click(all);
+  expect(actions.onEvents).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole('button', { name: 'Back to the first' }));
+  expect(screen.getByRole('button', { name: /Next up: Plan 1/ })).toBeInTheDocument();
+});
+
+it('Places swipes the five saved last and not visited, newest first, and plans the one on show', async () => {
+  const saves = [1, 2, 3, 4, 5, 6].map((n) => ({ ...venue, id: `v${n}`, name: `Save ${n}`, visited: false, created_at: `2020-01-0${n}T00:00:00Z` }));
+  api.fetchSavedVenues.mockResolvedValue([...saves, { ...venue, id: 'been', name: 'Been there', created_at: '2020-02-01T00:00:00Z' }]);
+  api.fetchAllPlans.mockResolvedValue([dinner]);
+  api.fetchStops.mockResolvedValue([]);
+  const actions = props();
+  render(<HomeDashboard {...actions} />);
+  expect(await screen.findByRole('button', { name: 'Places, 7 saved. Open Save 6' })).toHaveTextContent('Saved Jan 2020');
+  // One plan: nothing to swipe there.
+  expect(screen.queryByRole('button', { name: 'Next plan' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Next saved place' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Plan it at Save 5' }));
+  expect(actions.onPlan).toHaveBeenCalledWith('saved', saves[4]);
+  for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole('button', { name: 'Next saved place' }));
+  expect(screen.getByRole('button', { name: /Open Save 2/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Next saved place' })).toBeNull();
+});
+
+it('shows friends, with a request first, and how many saved places were visited, which is not a button', async () => {
   const person = (id: string, status: string) => ({ friendship_id: id, user_id: id, display_name: id, username: null, status, direction: 'incoming', created_at: '' });
   api.fetchFriends.mockResolvedValue([person('Mia', 'accepted'), person('Jacky', 'pending')]);
   api.fetchSavedVenues.mockResolvedValue([venue, { ...venue, id: 'venue-2', name: 'Cafe Sopra', visited: false }]);
   render(<HomeDashboard {...props()} />);
   expect(await screen.findByRole('button', { name: 'Friends, 1 request' })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: '1 turned real' }));
-  const list = within(await screen.findByRole('dialog', { name: 'Turned real' }));
-  expect(list.getAllByRole('listitem')).toHaveLength(1);
-  expect(list.getByRole('button', { name: /Supper Club/ })).toBeInTheDocument();
+  const tile = screen.getByText('Visited').parentElement!;
+  expect(tile).toHaveTextContent('Visited1 of 2 saved places');
+  expect(screen.getByText('Visited').closest('button')).toBeNull();
 });
 
 it('the week names its plans, and the saved place is not the photo the next plan shows', async () => {

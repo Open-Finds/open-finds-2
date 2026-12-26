@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Images, MapPin, Plus, Shuffle, UserPlus, Zap } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, Bookmark, CalendarDays, ChevronRight, Images, Plus, Shuffle, UserPlus, Zap } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { Faces } from '../components/Face';
 import { FriendsButton } from '../components/FriendsButton';
@@ -7,7 +7,7 @@ import { LoadError } from '../components/LoadError';
 import { Media } from '../components/Media';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka, QuokkaLoading } from '../components/Quokka';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { SwipeTile } from '../components/SwipeTile';
 import { VenueDetails } from '../components/VenueDetails';
 import { VenueThumb } from '../components/VenueThumb';
 import { eventDay } from '../components/EventCard';
@@ -24,13 +24,13 @@ import { isUndecided } from '../lib/noDate';
 import { addDays, coversDay, isUpcoming } from '../lib/planDays';
 import { localDate, type PlannerMode } from '../lib/planner';
 import { isVideo } from '../lib/postPhotos';
-import { placeKey, readPlace, readView, roughOrigin } from '../lib/quickFind';
+import { distanceLabel, kmFrom, placeKey, readPlace, readView, roughOrigin } from '../lib/quickFind';
 import { suburbOf } from '../lib/shortPlace';
 import {
-  fetchAllPlans, fetchEventColors, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchSuggestedVenues, saveSeenTips,
+  fetchAllPlans, fetchEventColors, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchSuggestedVenues, saveSeenTips,
   sortStops, type FriendActivity, type Plan, type Rsvp, type SavedVenue,
 } from '../lib/supabase';
-import { categoryOf } from '../lib/taxonomy';
+import { CATEGORIES, categoryOf } from '../lib/taxonomy';
 import { formatTime } from '../lib/time';
 import { keepSeenTips, seenTips, TAPPED_QUOKKA, TIPS_OFF } from '../lib/tips';
 import { useFriends } from '../lib/useFriends';
@@ -39,13 +39,17 @@ import { cn } from '../lib/utils';
 
 /** `isGuest`: someone else's plan, which decides its colour. */
 type HomePlan = Plan & { isGuest?: boolean };
+/** What a plan's card needs from its stops and answers. */
+type Extra = { time: string; going: Rsvp[] | null; photo?: string | null };
+/** Cards to swipe in one tile: more than five and people stop looking. */
+const SWIPES = 5;
 
+const isMe = (r: Rsvp, userId?: string, name?: string | null) => r.auth_uid ? r.auth_uid === userId : !!name && r.name.trim().toLowerCase() === name.trim().toLowerCase();
 /** What I said to an invitation: on this phone, on another one, or (an older answer) by my name. Undefined: nothing yet. */
 function myAnswer(planId: string, rsvps: Rsvp[], userId?: string, name?: string | null) {
   const here = readMyRsvp(planId);
   if (here) return here.status;
-  const same = (r: Rsvp) => r.auth_uid ? r.auth_uid === userId : !!name && r.name.trim().toLowerCase() === name.trim().toLowerCase();
-  const mine = rsvps.filter(same);
+  const mine = rsvps.filter((r) => isMe(r, userId, name));
   const last = mine[mine.length - 1]?.status;
   return last === 'pending' ? undefined : last;
 }
@@ -57,6 +61,14 @@ function whenOf(plan: Plan, today: string) {
   return plan.date < today ? 'On now' : plan.date === today ? 'Today' : plan.date === addDays(today, 1) ? 'Tomorrow' : eventDay(plan.date);
 }
 
+/** "Just saved" for a week, then the day. */
+function savedWhen(venue: SavedVenue, today: string) {
+  const at = new Date(venue.created_at);
+  if (Number.isNaN(+at)) return '';
+  if (localDate(at) > addDays(today, -7)) return 'Just saved';
+  return `Saved ${at.toLocaleDateString('en-AU', at.getFullYear() === new Date().getFullYear() ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' })}`;
+}
+
 /** A picture that fills its tile. One that won't load leaves what is behind it. */
 function Cover({ url }: { url?: string | null }) {
   const [broken, setBroken] = useState<string | null>(null);
@@ -66,9 +78,9 @@ function Cover({ url }: { url?: string | null }) {
 type Person = { id: string; name: string; me?: boolean };
 
 /** A photo with its name on the purple label; the whole of it opens one thing. `action` stands on it, bottom right. */
-function PhotoTile({ name, label, lines, people = [], big, plain, icon, action, className, children, onClick }: {
+function PhotoTile({ name, label, lines, people = [], big, plain, lifted, tight, icon, action, className, children, onClick }: {
   name: string; /** What a screen reader says. */ label: string; /** Along the bottom, the first one stronger. */ lines: string[];
-  people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
+  people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** The action is a short word. */ tight?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
   action?: ReactNode; className?: string; children?: ReactNode; onClick: () => void;
 }) {
   return <div className={cn('relative min-w-0', className)}>
@@ -77,7 +89,7 @@ function PhotoTile({ name, label, lines, people = [], big, plain, icon, action, 
       {children}
       {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', action && big && 'home-fade-deep')} />}
       <span className={`venue-label album-tag look-heading ${big ? 'home-tag' : 'album-tag-small'}`}><span className="line-clamp-2">{name}</span></span>
-      <span className={cn(plain ? 'text-foreground' : 'album-line', 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', action && !big && 'right-[5.25rem]', action && big && 'bottom-[4.25rem]')}>
+      <span className={cn(plain ? 'text-foreground' : 'album-line', 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', action && !big && (tight ? 'right-[4.5rem]' : 'right-[4.875rem]'), action && big && 'bottom-[4.25rem]', lifted && (big ? 'bottom-6' : 'bottom-7'))}>
         <span className="min-w-0 flex-1">{lines.filter(Boolean).map((line, i) => <span key={line} className={`block truncate ${i ? 'text-small' : 'text-label'}`}>{line}</span>)}</span>
         {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
     </button>
@@ -150,13 +162,12 @@ function MemoryTile({ item, today, onOpen }: { item: FriendActivity; today: stri
 
 /**
  * Home with live tiles (founder, 26 Dec 2026): something real from every page, on one screen. Invitations waiting for an answer
- * come first, then the next plan, friends, a saved place still to try, somewhere new, the latest album, the week and what turned
- * real. With no plan, a saved place takes the big spot and offers one. Nothing here asks Google or AI for anything.
+ * come first, then the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how
+ * many places they have visited. With no plan, a saved place takes the big spot and offers one. Nothing here asks Google or AI for anything.
  */
 export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
-  /** `first`: the place the Quick Find tile showed. */
-  onFind: (first?: SavedVenue) => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
+  onFind: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
   onNotifications: () => void; unreadCount: number;
 }) {
   const { displayName, session } = useAuth();
@@ -175,9 +186,8 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const [plans, setPlans] = useCachedState<HomePlan[]>('home:plans', []);
   const [invites, setInvites] = useCachedState<Plan[]>('home:invites', []);
   const [found, setFound] = useCachedState<SavedVenue[]>('home:find', []);
-  const [beenOpen, setBeenOpen] = useState(false);
   const [memory, setMemory] = useCachedState<FriendActivity | null>('home:memory', null);
-  const [nextExtra, setNextExtra] = useCachedState<{ id: string; time: string; going: Rsvp[] | null; photo?: string | null }>('home:next', { id: '', time: '', going: null });
+  const [extras, setExtras] = useCachedState<Record<string, Extra>>('home:extras', {});
   const kept = () => hasCached('home:plans') && hasCached('venues');
   const [state, setState] = useState<'loading' | 'ready' | 'error'>(() => kept() ? 'ready' : 'loading');
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -219,52 +229,78 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
 
   // The copy may be from yesterday: past plans drop off straight away.
   const today = localDate(), next = plans.find((plan) => isUpcoming(plan, today)), waiting = invites.filter((plan) => isUpcoming(plan, today));
-  const nextId = next?.id, nextStart = next?.start_time, nextEnd = next?.end_time, extra = nextExtra.id === nextId ? nextExtra : null;
+  // The next five, one swipe each. When each is, who is going and its photo come after; the last copy shows until then.
+  const soon = plans.filter((plan) => isUpcoming(plan, today)), shownPlans = soon.slice(0, SWIPES), shownKey = JSON.stringify(shownPlans.map(({ id, start_time, end_time }) => ({ id, start_time, end_time })));
   useEffect(() => {
-    if (!nextId) return;
+    const asked = JSON.parse(shownKey) as Pick<Plan, 'id' | 'start_time' | 'end_time'>[], ids = asked.map((plan) => plan.id);
+    if (!ids.length) return;
     let live = true;
-    void Promise.all([fetchStops(nextId).then(sortStops).catch(() => undefined), fetchRsvps(nextId).then((rsvps) => rsvps.filter((rsvp) => rsvp.status === 'in')).catch(() => undefined)]).then(([stops, people]) => {
+    void Promise.all([fetchStopsForPlans(ids).catch(() => null), fetchRsvpsForPlans(ids).catch(() => null)]).then(([allStops, allRsvps]) => asked.forEach(async (plan) => {
+      // None can mean they are hidden from a guest: asked again on its own, which can see a shared plan.
+      const some = <T,>(all: Map<string, T[]> | null, one: (id: string) => Promise<T[]>) => { const rows = all?.get(plan.id); return rows?.length ? rows : one(plan.id).catch(() => undefined); };
+      const [stops, people] = await Promise.all([some(allStops, fetchStops), some(allRsvps, fetchRsvps)]);
       if (!live) return;
-      setNextExtra((prev) => {
-        const old = prev.id === nextId ? prev : null, start = stops && !isAllDay({ start_time: nextStart, end_time: nextEnd }, stops) ? eventStart({ start_time: nextStart }, stops) : '';
-        return { id: nextId, time: !stops ? old?.time ?? '' : start ? formatTime(start) : 'All day', going: people ?? old?.going ?? null, photo: stops ? stops.find((stop) => stop.photo_url)?.photo_url ?? null : old?.photo };
+      const sorted = stops && sortStops(stops), start = sorted && !isAllDay(plan, sorted) ? eventStart(plan, sorted) : '';
+      setExtras((prev) => {
+        const old = prev[plan.id];
+        const now: Extra = { time: !sorted ? old?.time ?? '' : start ? formatTime(start) : 'All day', going: people?.filter((rsvp) => rsvp.status === 'in') ?? old?.going ?? null, photo: sorted ? sorted.find((stop) => stop.photo_url)?.photo_url ?? null : old?.photo };
+        return { ...Object.fromEntries(Object.entries(prev).filter(([id]) => ids.includes(id))), [plan.id]: now };
       });
-    });
+    }));
     return () => { live = false; };
-  }, [nextId, nextStart, nextEnd, retry, setNextExtra]);
+  }, [shownKey, retry, setExtras]);
+  const photoOf = (plan: Plan) => plan.cover_url || extras[plan.id]?.photo;
 
   // One place a day, the same all day, from those not visited yet. One with a photo first, and never the photo the next plan already shows.
-  const planPhoto = next && (next.cover_url || extra?.photo);
+  const planPhoto = next && photoOf(next);
   const toTry = venues.filter((venue) => !venue.visited && (!planPhoto || venue.photo_url !== planPhoto)), pictured = toTry.filter((venue) => venue.photo_url), pool = pictured.length ? pictured : toTry;
   const place = pool.length ? pool[(Math.floor(Date.parse(today) / 86_400_000) + another) % pool.length] : undefined;
-  // With no plan the big spot has one, so Places shows the next.
-  const placeTile = (shown: SavedVenue, big: boolean) => {
+  const placeTile = (shown: SavedVenue, big: boolean, lifted = false, onShow = true) => {
     const Icon = CATEGORY_ICONS[categoryOf(shown)], plan = () => onPlan('saved', shown);
-    return <PhotoTile big={big} className={big ? 'home-hero' : 'row-span-2'} plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Places, ${venues.length} saved. Open ${shown.name}`}
-      lines={big ? ['Nothing planned yet. This one?', suburbOf(shown.address)] : ['Places', `${venues.length} saved`]} icon={<Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
+    return <PhotoTile big={big} lifted={lifted} className={big ? 'home-hero' : 'size-full'} plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Places, ${venues.length} saved. Open ${shown.name}`}
+      lines={big ? ['Nothing planned yet. This one?', suburbOf(shown.address)] : ['Places', savedWhen(shown, today)]} icon={<Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
       action={big ? <div className="absolute inset-x-3 bottom-3 flex gap-2"><button type="button" className="btn-primary min-w-0 flex-1" aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it<ArrowRight size={18} aria-hidden /></button>
         {pool.length > 1 && <button type="button" className="btn-ai-soft" onClick={() => setAnother(another + 1)}><Shuffle size={18} aria-hidden />Another</button>}</div>
-        : <button type="button" className="btn-outline btn-sm absolute bottom-2 right-2" aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it</button>}>
-      <VenueThumb key={shown.id} venueId={shown.id} type={shown.type} photoUrl={shown.photo_url} checked={!!shown.photo_checked_at} canFetch={shown.user_id === userId} className="absolute inset-0 size-full rounded-none" />
+        : <button type="button" className={`btn-outline btn-sm absolute right-2 ${lifted ? 'bottom-7' : 'bottom-2'}`} aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it</button>}>
+      <VenueThumb key={shown.id} venueId={shown.id} type={shown.type} photoUrl={shown.photo_url} checked={!!shown.photo_checked_at} canFetch={onShow && shown.user_id === userId} className="absolute inset-0 size-full rounded-none" />
     </PhotoTile>;
   };
-  const small = (next ? place : pool.length > 1 ? pool[(pool.indexOf(place!) + 1) % pool.length] : undefined) ?? venues.find((venue) => venue !== place && (!planPhoto || venue.photo_url !== planPhoto));
+  // The five saved last and not visited yet, without the one the big spot shows.
+  const recent = toTry.filter((venue) => next || venue !== place).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')).slice(0, SWIPES);
+  const places = recent.length ? recent : venues.filter((venue) => venue !== place && (!planPhoto || venue.photo_url !== planPhoto)).slice(0, 1);
 
-  /* Quick Find's tile: a place other people saved, near where Quick Find last looked (or near a saved place), in the category it
-     opens on. From our own database, so it is free; Google is asked only once Quick Find itself is opened. */
-  const lookedAt = readPlace(userId)?.coord, saved = venues.find((venue) => venue.lat != null && venue.lon != null);
-  const from = lookedAt ?? (saved ? { lat: saved.lat!, lon: saved.lon! } : null), near = from && roughOrigin(from), lat = near?.lat, lon = near?.lon, kind = readView(userId).id;
+  /* Quick Find's tile: a place other people saved. Near where Quick Find last looked and of the kind it opens on; if nobody saved
+     one like that, another kind, then near my own saves (founder, 26 Dec: it went blank after using Quick Find). From our own
+     database, so it is free; Google is asked only once Quick Find itself is opened. The last ones stay until there are new ones. */
+  const lookedAt = readPlace(userId), saved = venues.find((venue) => venue.lat != null && venue.lon != null), kind = readView(userId).id;
+  const areas = JSON.stringify([...new Map([lookedAt?.coord, saved && { lat: saved.lat!, lon: saved.lon! }].flatMap((at) => at ? [roughOrigin(at)] : []).map((at) => [JSON.stringify(at), at])).values()]);
+  const mine = new Set(venues.map(placeKey)), mineRef = useRef(mine);
+  mineRef.current = mine;
   useEffect(() => {
-    if (state !== 'ready' || lat === undefined || lon === undefined) return;
+    if (state !== 'ready') return;
     let live = true;
-    fetchSuggestedVenues({ lat, lon }, kind).then((rows) => { if (live) setFound(rows.filter((row) => row.photo_url).slice(0, 12).map(asVenue)); }, () => {});
+    void (async () => {
+      for (const at of JSON.parse(areas) as { lat: number; lon: number }[]) for (const what of [kind, ...CATEGORIES.filter((c) => c !== kind)]) {
+        const rows = await fetchSuggestedVenues(at, what), good = rows.filter((row) => row.photo_url && !mineRef.current.has(placeKey(row))).slice(0, 12).map(asVenue);
+        if (!live) return;
+        if (good.length) { setFound(good); return; }
+      }
+    })().catch(() => {});
     return () => { live = false; };
-  }, [state, lat, lon, kind, retry, setFound]);
-  const mine = new Set(venues.map(placeKey)), fresh = found.filter((venue) => !mine.has(placeKey(venue))), find = fresh.length ? fresh[Math.floor(Date.parse(today) / 86_400_000) % fresh.length] : undefined;
-  const been = venues.filter((venue) => venue.visited);
+  }, [state, areas, kind, retry, setFound]);
+  const fresh = found.filter((venue) => !mine.has(placeKey(venue))), find = fresh.length ? fresh[Math.floor(Date.parse(today) / 86_400_000) % fresh.length] : undefined;
+  // How far only when it is from the phone itself, not from a suburb they typed.
+  const away = find && lookedAt?.source === 'device' && lookedAt.coord ? distanceLabel(kmFrom(lookedAt.coord, find)) : null;
+  const been = venues.filter((venue) => venue.visited).length;
   const firstName = displayName?.trim().split(/\s+/)[0] || 'there';
-  const time = extra?.time === 'All day' && next && isUndecided(next) ? '' : extra?.time ?? '';
-  const goes = (extra?.going ?? []).map((person) => ({ id: person.id, name: person.name })), when = next ? whenOf(next, today) : '';
+  const planTile = (plan: Plan, i: number) => {
+    const extra = extras[plan.id], photo = photoOf(plan), time = extra?.time === 'All day' && isUndecided(plan) ? '' : extra?.time ?? '';
+    const when = [whenOf(plan, today), time].filter(Boolean).join(', '), goes = (extra?.going ?? []).map((person) => ({ id: person.id, name: person.name, me: isMe(person, userId, displayName) }));
+    return <PhotoTile key={plan.id} big className="size-full" lifted={soon.length > 1} name={plan.title} label={`${i ? 'Then' : 'Next up'}: ${plan.title}, ${when}${goes.length ? `, ${goes.length} going` : ''}`}
+      plain={!photo} lines={[when, [plan.location, goes.length ? `${goes.length} going` : ''].filter(Boolean).join(' · ')]} people={goes} icon={<CalendarDays size={52} strokeWidth={1.5} />} onClick={() => onEvent(plan.id)}>
+      <Cover url={photo} />
+    </PhotoTile>;
+  };
   const updateVenue = (updated: SavedVenue) => setVenues((all) => all.map((venue) => venue.id === updated.id ? updated : venue));
 
   return (
@@ -276,17 +312,6 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
 
-      {/* Tapping the number shows them; each opens its page. */}
-      <Dialog open={beenOpen} onOpenChange={setBeenOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Turned real</DialogTitle><DialogDescription>{been.length === 1 ? 'The saved place you have been to.' : `The ${been.length} saved places you have been to.`}</DialogDescription></DialogHeader>
-          <ul className="grid gap-1">{been.map((venue) => <li key={venue.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 rounded-md px-1 text-left hover:bg-muted" onClick={() => { setBeenOpen(false); setDetail(venue); }}>
-            <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked canFetch={false} className="size-12" fallback={<MapPin size={20} className="text-muted-foreground" />} />
-            <span className="min-w-0 flex-1"><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{venue.name}</span><span className="block truncate text-small text-muted-foreground">{suburbOf(venue.address)}</span></span><ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />
-          </button></li>)}</ul>
-        </DialogContent>
-      </Dialog>
-
       {/* The profile picture and the bell beside it are drawn by the app around the page (App.tsx). */}
       <header className="home-top"><BrandWordmark className="home-wordmark" />
         <div className="min-w-0"><h1 className="look-heading line-clamp-2">Hi, {firstName}</h1><p className="text-small text-muted-foreground">{shortDay(new Date())}</p></div>
@@ -297,33 +322,33 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <div className="grid grid-cols-1 gap-2">
           {waiting.length > 0 && <InviteRow plans={waiting} today={today} onOpen={() => waiting.length > 1 ? onEvents() : onEvent(waiting[0].id)} />}
 
-          {next ? <PhotoTile big className="home-hero" name={next.title} label={`Next up: ${next.title}, ${[when, time].filter(Boolean).join(', ')}${goes.length ? `, ${goes.length} going` : ''}`}
-            plain={!planPhoto} lines={[[when, time].filter(Boolean).join(', '), [next.location, goes.length ? `${goes.length} going` : ''].filter(Boolean).join(' · ')]} people={goes} icon={<CalendarDays size={52} strokeWidth={1.5} />} onClick={() => onEvent(next.id)}>
-            <Cover url={planPhoto} />
-          </PhotoTile>
+          {next ? <SwipeTile className="home-hero" label="Your next plans" next="Next plan">{[...shownPlans.map((plan, i) => () => planTile(plan, i)), ...(soon.length > 1 ? [() => <button key="all" type="button" onClick={onEvents} className="grid size-full place-content-center justify-items-center gap-1 rounded-lg bg-ai-soft pb-4 text-foreground">
+              <CalendarDays size={34} strokeWidth={1.7} className="text-ai" aria-hidden /><span className="look-heading text-title">See all plans</span><span className="text-small text-muted-foreground">{soon.length > SWIPES ? `${soon.length - SWIPES} more after these` : 'In your calendar'}</span></button>] : [])]}</SwipeTile>
             : place ? placeTile(place, true)
             : venues.length ? <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">You have been everywhere you saved</h2><p className="mt-1 text-small text-muted-foreground">Time for somewhere new.</p>
-              <button type="button" className="btn-primary mt-3 w-full" onClick={() => onFind()}><Zap size={18} aria-hidden />Find somewhere new</button></div>
+              <button type="button" className="btn-primary mt-3 w-full" onClick={onFind}><Zap size={18} aria-hidden />Find somewhere new</button></div>
             : <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-title">Save your first place</h2><p className="mt-1 text-body text-muted-foreground">Seen somewhere good on TikTok or Instagram? Add the link and we’ll find it.</p>
               <button type="button" className="btn-primary mt-4 w-full" onClick={onSave}><Plus size={18} aria-hidden />Save a place</button></div>}
 
           <FriendsRow userId={userId} tick={retry} />
 
           <div className="home-tiles">
-            {small ? placeTile(small, false) : <div className="row-span-2 grid"><SoftTile tone="ai" icon={<Bookmark size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Places" line={venues.length ? `${venues.length} saved. Add another` : 'Your saves live here'} onClick={onSave} /></div>}
-            {find ? <PhotoTile name={find.name} label={`Quick Find, somewhere new. Open ${find.name}`} lines={['Quick Find', 'Somewhere new']} icon={null} onClick={() => onFind(find)}><Cover url={find.photo_url} /></PhotoTile>
-              : <SoftTile tone="info" icon={<Zap size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Quick Find" line="Look near you" onClick={() => onFind()} />}
+            {places.length ? <SwipeTile className="row-span-2" label="Places you saved last" next="Next saved place">{places.map((venue, i) => (at: number) => placeTile(venue, false, places.length > 1, i === at))}</SwipeTile>
+              : <div className="row-span-2 grid"><SoftTile tone="ai" icon={<Bookmark size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Places" line={venues.length ? `${venues.length} saved. Add another` : 'Your saves live here'} onClick={onSave} /></div>}
+            {find ? <PhotoTile tight name={find.name} label={`Quick Find, somewhere new. Open ${find.name}`} lines={['Quick Find', away ? `${away} away` : suburbOf(find.address)]} icon={null} onClick={() => setDetail(find)}
+              action={<button type="button" className="btn-outline btn-sm absolute bottom-2 right-2" aria-label="More in Quick Find" onClick={onFind}>More</button>}><Cover url={find.photo_url} /></PhotoTile>
+              : <SoftTile tone="info" icon={<Zap size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Quick Find" line="Find somewhere new" onClick={onFind} />}
             {memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />
               : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with mates" onClick={onAlbums} />}
           </div>
 
           <div className="home-week">
-            <WeekTile plans={plans.filter((plan) => isUpcoming(plan, today))} today={today} onOpen={onEvents} />
-            {/* The quokka stands on the tile, not in its button: tapping it shows a tip. */}
-            <div className="home-real">
-              <button type="button" aria-label={been.length ? `${been.length} turned real` : 'Where to first? Make a plan'} onClick={() => been.length ? setBeenOpen(true) : onPlan()} className="absolute inset-0 size-full rounded-lg bg-primary-soft p-2.5 text-left text-primary-soft-foreground">
-                {been.length ? <><span className="look-heading home-number block text-primary-text">{been.length}</span><span className="block w-14 text-small font-semibold leading-4">turned real</span></> : <span className="block w-14 text-small font-semibold">Where to first?</span>}
-              </button>
+            <WeekTile plans={soon} today={today} onOpen={onEvents} />
+            {/* Only shows how they are doing: the quokka on it is what can be tapped (founder, 26 Dec: easy to mis-tap). */}
+            <div className="home-visited rounded-lg">
+              <span className="block text-label">Visited</span>
+              {venues.length ? <><span className="flex flex-wrap items-baseline gap-x-1 whitespace-nowrap"><span className="look-heading home-number text-primary-text">{been}</span> <span className="text-small text-muted-foreground">of {venues.length}<span className="sr-only"> saved places</span></span></span>
+                <span aria-hidden className="home-track"><span style={{ width: `${been / venues.length * 100}%` }} /></span></> : <span className="block text-small text-muted-foreground">Nothing yet</span>}
               <PerchedQuokka searching={false} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
             </div>
           </div>

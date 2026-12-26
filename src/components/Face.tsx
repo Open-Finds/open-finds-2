@@ -1,4 +1,5 @@
 import { useAuth } from '../context/AuthContext';
+import { profilePhotoUrl } from '../lib/profilePhoto';
 import { cn } from '../lib/utils';
 
 const COLOURS = ['bg-ai text-ai-foreground', 'bg-info text-info-foreground', 'bg-primary text-primary-foreground', 'bg-success text-background', 'bg-destructive text-destructive-foreground', 'bg-foreground text-background'];
@@ -10,10 +11,11 @@ const colourOf = (name: string) => {
   return given.get(key)!;
 };
 
-/** A person's first letter in their own colour (shared albums, founder, 25 Dec 2026). "You" is me, by my own name. */
+/** A person's first letter in their own colour (shared albums, founder, 25 Dec 2026). "You" is me, by my own name, with my profile picture when I have one. */
 export function Face({ name, className }: { name: string; className?: string }) {
-  const { displayName } = useAuth(), real = (name === 'You' && displayName?.trim()) || name;
-  return <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-full text-small font-bold', colourOf(real), className)}>{(real.trim().charAt(0) || '?').toUpperCase()}</span>;
+  const { displayName, session } = useAuth(), me = name === 'You', real = (me && displayName?.trim()) || name, photo = me && profilePhotoUrl(session?.user);
+  return <span aria-hidden className={cn('relative grid size-9 shrink-0 place-items-center rounded-full text-small font-bold', colourOf(real), className)}>{(real.trim().charAt(0) || '?').toUpperCase()}
+    {photo && <img key={photo} src={photo} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full rounded-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />}</span>;
 }
 
 /** Up to four, overlapping, then how many more. */

@@ -51,6 +51,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with Undo | `useUndoNote` |
 | Confirm something permanent | `ConfirmDialog` |
+| A few cards to swipe in one tile | `SwipeTile`: five at most, with dots and an arrow, never moving by itself |
 | Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
 | Name on a photo | `VenueLabel` / `.venue-label` |
 | Loading | `PageSkeleton`, or the searching quokka |
@@ -89,7 +90,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 ## Fixed places
 - The menu never moves: Home, Places, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Quick Find is the Find side of Places.
 - The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
-- Home shows something live from every page, on one screen where it fits: invitations waiting, the next plan, friends, a saved place, somewhere new, the latest album, the week and what turned real. Every tile shows real content, never just a link to a page (founder, 26 Dec 2026).
+- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how many places were visited. Every tile shows real content, never just a link to a page (founder, 26 Dec 2026).
 - Back is top left. The phone's Back button does the same thing.
 - The keyboard opens only when someone taps a field.
 

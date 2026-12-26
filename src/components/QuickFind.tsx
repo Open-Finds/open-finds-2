@@ -85,10 +85,8 @@ const tidyLocationError = (e: unknown) =>
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
  * kept, so going back to one finds the same card and costs nothing. No AI is used.
  */
-export function QuickFind({ open, first, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
   open: boolean;
-  /** Home showed this place: its page opens first, with the cards behind it. */
-  first?: SavedVenue | null;
   /** Rises when Quick Find is tapped in the menu while already here: back to the cards. */
   startOver?: number;
   onClose: () => void;
@@ -168,7 +166,6 @@ export function QuickFind({ open, first, startOver = 0, onClose, userId, unlimit
       return;
     }
     visit.current++;
-    if (first) setDetail({ venue: first, owned: false, plan: () => planFromSaved(first) });
     const mine = ++whereChoice.current;
     let live = true;
     const current = () => live && mine === whereChoice.current;
