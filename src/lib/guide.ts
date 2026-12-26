@@ -16,7 +16,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Big photo', 'Your next five plans, one swipe each, then all of them.'],
     ['Friends', 'See your friends, answer requests and add someone.'],
     ['Saved places', 'The last five places you saved, ready to plan.'],
-    ['Quick Find', 'Somewhere new that other people saved; tap its name for more.'],
+    ['Quick Find', 'A new place each time you open the app; tap it to see it in Quick Find.'],
     ['Albums', 'Your newest album with mates.'],
     ['Visited', 'How many of your saved places you have been to.'],
     ['Edit Home', 'Hold any tile, or open it in Settings, to move, resize, add or take off widgets.'],

@@ -52,7 +52,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with Undo | `useUndoNote` |
 | Confirm something permanent | `ConfirmDialog` |
-| A few cards to swipe in one tile | `SwipeTile`: five at most, with dots and an arrow, never moving by itself |
+| A few cards to swipe in one tile | `SwipeTile`: five at most, with orange dots that move with the finger and no arrow, never moving by itself |
 | Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
 | Name on a photo | `VenueLabel` / `.venue-label`: straight, two lines before it is cut. A label says something worth knowing ("2 friends saved this", "Next up"), never decoration. Only an album's own name leans |
 | Loading | `PageSkeleton`, or the searching quokka |
@@ -73,7 +73,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.
 
 ## Colour, themes and type
-- Colour has meaning, not decoration. Orange is the one brand colour: the main action, and the frame round what is chosen. Everything else is a plain background, black (or white) words and photos. Red: destructive. Purple and blue only inside an album, for a ranking's letters, for people's initials and for calendar dots (founder, 26 Dec 2026). These are defaults: propose a better use if there is a reason, and apply it everywhere.
+- Colour has meaning, not decoration. Orange is the main action, and the frame round what is chosen. Purple is the second colour: second buttons, tiles without a photo, when the next plan is, and Visited (founder, 26 Dec 2026). Everything else is a plain background, black (or white) words and photos. Red: destructive. Blue only inside an album, for a ranking's letters, for people's initials and for calendar dots (founder, 26 Dec 2026). These are defaults: propose a better use if there is a reason, and apply it everywhere.
 - Never rely on colour alone. Add a word or an icon.
 - Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
 - Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
@@ -97,7 +97,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
 - Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
 - That is our own Home. Everyone can change theirs in Edit Home (in Settings, or hold a tile; no button on Home): which widgets, their order, and Small, Tall or Wide. Every Small is the same size, half across; no tile has a width of its own. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
-- Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right from the left edge in the Android app (`src/lib/swipeBack.ts`), which presses the arrow on screen.
+- Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right in the Android app (`src/lib/swipeBack.ts`), from anywhere that does not move sideways itself, which presses the arrow on screen. A short message with Undo can be swiped away (`SwipeAway`).
 - The keyboard opens only when someone taps a field.
 
 ## Before you say it is done

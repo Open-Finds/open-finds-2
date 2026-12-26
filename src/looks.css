@@ -8,35 +8,41 @@
 :root { --look-title:'Unsaved Brush','Bricolage Grotesque',sans-serif; }
 
 /* Simple (founder, 26 Dec 2026): plain surfaces and black words, orange for the main action only, and photos for every other colour.
-   Purple and blue stay where they mean something: a ranking's letters, an album's name and widgets, and the calendar's dots. */
+   Purple is the second colour (founder, 26 Dec 2026: "some purple back"): second buttons, tiles without a photo, when the next plan is, and Visited. */
 [data-look='simple'] {
   --background:0 0% 100%; --foreground:0 0% 9%; --card:0 0% 100%; --muted:0 0% 96%; --muted-foreground:0 0% 38%; --accent:0 0% 92%; --border:0 0% 88%; --input:0 0% 48%;
-  --primary-text:18 90% 41%; --primary-soft:0 0% 96%; --ai-soft:0 0% 96%; --ai-soft-foreground:0 0% 9%; --info-soft:0 0% 96%; --info:0 0% 16%; --info-foreground:0 0% 100%; --accent-highlight:0 0% 16%;
+  --primary-text:18 90% 41%; --primary-soft:0 0% 96%; --ai-soft:263 71% 94%; --ai-soft-foreground:263 67% 39%; --info-soft:0 0% 96%; --info:0 0% 16%; --info-foreground:0 0% 100%; --accent-highlight:0 0% 16%;
   --simple-button:0 0% 94%; --simple-label:0 0% 100%; --simple-label-ink:0 0% 9%; --simple-blue:188 100% 23.7%; --simple-blue-ink:0 0% 100%;
   --primary-gradient:linear-gradient(hsl(var(--primary)),hsl(var(--primary))); --primary-gradient-hover:linear-gradient(hsl(var(--primary-hover)),hsl(var(--primary-hover))); --primary-gradient-active:linear-gradient(hsl(var(--primary-active)),hsl(var(--primary-active)));
   --look-title:'Bricolage Grotesque',sans-serif; --look-title-space:-.01em;
 }
 .dark[data-look='simple'] {
   --background:0 0% 7%; --foreground:0 0% 96%; --card:0 0% 11%; --popover:0 0% 13%; --muted:0 0% 16%; --muted-foreground:0 0% 70%; --accent:0 0% 21%; --border:0 0% 22%; --input:0 0% 52%;
-  --primary-text:22 100% 66%; --primary-soft:0 0% 16%; --ai-soft:0 0% 16%; --ai-soft-foreground:0 0% 96%; --info-soft:0 0% 16%; --info:0 0% 92%; --info-foreground:0 0% 7%; --accent-highlight:0 0% 92%;
+  --primary-text:22 100% 66%; --primary-soft:0 0% 16%; --ai-soft:262 36% 19%; --ai-soft-foreground:255 92% 76%; --info-soft:0 0% 16%; --info:0 0% 92%; --info-foreground:0 0% 7%; --accent-highlight:0 0% 92%;
   --simple-button:0 0% 19%; --simple-blue:188 82% 49%; --simple-blue-ink:214 21% 6%;
 }
-[data-look='simple'] :is(.btn-outline,.btn-secondary,.btn-ai-soft,.btn-add) { --ai-soft:var(--simple-button); --info-soft:var(--simple-button); --ai-soft-foreground:var(--foreground); }
+[data-look='simple'] :is(.btn-outline,.btn-secondary,.btn-add) { --ai-soft:var(--simple-button); --info-soft:var(--simple-button); --ai-soft-foreground:var(--foreground); }
 [data-look='simple'] :is(.bg-info,[style*='--info']) { --info:var(--simple-blue); --info-foreground:var(--simple-blue-ink); }
 [data-look='simple'] :is(.flow-box,.reference-panel.flow-box,.adventure-card,.adventure-intro,.ux-next,.ux-stat,.plan-section article,.brand-lockup) { border-radius:16px; box-shadow:none; }
 [data-look='simple'] :is(.flow-box:not([style]),.ux-next) { border-left:1px solid hsl(var(--border)); }
 [data-look='simple'] :is(.flow-box,.adventure-card,.ux-next,.ux-stat,.plan-section article,.plan-section > h2,.reference-stroke)::after, [data-look='simple'] .adventure-intro::before { display:none; }
 [data-look='simple'] .adventure-intro .adventure-display { text-shadow:none; }
-/* Icons are the colour of the words. */
-[data-look='simple'] :is(button.text-primary-text,.text-ai:not(.album-room *,.bg-ai),[class*='>svg]:text-ai'] > svg) { color:hsl(var(--foreground)); }
+/* Visited is purple, like the tiles without a photo. */
+[data-look='simple'] .home-visited { background:hsl(var(--ai-soft)); }
+[data-look='simple'] .home-visited .home-number { color:hsl(var(--ai-soft-foreground)); }
+[data-look='simple'] .home-track { background:hsl(var(--ai) / .25); }
+[data-look='simple'] .home-track > span { background:hsl(var(--ai)); }
+/* Orange words are only for links to the main thing; the rest are the colour of the words. */
+[data-look='simple'] button.text-primary-text { color:hsl(var(--foreground)); }
 [data-look='simple'] .reference-badge { background:hsl(var(--simple-button)); color:hsl(var(--foreground)); border-radius:8px; transform:none; }
 /* Which page or tab you are on: the same orange frame as everything else that is chosen. Solid orange is only for the main action. */
 [data-look='simple'] [role=radio].bg-primary-gradient { background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:inset 0 0 0 2px hsl(var(--primary)); }
 /* An album's own page keeps its colours (founder, 26 Dec 2026). */
-[data-look='simple'] .album-room { --ai-soft:263 71% 94%; --ai-soft-foreground:263 67% 39%; --info-soft:187.5 70.6% 93.3%; }
-.dark[data-look='simple'] .album-room { --ai-soft:262 36% 19%; --ai-soft-foreground:255 92% 76%; --info-soft:192 55% 14%; }
-/* Names on photos: a straight white label. An album keeps its purple one, and its brush letters. */
-[data-look='simple'] .venue-label:not(.album-tag:not(.home-tag),.album-name,.album-room *) { background:hsl(var(--simple-label)); color:hsl(var(--simple-label-ink)); border-radius:8px; transform:none; }
+[data-look='simple'] .album-room { --info-soft:187.5 70.6% 93.3%; }
+.dark[data-look='simple'] .album-room { --info-soft:192 55% 14%; }
+/* Names on photos: a straight white label. When a plan is has a purple one; so has an album, with its brush letters. */
+[data-look='simple'] .home-tag { border-radius:8px; transform:none; }
+[data-look='simple'] .venue-label:not(.album-tag,.album-name,.album-room *) { background:hsl(var(--simple-label)); color:hsl(var(--simple-label-ink)); border-radius:8px; transform:none; }
 [data-look='simple'] :is(.flex-1 > .venue-label,.flex-1 > .flex > .venue-label:not(.venue-label-small)):not(.album-room *) { padding:0; background:none; color:inherit; }
 [data-look='simple'] :is(.album-room,.album-tag:not(.home-tag),.album-name) { --look-title:'Unsaved Brush','Bricolage Grotesque',sans-serif; --look-title-space:0; }
 

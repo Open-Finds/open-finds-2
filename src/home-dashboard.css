@@ -31,8 +31,8 @@ ul.home-editing [inert] { isolation:isolate; }
 .home-track > span { display:block; min-width:0; height:100%; border-radius:99px; background:hsl(var(--primary)); }
 /* Which card a swipe tile is on. */
 .swipe-dots { position:absolute; inset:auto 0 9px; display:flex; justify-content:center; gap:5px; pointer-events:none; }
-.swipe-dots i { width:6px; height:6px; border-radius:99px; background:hsl(38 54% 96%); box-shadow:0 0 0 1px hsl(20 30% 6% / .35); transition:width 150ms ease; }
-.swipe-dots i[data-on] { width:16px; background:hsl(var(--primary)); }
+.swipe-dots i { --on:0; position:relative; width:calc(6px + 10px * var(--on)); height:6px; border-radius:99px; background:hsl(38 54% 96%); box-shadow:0 0 0 1px hsl(20 30% 6% / .35); }
+.swipe-dots i::after { content:''; position:absolute; inset:0; border-radius:inherit; background:hsl(var(--primary)); opacity:var(--on); }
 .home-visited .reference-quokka { position:absolute; right:4px; bottom:0; height:56px; margin:0; }
 .home-visited .quokka-bubble { right:62px; bottom:10px; width:max-content; }
 .reference-bell,.reference-avatar { position:relative; display:grid; place-items:center; flex:none; }

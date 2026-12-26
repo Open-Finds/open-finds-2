@@ -702,6 +702,39 @@ describe('Quick Find', () => {
     });
   });
 
+  describe('opened from the tile on Home (founder, 26 Dec 2026)', () => {
+    const tenjo: SavedVenue = { ...venue('s1', 'Tenjo'), user_id: '', venue_id: 's1', photo_url: 'https://example.com/t.jpg' };
+
+    it('shows that place first, then the usual cards, and Undo brings it back', async () => {
+      known();
+      show({ first: tenjo });
+      expect(await cardNamed('Tenjo')).toBeInTheDocument();
+      await press('Skip');
+      expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
+      expect(screen.queryByRole('article', { name: 'Tenjo' })).toBeNull();
+      await press('Undo');
+      expect(await cardNamed('Tenjo')).toBeInTheDocument();
+    });
+
+    it('shows it at once, with no location and before any search has answered', async () => {
+      mocks.search.mockReturnValue(new Promise(() => {}));
+      show({ first: tenjo });
+      expect(await cardNamed('Tenjo')).toBeInTheDocument();
+      mocks.copy.mockResolvedValue({ venue: { ...tenjo, id: 'mine', user_id: 'me' }, existed: false });
+      await press('Save');
+      await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith(tenjo, null));
+    });
+
+    it('a place of mine opens instead of saving, and another category puts it away', async () => {
+      known();
+      show({ first: venue('m1', 'My Diner') });
+      expect(await cardNamed('My Diner')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+      await press('Dessert');
+      await waitFor(() => expect(screen.queryByRole('article', { name: 'My Diner' })).toBeNull());
+    });
+  });
+
   describe('search', () => {
     beforeEach(() => known());
 

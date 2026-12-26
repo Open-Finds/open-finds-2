@@ -123,6 +123,8 @@ function readSeen(userId: string | undefined): string[] {
   } catch { return []; }
 }
 /** Shown places, oldest first: the position is how long ago (0 = longest ago). */
+/** The place Home's Quick Find tile shows. Kept until the app is opened or refreshed again, or it is tapped, so it does not change on every visit to Home. */
+export const homeFind: { now: { userId?: string; venue: SavedVenue } | null } = { now: null };
 export function recentlySeen(userId: string | undefined): Map<string, number> {
   return new Map(readSeen(userId).map((k, i) => [k, i]));
 }
@@ -284,7 +286,7 @@ export const SAVED_CARDS = 6;
 export const FEW_SAVES = 5;
 
 const fitsNature = (view: QuickView, v: SavedVenue) => view.kind !== 'category' || view.id !== 'outdoors' || natureMatch(v, view.nature) < 2;
-const cardOf = (v: SavedVenue, kind: 'saved' | 'shared'): QuickCard => ({ name: v.name, address: v.address, lat: v.lat!, lon: v.lon!, [kind]: v });
+export const cardOf = (v: SavedVenue, kind: 'saved' | 'shared'): QuickCard => ({ name: v.name, address: v.address, lat: v.lat!, lon: v.lon!, [kind]: v });
 
 /** The user's own saves that fit what is being looked for, nearest first, ones not shown lately before the rest. They cost nothing. */
 export function savedCards({ view, coord, seen }: Deck, mine: SavedVenue[], within = Infinity): QuickCard[] {

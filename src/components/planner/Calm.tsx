@@ -1,3 +1,4 @@
+import { SwipeAway } from '../SwipeAway';
 import { useEffect, type ReactNode } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { useBackHandler } from '../../lib/back';
@@ -28,10 +29,10 @@ export function PlanPage({ title, note, onBack, children, dock, toast }: { title
 /** What sits over the menu at the bottom: a short message, then the page's orange button. */
 export function Dock({ toast, children }: { toast: ToastMessage | null; children?: ReactNode }) {
   return <div className="plan-dock pointer-events-none [&>*]:pointer-events-auto">
-    <div role="status">{toast && <div className="flex min-h-12 items-center gap-3 rounded-md bg-foreground px-4 text-small text-background shadow-2">
+    <div role="status">{toast && <SwipeAway of={toast} className="flex min-h-12 items-center gap-3 rounded-md bg-foreground px-4 text-small text-background shadow-2">
       <span className="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">{toast.text}</span>
       {toast.undo && <button type="button" className="min-h-11 shrink-0 font-bold underline" onClick={toast.undo}>Undo</button>}
-    </div>}</div>
+    </SwipeAway>}</div>
     {children}
   </div>;
 }

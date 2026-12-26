@@ -38,7 +38,7 @@ import { AiSaveDialog } from './components/AiSaveDialog';
 import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
 import { CreditPrompt } from './components/CreditPrompt';
-import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp } from './lib/supabase';
+import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type SavedVenue } from './lib/supabase';
 import { ProfileButton } from './components/ProfileButton';
 import { CORNER_TOP, NotificationBell } from './components/NotificationBell';
 import { pendingVenueAction } from './lib/pendingVenue';
@@ -146,6 +146,8 @@ function AppInner() {
   const [pendingPlannerVenues, setPendingPlannerVenues] = useState<PlannerVenue[]>();
   const [openSave, setOpenSave] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
+  /** The place Quick Find opens on: the one Home's tile showed. */
+  const [findFirst, setFindFirst] = useState<SavedVenue | null>(null);
   /** The side of Discover on screen, under Quick Find. */
   const [side, setSide] = useState<'you' | 'saved'>('you');
   /** The menu's plus: what are we adding? */
@@ -439,11 +441,12 @@ function AppInner() {
   const go = (v: View, then?: () => void) => { setAdding(false); setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v, then); };
   const savePlace = () => go('venues', () => { setSide('saved'); setOpenSave(true); });
   const showSaved = () => go('venues', () => setSide('saved'));
+  const showFind = (first?: SavedVenue) => { setFindFirst(first ?? null); setQuickFind(true); };
   /** Quick Find is a side of Discover, so Discover is what is under it. It opens once the page has changed: the address
       changing would close it again (useBackToClose). */
-  const openFind = () => go('venues', () => { void closeWindows().then(() => setQuickFind(true)); });
+  const openFind = (first?: SavedVenue) => go('venues', () => { void closeWindows().then(() => showFind(first)); });
 
-  const onSide = (tab: DiscoverTab) => { if (tab === 'find') setQuickFind(true); else setSide(tab); };
+  const onSide = (tab: DiscoverTab) => { if (tab === 'find') showFind(); else setSide(tab); };
 
   const shellProps = {
     view,
@@ -454,7 +457,7 @@ function AppInner() {
     onAdd: () => setAdding((open) => !open),
     addOpen: adding,
     guard: <>
-      <QuickFind open={quickFind} startOver={startOver} onTab={setSide} onClose={() => setQuickFind(false)} userId={session?.user.id} unlimited={role === 'admin'}
+      <QuickFind open={quickFind} first={findFirst} startOver={startOver} onTab={setSide} onClose={() => setQuickFind(false)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
         unreadCount={bellCount} onNotifications={() => { setQuickFind(false); setShowNotifications(true); }} />
       <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
@@ -575,7 +578,7 @@ function AppInner() {
           <SettingsPage onBack={() => switchView('home')} onEditHome={() => { applyView('home'); setEditHome(true); }}
             onOpenPage={(page) => { if (page === 'quickfind') openFind(); else if (page === 'saved') showSaved(); else switchView(page === 'discover' ? 'venues' : page); }} />
         ) : side === 'you' ? (
-          <DiscoverPage onTab={onSide} onFind={() => setQuickFind(true)} onPlan={planFromShare} onPlanOn={planOn} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+          <DiscoverPage onTab={onSide} onFind={() => showFind()} onPlan={planFromShare} onPlanOn={planOn} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : (
           <VenuesPage key={savedSearch ?? ''} onTab={onSide} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}
