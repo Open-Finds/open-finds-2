@@ -17,7 +17,7 @@ const pictures = {
 };
 /** A picture of what it looks like, with its name under it. */
 export function KindCard({ kind, on, onClick, children }: { kind: keyof typeof pictures; on: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" aria-pressed={on} onClick={onClick} className={`rounded-lg border-2 p-2 text-center text-small font-semibold ${on ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}>
+  return <button type="button" aria-pressed={on} onClick={onClick} className={`rounded-lg border-2 p-2 text-center text-small font-semibold ${on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card'}`}>
     <span aria-hidden className="mb-1.5 block overflow-hidden rounded-md">{pictures[kind]}</span>{children}</button>;
 }
 

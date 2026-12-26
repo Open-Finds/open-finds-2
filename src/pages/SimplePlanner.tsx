@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageTitle } from '../components/PageTitle';
-import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
 import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { plannerReducer, savedCandidate, venueKey,
@@ -18,7 +18,7 @@ import { EventInfoField } from '../components/EventInfoField';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MoveDayDialog } from '../components/TripDays';
-import { ChoiceButton, FlowCard } from '../components/PlanFlow';
+import { AnswerLine, ChoiceTile, TILES, tileLook, TileWords } from '../components/PlanFlow';
 import { Dock, PlanPage, TextButton } from '../components/planner/Calm';
 import { MapsPage, type MapsPick } from '../components/planner/MapsPage';
 import { PlanDays, StopMenu, TimeWindow, type Way } from '../components/planner/PlanDays';
@@ -185,6 +185,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const dirty = total > 0 || !!editPlanId || placeLater || !!draft.eventInfo?.trim();
   // Editing has no address of its own, so the phone's Back would move the page underneath: ask first instead.
   useBackHandler(!!editPlanId && !page, () => setLeaving(true));
+  /** One question at a time. Back goes to the one before, then leaves. */
+  const asking = !spanDone || opened === 'span' ? 'span' : 'when', askSpan = () => { setOpened('span'); setFew(multi); setDayCountChoice(Math.max(2, days.length)); };
+  const hasEarlier = !ready && asking === 'when' && daysSupported !== false;
+  useBackHandler(hasEarlier && !page, askSpan);
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   // A new plan's draft is kept on the phone; edits to a saved plan are not.
   useEffect(() => { if (!finished.current && !editPlanId) persistPlannerDraft(owner, draft); }, [draft, owner, editPlanId]);
@@ -319,7 +323,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const anchor = [...stops, ...days.flatMap((x) => x.stops)].find((s) => s.lat != null && s.lon != null);
   const nearGoogle = anchor ? { lat: anchor.lat!, lon: anchor.lon! } : multi ? null : here;
   const whenText = dateChosen ? span(details.date, days.length) : 'Decide later';
-  const quokka = !spanDone ? 'Hi! Out for a day, or a few?' : multi ? 'When does the trip start?' : 'When are you heading out?';
+  const quokka = asking === 'span' ? 'Hi! Out for a day, or a few?' : multi ? 'When does the trip start?' : 'When are you heading out?';
   const menuAt = stops.findIndex((s) => venueKey(s) === menu);
   const timeAt = stops.findIndex((s) => venueKey(s) === timing);
   // Times stay in order down the day: a stop can't be earlier than the one above it (founder, 20 Dec).
@@ -372,59 +376,52 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   </PlanPage>;
 
   return <main className="ux-page planner-page" data-bar={!!editPlanId}>
-    <header className="mb-3 flex items-center justify-between gap-3">
+    <header className="mb-3 flex items-center gap-3">
+      <button type="button" className="page-round" onClick={() => hasEarlier ? askSpan() : dirty ? setLeaving(true) : onCancel()} aria-label="Back"><ChevronLeft size={24} aria-hidden /></button>
       <PageTitle>{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle>
-      <button className="ux-icon" onClick={() => dirty ? setLeaving(true) : onCancel()} aria-label="Close planner"><X size={18} /></button>
     </header>
 
-    {!ready && <div className="mb-4 flex items-end gap-2">
+    {hasEarlier && <AnswerLine label="How long" answer={multi ? `${days.length} days` : 'Just one day'} icon={multi ? Plane : Sun} onChange={askSpan} />}
+    {!ready && <div className="mb-3 flex items-end gap-2">
       <img src={quokkaArt(look.id, 'wave')} alt="" width="262" height="360" className="h-20 w-auto shrink-0" />
-      <p role="status" className="mb-3 rounded-lg rounded-bl-sm border border-border bg-card px-4 py-3 text-label">{quokka}</p>
+      <h2 aria-live="polite" className="plain-title mb-3 rounded-lg rounded-bl-sm bg-muted px-4 py-3 text-subheading">{quokka}</h2>
     </div>}
     {problem}
 
-    {!ready && <div className="space-y-3">
-      {daysSupported !== false && <FlowCard label="How long" summary={multi ? `${days.length} days` : 'Just one day'} title="Out for a day, or a few?"
-        open={!spanDone || opened === 'span'} answered={spanDone} onOpen={() => { setOpened('span'); setFew(multi); setDayCountChoice(Math.max(2, days.length)); }} onClose={() => setOpened(null)}>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <ChoiceButton icon={<Sun size={20} />} title="Just one day" hint="A day or night out" on={spanDone && !multi && !few} onClick={() => chooseDays(1)} />
-          <ChoiceButton icon={<Plane size={20} />} title="A few days" hint="A trip or weekend away" on={few || (spanDone && multi)} onClick={() => { setFew(true); setDayCountChoice((n) => Math.max(2, multi ? days.length : n)); }} />
+    {!ready && asking === 'span' && <div key="span" className="slide-up">
+      <div className={TILES}>
+        <ChoiceTile tone="blue" icon={Sun} title="Just one day" hint="A day or night out" on={spanDone && !multi && !few} onClick={() => chooseDays(1)} />
+        <ChoiceTile tone="purple" icon={Plane} title="A few days" hint="A trip or weekend away" on={few || (spanDone && multi)} onClick={() => { setFew(true); setDayCountChoice((n) => Math.max(2, multi ? days.length : n)); }} />
+      </div>
+      {few && <div className="slide-up mt-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-label">How many days?</span>
+          <span className="flex items-center gap-1">
+            <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One day fewer" disabled={dayCount <= 2} onClick={() => setDayCountChoice((n) => n - 1)}><Minus size={20} aria-hidden /></button>
+            <output className="w-8 text-center text-heading tabular-nums" aria-label="Days">{dayCount}</output>
+            <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One more day" disabled={dayCount >= MAX_DAYS} onClick={() => setDayCountChoice((n) => n + 1)}><Plus size={20} aria-hidden /></button>
+          </span>
         </div>
-        {few && <div className="slide-up mt-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-label">How many days?</span>
-            <span className="flex items-center gap-1">
-              <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One day fewer" disabled={dayCount <= 2} onClick={() => setDayCountChoice((n) => n - 1)}>−</button>
-              <output className="w-8 text-center text-heading tabular-nums" aria-label="Days">{dayCount}</output>
-              <button type="button" className="btn-outline size-11 p-0 text-info" aria-label="One more day" disabled={dayCount >= MAX_DAYS} onClick={() => setDayCountChoice((n) => n + 1)}>+</button>
-            </span>
-          </div>
-          <button type="button" className="btn-ai-soft mt-3 w-full" onClick={() => chooseDays(dayCount)}>Plan {dayCount} days</button>
-        </div>}
-      </FlowCard>}
+        <button type="button" className="btn-primary mt-3 w-full" onClick={() => chooseDays(dayCount)}>Plan {dayCount} days</button>
+      </div>}
+    </div>}
 
-      {spanDone && !date && <FlowCard label="When" summary={whenText} title={multi ? 'When does it start?' : 'When?'}
-        open={!whenDone || opened === 'when'} answered={whenDone} onOpen={() => setOpened('when')} onClose={() => setOpened(null)}>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {/* The phone's own calendar opens on tap (founder, 20 Dec). */}
-          <label className={cn('relative flex min-h-16 min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3', whenDone && dateChosen ? 'border-primary bg-primary-soft' : 'border-border bg-card')}>
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-info-soft text-info" aria-hidden><CalendarDays size={20} /></span>
-            <span className="min-w-0"><span className="block text-label">{whenDone && dateChosen ? shortDate(details.date) : multi ? 'Pick the first day' : 'Pick a date'}</span><span className="block text-small text-muted-foreground">Opens your calendar</span></span>
-            <input type="date" aria-label="Pick a date" min={localDate()} value={dateChosen ? details.date : ''} className="absolute inset-0 size-full cursor-pointer opacity-0"
-              onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the phone opens its own */ } }}
-              onChange={(e) => {
-                const v = e.target.value; if (!v || v < localDate()) return;
-                setDetails((now) => ({ ...now, date: v, endDate: multi ? addDays(v, days.length - 1) : '' }));
-                dispatch({ type: 'patch', patch: { flow: { ...flow, when: true } } }); setOpened(null);
-              }} />
-          </label>
-          <ChoiceButton icon={<Clock size={20} />} title="Decide later" hint="Plan now, date later" on={whenDone && !dateChosen} onClick={() => {
-            setDetails((now) => ({ ...now, date: NO_DATE, endDate: '' }));
+    {!ready && asking === 'when' && <div key="when" className={cn('slide-up', TILES)}>
+      {/* The phone's own calendar opens on tap (founder, 20 Dec). */}
+      <label className={cn(tileLook('blue', whenDone && dateChosen), 'cursor-pointer focus-within:ring-2 focus-within:ring-ring')}>
+        <TileWords icon={CalendarDays} title={whenDone && dateChosen ? shortDate(details.date) : multi ? 'Pick the first day' : 'Pick a date'} hint="Opens your calendar" on={whenDone && dateChosen} />
+        <input type="date" aria-label="Pick a date" min={localDate()} value={dateChosen ? details.date : ''} className="absolute inset-0 size-full cursor-pointer opacity-0"
+          onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the phone opens its own */ } }}
+          onChange={(e) => {
+            const v = e.target.value; if (!v || v < localDate()) return;
+            setDetails((now) => ({ ...now, date: v, endDate: multi ? addDays(v, days.length - 1) : '' }));
             dispatch({ type: 'patch', patch: { flow: { ...flow, when: true } } }); setOpened(null);
           }} />
-        </div>
-      </FlowCard>}
-
+      </label>
+      <ChoiceTile tone="purple" icon={Clock} title="Decide later" hint="Plan now, date later" on={whenDone && !dateChosen} onClick={() => {
+        setDetails((now) => ({ ...now, date: NO_DATE, endDate: '' }));
+        dispatch({ type: 'patch', patch: { flow: { ...flow, when: true } } }); setOpened(null);
+      }} />
     </div>}
 
     {ready && <>

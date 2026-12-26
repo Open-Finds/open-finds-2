@@ -43,7 +43,7 @@ export function ViewSwitch({ value, onChange }: { value: VenueView; onChange: (v
         return (
           <button key={v} type="button" aria-pressed={on} aria-label={`${VIEW_LABELS[v]} view`} title={VIEW_LABELS[v]} onClick={() => onChange(v)}
             className={cn('flex size-10 items-center justify-center rounded-sm transition-colors',
-              on ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted')}>
+              on ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted')}>
             <Icon size={18} aria-hidden />
           </button>
         );

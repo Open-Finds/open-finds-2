@@ -206,7 +206,7 @@ export function InviteFriendsModal({
                           aria-pressed={isSelected}
                           className={`flex w-full items-center gap-3 rounded-md border p-3 text-left transition-all disabled:opacity-40 ${
                             isSelected
-                              ? 'border-primary bg-primary-soft'
+                              ? 'border-primary bg-card ring-2 ring-inset ring-primary'
                               : 'border-border bg-card hover:border-input'
                           }`}
                         >

@@ -206,9 +206,9 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
       <button
         onClick={onBack}
         aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+        className="page-round absolute left-4 top-3"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       <div className="mx-auto w-full max-w-6xl">
@@ -279,7 +279,7 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
                 key={tier}
                 className={`rounded-md border p-5 transition-all ${
                   isCurrent
-                    ? 'border-primary bg-primary-soft'
+                    ? 'border-primary bg-card ring-2 ring-inset ring-primary'
                     : isPremium
                     ? 'border-border bg-card hover:border-input'
                     : 'border-border bg-card'

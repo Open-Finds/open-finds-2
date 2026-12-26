@@ -11,7 +11,7 @@ export function CategoryChips({ value, onChange, className }: { value: Category 
         return (
           <button key={c} type="button" aria-pressed={value === c} onClick={() => onChange(c)}
             className={cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-small',
-              value === c ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card text-foreground')}>
+              value === c ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card text-foreground')}>
             {Icon && <Icon size={16} className="text-info" aria-hidden />}
             {c === 'all' ? 'All' : CATEGORY_LABELS[c]}
           </button>

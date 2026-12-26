@@ -173,9 +173,9 @@ export function TripRsvpPage({ tripId }: { tripId: string }) {
 
       <button
         onClick={() => navigate(`/trip/${tripId}`)}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round mb-6"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {/* Trip Header */}

@@ -85,7 +85,7 @@ export function AddToCollection({ venueId, size, className }: { venueId: string;
         {matches.map(collection => {
           const on = ticked.has(collection.id);
           return <Button key={collection.id} variant="outline" aria-pressed={on} disabled={busy}
-            className={cn('w-full min-w-0 justify-between', on && 'border-primary bg-primary-soft')} onClick={() => void toggle(collection)}>
+            className={cn('w-full min-w-0 justify-between', on && 'border-primary bg-card ring-2 ring-inset ring-primary')} onClick={() => void toggle(collection)}>
             <span className="truncate">{collection.name}</span>
             {on && <Check aria-hidden="true" className="shrink-0 text-primary-text" />}
           </Button>;

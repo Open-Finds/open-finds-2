@@ -26,11 +26,11 @@ export function AlbumWho({ people, shots, on, link, canTag, friends, host, onAdd
   };
   if (picking) return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}><DialogContent className="max-w-sm">
     <DialogHeader><DialogTitle>Add mates</DialogTitle><DialogDescription>They can see this album and add their own photos.</DialogDescription></DialogHeader>
-    {friends.length > 0 && !left.length ? <div><p>All your friends are already in it.</p><button type="button" className="btn-outline mt-3 min-h-11" onClick={onAddFriends}>Find more friends</button></div>
+    {friends.length > 0 && !left.length ? <div><p>All your friends are already in it.</p><button type="button" className="btn-outline mt-3" onClick={onAddFriends}>Find more friends</button></div>
       : <div className="max-h-[46dvh] overflow-y-auto overscroll-contain"><MateFaces friends={left} chosen={chosen} disabled={busy} onChange={setChosen} onAddFriends={onAddFriends} /></div>}
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-    <div className="flex gap-2"><button type="button" className="btn-outline min-h-12 flex-1" disabled={busy} onClick={back}>Back</button>
-      {left.length > 0 && <button type="button" className="btn-primary min-h-12 flex-[1.4]" disabled={busy || !chosen.length} onClick={() => void add()}>{busy && <Loader2 size={17} className="animate-spin" aria-hidden />}{busy ? 'Adding…' : chosen.length > 1 ? `Add ${chosen.length} mates` : 'Add to album'}</button>}</div>
+    <div className="flex gap-2"><button type="button" className="btn-outline flex-1" disabled={busy} onClick={back}>Back</button>
+      {left.length > 0 && <button type="button" className="btn-primary flex-[1.4]" disabled={busy || !chosen.length} onClick={() => void add()}>{busy && <Loader2 size={17} className="animate-spin" aria-hidden />}{busy ? 'Adding…' : chosen.length > 1 ? `Add ${chosen.length} mates` : 'Add to album'}</button>}</div>
   </DialogContent></Dialog>;
   return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
     <DialogHeader><DialogTitle>Who is in it</DialogTitle><DialogDescription>{any ? 'Tap a photo to open it.' : canTag ? 'Open a photo and tap Tag mates to say who is in it.' : 'Nobody is tagged yet.'}</DialogDescription></DialogHeader>
@@ -40,7 +40,7 @@ export function AlbumWho({ people, shots, on, link, canTag, friends, host, onAdd
         <span className="flex shrink-0 gap-1.5">{theirs.slice(0, theirs.length > SHOWN ? SHOWN - 1 : SHOWN).map((s) => { const url = link(s.photo); return <button key={s.id} type="button" className="relative size-11 overflow-hidden rounded-md bg-muted" aria-label={`Open photo ${shots.indexOf(s) + 1}, with ${p.me ? 'you' : p.name}`} onClick={() => onOpen(s.id, ids)}>
           {url && <Media name={s.photo} url={url} className="size-full object-cover" />}</button>; })}
           {theirs.length > SHOWN && <button type="button" className="grid size-11 place-items-center rounded-md bg-info-soft text-small font-bold text-info" aria-label={`All ${theirs.length} photos with ${p.me ? 'you' : p.name}`} onClick={() => onAll(p.id)}>+{theirs.length - SHOWN + 1}</button>}</span></li>; })}</ul>
-    {onAdd ? <button type="button" className="btn-outline min-h-12 w-full text-info" onClick={() => setPicking(true)}><UserPlus size={18} aria-hidden />Add mates</button>
+    {onAdd ? <button type="button" className="btn-outline w-full text-info" onClick={() => setPicking(true)}><UserPlus size={18} aria-hidden />Add mates</button>
       : canTag && host && <p className="text-small text-muted-foreground">Only {host}, the host, can add more mates.</p>}
   </DialogContent></Dialog>;
 }

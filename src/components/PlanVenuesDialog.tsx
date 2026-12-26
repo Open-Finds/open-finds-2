@@ -24,7 +24,7 @@ export function PlanVenuesDialog({ venues, onClose, onPlan }: { venues: SharedVe
       </DialogHeader>
       <div role="group" aria-label="Venues for this plan" className="grid gap-2">{venues.map((venue, i) => {
         const on = ticked.includes(i);
-        return <label key={i} className={cn('flex items-center gap-3 rounded-lg border p-3', on ? 'border-primary bg-primary-soft' : 'border-border bg-card', !on && full ? 'opacity-60' : 'cursor-pointer')}>
+        return <label key={i} className={cn('flex items-center gap-3 rounded-lg border p-3', on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card', !on && full ? 'opacity-60' : 'cursor-pointer')}>
           <input type="checkbox" className="size-6 shrink-0 accent-primary" checked={on} disabled={!on && full} onChange={() => toggle(i)} aria-label={venue.name} />
           <span className="min-w-0"><span className="look-heading block break-words font-semibold">{venue.name}</span><span className="block break-words text-small text-muted-foreground">{venue.address}</span></span>
         </label>;

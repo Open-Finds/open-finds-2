@@ -213,7 +213,7 @@ export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = fa
       <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, ...extras].map(({ id, label, Icon }) => {
         const current = isCurrent(id);
         return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
-          className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;
+          className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;
       })}</nav>
     </aside></>;
 }

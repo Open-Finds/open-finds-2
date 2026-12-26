@@ -160,9 +160,9 @@ export function SettingsPage({ onBack, onOpenPage }: { onBack: () => void; onOpe
       <button
         onClick={onBack}
         aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
+        className="page-round absolute left-4 top-3"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       <div className="mx-auto w-full">

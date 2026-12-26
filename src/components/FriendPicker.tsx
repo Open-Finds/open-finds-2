@@ -8,7 +8,7 @@ export function FriendPicker({ friends, chosen, disabled, onChange, onAddFriends
 }) {
   if (!friends.length) return <div className="text-small text-muted-foreground">
     <p>Add friends in the app first, then they can join your memories.</p>
-    <button type="button" className="btn-outline btn-sm mt-2 min-h-11" onClick={onAddFriends}>Add friends</button>
+    <button type="button" className="btn-outline btn-sm mt-2" onClick={onAddFriends}>Add friends</button>
   </div>;
   return <ul className="divide-y divide-border">{friends.map((f) => {
     const on = chosen.includes(f.user_id);

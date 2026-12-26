@@ -19,8 +19,8 @@ export function PlanPage({ title, note, onBack, children, dock, toast }: { title
   useBackHandler(true, onBack);
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, []);
   return <main className="ux-page planner-page">
-    <header className="mb-3 flex items-center gap-1">
-      <button type="button" className="-ml-3 grid size-11 shrink-0 place-items-center" aria-label="Back" onClick={onBack}><ChevronLeft size={24} aria-hidden /></button>
+    <header className="mb-3 flex items-center gap-3">
+      <button type="button" className="page-round" aria-label="Back" onClick={onBack}><ChevronLeft size={24} aria-hidden /></button>
       <PageTitle className="min-w-0 flex-1">{title}</PageTitle>
       {note && <span className="shrink-0 text-small text-muted-foreground">{note}</span>}
     </header>
