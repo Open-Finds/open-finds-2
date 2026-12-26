@@ -20,6 +20,8 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Albums', 'Your newest album with mates.'],
     ['Plans', 'Your next seven days, with a dot for each plan.'],
     ['Visited', 'How many of your saved places you have been to.'],
+    ['Edit Home', 'Move, resize, add or take off widgets; holding any tile opens it too.'],
+    ['Rankings', 'A widget you can add: the best three from your newest ranked album.'],
   ] },
   { title: 'Places: Saved', page: 'venues', lines: [
     ['Save a place', 'Paste a link, pick screenshots, or type a place in.'],

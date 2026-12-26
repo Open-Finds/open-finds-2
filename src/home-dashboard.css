@@ -5,7 +5,7 @@
 .home-wordmark { flex:none; width:clamp(84px, 26vw, 116px); height:auto; }
 .home-top h1 { font-size:clamp(18px, 5.2vw, 24px); line-height:1.2; overflow-wrap:anywhere; }
 /* Tiles grow with the phone's height, so everything fits one screen on most phones. */
-.home-hero { height:clamp(168px, 21dvh, 270px); }
+.home-grid { --home-big:clamp(168px, 21dvh, 270px); --home-small:calc((clamp(216px, 27dvh, 340px) - 8px) / 2); display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
 /* Behind the words on a tile: light at the top for the name, dark at the bottom. Deeper where buttons stand under the words. */
 .home-fade { background:linear-gradient(hsl(20 30% 6% / .35), hsl(20 30% 6% / 0) 32%, hsl(20 30% 6% / .12) 45%, hsl(20 30% 6% / .82) 88%); }
 .home-fade-small { background:linear-gradient(hsl(20 30% 6% / .68), hsl(20 30% 6% / .12) 38%, hsl(20 30% 6% / .3) 50%, hsl(20 30% 6% / .82) 85%); }
@@ -13,8 +13,24 @@
 .home-tag { font-size:clamp(17px, 5vw, 21px); line-height:1.25; max-width:90%; }
 .home-row { position:relative; display:flex; align-items:center; gap:10px; min-height:60px; padding-block:8px; padding-left:12px; }
 .home-row:not(.pr-36) { padding-right:8px; }
-.home-tiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:repeat(2, minmax(0, 1fr)); gap:8px; height:clamp(216px, 27dvh, 340px); }
-.home-week { display:grid; grid-template-columns:minmax(0, 1fr) clamp(120px, 35vw, 180px); gap:8px; }
+/* The week beside Visited: seven days need more room than one number. */
+.home-grid { --home-week-extra:calc(100% - clamp(120px, 35vw, 180px)); }
+.home-grid > [data-share='more-left'] { margin-right:calc(-1 * var(--home-week-extra)); }
+.home-grid > [data-share='more-right'] { margin-left:calc(-1 * var(--home-week-extra)); }
+.home-grid > [data-share='less-left'] { margin-right:var(--home-week-extra); }
+.home-grid > [data-share='less-right'] { margin-left:var(--home-week-extra); }
+/* Edit Home: the tiles are only to look at, so their own buttons go. */
+:is(.home-editing > * > *, .home-ghost) [inert] :is(.btn-primary, .btn-outline, .btn-ai-soft, .photo-round, .swipe-dots), .home-preview [inert] :is(.photo-round, .swipe-dots) { visibility:hidden; }
+/* The X has the corner. */
+:is(ul.home-editing, .home-ghost) [data-title] { padding-left:20px; }
+:is(ul.home-editing, .home-ghost) .home-row[data-title] { padding-left:30px; }
+ul.home-editing [inert] { isolation:isolate; }
+:is(ul.home-editing, .home-ghost) .reference-quokka { visibility:hidden; }
+.home-off { position:absolute; left:-12px; top:-12px; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; }
+.home-off > span { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:hsl(var(--foreground)); color:hsl(var(--background)); box-shadow:0 0 0 2px hsl(var(--background)); }
+.home-ghost { position:fixed; z-index:70; pointer-events:none; opacity:.95; list-style:none; border-radius:16px; box-shadow:var(--shadow-3); }
+.home-ghost [data-tool] { display:none; }
+.home-preview { display:grid; align-items:center; min-height:clamp(216px, 27dvh, 340px); }
 .home-visited { position:relative; min-height:92px; padding:8px 48px 10px 10px; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
 .home-number { font-size:28px; line-height:34px; }
 .home-track { display:block; height:7px; margin-top:4px; border-radius:99px; overflow:hidden; background:hsl(var(--primary) / .28); }

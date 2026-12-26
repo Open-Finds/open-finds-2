@@ -29,6 +29,7 @@ export const DID_YOU_KNOW = [
   'start an album from a plan that just ended',
   'share your month with mates as one picture',
   'let friends add their own photos to your album',
+  'hold any tile on Home to move it, resize it or add your rankings',
 ].map((what) => `Did you know you can ${what}?`);
 
 /** A new order each time. `after`: the tip just shown, so it never comes twice in a row. */

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HomeDashboard } from './HomeDashboard';
@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   fetchRsvps: vi.fn(),
   sortStops: vi.fn(stops => stops),
   fetchRsvpsForPlans: vi.fn(), fetchMyMemories: vi.fn(), fetchFriends: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchEventColors: vi.fn(async () => ({})),
+  fetchAlbumHighlights: vi.fn(), saveHomeLayout: vi.fn(async () => {}), copyVenueToLibrary: vi.fn(), deleteSavedVenue: vi.fn(async () => {}),
 }));
 vi.mock('../lib/supabase', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'QA', session: { user: { id: 'qa', user_metadata: { profile_photo: 'https://example.com/me.jpg' } } } }) }));
@@ -41,6 +42,7 @@ beforeEach(() => {
   api.fetchMyMemories.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([]);
   api.fetchSuggestedVenues.mockResolvedValue([]);
+  api.fetchAlbumHighlights.mockResolvedValue([]);
 });
 
 it('someone new gets one thing to do, and a way to look around', async () => {
@@ -275,4 +277,99 @@ it('has one purple label, on the event, with its dates (founder, 26 Dec)', async
   expect(await tags(2)).toEqual([`On now · until ${says(3)}`, `Coming up · ${says(5)}`]);
   expect(screen.getByRole('button', { name: /^Places/ })).toHaveTextContent('PlacesSupper Club');
   expect(screen.getByRole('button', { name: /^Albums/ })).toHaveTextContent('AlbumsNewtown night');
+});
+
+/** Home as someone arranged it on this phone. */
+const arranged = (...tiles: string[]) => localStorage.setItem('home-layout:qa', JSON.stringify({ at: 1, tiles }));
+const onHome = () => within(screen.getByRole('list', { name: 'On your Home' })).getAllByRole('button', { name: /Change it$/ }).map((b) => b.getAttribute('aria-label')!.replace('. Change it', ''));
+
+it('Edit Home: sizes, moving and taking off are saved at once, on the phone and with the account, and can be undone', async () => {
+  api.fetchSavedVenues.mockResolvedValue([venue]);
+  render(<HomeDashboard {...props()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
+  const original = ['Next plan, wide', 'Friends, wide', 'Places, tall', 'Quick Find, small', 'Albums, small', 'Plans, small', 'Visited, small'];
+  expect(onHome()).toEqual(original);
+  // Nothing to go back to yet, and Rankings isn't asked for before someone wants it.
+  expect(screen.queryByRole('button', { name: 'Original' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Take Friends off Home' }));
+  expect(onHome()).not.toContain('Friends, wide');
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(onHome()).toEqual(original);
+  await userEvent.click(screen.getByRole('button', { name: 'Places is tall. Make it wide' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Places, wide. Change it' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Move up' }));
+  expect(onHome().slice(0, 3)).toEqual(['Next plan, wide', 'Places, wide', 'Friends, wide']);
+  expect(JSON.parse(localStorage.getItem('home-layout:qa')!).tiles.slice(0, 3)).toEqual(['next:wide', 'places:wide', 'friends:wide']);
+  await waitFor(() => expect(api.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({ tiles: expect.arrayContaining(['places:wide']) })), { timeout: 2000 });
+  await userEvent.click(screen.getByRole('button', { name: 'Original' }));
+  expect(onHome()).toEqual(original);
+  await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.queryByRole('list', { name: 'On your Home' })).toBeNull();
+});
+
+it('adds Rankings in the size they choose, with the best three of the newest ranked album', async () => {
+  api.fetchSavedVenues.mockResolvedValue([venue]);
+  api.fetchMyMemories.mockResolvedValue([{ ...album, item_id: 'ranked', title: 'Best dinners' }]);
+  const spot = (name: string) => ({ name, tier: 'S', photo: null, photo_url: null });
+  api.fetchAlbumHighlights.mockResolvedValue([{ post_id: 'plain', tiers: true, best: null }, { post_id: 'ranked', tiers: false, best: [spot('Tenjo'), spot('Modu'), spot('Brekkie')] }]);
+  const actions = props();
+  render(<HomeDashboard {...actions} />);
+  await screen.findByRole('button', { name: 'Edit Home' });
+  expect(api.fetchAlbumHighlights).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Home' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add a widget' }));
+  await userEvent.click(screen.getByRole('button', { name: /^Rankings/ }));
+  await userEvent.click(screen.getByRole('radio', { name: 'Tall' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add to Home' }));
+  expect(onHome()).toContain('Rankings, tall');
+  await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Rankings. Open Best dinners: 1, Tenjo; 2, Modu; 3, Brekkie' }));
+  expect(actions.onAlbum).toHaveBeenCalledWith('ranked');
+});
+
+it('a bigger Quick Find skips and saves on Home, with Undo', async () => {
+  arranged('find:wide');
+  api.fetchSavedVenues.mockResolvedValue([{ ...venue, lat: -33.9, lon: 151 }]);
+  const shared = (id: string, name: string) => ({ ...venue, id, name, address: '5 Other St, Redfern NSW 2016', photo_url: 'https://example.com/p.jpg', visited: false });
+  api.fetchSuggestedVenues.mockResolvedValue([shared('s1', 'Tenjo'), shared('s2', 'Kobo')]);
+  render(<HomeDashboard {...props()} />);
+  const first = (await screen.findByRole('button', { name: /^Quick Find, somewhere new/ })).getAttribute('aria-label')!.split('Open ')[1], other = first === 'Tenjo' ? 'Kobo' : 'Tenjo';
+  await userEvent.click(screen.getByRole('button', { name: `Skip ${first}` }));
+  expect(screen.getByRole('button', { name: `Skip ${other}` })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  api.copyVenueToLibrary.mockResolvedValue({ venue: { ...shared('mine', first), user_id: 'qa' }, existed: false });
+  await userEvent.click(await screen.findByRole('button', { name: `Save ${first}` }));
+  expect(await screen.findByText(`Saved ${first}`)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: `Save ${other}` })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(api.deleteSavedVenue).toHaveBeenCalledWith('mine');
+});
+
+it('holding a tile opens Edit Home, like its own button', async () => {
+  api.fetchSavedVenues.mockResolvedValue([venue]);
+  render(<HomeDashboard {...props()} />);
+  const tile = await screen.findByRole('button', { name: /^Plans/ });
+  fireEvent.contextMenu(tile);
+  expect(await screen.findByRole('list', { name: 'On your Home' })).toBeInTheDocument();
+});
+
+it('an empty Home says so, and offers a widget', async () => {
+  arranged();
+  api.fetchSavedVenues.mockResolvedValue([venue]);
+  render(<HomeDashboard {...props()} />);
+  await screen.findByText('Your Home is empty');
+  await userEvent.click(screen.getByRole('button', { name: 'Add a widget' }));
+  expect(await screen.findByRole('dialog', { name: 'Add a widget' })).toBeInTheDocument();
+});
+
+it('in Edit Home a tile held still opens its options, and one that is dragged does not', async () => {
+  api.fetchSavedVenues.mockResolvedValue([venue]);
+  render(<HomeDashboard {...props()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
+  const tile = screen.getByRole('button', { name: 'Albums, small. Change it' });
+  fireEvent.pointerDown(tile, { button: 0, clientX: 5, clientY: 5 });
+  await waitFor(() => expect(document.querySelector('.home-ghost')).not.toBeNull());
+  fireEvent.pointerUp(window);
+  expect(document.querySelector('.home-ghost')).toBeNull();
+  expect(await screen.findByRole('dialog', { name: 'Albums' })).toBeInTheDocument();
 });

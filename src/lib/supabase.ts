@@ -2039,6 +2039,12 @@ export async function saveSeenTips(tips: string[]): Promise<void> {
   if (error) throw error;
 }
 
+/** How this person arranged Home (lib/homeLayout), kept with their sign-in like the tips. */
+export async function saveHomeLayout(layout: { at: number; tiles: string[] | null }): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ data: { home_layout: layout } });
+  if (error) throw error;
+}
+
 export async function checkUsernameAvailable(username: string): Promise<boolean> {
   const { data: { session } } = await supabase.auth.getSession();
   const taken = await searchUserByUsername(username);
