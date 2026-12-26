@@ -109,7 +109,7 @@ function PhotoPage({ title, list, none, mine, onAlbum, onUntag, onBack }: { titl
     bar={picked && <PhotoBar shots={chosen} onJob={(job) => jobs.start(job, chosen)} />}>
     {loading && !photos.length ? <FeedSkeleton /> : failed && !photos.length ? <LoadError className="mt-6" onRetry={list.retry} /> : <>
     {mine && <div role="group" aria-label="Which photos" className="mt-3 flex gap-2">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => { setShow(value); setDays(DAYS); setPicked((now) => now && []); }}
-      className={`min-h-11 rounded-full border px-5 text-small font-semibold ${show === value ? 'border-ai bg-ai-soft text-ai-soft-foreground' : 'border-border bg-card'}`}>{label}</button>)}</div>}
+      className={`min-h-11 rounded-full border px-5 text-small font-semibold ${show === value ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card'}`}>{label}</button>)}</div>}
     {linksFailed && <button type="button" className="btn-outline btn-sm mt-3 w-full" onClick={retry}>Photos didn't load. Try again</button>}
     {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
     {!shown.length && <p className="mt-8 text-center text-small text-muted-foreground">{none ?? SHOW.find((s) => s.value === show)!.none}</p>}

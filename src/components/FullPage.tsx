@@ -6,6 +6,7 @@ import { ignoreMenu } from '../lib/menuTouch';
 /**
  * A screen of its own over the page, with a Back arrow, for anything too big to open in place (founder, 17 Dec: not
  * so many pop-up windows). The phone's Back button closes it too. `cover` draws its own top, with `title` inside.
+ * The top stays while the page scrolls, so Back and Done are always there (founder, 26 Dec 2026).
  * `fit` draws all of it and fills the screen, so there is nothing to scroll (an album, founder, 26 Dec 2026).
  */
 export function FullPage({ title, onBack, cover, fit, action, mode, bar, note, footer, children }: {
@@ -44,7 +45,7 @@ export function FullPage({ title, onBack, cover, fit, action, mode, bar, note, f
               <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
               <button type="button" className="page-round" aria-label={mode.stop} onClick={onBack}><X size={20} aria-hidden /></button>
               <p className="min-w-0 flex-1 text-heading" aria-live="polite">{mode.words}</p>{mode.action}
-            </header> : <header className="flex min-h-16 items-center gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:px-6">
+            </header> : <header className="sticky top-0 z-20 flex min-h-16 items-center gap-3 bg-background px-4 pb-2 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:px-6">
               {back}<DialogPrimitive.Title className="page-title min-w-0 text-title"><span className="reference-stroke">{title}</span></DialogPrimitive.Title>
               {action && <div className="ml-auto shrink-0">{action}</div>}
             </header>}

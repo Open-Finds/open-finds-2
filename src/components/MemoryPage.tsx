@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ArrowLeftRight, CheckCircle2, Crown, ImagePlus, Loader2, MapPin, Plus, RotateCw, Share2, Tag, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, CheckCircle2, Crown, ImagePlus, Loader2, MapPin, Plus, RotateCw, Share2, Tag, UserPlus } from 'lucide-react';
 import {
   addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, removeMemoryItem, setAlbumOrder, setMemoryPeople,
-  type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
+  type AlbumFact, type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
 } from '../lib/supabase';
 import { memoryPlacePhoto, nameList } from '../lib/friendActivity';
 import { daySpan, facesOf, shotsOf, type Shot } from '../lib/albums';
@@ -10,6 +10,7 @@ import { useAlbumPeople, useLastWords } from '../lib/albumPeople';
 import { useAlbumRanks } from '../lib/albumRanks';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { readCached, writeCached } from '../lib/cache';
+import { navigate } from '../lib/router';
 import { useVideosAhead, useVideoStills } from '../lib/videoStill';
 import { useNameShops } from '../lib/nameShops';
 import type { Picked } from '../lib/pickedPhotos';
@@ -20,6 +21,7 @@ import { usePhotoActions } from '../lib/photoActions';
 import { isVideo, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { useUndoNote } from '../lib/undoNote';
+import { photosFor, photosTaken } from '../lib/waitingPhotos';
 import { AddPhotosPage } from './AddPhotosPage';
 import { AlbumComments } from './AlbumComments';
 import { AlbumHome } from './AlbumHome';
@@ -67,6 +69,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const { links, failed: linksFailed, retry } = usePostPhotos(photos);
   const cover = photos.length ? null : memoryPlacePhoto(item);
   const canAdd = item.is_own || !!item.is_member;
+  /** The plan it was made from: I was on it too. */
+  const planId = canAdd ? readCached<AlbumFact[]>('albums:facts')?.find((f) => f.post_id === item.item_id)?.plan_id : null;
   /** The window over the album. */
   const [open, setOpen] = useState<'options' | 'comments' | 'ranking' | 'places' | 'about' | 'who' | null>(null);
   /** All photos, a page of its own; and looking for a place to add, in the window with the places. */
@@ -77,7 +81,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const seenKey = `album-photos:${item.item_id}`;
   const [known, setKnown] = useState<AlbumPhoto[] | null>(() => readCached<AlbumPhoto[]>(seenKey) ?? null), [isRead, setIsRead] = useState(false);
   /** Chosen, being looked over before they go in. */
-  const [waiting, setWaiting] = useState<File[] | null>(null);
+  const [waiting, setWaiting] = useState<File[] | null>(() => photosFor(item.item_id));
+  useEffect(photosTaken, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -305,6 +310,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
     <Dialog open={open === 'about'} onOpenChange={(o) => { if (!o) show(null); }}><DialogContent className="max-w-sm">
       <DialogHeader><DialogTitle className="[overflow-wrap:anywhere]">{item.title}</DialogTitle><DialogDescription>{canAdd && `${item.shared ? 'Shared with friends' : 'Private'} · `}{dates}</DialogDescription></DialogHeader>
       <p>Made by <strong>{item.is_own ? 'you' : item.display_name}</strong>{withWhom && <> with {withWhom}</>}</p>
+      {planId && <button type="button" className="btn-ai-soft w-full" onClick={() => navigate(`/plan/${planId}`)}><CalendarDays size={18} aria-hidden />See the plan</button>}
       {item.body && <p className="max-h-[40dvh] overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{item.body}</p>}</DialogContent></Dialog>
 
     {allPhotos && <FullPage title="All photos" onBack={() => { if (picked || swapping) stopMode(); else setAllPhotos(false); }} note={!viewing && note.node}

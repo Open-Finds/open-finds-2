@@ -1493,6 +1493,12 @@ export async function fetchFriendEvent(itemId: string): Promise<FriendEvent | nu
   if (error) throw error;
   return data as FriendEvent | null;
 }
+/** A picture for each open event, by Discover entry. Friends get its first place's photo: the event's own address holds its id. */
+export async function fetchFriendEventPhotos(itemIds: string[]): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('friend_event_photos', { p_items: itemIds });
+  if (error) throw error;
+  return Object.fromEntries(((data ?? []) as { item_id: string; photo_url: string }[]).map((r) => [r.item_id, r.photo_url]));
+}
 export async function askToJoin(itemId: string): Promise<void> {
   const { error } = await supabase.rpc('ask_to_join', { p_item: itemId });
   if (error) throw error;
@@ -2036,6 +2042,12 @@ export async function upsertProfile(displayName: string, username?: string): Pro
 /** The quokka tips this person has seen, kept with their sign-in (like the profile photo) so another phone knows too. */
 export async function saveSeenTips(tips: string[]): Promise<void> {
   const { error } = await supabase.auth.updateUser({ data: { tips_seen: tips } });
+  if (error) throw error;
+}
+
+/** How this person arranged Home (lib/homeLayout), kept with their sign-in like the tips. */
+export async function saveHomeLayout(layout: { at: number; tiles: string[] | null }): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ data: { home_layout: layout } });
   if (error) throw error;
 }
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
-import { PageTitle } from '../components/PageTitle';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
+import { PageHead } from '../components/PageHead';
+import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
 import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { plannerReducer, savedCandidate, venueKey,
@@ -376,10 +376,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   </PlanPage>;
 
   return <main className="ux-page planner-page" data-bar={!!editPlanId}>
-    <header className="mb-3 flex items-center gap-3">
-      <button type="button" className="page-round" onClick={() => hasEarlier ? askSpan() : dirty ? setLeaving(true) : onCancel()} aria-label="Back"><ChevronLeft size={24} aria-hidden /></button>
-      <PageTitle>{editPlanId ? 'Edit stops' : 'Create plan'}</PageTitle>
-    </header>
+    <PageHead title={editPlanId ? 'Edit stops' : 'Create plan'} onBack={() => hasEarlier ? askSpan() : dirty ? setLeaving(true) : onCancel()} bell={!editPlanId} />
 
     {hasEarlier && <AnswerLine label="How long" answer={multi ? `${days.length} days` : 'Just one day'} icon={multi ? Plane : Sun} onChange={askSpan} />}
     {!ready && <div className="mb-3 flex items-end gap-2">

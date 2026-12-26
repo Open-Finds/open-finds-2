@@ -120,6 +120,13 @@ html.android-share-window body {
 .ux-calendar .calendar-day { display:grid; place-items:center; width:32px; height:30px; margin-bottom:1px; border:2px solid transparent; border-radius:10px; }
 .ux-calendar button[data-today] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-weight:700; }
 .ux-calendar button[aria-pressed=true] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-weight:700; }
+/* A day out's photo fills its square, with the number on it. */
+.ux-calendar button[data-photo] { position:relative; isolation:isolate; }
+.ux-calendar button[data-photo]::after { content:''; position:absolute; z-index:-1; inset:1px 2px; border-radius:10px; background:linear-gradient(hsl(20 30% 6% / .55), hsl(20 30% 6% / .1) 60%, hsl(20 30% 6% / .45)); }
+.ux-calendar .calendar-photo { position:absolute; z-index:-2; inset:1px 2px; width:calc(100% - 4px); height:calc(100% - 2px); border-radius:10px; object-fit:cover; }
+.ux-calendar button[data-photo] .calendar-day { border-color:transparent; background:none; color:hsl(38 54% 96%); font-weight:700; }
+.ux-calendar button[data-photo][aria-pressed=true]::after, .ux-calendar button[data-photo][data-today]::after { box-shadow:inset 0 0 0 3px hsl(var(--primary)); }
+.ux-calendar button[data-photo] .calendar-more { color:hsl(38 54% 96%); }
 .ux-calendar .calendar-dots { display:flex; align-items:center; justify-content:center; gap:3px; height:10px; }
 .ux-calendar .event-dot { width:7px; height:7px; border-radius:50%; }
 .ux-calendar .calendar-more { font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
@@ -251,15 +258,16 @@ button.adventure-card:active { transform:scale(.99); }
 .photo-card-thumb:has(img)::after { content:''; position:absolute; inset:30% 0 0; background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .92) 78%); }
 .photo-card:not(:has(.photo-card-thumb img)) { color:hsl(var(--ai-soft-foreground)); }
 .photo-chip { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
-.venue-label { display:block; width:fit-content; max-width:100%; padding:2px 8px 3px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:13px; line-height:19px; transform:rotate(-2deg); transform-origin:left center; overflow-wrap:anywhere; }
+.venue-label { display:block; width:fit-content; max-width:100%; padding:2px 8px 3px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:13px; line-height:19px; overflow-wrap:anywhere; }
 .venue-label-small { padding:2px 7px 3px; font-size:12.5px; line-height:16px; }
 .venue-label-large { padding:3px 10px 4px; border-radius:5px 9px 5px 8px; font-size:17px; line-height:22px; }
 .photo-card-choice { border-radius:var(--look-radius,18px); }
 /* An album fits one screen: its name top right on the purple label, over a photo (founder, 26 Dec 2026). */
+/* Only an album's own name leans; every other label is straight (founder, 26 Dec 2026). */
 .album-name { position:absolute; right:16px; top:calc(env(safe-area-inset-top,0px) + 16px); max-width:60%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
 /* The same on the cards of the Albums page, where every card is the same size. */
 .album-tag { position:absolute; right:12px; top:14px; max-width:72%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
-.album-tag-small { right:8px; top:10px; max-width:90%; padding:3px 9px 4px; font-size:17px; line-height:21px; }
+.album-tag-small { right:8px; top:10px; max-width:90%; padding:3px 9px 4px; font-size:17px; line-height:21px; transform:none; }
 .album-line, .photo-info { color:hsl(38 54% 96%); }
 .album-room { padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)); }
 /* Dark at the top and bottom, so words can sit on any photo. */
@@ -287,3 +295,10 @@ button.adventure-card:active { transform:scale(.99); }
 .photo-lifted-card { animation:photo-sway-card .4s ease-in-out infinite alternate; }
 @keyframes photo-sway-card { from { transform:rotate(-1.1deg) scale(1.02); } to { transform:rotate(1.1deg) scale(1.02); } }
 @media(prefers-reduced-motion:reduce) { .photo-press:active { transform:none; } .photo-wiggle,.photo-lifted,.photo-lifted-card { animation:none; } .photo-shape,.photo-lifted { transition:none; } }
+/* Back, the title and Done stay at the top while a page scrolls (PageHead; founder, 26 Dec 2026). */
+.page-head { --edge:18px; position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:12px; min-height:64px; margin:0 calc(-1 * var(--edge)) 8px; padding:calc(env(safe-area-inset-top,0px) + 1rem) var(--edge) 8px; background:hsl(var(--background)); }
+.page-head-bell { padding-right:72px; }
+@media(max-width:360px) { .page-head { --edge:12px; } }
+.ux-page:has(> .page-head), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head) { padding-top:0; }
+/* A clipped frame would be what they stick to, and it never scrolls. */
+.app-shell:has(.page-head) { overflow-x:clip; overflow-y:visible; }

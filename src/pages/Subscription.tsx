@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { PageTitle } from '../components/PageTitle';
-import { ChevronLeft, Check, Crown, Zap, Infinity as InfinityIcon, Sparkles, Loader2 } from 'lucide-react';
+import { PageHead } from '../components/PageHead';
+import { Check, Crown, Zap, Infinity as InfinityIcon, Sparkles, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   SUBSCRIPTION_PLANS,
@@ -202,19 +202,12 @@ export function SubscriptionPage({ onBack }: { onBack: () => void }) {
     : null;
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-background px-6 pt-20 pb-24">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="page-round absolute left-4 top-3"
-      >
-        <ChevronLeft size={24} aria-hidden />
-      </button>
+    <div className="ux-page">
+      <PageHead title="Choose your plan" onBack={onBack} bell={false} />
 
       <div className="mx-auto w-full max-w-6xl">
         <div className="mb-2 flex items-center gap-3">
           <Sparkles size={28} className="text-muted-foreground" />
-          <PageTitle>Choose Your Plan</PageTitle>
         </div>
         <p className="mb-8 text-sm text-muted-foreground">
           You're currently on <span className="font-semibold text-foreground">{SUBSCRIPTION_PLANS[subscriptionTier].label}</span>.

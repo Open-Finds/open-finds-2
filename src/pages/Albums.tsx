@@ -24,11 +24,15 @@ const withMates = (item: FriendActivity) => !item.is_own || (item.people?.length
  * Albums (founder, 25 and 26 Dec 2026), in place of the Discover feed. Shared memories: albums with mates in them, and the month
  * in one picture. My albums: the ones only I am in, and all my own photos. Its address is still /friends. The feed itself is pages/Friends.tsx, behind FRIENDS_FEED.
  */
-export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unreadCount, onNotifications }: {
+export function AlbumsPage({ memory = null, friendsFirst = false, startNew = false, onLeft, onPlan, unreadCount, onNotifications }: {
   /** Opened from a notification: the album it is about. */
   memory?: string | null;
   /** Opened from a friend request: the list of friends comes first. */
   friendsFirst?: boolean;
+  /** Opened from the menu's plus, to start an album. */
+  startNew?: boolean;
+  /** Back from the album it opened on: to the page that opened it, not the list. */
+  onLeft?: () => void;
   onPlan: PlanVenues; unreadCount?: number; onNotifications?: () => void;
 }) {
   const { session } = useAuth();
@@ -38,7 +42,7 @@ export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unread
   const [tab, setTab] = useState<'mates' | 'mine'>('mates');
   const [openId, setOpenId] = useState(memory);
   const [friendAlbum, setFriendAlbum] = useState<string | null>(null);
-  const [making, setMaking] = useState<ReadyPlan | 'new' | null>(null);
+  const [making, setMaking] = useState<ReadyPlan | 'new' | null>(startNew ? 'new' : null);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [made, setMade] = useState(0);
   const [status, setStatus] = useState('');
@@ -92,7 +96,7 @@ export function AlbumsPage({ memory = null, friendsFirst = false, onPlan, unread
     {status && <p role="status" className="mt-3 text-small text-primary-text">{status}</p>}
     {userId && <>
       <DiscoverFeed mine layout={layout} userId={userId} friends={accepted} friendIds={friendIds} hasFriends={accepted.length > 0} refresh={made}
-        openId={openId} onOpen={setOpenId} onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />
+        openId={openId} onOpen={(id) => { if (!id && onLeft && openId === memory) onLeft(); else setOpenId(id); }} onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />
       {tab === 'mates' && <DiscoverFeed mine={false} albumsOnly userId={userId} friends={accepted} friendIds={friendIds} hasFriends={accepted.length > 0} refresh={made}
         openId={friendAlbum} onOpen={setFriendAlbum} onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />}
     </>}

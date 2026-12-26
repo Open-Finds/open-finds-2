@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { FRIENDS_FEED } from '../lib/features';
 import { parseLocalDate } from '../lib/time';
 import {
   fetchPlan,
@@ -22,7 +21,11 @@ import {
 import { mapsDirectionsUrl, mapsPlace } from '../lib/maps';
 import { dayHeading, planDays } from '../lib/planDays';
 import { useCountdown } from '../lib/countdown';
-import { CalendarDays, ChevronLeft, Clock, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
+import { localDate } from '../lib/planner';
+import { PlanAlbum } from '../components/PlanAlbum';
+import { Face } from '../components/Face';
+import type { PlanVenues } from '../components/PlanVenuesDialog';
+import { CalendarDays, ChevronLeft, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { DayPager } from '../components/TripDays';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
@@ -64,8 +67,12 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan,
+  onBack, onEditPlan, onAlbum, onAgain,
 }: {
+  /** Opens this plan's album. */
+  onAlbum?: (id: string) => void;
+  /** A new plan with the same places. */
+  onAgain?: PlanVenues;
   id: string;
   onBack?: () => void;
   onEditPlan?: (planId: string) => void;
@@ -91,6 +98,8 @@ export function DashboardPage({
   const [editingDetails, setEditingDetails] = useState(false);
   const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
   const [askPassword, setAskPassword] = useState(false);
+  /** Decided once, so the page doesn't jump when they answer. */
+  const answersFirst = useRef<boolean | null>(null);
   const linkShare = useTwoStepShare({ together: true });
 
 
@@ -103,10 +112,10 @@ export function DashboardPage({
   const sponsoredFor = (stop: Stop) =>
     sponsored.find((v) => v.id === stop.venue_partner_id)
     ?? (stop.venue_partner_id ? undefined : sponsored.find((v) => v.business_name.trim().toLowerCase() === stop.name.trim().toLowerCase()));
-  const reviewable = isOver ? stops.map(sponsoredFor).filter((v): v is SponsoredVenue => !!v && v.can_review) : [];
 
   useEffect(() => {
     let active = true;
+    answersFirst.current = null;
     (async () => {
       setPrivateEvent(null);
       try {
@@ -226,6 +235,14 @@ export function DashboardPage({
   const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
   const undecided = isUndecided(plan);
+  const mine = rsvps.find((r) => !!session && r.auth_uid === session.user.id), cameAlong = mine?.status === 'in';
+  const after = isOver && !undecided && !plan.canceled;
+  answersFirst.current ??= !canEdit && !plan.canceled && (!mine || mine.status === 'pending' || !!mine.confirm_needed);
+  // How long to go, in the days people count: tomorrow is tomorrow, not "in 1 day".
+  const daysToGo = Math.round((parseLocalDate(plan.date).getTime() - parseLocalDate(localDate()).getTime()) / 86_400_000);
+  const toGo = undecided || plan.canceled || isOver ? null : countdown.isPast ? "It's on now!" : daysToGo > 1 ? `In ${plural(daysToGo, 'day')}` : daysToGo === 1 ? 'Tomorrow'
+    : countdown.hours ? `Today, in ${plural(countdown.hours, 'hour')}` : `Today, in ${plural(countdown.minutes, 'minute')}`;
+  const goAgain = () => { const [one, ...others] = stops.map((s) => ({ name: s.name, address: s.address, type: 'activity' as const, link: s.vibe_link })); onAgain?.(one, others); };
   const dayStops = new Map<number, Stop[]>();
   for (const s of stops) dayStops.set(s.day ?? 1, [...(dayStops.get(s.day ?? 1) ?? []), s]);
   const trip = planDays(plan, stops) > 1 && stops.some((s) => (s.day ?? 1) > 1);
@@ -261,74 +278,19 @@ export function DashboardPage({
     );
   };
 
-  return (
-    <div className="ux-page event-summary-page relative">
-      {onBack && <button
-        onClick={onBack}
-        aria-label="Back"
-        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 page-round shadow-1 lg:left-[calc(16rem+1rem)]"
-      >
-        <ChevronLeft size={24} aria-hidden />
-      </button>}
-
-      <div className="mx-auto w-full">
-        {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
-        <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
-        {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
-        {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
-          onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
-        <div className="relative rounded-lg border border-border bg-card p-5">
-          {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
-          {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
-          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
-          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
-          {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
-          {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
-        </div>}
-
-        {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
-        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
-          trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
-        {FRIENDS_FEED && isHost && isPublic && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
-        {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
-
-        {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
-          <h2 className="text-subheading text-foreground">Event info</h2>
-          <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
-        </section>}
-
-        {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
-        {!editsChecklist && sharedChecklist && <SharedChecklist items={sharedChecklist} />}
-        {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
-
-        {/* Countdown: the date and time are already on the card above. */}
-        {!undecided && <div className="mt-4 rounded-lg border border-border bg-card p-4 text-center">
-          <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-            <Clock size={14} /> Countdown
-          </p>
-          <p className="mt-2 text-heading text-foreground">
-            {!countdown.isPast
-              ? `${plural(countdown.days, 'day')}, ${plural(countdown.hours, 'hour')}, ${plural(countdown.minutes, 'minute')}`
-              : event && Date.now() < event.end.getTime()
-                ? "It's on now!"
-                : 'This event has passed'}
-          </p>
-          {isOver && reviewable.length > 0 && (
-            <p className="mt-1 text-sm text-muted-foreground">Give a review and gain some credits</p>
-          )}
-        </div>}
-
-        {/* RSVP list */}
+  const rsvpList = (
         <div className="mt-6">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-heading text-foreground">RSVP</h2>
-            <div className="flex shrink-0 items-center gap-1">
+            <h2 className="text-heading text-foreground">{after ? 'Who went' : 'RSVP'}</h2>
+            {!after && <div className="flex shrink-0 items-center gap-1">
               <span className="text-label text-foreground tabular-nums">{confirmedCount}/{rsvps.length} confirmed</span>
               {canInviteInApp && <button className="btn-ghost size-11 p-0 text-info" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><MailPlus size={22} /></button>}
-            </div>
+            </div>}
           </div>
-          {rsvps.length === 0 ? (
+          {after && !canRemoveGuests ? confirmedCount === 0 ? <p className="text-small text-muted-foreground">Nobody said yes in the app.</p>
+            : <ul className="flex flex-wrap gap-2">{rsvps.filter((r) => r.status === 'in').map((r) => <li key={r.id} className="flex min-h-11 max-w-full items-center gap-2 rounded-full border border-border bg-card py-1 pl-1.5 pr-4 text-small font-semibold">
+              <Face name={r.name} className="size-8 shrink-0 text-small" /><span className="min-w-0 truncate">{r.name}</span></li>)}</ul>
+          : rsvps.length === 0 ? (
             <p className="text-sm text-muted-foreground">No RSVPs yet.</p>
           ) : (
             <ul className="space-y-2">
@@ -369,18 +331,18 @@ export function DashboardPage({
               ))}
             </ul>
           )}
-          {canEdit && <JoinRequests planId={plan.id} />}
+          {canEdit && !after && <JoinRequests planId={plan.id} />}
           {canRemoveGuests && <RemovedGuests planId={plan.id} refreshKey={removedCount} />}
           <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
-          {!isHost && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
-          {!canEdit && !plan.canceled && <SavePlanButton planId={plan.id} signedIn={!!session} />}
+          {!isHost && !after && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
+          {!canEdit && !plan.canceled && !after && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
-
-        {/* Itinerary */}
+  );
+  const itinerary = (
         <div className="mt-6">
-          <h2 className="mb-3 text-heading text-foreground">Itinerary</h2>
+          <h2 className="mb-3 text-heading text-foreground">{after ? 'Where you went' : 'The plan'}</h2>
           {/* Several days sit side by side, each with its own numbers and directions. */}
           {trip ? <DayPager days={Array.from({ length: planDays(plan, stops) }, (_, i) => ({ stops: dayStops.get(i + 1) ?? [] }))} date={undecided ? null : plan.date} render={(day) => {
             const own = dayStops.get(day) ?? [];
@@ -394,8 +356,58 @@ export function DashboardPage({
                 : <p className="rounded-lg border border-dashed border-border p-4 text-small text-muted-foreground">A free day to explore.</p>}
             </>;
           }} /> : <div className="space-y-3">{stops.map(stopRow)}</div>}
-          {canEdit && onEditPlan && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
+          {canEdit && !after && onEditPlan && <button className="btn-outline mt-3 w-full" onClick={() => onEditPlan(plan.id)}><Plus size={18} /> Add or change stops</button>}
         </div>
+  );
+
+  return (
+    <div className="ux-page event-summary-page relative">
+      {onBack && <button
+        onClick={onBack}
+        aria-label="Back"
+        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 page-round shadow-1 lg:left-[calc(16rem+1rem)]"
+      >
+        <ChevronLeft size={24} aria-hidden />
+      </button>}
+
+      <div className="mx-auto w-full">
+        {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
+        <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
+        {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
+        {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
+          onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
+        <div className="relative rounded-lg border border-border bg-card p-5">
+          {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
+          {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
+          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
+          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
+          {toGo && <p className="mt-1 text-label">{toGo}</p>}
+          {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
+          {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
+        </div>}
+
+        {/* Before the day: what is happening, then who is coming. Someone who still has to answer does that first. Afterwards the
+            album leads, then who went (founder, 26 Dec 2026). */}
+        {after && session && (canEdit || cameAlong) && onAlbum && <PlanAlbum key={plan.id} plan={plan} stops={stops} rsvps={rsvps} userId={session.user.id} onAlbum={onAlbum} onAgain={onAgain && stops.length > 0 ? goAgain : undefined} />}
+        {(after || answersFirst.current) && rsvpList}
+        {itinerary}
+        {!after && !answersFirst.current && rsvpList}
+
+        {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
+        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
+          trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
+        {isHost && isPublic && !after && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
+        {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
+
+        {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
+          <h2 className="text-subheading text-foreground">Event info</h2>
+          <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
+        </section>}
+
+        {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
+        {!editsChecklist && sharedChecklist && <SharedChecklist items={sharedChecklist} />}
+        {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
         {reviewing && (
           <Suspense fallback={null}>
@@ -418,7 +430,7 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          {!undecided && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
+          {!undecided && !after && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"

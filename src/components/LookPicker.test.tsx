@@ -10,12 +10,12 @@ beforeEach(() => localStorage.clear());
 const picker = () => render(<ThemeProvider><LookPicker /><ThemeSwitch /><QuokkaLoading /></ThemeProvider>);
 const option = (name: string) => screen.getByRole('radio', { name: new RegExp(name) });
 
-it('offers the seven themes, starting on Graffiti with its light and dark switch', () => {
+it('offers every theme, starting on Simple with its light and dark switch', () => {
   picker();
   for (const look of LOOKS) expect(option(look.name)).toBeEnabled();
-  expect(LOOKS).toHaveLength(7);
-  expect(option('Graffiti')).toBeChecked();
-  expect(document.documentElement.dataset.look).toBe('graffiti');
+  expect(LOOKS).toHaveLength(8);
+  expect(option('Simple')).toBeChecked();
+  expect(document.documentElement.dataset.look).toBe('simple');
   expect(screen.getByRole('radiogroup', { name: 'Light or dark' })).toBeInTheDocument();
 });
 
@@ -35,10 +35,10 @@ it('changes the whole app at once, remembers it, and brings its own quokka and i
   expect(container.querySelector('.quokka-search')).toHaveAttribute('src', '/brand/quokka/search.webp');
 });
 
-it('falls back to Graffiti for an unknown theme, and only Graffiti has light and dark', () => {
-  expect(lookFor('nonsense').id).toBe('graffiti');
-  expect(lookFor(null).id).toBe('graffiti');
-  expect(LOOKS.filter(l => !fixedMode(l)).map(l => l.id)).toEqual(['graffiti']);
+it('falls back to Simple for an unknown theme, and only Simple and Graffiti have light and dark', () => {
+  expect(lookFor('nonsense').id).toBe('simple');
+  expect(lookFor(null).id).toBe('simple');
+  expect(LOOKS.filter(l => !fixedMode(l)).map(l => l.id)).toEqual(['simple', 'graffiti']);
 });
 
 it('Settings keeps the themes folded away until the card is tapped, and says which one is on', () => {

@@ -9,7 +9,7 @@ export function BackButton({ to }: { to: string }) {
     <button
       onClick={() => navigate(to)}
       aria-label="Back"
-      className="page-round mb-6"
+      className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
     >
       <ChevronLeft size={24} aria-hidden />
     </button>

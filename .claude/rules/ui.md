@@ -41,9 +41,10 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 
 | Job | Use |
 | --- | --- |
-| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, soft purple for the second, soft blue for small ones, soft red for taking away. No hand-styled action buttons. |
-| Page heading | `PageTitle` |
+| Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, the quiet soft one for the second and for small ones, soft red for taking away. No hand-styled action buttons. |
+| Page heading | `PageTitle`, or `DiscoverHead` on all three sides of Discover |
 | A screen over a page, with Back | `FullPage` |
+| The top of a page in the app's own frame, with Back | `PageHead` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
 | More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
 | A choice between two or more big answers | `ChoiceTile` and `AnswerLine` (`src/components/PlanFlow.tsx`): one question at a time |
@@ -51,8 +52,9 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with Undo | `useUndoNote` |
 | Confirm something permanent | `ConfirmDialog` |
+| A few cards to swipe in one tile | `SwipeTile`: five at most, with orange dots that move with the finger and no arrow, never moving by itself |
 | Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
-| Name on a photo | `VenueLabel` / `.venue-label` |
+| Name on a photo | `VenueLabel` / `.venue-label`: straight, two lines before it is cut. A label says something worth knowing ("2 friends saved this", "Next up"), never decoration. Only an album's own name leans |
 | Loading | `PageSkeleton`, or the searching quokka |
 | Failed to load | `LoadError`, with a way to try again |
 
@@ -71,10 +73,12 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.
 
 ## Colour, themes and type
-- Colour has meaning, not decoration. Orange: the main action. Purple: second actions, AI and name labels. Blue: small actions and links. Red: destructive. These are defaults: propose a better use if there is a reason, and apply it everywhere.
+- Colour has meaning, not decoration. Orange is the main action, and the frame round what is chosen. Purple is the second colour: second buttons, tiles without a photo, when the next plan is, and Visited (founder, 26 Dec 2026). Everything else is a plain background, black (or white) words and photos. Red: destructive. Blue only inside an album, for a ranking's letters, for people's initials and for calendar dots (founder, 26 Dec 2026). These are defaults: propose a better use if there is a reason, and apply it everywhere.
 - Never rely on colour alone. Add a word or an icon.
 - Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
-- Seven themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
+- Eight themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- The brush font is never on anything people use or scan: no buttons, menu words, dates or details.
 - Body text is Bricolage Grotesque. Keep the existing logo artwork.
 
 ## Bringing it to life
@@ -87,15 +91,20 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - If a lively idea makes a task slower or less clear, the task wins.
 
 ## Fixed places
-- The bell is top right on every main page. The profile picture is on Home only, left of the bell.
-- Back is top left. The phone's Back button does the same thing.
+- The menu never moves: Home, Discover, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Discover has three sides: For you (friends' places, open events, pop-ups, our picks, somewhere new), Quick Find and Saved.
+- Venues that pay always say "Sponsored" and are never mixed with places people chose for free. Made-up ones are for staging only and always say "Sample" (`src/lib/samples.ts`).
+- A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
+- The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
+- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
+- That is our own Home. Everyone can change theirs in Edit Home (in Settings, or hold a tile; no button on Home): which widgets, their order, and Small, Tall or Wide. Every Small is the same size, half across; no tile has a width of its own. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
+- Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right in the Android app (`src/lib/swipeBack.ts`), from anywhere that does not move sideways itself, which presses the arrow on screen. A short message with Undo can be swiped away (`SwipeAway`).
 - The keyboard opens only when someone taps a field.
 
 ## Before you say it is done
 Open the screen and look at it. Take screenshots. Do not report from code alone.
 1. **Phone sizes:** 360 and 412 wide, then a computer width. Nothing cut off, overlapping or scrolling sideways.
 2. **Real content:** empty, one item, many items, a very long name, no photo, slow or failed loading.
-3. **Themes:** Graffiti light and dark. All seven for a new page or a shared component.
+3. **Themes:** Simple light and dark. All eight for a new page or a shared component.
 4. **Beside its neighbours:** compare with the album page and the page before it in the journey. Same buttons, corners, gaps, back arrow, wording?
 5. **By someone new:** is the main action obvious in a few seconds? Can every mistake be undone?
 6. **Access:** labels on icon buttons, visible keyboard focus, larger phone text still works.

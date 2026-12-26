@@ -30,7 +30,11 @@ import { navigate } from '../lib/router';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
-import { EventCalendar } from '../components/EventCalendar';
+import { EventCalendar, type DayPicture } from '../components/EventCalendar';
+import { Cover, PhotoTile } from '../components/HomeTiles';
+import { Media } from '../components/Media';
+import { useAlbumRecord, type Outing } from '../lib/albumRecord';
+import { usePostPhotos } from '../lib/usePostPhotos';
 import { EventCard, eventDay } from '../components/EventCard';
 import { EventMenu } from '../components/EventMenu';
 import { CalendarExportDialog } from '../components/AddToCalendar';
@@ -41,7 +45,7 @@ import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
 import { addDays, coversDay, datesOf, isUpcoming, lastDay } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
-import { CalendarPlus, ChevronDown, MoreHorizontal, Plus, X } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Plus, X } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -62,11 +66,22 @@ type TripWithMeta = Trip & {
 const tripEnd = (t: Trip) => addDays(t.start_date, t.num_days - 1);
 const TRIP = codeFor('trip');
 
+/** Outings on show before Show all. */
+const FEW_DONE = 4;
+
+/** An album's first photo, or the picture a plan was given. */
+function OutingPicture({ photo, url }: { photo?: string; url?: string | null }) {
+  const { links } = usePostPhotos(photo ? [photo] : []);
+  return photo ? links?.[0] ? <Media name={photo} url={links[0]} className="absolute inset-0 size-full object-cover" /> : null : <Cover url={url} />;
+}
+
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function EventsPage({
-  onOpenPlan, onPlan,
+  onOpenPlan, onPlan, onAlbum,
 }: {
+  /** Opens an album that wasn't made from a plan. */
+  onAlbum?: (id: string) => void;
   onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
   onPlan?: (date?: string) => void;
 }) {
@@ -86,7 +101,8 @@ export function EventsPage({
   const [exporting, setExporting] = useState<'loading' | CalendarEvent[] | null>(null);
   const [exportError, setExportError] = useState('');
   const [failed, setFailed] = useState(false);
-  const [pastOpen, setPastOpen] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false), [allDone, setAllDone] = useState(false);
+  const { outings } = useAlbumRecord(signedIn);
   const listRef = useRef<HTMLDivElement>(null);
   const rememberPlaces = useGlide(listRef);
   // A colour picked while the list loads must not be undone by the older answer.
@@ -251,15 +267,20 @@ export function EventsPage({
   const matches = (p: PlanWithMeta) => !active || codeOf(p).key === active;
   const shownTrips = !active || active === TRIP.key ? trips : [];
   const shownUpcoming = upcoming.filter(matches);
-  const shownPast = past.filter(matches);
+  const shownPast = past.filter((p) => !p.canceled && matches(p)), shownCanceled = past.filter((p) => p.canceled && matches(p));
+  // Been and done: plans that are over, each with its album's photo, and albums that never had a plan (founder, 26 Dec 2026).
+  const albumOf = new Map(outings.flatMap((o) => o.planId ? [[o.planId, o] as const] : []));
+  const planIds = new Set(everyPlan.map((p) => p.id));
+  const loose = active ? [] : outings.filter((o) => !(o.planId && planIds.has(o.planId)));
 
   // The chosen day's events move to the top, on bigger cards, and push the rest down (founder, 20 and 23 Dec).
-  // Canceled ones stay under Past & canceled.
+  // Canceled ones stay under Canceled.
   const onDay = (p: PlanWithMeta, day: string) => !p.canceled && !isUndecided(p) && coversDay(p, day);
   const tripOnDay = (t: TripWithMeta, day: string) => t.start_date <= day && day <= tripEnd(t);
   const chosen = selectedDate ? [...shownUpcoming, ...shownPast].filter((p) => onDay(p, selectedDate)) : [];
   const chosenTrips = selectedDate ? shownTrips.filter((t) => tripOnDay(t, selectedDate)) : [];
-  const chosenIds = new Set([...chosen, ...chosenTrips].map((p) => p.id));
+  const chosenAlbums = selectedDate ? loose.filter((o) => o.day === selectedDate) : [];
+  const chosenIds = new Set([...chosen, ...chosenTrips, ...chosenAlbums].map((p) => p.id));
   const notChosen = (p: { id: string }) => !chosenIds.has(p.id);
 
   // Nothing on that day: offer to start one, above what's still to come that month (founder, 23 Dec).
@@ -273,8 +294,17 @@ export function EventsPage({
 
   const marks = [
     ...[...shownUpcoming, ...shownPast].filter((p) => !isUndecided(p) && !p.canceled).map((p) => ({ id: p.id, dates: datesOf(p), token: codeOf(p).token })),
+    ...loose.filter((o) => o.day <= localDate()).map((o) => ({ id: o.id, dates: [o.day], token: '--ai' })),
     ...shownTrips.map((t) => ({ id: t.id, dates: Array.from({ length: t.num_days }, (_, i) => addDays(t.start_date, i)), token: TRIP.token })),
   ].sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+
+  // A day that has been shows a photo. Over several days, each shows another one of the album's.
+  const pictures = new Map<string, DayPicture>(), done = localDate();
+  for (const o of loose) if (o.day <= done && !pictures.has(o.day) && (o.photos[0] || o.placePhoto)) pictures.set(o.day, { photo: o.photos[0], url: o.placePhoto });
+  for (const p of [...shownPast, ...shownUpcoming]) if (!isUndecided(p)) datesOf(p).forEach((day, i) => {
+    const album = albumOf.get(p.id), photo = album?.photos[i], url = i ? null : album?.placePhoto ?? p.cover_url;
+    if (day <= done && (photo || (url && day < done))) pictures.set(day, { photo, url });
+  });
 
   const changeColor = async (id: string, color: EventColor | null) => {
     const before = colors[id];
@@ -353,6 +383,26 @@ export function EventsPage({
     </div>
   );
 
+  const open = (p: PlanWithMeta) => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id));
+  const more = (p: PlanWithMeta) => <button type="button" aria-label={`Options for ${p.title}`} onClick={() => setMenuId(p.id)} className="photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']"><MoreHorizontal size={20} aria-hidden /></button>;
+  /** What is next, on its photo. */
+  const renderNext = (p: PlanWithMeta) => {
+    const when = p.date <= today ? 'Next up · Today' : `Next up · ${eventDay(p.date)}`, isPublic = p.guests_can_invite !== false, Privacy = isPublic ? Globe : Lock;
+    const time = p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), going = p.going?.length ? `${p.going.length} going` : '';
+    return <div key={p.id} data-glide={p.id} data-date={p.date}><PhotoTile big plain={!p.cover_url} className="h-48" tag={when} name={p.title} label={[p.title, when, time, p.location, going].filter(Boolean).join(', ')}
+      lines={[[time, p.location].filter(Boolean).join(' · ') || 'Meet-up details inside', [p.isGuest ? 'Guest' : p.isCohost ? 'Co-host' : '', going].filter(Boolean).join(' · ')]}
+      icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => open(p)}
+      action={<span className="absolute left-2.5 top-2.5 flex gap-2">{more(p)}<span className="photo-round photo-chip"><Privacy size={18} role="img" aria-label={isPublic ? 'Public event' : 'Private event'} /></span></span>}><Cover url={p.cover_url} /></PhotoTile></div>;
+  };
+  /** Something that has been: a plan, or an album without one. */
+  type Done = { day: string; plan?: PlanWithMeta; album?: Outing };
+  const renderDone = ({ day, plan: p, album }: Done) => {
+    const name = p?.title ?? album!.title, photo = album?.photos[0], url = album?.placePhoto ?? p?.cover_url, n = album?.item.album?.length ?? 0;
+    const about = n ? `${n} ${n === 1 ? 'photo' : 'photos'}` : p?.going?.length ? `${p.going.length} went` : p?.location ?? '';
+    return <div key={p?.id ?? album!.id} data-glide={p?.id ?? album!.id}><PhotoTile className="h-44" plain={!photo && !url} title={eventDay(day)} name={name} label={[`Open ${name}`, eventDay(day), about].filter(Boolean).join(', ')} lines={[about]}
+      icon={<CalendarDays size={40} strokeWidth={1.5} />} onClick={() => (p ? open(p) : onAlbum?.(album!.id))} action={p && <span className="absolute right-1.5 top-1.5">{more(p)}</span>}><OutingPicture photo={photo} url={url} /></PhotoTile></div>;
+  };
+
   const tripDates = (t: TripWithMeta) => (t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(tripEnd(t))}` : eventDay(t.start_date));
 
   const renderTripCard = (t: TripWithMeta) => (
@@ -367,19 +417,24 @@ export function EventsPage({
     /></div>
   );
   const heading = 'text-sm font-semibold uppercase tracking-wide text-muted-foreground';
+  const doneList: Done[] = [...shownPast.filter(notChosen).map((p) => ({ day: p.date, plan: p, album: albumOf.get(p.id) })), ...loose.filter((o) => o.day <= today && notChosen(o)).map((o) => ({ day: o.day, album: o }))]
+    .sort((a, b) => b.day.localeCompare(a.day));
+  const next = shownUpcoming.find((p) => p.id === nextId && notChosen(p));
+  const chosenNow = chosen.filter((p) => isUpcoming(p, today)), chosenDone: Done[] = [...chosen.filter((p) => !isUpcoming(p, today)).map((p) => ({ day: selectedDate!, plan: p, album: albumOf.get(p.id) })), ...chosenAlbums.map((o) => ({ day: o.day, album: o }))];
   const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
   const dayName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
-        <EventCalendar marks={marks} selected={selectedDate} onSelect={chooseDay} />
+        {/* Level with the bell, which is fixed in the top right corner. */}
+        <div className="-mt-[60px] mb-6 flex min-h-11 items-center justify-between gap-3 pr-14"><PageTitle>Plans</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
+        <EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
         {codes.length > 1 && <div role="group" aria-label="Show events by colour" className="-mx-[18px] mb-4 flex gap-2 overflow-x-auto px-[18px] py-0.5 [scrollbar-width:none]">
           {[null, ...codes].map((c) => {
             const on = active === (c?.key ?? null);
             return <button key={c?.key ?? 'all'} type="button" aria-pressed={on} onClick={() => chooseFilter(c?.key ?? null)}
-              className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-small font-semibold transition-colors ${on ? 'border-foreground bg-foreground text-background' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
+              className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-small font-semibold transition-colors ${on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
               {c && <span aria-hidden className="size-2.5 rounded-full" style={{ background: tokenColor(c.token) }} />}{c?.label ?? 'All'}
             </button>;
           })}
@@ -389,7 +444,8 @@ export function EventsPage({
         <div ref={listRef}>
         {chosenIds.size > 0 && <section aria-label="Events on the chosen day" className="mb-6">
           <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
-          <div className="listing-grid">{chosen.map((p) => renderPlanCard(p, true))}{chosenTrips.map(renderTripCard)}</div>
+          {chosenNow.length + chosenTrips.length > 0 && <div className="listing-grid">{chosenNow.map((p) => renderPlanCard(p, true))}{chosenTrips.map(renderTripCard)}</div>}
+          {chosenDone.length > 0 && <div className={`mt-2 grid gap-2 ${chosenDone.length > 1 ? 'grid-cols-2 sm:grid-cols-3' : ''}`}>{chosenDone.map(renderDone)}</div>}
         </section>}
         {emptyDay && <>
           <section data-glide="empty-day" aria-label="The chosen day" className="mb-6 rounded-lg border border-border bg-card p-4">
@@ -412,7 +468,7 @@ export function EventsPage({
           <LoadError onRetry={load} />
         ) : (
           <>
-            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 ? !emptyDay && (
+            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 && loose.length === 0 ? !emptyDay && (
               <div className="rounded-lg border border-border bg-card p-8 text-center">
                 <p className="text-sm text-muted-foreground">
                   Your next good night starts here.
@@ -421,7 +477,8 @@ export function EventsPage({
             ) : (
               <div className="space-y-6">
                 {!emptyDay && <>
-                {groupEvents(shownUpcoming.filter(notChosen)).map((group) => (
+                {next && <section aria-label="Next up">{renderNext(next)}</section>}
+                {groupEvents(shownUpcoming.filter((p) => notChosen(p) && p !== next)).map((group) => (
                   <section key={group.label} aria-label={group.label}>
                     <h2 className={`mb-2 ${heading}`}>{group.label}</h2>
                     <div className="listing-grid">{group.events.map((p) => renderPlanCard(p))}</div>
@@ -439,15 +496,21 @@ export function EventsPage({
                   </section>
                 )}
 
+                {doneList.length > 0 && <section aria-label="Been and done">
+                  <h2 className={`mb-2 ${heading}`}>Been and done</h2>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(allDone ? doneList : doneList.slice(0, FEW_DONE)).map(renderDone)}</div>
+                  {doneList.length > FEW_DONE && !allDone && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => setAllDone(true)}>Show all {doneList.length}</button>}
+                </section>}
+
                 {/* Folded away until asked for (founder, 10 Dec). */}
-                {shownPast.some(notChosen) && (
-                  <section aria-label="Past and canceled">
+                {shownCanceled.length > 0 && (
+                  <section aria-label="Canceled">
                     <h2><button type="button" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}
                       className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Past & canceled ({shownPast.filter(notChosen).length})
+                      Canceled ({shownCanceled.length})
                       <ChevronDown size={16} aria-hidden className={`transition-transform ${pastOpen ? 'rotate-180' : ''}`} />
                     </button></h2>
-                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{shownPast.filter(notChosen).map((p) => renderPlanCard(p))}</div>}
+                    {pastOpen && <div className="listing-grid mt-2 opacity-60">{shownCanceled.map((p) => renderPlanCard(p))}</div>}
                   </section>
                 )}
                 </>}

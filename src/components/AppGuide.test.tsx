@@ -12,7 +12,7 @@ it('Open closes the window and goes to the page', () => {
   const onOpenPage = vi.fn();
   render(<ThemeProvider><AppGuide onOpenPage={onOpenPage} /></ThemeProvider>);
   fireEvent.click(screen.getByRole('button', { name: /How the app works/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Calendar', hidden: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Plans', hidden: true }));
   expect(onOpenPage).toHaveBeenCalledWith('events');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
