@@ -8,8 +8,9 @@
 .home-hero { height:clamp(168px, 21dvh, 270px); }
 /* Behind the words on a tile: light at the top for the name, dark at the bottom. Deeper where buttons stand under the words. */
 .home-fade { background:linear-gradient(hsl(20 30% 6% / .35), hsl(20 30% 6% / 0) 32%, hsl(20 30% 6% / .12) 45%, hsl(20 30% 6% / .82) 88%); }
+.home-fade-small { background:linear-gradient(hsl(20 30% 6% / .68), hsl(20 30% 6% / .12) 38%, hsl(20 30% 6% / .3) 50%, hsl(20 30% 6% / .82) 85%); }
 .home-fade-deep { background:linear-gradient(hsl(20 30% 6% / .3), hsl(20 30% 6% / .2) 25%, hsl(20 30% 6% / .74) 55%, hsl(20 30% 6% / .86)); }
-.home-tag { font-size:22px; line-height:27px; max-width:84%; }
+.home-tag { font-size:clamp(17px, 5vw, 21px); line-height:1.25; max-width:90%; }
 .home-row { position:relative; display:flex; align-items:center; gap:10px; min-height:60px; padding-block:8px; padding-left:12px; }
 .home-row:not(.pr-36) { padding-right:8px; }
 .home-tiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:repeat(2, minmax(0, 1fr)); gap:8px; height:clamp(216px, 27dvh, 340px); }
@@ -20,7 +21,7 @@
 .home-track > span { display:block; min-width:0; height:100%; border-radius:99px; background:hsl(var(--primary)); }
 /* Which card a swipe tile is on. */
 .swipe-dots { position:absolute; inset:auto 0 9px; display:flex; justify-content:center; gap:5px; pointer-events:none; }
-.swipe-dots i { width:6px; height:6px; border-radius:99px; background:hsl(var(--muted)); box-shadow:0 0 0 1px hsl(20 30% 6% / .35); transition:width 150ms ease; }
+.swipe-dots i { width:6px; height:6px; border-radius:99px; background:hsl(38 54% 96%); box-shadow:0 0 0 1px hsl(20 30% 6% / .35); transition:width 150ms ease; }
 .swipe-dots i[data-on] { width:16px; background:hsl(var(--primary)); }
 .home-visited .reference-quokka { position:absolute; right:4px; bottom:0; height:56px; margin:0; }
 .home-visited .quokka-bubble { right:62px; bottom:10px; width:max-content; }

@@ -90,7 +90,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 ## Fixed places
 - The menu never moves: Home, Places, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Quick Find is the Find side of Places.
 - The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
-- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how many places were visited. Every tile shows real content, never just a link to a page (founder, 26 Dec 2026).
+- Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how many places were visited. Every tile shows real content, never just a link to a page. One purple label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
 - Back is top left. The phone's Back button does the same thing.
 - The keyboard opens only when someone taps a field.
 

@@ -12,7 +12,7 @@ import { VenueDetails } from '../components/VenueDetails';
 import { VenueThumb } from '../components/VenueThumb';
 import { eventDay } from '../components/EventCard';
 import { useAuth } from '../context/AuthContext';
-import { shortDay } from '../lib/albums';
+import { daySpan, shortDay } from '../lib/albums';
 import { asVenue } from '../lib/alsoLike';
 import { eventStart, isAllDay } from '../lib/allDay';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
@@ -56,6 +56,13 @@ function myAnswer(planId: string, rsvps: Rsvp[], userId?: string, name?: string 
 const byDate = (a: Plan, b: Plan) => a.date.localeCompare(b.date);
 const unique = (plans: Plan[]) => [...new Map(plans.map((plan) => [plan.id, plan])).values()];
 
+/** The purple label: when it is, by its date. */
+function tagOf(plan: Plan, today: string, first: boolean) {
+  const end = plan.end_date && plan.end_date > plan.date ? plan.end_date : null, day = (d: string) => shortDay(`${d}T12:00:00`);
+  if (!isUndecided(plan) && plan.date <= today && end) return `On now · until ${day(end)}`;
+  return `${first ? 'Coming up next' : 'Coming up'} · ${isUndecided(plan) ? eventDay(plan.date) : end ? daySpan([`${plan.date}T12:00:00`, `${end}T12:00:00`]) : day(plan.date)}`;
+}
+
 function whenOf(plan: Plan, today: string) {
   if (isUndecided(plan)) return eventDay(plan.date);
   return plan.date < today ? 'On now' : plan.date === today ? 'Today' : plan.date === addDays(today, 1) ? 'Tomorrow' : eventDay(plan.date);
@@ -77,20 +84,28 @@ function Cover({ url }: { url?: string | null }) {
 
 type Person = { id: string; name: string; me?: boolean };
 
-/** A photo with its name on the purple label; the whole of it opens one thing. `action` stands on it, bottom right. */
-function PhotoTile({ name, label, lines, people = [], big, plain, lifted, tight, icon, action, className, children, onClick }: {
-  name: string; /** What a screen reader says. */ label: string; /** Along the bottom, the first one stronger. */ lines: string[];
-  people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** The action is a short word. */ tight?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
+/**
+ * A photo that opens one thing, with its words straight on it. Only the big one's event has the purple label, which says when
+ * (founder, 26 Dec 2026: a label on every tile was too much). A small one has its page's name at the top, like Plans and Visited.
+ * `action` stands on it, bottom right.
+ */
+function PhotoTile({ title, tag, name, label, lines, people = [], big, plain, lifted, icon, action, className, children, onClick }: {
+  /** The page a small tile stands for. */ title?: string; /** On the purple label. */ tag?: string; name: string;
+  /** What a screen reader says. */ label: string; /** Under the name. */ lines: string[];
+  people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
   action?: ReactNode; className?: string; children?: ReactNode; onClick: () => void;
 }) {
+  const ink = plain ? 'text-foreground' : 'album-line';
   return <div className={cn('relative min-w-0', className)}>
     <button type="button" aria-label={label} onClick={onClick} className="album-hero absolute inset-0 size-full select-none overflow-hidden rounded-lg bg-ai-soft text-left">
-      <span aria-hidden className={`absolute grid text-ai ${big ? 'left-5 top-6' : 'inset-x-0 bottom-10 top-12 place-items-center'}`}>{icon}</span>
+      <span aria-hidden className={`absolute grid text-ai ${big ? `left-5 ${tag ? 'top-12' : 'top-5'}` : 'inset-x-0 bottom-20 top-9 place-items-center'}`}>{icon}</span>
       {children}
-      {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', action && big && 'home-fade-deep')} />}
-      <span className={`venue-label album-tag look-heading ${big ? 'home-tag' : 'album-tag-small'}`}><span className="line-clamp-2">{name}</span></span>
-      <span className={cn(plain ? 'text-foreground' : 'album-line', 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', action && !big && (tight ? 'right-[4.5rem]' : 'right-[4.875rem]'), action && big && 'bottom-[4.25rem]', lifted && (big ? 'bottom-6' : 'bottom-7'))}>
-        <span className="min-w-0 flex-1">{lines.filter(Boolean).map((line, i) => <span key={line} className={`block truncate ${i ? 'text-small' : 'text-label'}`}>{line}</span>)}</span>
+      {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', !big && 'home-fade-small', action && big && 'home-fade-deep')} />}
+      {tag && <span className="venue-label album-tag look-heading home-tag"><span className="line-clamp-2">{tag}</span></span>}
+      {title && <span className={cn(ink, 'absolute inset-x-2.5 top-2 truncate text-label')}>{title}</span>}
+      <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', action && big && 'bottom-[4.25rem]', lifted && (big ? 'bottom-6' : 'bottom-7'))}>
+        <span className="min-w-0 flex-1"><span className={cn('text-label [overflow-wrap:anywhere]', big || lifted ? 'line-clamp-2' : 'line-clamp-1')}>{name}</span>
+          {lines.filter(Boolean).map((line) => <span key={line} className={cn('block text-small', action && !big && 'flex h-9 items-center pr-[4.25rem]')}><span className="block truncate">{line}</span></span>)}</span>
         {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
     </button>
     {action}
@@ -155,7 +170,7 @@ function MemoryTile({ item, today, onOpen }: { item: FriendActivity; today: stri
   const all = (item.album ?? []).map((p) => p.photo), cover = all.find((p) => !isVideo(p)) ?? all[0], { links } = usePostPhotos(cover ? [cover] : []);
   const url = cover ? links?.[0] : memoryPlacePhoto(item), name = item.title ?? item.name, day = localDate(new Date(item.happened_at));
   const when = day === today ? 'today' : day === addDays(today, -1) ? 'yesterday' : shortDay(item.happened_at);
-  return <PhotoTile name={name} label={`Albums. Open ${name}, ${when}`} lines={['Albums', `Latest: ${when}`]} plain={!cover && !url} icon={null} onClick={onOpen}>
+  return <PhotoTile title="Albums" name={name} label={`Albums. Open ${name}, ${when}`} lines={[`Latest: ${when}`]} plain={!cover && !url} icon={null} onClick={onOpen}>
     {url && <Media name={cover ?? ''} url={url} className="absolute inset-0 size-full object-cover" />}
   </PhotoTile>;
 }
@@ -258,7 +273,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const placeTile = (shown: SavedVenue, big: boolean, lifted = false, onShow = true) => {
     const Icon = CATEGORY_ICONS[categoryOf(shown)], plan = () => onPlan('saved', shown);
     return <PhotoTile big={big} lifted={lifted} className={big ? 'home-hero' : 'size-full'} plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Places, ${venues.length} saved. Open ${shown.name}`}
-      lines={big ? ['Nothing planned yet. This one?', suburbOf(shown.address)] : ['Places', savedWhen(shown, today)]} icon={<Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
+      title={big ? undefined : 'Places'} lines={big ? ['Nothing planned yet. This one?'] : [savedWhen(shown, today) || suburbOf(shown.address) || 'Saved']} icon={<Icon size={big ? 52 : 44} strokeWidth={1.5} />} onClick={() => setDetail(shown)}
       action={big ? <div className="absolute inset-x-3 bottom-3 flex gap-2"><button type="button" className="btn-primary min-w-0 flex-1" aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it<ArrowRight size={18} aria-hidden /></button>
         {pool.length > 1 && <button type="button" className="btn-ai-soft" onClick={() => setAnother(another + 1)}><Shuffle size={18} aria-hidden />Another</button>}</div>
         : <button type="button" className={`btn-outline btn-sm absolute right-2 ${lifted ? 'bottom-7' : 'bottom-2'}`} aria-label={`Plan it at ${shown.name}`} onClick={plan}>Plan it</button>}>
@@ -296,8 +311,8 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const planTile = (plan: Plan, i: number) => {
     const extra = extras[plan.id], photo = photoOf(plan), time = extra?.time === 'All day' && isUndecided(plan) ? '' : extra?.time ?? '';
     const when = [whenOf(plan, today), time].filter(Boolean).join(', '), goes = (extra?.going ?? []).map((person) => ({ id: person.id, name: person.name, me: isMe(person, userId, displayName) }));
-    return <PhotoTile key={plan.id} big className="size-full" lifted={soon.length > 1} name={plan.title} label={`${i ? 'Then' : 'Next up'}: ${plan.title}, ${when}${goes.length ? `, ${goes.length} going` : ''}`}
-      plain={!photo} lines={[when, [plan.location, goes.length ? `${goes.length} going` : ''].filter(Boolean).join(' · ')]} people={goes} icon={<CalendarDays size={52} strokeWidth={1.5} />} onClick={() => onEvent(plan.id)}>
+    return <PhotoTile key={plan.id} big className="size-full" lifted={soon.length > 1} tag={tagOf(plan, today, !i)} name={plan.title} label={`${i ? 'Then' : 'Next up'}: ${plan.title}, ${when}${goes.length ? `, ${goes.length} going` : ''}`}
+      plain={!photo} lines={[[plan.date === today || plan.date === addDays(today, 1) ? when : time, goes.length ? `${goes.length} going` : '', plan.location].filter(Boolean).join(' · ')]} people={goes} icon={<CalendarDays size={52} strokeWidth={1.5} />} onClick={() => onEvent(plan.id)}>
       <Cover url={photo} />
     </PhotoTile>;
   };
@@ -335,7 +350,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
           <div className="home-tiles">
             {places.length ? <SwipeTile className="row-span-2" label="Places you saved last" next="Next saved place">{places.map((venue, i) => (at: number) => placeTile(venue, false, places.length > 1, i === at))}</SwipeTile>
               : <div className="row-span-2 grid"><SoftTile tone="ai" icon={<Bookmark size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Places" line={venues.length ? `${venues.length} saved. Add another` : 'Your saves live here'} onClick={onSave} /></div>}
-            {find ? <PhotoTile tight name={find.name} label={`Quick Find, somewhere new. Open ${find.name}`} lines={['Quick Find', away ? `${away} away` : suburbOf(find.address)]} icon={null} onClick={() => setDetail(find)}
+            {find ? <PhotoTile title="Quick Find" name={find.name} label={`Quick Find, somewhere new. Open ${find.name}`} lines={[away ? `${away} away` : suburbOf(find.address) || 'Somewhere new']} icon={null} onClick={() => setDetail(find)}
               action={<button type="button" className="btn-outline btn-sm absolute bottom-2 right-2" aria-label="More in Quick Find" onClick={onFind}>More</button>}><Cover url={find.photo_url} /></PhotoTile>
               : <SoftTile tone="info" icon={<Zap size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Quick Find" line="Find somewhere new" onClick={onFind} />}
             {memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />

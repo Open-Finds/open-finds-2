@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HomeDashboard } from './HomeDashboard';
+import { shortDay } from '../lib/albums';
 import { flushCache, resetCacheForTests } from '../lib/cache';
 
 const api = vi.hoisted(() => ({
@@ -62,7 +63,7 @@ it('leads with the next plan and who is coming, with a place still to try and th
   const actions = props();
   render(<HomeDashboard {...actions} />);
   const next = await screen.findByRole('button', { name: /Next up: Dinner.*7:30 PM, 1 going/ });
-  expect(next).toHaveTextContent('Bankstown · 1 going');
+  expect(next).toHaveTextContent('Coming up next · Sat 17 Oct 2099Dinner7:30 PM · 1 going · Bankstown');
   await userEvent.click(next);
   expect(actions.onEvent).toHaveBeenCalledWith('event-1');
   // The one already visited is not offered.
@@ -260,4 +261,18 @@ it('the week names its plans, and the saved place is not the photo the next plan
   await userEvent.click(await screen.findByRole('button', { name: /^Plans, 1 coming up\. This week: .*Dinner$/ }));
   expect(actions.onEvents).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.getByRole('button', { name: /^Places, 2 saved/ })).toHaveAccessibleName(/Cafe Sopra/));
+});
+
+it('has one purple label, on the event, with its dates (founder, 26 Dec)', async () => {
+  const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d; }, iso = (n: number) => day(n).toLocaleDateString('en-CA');
+  const says = (n: number) => shortDay(day(n));
+  api.fetchAllPlans.mockResolvedValue([{ ...dinner, date: iso(-1), end_date: iso(3) }, { ...dinner, id: 'later', title: 'Trivia', date: iso(5) }]);
+  api.fetchStops.mockResolvedValue([]);
+  api.fetchSavedVenues.mockResolvedValue([{ ...venue, visited: false }]);
+  api.fetchMyMemories.mockResolvedValue([album]);
+  const { container } = render(<HomeDashboard {...props()} />);
+  const tags = async (n: number) => { await waitFor(() => expect(container.querySelectorAll('.venue-label')).toHaveLength(n)); return [...container.querySelectorAll('.venue-label')].map((e) => e.textContent); };
+  expect(await tags(2)).toEqual([`On now · until ${says(3)}`, `Coming up · ${says(5)}`]);
+  expect(screen.getByRole('button', { name: /^Places/ })).toHaveTextContent('PlacesSupper Club');
+  expect(screen.getByRole('button', { name: /^Albums/ })).toHaveTextContent('AlbumsNewtown night');
 });
