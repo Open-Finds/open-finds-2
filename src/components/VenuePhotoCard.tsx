@@ -36,10 +36,10 @@ export function VenueMenu({ venue, onEdit, onRemove, className }: {
   </>;
 }
 
-/** A venue's name on the tilted purple label. The label is as tall as the plain name was (founder, 24 Dec). */
-export function VenueLabel({ name, lines = 1, className }: { name: string; lines?: 1 | 2; className?: string }) {
+/** A venue's name on a label: two lines before it is cut (founder, 26 Dec 2026). */
+export function VenueLabel({ name, className }: { name: string; className?: string }) {
   return <span className={cn('venue-label look-heading', className)}>
-    <span className={lines === 1 ? 'block truncate' : 'line-clamp-2'}>{name}</span>
+    <span className="line-clamp-2">{name}</span>
   </span>;
 }
 
@@ -88,7 +88,7 @@ export function VenuePhotoCard({ venue, small = false, canFetch = true, distance
             <p className="min-w-14 shrink-[99] truncate text-xs font-medium tabular-nums">{distance ?? suburbOf(venue.address)}</p>
           </div>
           : <>
-            <VenueLabel name={venue.name} lines={2} className="venue-label-large" />
+            <VenueLabel name={venue.name} className="venue-label-large" />
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1 basis-32 text-small">
                 <p className="flex items-start gap-1.5"><MapPin size={14} className="mt-[3px] shrink-0" aria-hidden />

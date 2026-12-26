@@ -9,9 +9,9 @@ export function BackButton({ to }: { to: string }) {
     <button
       onClick={() => navigate(to)}
       aria-label="Back"
-      className="touch-target -ml-2 mb-6 flex items-center justify-center rounded-xl text-primary-text transition-all duration-200 active:scale-90"
+      className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
     >
-      <ChevronLeft size={28} strokeWidth={2.5} />
+      <ChevronLeft size={24} aria-hidden />
     </button>
   );
 }

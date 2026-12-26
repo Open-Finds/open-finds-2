@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { checkActivitySharing, setActivitySharing, useActivitySharing } from '../lib/activitySharing';
 import { MyActivityDialog } from './MyActivityDialog';
-import { FRIENDS_FEED } from '../lib/features';
 import { Switch } from './ui/switch';
 
 /** In Settings: whether friends see the places I save and visit, and Hide on a single place. Posts always show (founder, 17 Dec). */
@@ -23,8 +22,7 @@ export function ActivitySharing({ userId }: { userId: string }) {
             <label htmlFor="share-activity" className="look-heading text-label">Show friends the places I save and visit</label>
             <p id="share-activity-hint" className="text-small text-muted-foreground">
               {sharing === false ? 'Off. Friends only see what you post, not your places or plans.'
-                : FRIENDS_FEED ? 'In Discover, with any plans you choose to show. They always see what you post.'
-                : "They see the stars you share on a place's page. Your albums have their own switch."}
+                : 'In Discover, with any plans you choose to show. Your albums have their own switch.'}
             </p>
           </div>
           {/* On by default: until they have been told, nothing is shared, but this is what they will get. */}

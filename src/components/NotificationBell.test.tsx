@@ -23,6 +23,6 @@ it('opens Settings from the profile picture', async () => {
   const settings = vi.fn();
   render(<ProfileButton onSettings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: 'Your profile' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Edit name and details' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect(settings).toHaveBeenCalledOnce();
 });

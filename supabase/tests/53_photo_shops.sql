@@ -19,7 +19,8 @@ INSERT INTO t (id) SELECT create_memory('Matcha', '', false, ARRAY[pg_temp.file(
 UPDATE t SET a = (SELECT p.id FROM album_photos((SELECT id FROM t)) p WHERE p.photo = pg_temp.file(1, 1)), b = (SELECT p.id FROM album_photos((SELECT id FROM t)) p WHERE p.photo = pg_temp.file(1, 2));
 SELECT tag_album_photo((SELECT a FROM t), pg_temp.shop('Second'));
 SELECT rep('S1 a new shop joins the album, and the photo has it', (SELECT place_name = 'Second' FROM album_photos((SELECT id FROM t)) WHERE id = (SELECT a FROM t)));
-SELECT rep('S2 the other photo keeps the only shop there was', (SELECT place_name = 'First' FROM album_photos((SELECT id FROM t)) WHERE id = (SELECT b FROM t)));
+-- Since 20270110120000: a place on the album says nothing about its photos.
+SELECT rep('S2 the other photo is not given the album''s first shop', (SELECT place_id IS NULL FROM album_photos((SELECT id FROM t)) WHERE id = (SELECT b FROM t)));
 SELECT tag_album_photo((SELECT b FROM t), pg_temp.shop(' second '));
 SELECT rep('S3 the same shop is not added twice', (SELECT jsonb_array_length(stops) = 2 FROM my_memories() WHERE title = 'Matcha') AND (SELECT count(DISTINCT place_id) = 1 FROM album_photos((SELECT id FROM t))));
 

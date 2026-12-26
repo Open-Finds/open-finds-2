@@ -344,7 +344,7 @@ export function PlanBuilderPage() {
                 onClick={() => toggleType(t.key)}
                 className={`touch-target flex flex-col items-center justify-center gap-1 rounded-md border px-2 py-4 text-sm font-medium transition-all duration-200 active:scale-[0.98] ${
                   active
-                    ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                    ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                     : 'border-border bg-card text-muted-foreground'
                 }`}
               >
@@ -447,7 +447,7 @@ export function PlanBuilderPage() {
                       onClick={() => pickVenue(v)}
                       className={`card flex items-center gap-3 py-3 text-left transition-all active:scale-[0.98] ${
                         isPicked
-                          ? 'border-primary bg-primary-soft'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary'
                           : 'hover:border-input'
                       }`}
                     >
@@ -534,7 +534,7 @@ export function PlanBuilderPage() {
             aria-label="Use my location"
             className={`flex shrink-0 items-center justify-center gap-2 rounded-md border px-4 py-3 text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 ${
               originCoord
-                ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                 : 'border-border bg-card text-primary-text hover:bg-muted'
             }`}
           >

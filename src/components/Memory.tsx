@@ -42,7 +42,7 @@ export function MemoryActions({ item, onSaveAll, onPlan }: { item: FriendActivit
   return <div className="mt-3">
     <div className={`grid gap-2 ${onPlan ? 'grid-cols-2' : ''}`}>
       {left
-        ? <button type="button" className="btn-outline btn-sm min-h-11 text-info" disabled={busy} aria-label={`Save the places in ${item.title}`} onClick={() => void save()}>
+        ? <button type="button" className="btn-outline btn-sm text-info" disabled={busy} aria-label={`Save the places in ${item.title}`} onClick={() => void save()}>
           {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Bookmark size={16} aria-hidden />}{busy ? 'Saving…' : left === 1 ? 'Save' : left === stops.length ? `Save all ${left}` : `Save ${left} more`}</button>
         : <span role="status" className="inline-flex min-h-11 items-center justify-center gap-1.5 text-small font-semibold text-success"><Check size={16} aria-hidden />In your venues</span>}
       {onPlan && <button type="button" aria-label={`Plan ${item.title}`} onClick={onPlan}
@@ -75,7 +75,7 @@ export function MemoryPictures({ item, onOpen, label, children }: { item: Friend
         </span> : null}
       {children}
     </button>
-    {failed && <button type="button" className="btn-outline btn-sm mt-3 min-h-11 w-full" onClick={retry}>Photos didn't load. Try again</button>}
+    {failed && <button type="button" className="btn-outline btn-sm mt-3 w-full" onClick={retry}>Photos didn't load. Try again</button>}
   </>;
 }
 

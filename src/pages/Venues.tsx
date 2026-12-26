@@ -1,5 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
-import { PageTitle } from '../components/PageTitle';
+import { DiscoverHead, type DiscoverTab } from '../components/DiscoverHead';
 import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -10,8 +10,8 @@ import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
 import { groupBranches, groupCardVenue, isBranchGroup, keepPair, keptPairs, pairKey, possibleDuplicates, splitChain, splitChains, type BranchGroup } from '../lib/venueBranches';
 import {
-  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, SortSelect, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile, ViewSwitch,
-  SelectButton, VenueSelectItem,
+  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
+  VenueSelectItem,
 } from '../components/SavedVenuesControls';
 import {
   collectionCovers, formatKm, loadCollectionSort, loadVenuePrefs, needsLocation, pageCollections as linedUp, rankCollections, saveCollectionSort,
@@ -65,7 +65,9 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ onTab, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+  /** Another side of Discover. */
+  onTab: (tab: DiscoverTab) => void;
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
@@ -573,6 +575,9 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         category={categoryFilter} onCategory={setCategoryFilter}
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
+        sort={prefs.sort} onSort={(sort) => setPrefs((p) => ({ ...p, sort }))}
+        view={prefs.view} onView={(view) => setPrefs((p) => ({ ...p, view }))}
+        onSelect={onPlanMany && venues.length > 0 ? () => { setFilterOpen(false); setSelected(selected ?? []); } : undefined}
         resultCount={filtered.length}
       />
       <Dialog open={!!editVenue} onOpenChange={(open) => { if (!open) setEditVenue(null); }}>
@@ -640,7 +645,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Save a venue</DialogTitle>
+            <DialogTitle>Save a place</DialogTitle>
             <DialogDescription className="sr-only">Paste a link, pick screenshots, or enter a venue yourself.</DialogDescription>
           </DialogHeader>
           <div>
@@ -669,7 +674,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                     onClick={() => handleExtract()}
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-2.5 text-sm font-medium text-foreground transition-all active:scale-[0.98] disabled:opacity-50"
                   >
-                    <Sparkles size={18} />Save Venues
+                    <Sparkles size={18} />Save from this link
                   </button>
                   <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()}
                     onPlan={(venue, more) => { setShowAddForm(false); onPlanSaved(venue, more); }} />
@@ -761,18 +766,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       </Dialog>
 
       <div className="mx-auto w-full">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <PageTitle>Saved Venues</PageTitle>
-            <p className="mt-1 text-sm tabular-nums text-muted-foreground">{loading ? 'Loading…' : `${total} saved`}</p>
-          </div>
-          <button
-            onClick={() => { resetForm(); setShowAddForm(true); }}
-            className="btn-primary btn-sm shrink-0"
-          >
-            <Plus size={18} /> Save Venues
-          </button>
-        </div>
+        {/* Level with the bell, which is fixed in the top right corner. */}
+        <div className="-mt-[60px]"><DiscoverHead tab="saved" onTab={onTab} /></div>
 
         {pageError && (
           <p role="alert" className="mt-4 flex items-center justify-between gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
@@ -781,8 +776,8 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
           </p>
         )}
 
-        {/* Search, with type and dietary behind the filter button */}
-        <div className="mt-5 flex gap-2">
+        {/* Search, with sort, view, type, dietary and choosing several behind one button (founder, 26 Dec 2026) */}
+        <div className="mt-3 flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
             <input
@@ -790,12 +785,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label={openCollection ? 'Search in this collection' : 'Search saved venues'}
-              placeholder={openCollection ? 'Search in this collection' : 'Suburb, tag or category: Bankstown, pho, cafe'}
+              placeholder={openCollection ? 'Search in this collection' : total ? `Search ${total} ${total === 1 ? 'place' : 'places'}` : 'Search your places'}
               className="h-12 w-full rounded-md border border-input bg-card pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background"
             />
           </div>
           <FilterButton count={filterCount} onClick={() => setFilterOpen(true)} />
-          {onPlanMany && venues.length > 0 && <SelectButton on={!!selected} onClick={() => setSelected(selected ? null : [])} />}
         </div>
 
         {/* All, as many collections as fit on one line, then the All button (founder, 14 Dec) */}
@@ -840,12 +834,6 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
             </button>
           </div>
         )}
-
-        {/* Sort on the left, view on the right */}
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <SortSelect value={prefs.sort} onChange={(sort) => setPrefs((p) => ({ ...p, sort }))} />
-          <ViewSwitch value={prefs.view} onChange={(view) => setPrefs((p) => ({ ...p, view }))} />
-        </div>
 
         {needsLocation(prefs.sort) && (
           <div className="mt-3 text-small text-muted-foreground">

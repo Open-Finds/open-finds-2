@@ -36,11 +36,11 @@ export function AlbumTagPage({ ids, shots, stops, fresh, link, notice, onName, o
       {alert}
       {shops.length > 0 && <div className="mt-3"><h2 className="text-label">In this album</h2><PlaceChoice stops={shops} onChoose={(s) => { if (s) choose(s); }} /></div>}
       {shops.length < ALBUM_PLACES_MAX && <><h2 className="mb-2 mt-3 text-label">{shops.length ? 'Somewhere else' : 'Find the shop'}</h2><PlaceSearch chosen={shops} onAdd={choose} /></>}
-      <button type="button" className="btn-ghost mt-3 min-h-11 w-full" onClick={() => { clear(); setAt(at + 1); }}>Skip this photo</button>
+      <button type="button" className="btn-ghost mt-3 w-full" onClick={() => { clear(); setAt(at + 1); }}>Skip this photo</button>
     </> : <div className="py-10 text-center">
       <h2 className="look-heading text-title">{missed.length ? `${missed.length} ${missed.length === 1 ? 'photo' : 'photos'} left` : 'Every photo has its shop'}</h2>{alert}
-      {missed.length > 0 && <button type="button" className="btn-secondary mt-5 min-h-12 w-full" onClick={() => { clear(); setQueue(missed.map((s) => s.id)); setAt(0); }}>Go through {missed.length === 1 ? 'it' : 'them'} again</button>}
-      {onRank && <button type="button" className="btn-primary mt-3 min-h-12 w-full" onClick={onRank}>Rank the shops</button>}
-      <button type="button" className={`${onRank ? 'btn-ghost' : 'btn-primary'} mt-3 min-h-12 w-full`} onClick={onBack}>Done</button></div>}
+      {missed.length > 0 && <button type="button" className="btn-secondary mt-5 w-full" onClick={() => { clear(); setQueue(missed.map((s) => s.id)); setAt(0); }}>Go through {missed.length === 1 ? 'it' : 'them'} again</button>}
+      {onRank && <button type="button" className="btn-primary mt-3 w-full" onClick={onRank}>Rank the shops</button>}
+      <button type="button" className={`${onRank ? 'btn-ghost' : 'btn-primary'} mt-3 w-full`} onClick={onBack}>Done</button></div>}
   </FullPage>;
 }

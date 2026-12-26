@@ -150,9 +150,9 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-24 pt-8">
       <button
         onClick={() => navigate('/')}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {/* Trip Header */}

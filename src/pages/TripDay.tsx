@@ -307,9 +307,9 @@ export function TripDayPage({ tripId, dayId }: { tripId: string; dayId: string }
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-24 pt-8">
       <button
         onClick={() => navigate(`/trip/${tripId}`)}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {/* Day Header */}
@@ -497,7 +497,7 @@ export function TripDayPage({ tripId, dayId }: { tripId: string; dayId: string }
                       return next;
                     })}
                     className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-all active:scale-[0.98] ${
-                      isSelected ? 'border-primary bg-primary-soft' : 'border-border bg-background opacity-60'
+                      isSelected ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-background opacity-60'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -569,7 +569,7 @@ export function TripDayPage({ tripId, dayId }: { tripId: string; dayId: string }
                     key={v}
                     onClick={() => setAddStopVibe(v)}
                     className={`rounded-lg px-3 py-2 text-xs font-medium transition-all ${
-                      addStopVibe === v ? 'bg-primary-soft text-primary-soft-foreground' : 'border border-border bg-muted text-foreground'
+                      addStopVibe === v ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'border border-border bg-muted text-foreground'
                     }`}
                   >
                     {v}
@@ -638,7 +638,7 @@ export function TripDayPage({ tripId, dayId }: { tripId: string; dayId: string }
                     onClick={() => setVenuePickerCollection(null)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                       !venuePickerCollection
-                        ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                        ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                         : 'border-border bg-background text-muted-foreground'
                     }`}
                   >
@@ -650,7 +650,7 @@ export function TripDayPage({ tripId, dayId }: { tripId: string; dayId: string }
                       onClick={() => setVenuePickerCollection(c.id)}
                       className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-all ${
                         venuePickerCollection === c.id
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text'
                           : 'border-border bg-background text-muted-foreground'
                       }`}
                     >

@@ -1,11 +1,12 @@
+import { SwipeAway } from '../SwipeAway';
 import { useEffect, type ReactNode } from 'react';
-import { Check, ChevronLeft, Search, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { useBackHandler } from '../../lib/back';
 import { CATEGORY_ICONS } from '../../lib/categoryIcons';
 import type { Category } from '../../lib/taxonomy';
 import type { SavedVenue } from '../../lib/supabase';
 import { cn } from '../../lib/utils';
-import { PageTitle } from '../PageTitle';
+import { PageHead } from '../PageHead';
 import { VenueThumb } from '../VenueThumb';
 import type { ToastMessage } from './useToast';
 
@@ -19,11 +20,7 @@ export function PlanPage({ title, note, onBack, children, dock, toast }: { title
   useBackHandler(true, onBack);
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, []);
   return <main className="ux-page planner-page">
-    <header className="mb-3 flex items-center gap-1">
-      <button type="button" className="-ml-3 grid size-11 shrink-0 place-items-center" aria-label="Back" onClick={onBack}><ChevronLeft size={24} aria-hidden /></button>
-      <PageTitle className="min-w-0 flex-1">{title}</PageTitle>
-      {note && <span className="shrink-0 text-small text-muted-foreground">{note}</span>}
-    </header>
+    <PageHead title={title} onBack={onBack}>{note && <span className="shrink-0 text-small text-muted-foreground">{note}</span>}</PageHead>
     {children}
     <Dock toast={toast ?? null}>{dock}</Dock>
   </main>;
@@ -32,10 +29,10 @@ export function PlanPage({ title, note, onBack, children, dock, toast }: { title
 /** What sits over the menu at the bottom: a short message, then the page's orange button. */
 export function Dock({ toast, children }: { toast: ToastMessage | null; children?: ReactNode }) {
   return <div className="plan-dock pointer-events-none [&>*]:pointer-events-auto">
-    <div role="status">{toast && <div className="flex min-h-12 items-center gap-3 rounded-md bg-foreground px-4 text-small text-background shadow-2">
+    <div role="status">{toast && <SwipeAway of={toast} className="flex min-h-12 items-center gap-3 rounded-md bg-foreground px-4 text-small text-background shadow-2">
       <span className="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">{toast.text}</span>
       {toast.undo && <button type="button" className="min-h-11 shrink-0 font-bold underline" onClick={toast.undo}>Undo</button>}
-    </div>}</div>
+    </SwipeAway>}</div>
     {children}
   </div>;
 }

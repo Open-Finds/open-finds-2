@@ -46,14 +46,14 @@ function One({ ids, at, stops, list, photoOf, letters = true, onChange, onNext, 
       <p className="mt-3 text-muted-foreground">{duel.tier ? `Both are in ${duel.tier}. ` : ''}Tap your favourite.</p>
       <div className="mt-3 grid grid-cols-2 gap-3">{[shop, other].map((s, i) => <button key={s.id} type="button" className="flex flex-col items-center rounded-lg border border-border bg-card p-2 pb-3 text-center font-semibold leading-tight" onClick={() => answer(i === 0)}>
         <ShopPicture url={photoOf(s.id)} className="mb-2 aspect-[3/4] w-full" />{s.name}</button>)}</div>
-      <button type="button" className="btn-ghost mt-3 min-h-11 w-full" onClick={() => put(duel.others[middle + 1] ?? null)}>Too close to call</button>
-      {!duel.tier && <button type="button" className="btn-ghost min-h-11 w-full" onClick={onNext}>{at + 1 < ids.length ? 'Skip for now' : 'Not now'}</button>}
+      <button type="button" className="btn-ghost mt-3 w-full" onClick={() => put(duel.others[middle + 1] ?? null)}>Too close to call</button>
+      {!duel.tier && <button type="button" className="btn-ghost w-full" onClick={onNext}>{at + 1 < ids.length ? 'Skip for now' : 'Not now'}</button>}
     </> : <>
       <ShopPicture key={shop.id} url={photoOf(shop.id)} className="mt-3 h-[40dvh] w-full rounded-lg" />
       <h2 className="look-heading mt-4 text-title">{shop.name}</h2>
       <p className="mb-4 text-small text-muted-foreground">{[suburbOf(shop.address), 'S is the best, D is never again.'].filter(Boolean).join('. ')}</p>
       <TierButtons value={list.find((r) => r.id === shop.id)?.tier ?? null} name={shop.name} onChoose={choose} />
-      <button type="button" className="btn-ghost mt-3 min-h-11 w-full" onClick={onNext}>{at + 1 < ids.length ? 'Skip for now' : 'Not now'}</button>
+      <button type="button" className="btn-ghost mt-3 w-full" onClick={onNext}>{at + 1 < ids.length ? 'Skip for now' : 'Not now'}</button>
     </>}
   </FullPage>;
 }

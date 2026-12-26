@@ -28,7 +28,7 @@ export function LookPicker() {
               {preview
                 ? <img src={preview} alt="" className="size-full object-cover" />
                 : <span className="flex size-full items-end justify-between px-3">
-                  <span className="look-sample-graffiti mb-3 text-heading">Aa</span>
+                  <span className={id === 'simple' ? 'mb-3 text-[1.375rem] font-extrabold' : 'look-sample-graffiti mb-3 text-heading'}>Aa</span>
                   <img src={quokkaArt(id, 'wave')} alt="" className="h-[88%]" />
                 </span>}
               {on && <span className="absolute left-2 top-2 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground"><Check size={15} /></span>}

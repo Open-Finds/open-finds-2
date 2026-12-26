@@ -80,7 +80,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
       {hero ? tile(hero, 'rounded-none') : cover && <img src={cover} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" />}
       <span aria-hidden className="photo-fades pointer-events-none absolute inset-0" />
       <div className="absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex gap-2">{back}
-        {onOptions && <button type="button" className="photo-chip grid size-11 place-items-center rounded-full" aria-label="Album options" onClick={onOptions}><MoreHorizontal size={22} aria-hidden /></button>}</div>
+        {onOptions && <button type="button" className="photo-chip photo-round" aria-label="Album options" onClick={onOptions}><MoreHorizontal size={22} aria-hidden /></button>}</div>
       {title}
       <button type="button" className="album-line absolute inset-x-0 bottom-0 flex min-h-12 items-center gap-1.5 px-4 pb-1 text-left text-small font-semibold" aria-label={`About this album. ${shared === undefined ? '' : shared ? 'Shared, ' : 'Private, '}${dates}`} onClick={onAbout}>
         {shared !== undefined && <><Who size={16} aria-hidden /><span>{shared ? 'Shared' : 'Private'} ·</span></>}<span className="min-w-0 flex-1 truncate">{dates}</span>{people.length > 1 && <Faces people={people} className="size-7 text-xs" />}<ChevronRight size={18} className="shrink-0" aria-hidden /></button>
@@ -94,9 +94,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
       {(places || (chat ? on && people.length > 1 : shots.length > 0)) && <div className={`${beside} min-h-20 flex-[1_1_0]`}>
         {chat && on && people.length > 1 && <button type="button" className={`${widget} border-transparent bg-ai-soft`} onClick={onWho} aria-label={`Who is in it. ${people.map((p) => `${p.me ? 'You' : p.name}, ${shots.filter((s) => on(s).includes(p.id)).length}`).join('. ')}`}>
           <span className="look-heading flex items-center gap-1.5 truncate text-subheading"><Users size={17} className="shrink-0 text-ai" aria-hidden />Who is in it</span>
-          <span aria-hidden className="mt-1 flex gap-2.5">{people.slice(0, people.length > 4 ? 3 : 4).map((p) => <span key={p.id} className="relative"><Face name={p.me ? 'You' : p.name} className="size-8 text-small" />
-            <span className="absolute -bottom-1 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-card px-1 text-xs font-bold tabular-nums text-card-foreground">{shots.filter((s) => on(s).includes(p.id)).length}</span></span>)}
-            {people.length > 4 && <span className="grid size-8 place-items-center rounded-full bg-card text-xs font-bold text-card-foreground">+{people.length - 3}</span>}</span></button>}
+          <span aria-hidden className="mt-1 flex"><Faces people={people} className="size-9 text-small" /></span></button>}
         {places && <button type="button" className={`${widget} border-transparent bg-info-soft`} aria-label={n ? `Places, ${n}` : 'Add a place'} onClick={onPlaces}><span className="look-heading flex items-center gap-1.5 text-subheading"><MapPin size={17} className="shrink-0 text-info" aria-hidden />{n ? `${n} ${n === 1 ? 'place' : 'places'}` : 'Add a place'}</span>
           <span className="line-clamp-2 text-small leading-snug [overflow-wrap:anywhere]">{!n ? 'Where was this?' : n > 3 ? `${places.slice(0, 2).join(', ')} and ${n - 2} more` : nameList(places.map((name) => ({ name })))}</span></button>}
         {!chat && all}

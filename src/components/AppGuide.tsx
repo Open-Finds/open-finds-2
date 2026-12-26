@@ -30,7 +30,7 @@ export function AppGuide({ onOpenPage }: { onOpenPage: (page: GuidePage) => void
             <dl className="space-y-3 pb-3 pt-1">{lines.map(([name, what]) => (
               <div key={name}><dt className="text-small font-semibold">{name}</dt><dd className="text-small text-muted-foreground">{what}</dd></div>
             ))}</dl>
-            {page && <button type="button" className="btn-outline btn-sm mb-3 min-h-11 w-full" aria-label={`Open ${title}`}
+            {page && <button type="button" className="btn-outline btn-sm mb-3 w-full" aria-label={`Open ${title}`}
               onClick={() => { setOpen(false); onOpenPage(page); }}>Open<ArrowRight size={16} aria-hidden /></button>}
           </details>
         ))}</div>

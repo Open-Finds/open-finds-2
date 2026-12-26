@@ -15,7 +15,7 @@ export function FreeTray({ days, onAdd, onOpen }: { days: FreeDay[]; onAdd: () =
   return <section aria-label="Who is free" className="mt-2">
     <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 pt-2 [scrollbar-width:none]">
       <li className="shrink-0"><button type="button" className="grid w-[4.5rem] justify-items-center gap-1 text-center" onClick={onAdd}>
-        <span className={`${ring} border-2 border-dashed border-primary bg-primary-soft text-primary-text`}><Plus size={26} aria-hidden /></span>
+        <span className={`${ring} border-2 border-dashed border-primary bg-card ring-2 ring-inset ring-primary text-primary-text`}><Plus size={26} aria-hidden /></span>
         <span className="text-xs font-semibold leading-tight">I'm free</span></button></li>
       {people.map(([soonest]) => <li key={soonest.user_id} className="shrink-0">
         <button type="button" className="grid w-[4.5rem] justify-items-center gap-1 text-center" onClick={() => onOpen(soonest.user_id)}
@@ -40,8 +40,8 @@ function FreeWords({ item, onKeen, onPlan, onRemove }: { item: FreeDay; onKeen: 
       : (item.is_keen || others > 0) && <p className="mt-2 text-small text-muted-foreground">{item.is_keen ? `${first(item.display_name)} knows you're keen.` : ''}{others > 0 ? ` ${others} ${others === 1 ? 'other friend is' : 'other friends are'} keen.` : ''}</p>}
     <div className="mt-3 grid grid-cols-2 gap-2">
       {item.is_own
-        ? <button type="button" className="btn-outline btn-sm min-h-11" aria-label={`Not free any more, ${about}`} onClick={onRemove}><Trash2 size={16} aria-hidden />Not free</button>
-        : <button type="button" className={`${item.is_keen ? 'btn-outline text-success' : 'btn-ai-soft'} btn-sm min-h-11`} aria-pressed={item.is_keen} aria-label={`I'm keen: ${about}`} onClick={onKeen}>{item.is_keen ? <Check size={16} aria-hidden /> : <Hand size={16} aria-hidden />}{item.is_keen ? "You're keen" : "I'm keen"}</button>}
+        ? <button type="button" className="btn-outline btn-sm" aria-label={`Not free any more, ${about}`} onClick={onRemove}><Trash2 size={16} aria-hidden />Not free</button>
+        : <button type="button" className={`${item.is_keen ? 'btn-outline text-success' : 'btn-ai-soft'} btn-sm`} aria-pressed={item.is_keen} aria-label={`I'm keen: ${about}`} onClick={onKeen}>{item.is_keen ? <Check size={16} aria-hidden /> : <Hand size={16} aria-hidden />}{item.is_keen ? "You're keen" : "I'm keen"}</button>}
       <button type="button" aria-label={`Make a plan: ${about}`} onClick={onPlan}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">Make a plan <ArrowRight size={16} aria-hidden /></button>
     </div>
@@ -91,7 +91,7 @@ export function FreeDayDialog({ onClose, onSaved }: { onClose: () => void; onSav
     try { await saveFreeDay(day, part, note); } catch { setError('That could not be shared. Check your connection and try again.'); setBusy(false); return; }
     onSaved();
   };
-  const chip = (on: boolean) => `min-h-11 rounded-full border px-4 text-small font-semibold ${on ? 'border-primary bg-primary-soft text-primary-text' : 'border-border bg-card'}`;
+  const chip = (on: boolean) => `min-h-11 rounded-full border px-4 text-small font-semibold ${on ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`;
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}><DialogContent>
     <DialogHeader><DialogTitle>When are you free?</DialogTitle><DialogDescription>All your friends see it, and can say they're keen.</DialogDescription></DialogHeader>
     <div role="group" aria-label="Day" className="flex flex-wrap gap-2">{week.map((d) => <button key={d} type="button" aria-pressed={day === d} className={chip(day === d)} onClick={() => { setDay(d); setError(''); }}>{freeDayLabel(d)}</button>)}</div>

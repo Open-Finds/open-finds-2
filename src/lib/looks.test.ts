@@ -32,7 +32,7 @@ describe.each(LOOKS.filter(look => look.id !== 'graffiti'))('$name theme', look 
   });
 
   it('keeps all its text readable', () => {
-    const all: Record<string, string> = { ...base, ...(look.mode === 'dark' ? dark : {}), ...tokens(css, `[data-look='${look.id}']`) };
+    const all: Record<string, string> = { ...base, ...(look.mode === 'dark' ? dark : {}), ...tokens(css, `\n[data-look='${look.id}']`) };
     const colour = (name: string): string => all[name].replace(/^var\(--([a-z-]+)\)$/, (_, other) => colour(other));
     const pairs = ['background', 'card', 'popover', 'muted'].flatMap(page => ['foreground', 'muted-foreground'].map(text => [text, page]))
       .concat(['background', 'card'].flatMap(page => ['primary-text', 'accent-highlight', 'info', 'destructive-text'].map(text => [text, page])))
@@ -43,6 +43,13 @@ describe.each(LOOKS.filter(look => look.id !== 'graffiti'))('$name theme', look 
     }).filter(({ contrast }) => contrast < 4.5);
     expect(poor).toEqual([]);
   });
+});
+
+it('Simple is readable in the dark too', () => {
+  const night: Record<string, string> = { ...base, ...dark, ...tokens(css, "[data-look='simple']"), ...tokens(css, ".dark[data-look='simple']") };
+  const ratio = (a: string, b: string) => { const [x, y] = [luminance(night[a]), luminance(night[b])].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const page of ['background', 'card', 'muted']) for (const text of ['foreground', 'muted-foreground', 'info']) expect(ratio(text, page), `${text} on ${page}`).toBeGreaterThan(4.5);
+  for (const words of ['foreground', 'info']) expect(ratio(words, 'simple-button')).toBeGreaterThan(4.5);
 });
 
 it('every picture the styles ask for exists', () => {

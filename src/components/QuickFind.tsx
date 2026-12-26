@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { BookOpen, Bookmark, ChevronDown, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, Users, X } from 'lucide-react';
+import { BookOpen, Bookmark, ChevronDown, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, Users, X } from 'lucide-react';
 import { StepSlide } from './StepSlide';
 import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -13,8 +13,9 @@ import { inAttempt as inOneAttempt } from '../lib/inAttempt';
 import { ProviderUnavailableError } from '../lib/providerErrors';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import {
-  DECK_MAX_AGE_MS, FEW_SAVES, FAR_KM, NATURE_KINDS, QUICK_CATEGORIES, REACH_MODES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
+  cardOf, DECK_MAX_AGE_MS, FEW_SAVES, FAR_KM, NATURE_KINDS, QUICK_CATEGORIES, REACH_MODES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
   markSeen, pickSuburb, placeKey, reachFor, reachKm, reachLabel, reachMinutes, readReach, rememberReach, widen, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
+  readPlace, readView, rememberPlace, rememberView,
   type Decision, type Deck, type NatureKind, type QuickCard, type QuickView, type Reach,
 } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
@@ -25,29 +26,15 @@ import { asVenue } from '../lib/alsoLike';
 import type { PlannerVenue } from '../lib/planner';
 import { copyVenueToLibrary, deleteSavedVenue, fetchSavedVenues, fetchSuggestedVenues, type SavedVenue } from '../lib/supabase';
 import { useCachedState } from '../lib/cache';
-import { CATEGORIES, categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
+import { categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { suburbOf } from '../lib/venuePage';
-import { BrandWordmark } from './BrandWordmark';
+import { DiscoverHead } from './DiscoverHead';
 import { NotificationBell } from './NotificationBell';
 
 /** Where to search from: the phone's position, or a suburb the user typed. */
 type Origin = { coord: Coord; label: string; source: 'device' | 'suburb'; query?: string };
 
-/** The last place searched from is the default next time (founder, 4 Dec). Kept on this phone only. */
-type Remembered = { source: 'device'; coord?: Coord } | { source: 'suburb'; query: string; label: string; coord: Coord };
-const areaKey = (userId: string | undefined) => `unsaved:quick-find:place:${userId ?? 'signed-out'}`;
-function readPlace(userId: string | undefined): Remembered | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(areaKey(userId)) ?? 'null') as Remembered | null;
-    if (value?.source === 'device') {
-      return Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon) ? value : { source: 'device' };
-    }
-    if (value?.source === 'suburb' && typeof value.query === 'string' && typeof value.label === 'string'
-      && Number.isFinite(value.coord?.lat) && Number.isFinite(value.coord?.lon)) return value;
-  } catch { /* unreadable or unavailable storage: no default */ }
-  return null;
-}
 const suburbKey = (userId: string | undefined) => `unsaved:quick-find:suburbs:${userId ?? 'signed-out'}`;
 function readSuburb(userId: string | undefined, query: string): { coord: Coord; label: string } | null {
   try {
@@ -62,22 +49,6 @@ function rememberSuburb(userId: string | undefined, query: string, found: { coor
     localStorage.setItem(suburbKey(userId), JSON.stringify({ ...Object.fromEntries(keys.map((k) => [k, all[k]])), [query]: { coord: found.coord, label: found.label } }));
   } catch { /* storage unavailable */ }
 }
-function rememberPlace(userId: string | undefined, value: Remembered) {
-  try { localStorage.setItem(areaKey(userId), JSON.stringify(value)); } catch { /* storage unavailable */ }
-}
-/** The category shown last is where Quick Find opens next time; Cafe the first time. Kept on this phone only. */
-const viewKey = (userId: string | undefined) => `unsaved:quick-find:category:${userId ?? 'signed-out'}`;
-function readView(userId: string | undefined): Extract<QuickView, { kind: 'category' }> {
-  try {
-    const value = JSON.parse(localStorage.getItem(viewKey(userId)) ?? 'null') as { id?: Category; nature?: NatureKind } | null;
-    if (value?.id && CATEGORIES.includes(value.id)) return { kind: 'category', id: value.id, nature: value.nature === 'parks' ? 'parks' : 'walks' };
-  } catch { /* unreadable or unavailable storage: the default */ }
-  return { kind: 'category', id: 'cafe', nature: 'walks' };
-}
-function rememberView(userId: string | undefined, id: Category, nature: NatureKind) {
-  try { localStorage.setItem(viewKey(userId), JSON.stringify({ id, nature })); } catch { /* storage unavailable */ }
-}
-
 type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: string };
 type Detail = { venue: SavedVenue; owned: boolean; plan: () => PlannerVenue; card?: { place: QuickCard; deck: string; category: Category; credit: PlacePhoto['credit'] } };
 type SaveResult = { row: SavedVenue; made: boolean };
@@ -85,6 +56,9 @@ type SaveResult = { row: SavedVenue; made: boolean };
 const LOCATE_WAIT_MS = 800;
 /** Further than this from where the cards were searched, a late position is worth a new search. */
 const MOVED_KM = 2;
+
+/** The set that holds only the place Home's tile showed, so it can be swiped before the others have arrived. */
+const LEAD = 'lead';
 
 const inAttempt = <T,>(ask: (attempt: string) => Promise<T>) => inOneAttempt('quick-find', ask);
 const googleSearch = (query: string, near?: Coord, limit?: number): Promise<GooglePlaceChoice[]> =>
@@ -114,10 +88,14 @@ const tidyLocationError = (e: unknown) =>
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
  * kept, so going back to one finds the same card and costs nothing. No AI is used.
  */
-export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, first, startOver = 0, onTab, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
   open: boolean;
+  /** The place to open on, before the usual cards: what Home's tile showed. It needs a position. */
+  first?: SavedVenue | null;
   /** Rises when Quick Find is tapped in the menu while already here: back to the cards. */
   startOver?: number;
+  /** Another side of Discover was chosen; onClose follows. */
+  onTab?: (tab: 'you' | 'saved') => void;
   onClose: () => void;
   userId: string | undefined;
   /** An admin: no daily limit on searches, so none is shown. The server decides it for itself. */
@@ -135,6 +113,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   const known = useRef<Set<string> | null>(null);
   const [visitSaves, setVisitSaves] = useState<SavedVenue[]>([]);
   const [view, setView] = useState<QuickView>(() => readView(userId));
+  const [lead, setLead] = useState<QuickCard | null>(null);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [finding, setFinding] = useState<Finding>({ status: 'finding' });
   const [text, setText] = useState('');
@@ -200,6 +179,14 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
     const current = () => live && mine === whereChoice.current;
     setView(readView(userId));
     noPhotos.current = false; setPhotosOut(false); setLeft(null); setMore(null);
+    delete decks.current[LEAD];
+    setLead(null);
+    if (first?.lat != null && first.lon != null) {
+      // The cards after it are more of the same kind. What they usually open on stays as it was.
+      const next: QuickView = { kind: 'category', id: categoryOf(first), nature: readView(userId).nature };
+      decks.current[LEAD] = { view: next, coord: { lat: first.lat, lon: first.lon }, places: [], shared: [first], seen: new Map(), decided: [], fetchedAt: Date.now() };
+      setLead(cardOf(first, first.user_id === userId ? 'saved' : 'shared')); setView(next);
+    }
     // What was shown last time goes to the back, so Quick Find never opens on the same place twice running.
     const seen = recentlySeen(userId);
     for (const key of Object.keys(decks.current)) decks.current[key] = { ...decks.current[key], seen };
@@ -252,7 +239,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
 
   const locateDevice = async () => {
     const mine = ++whereChoice.current;
-    setSearching(false); setText(''); setMessage(null);
+    setSearching(false); setText(''); setMessage(null); setLead(null);
     setFinding({ status: 'finding' });
     try {
       const coord = await locateUser();
@@ -289,7 +276,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   };
   const findSuburb = async (query: string) => {
     const mine = ++whereChoice.current;
-    setSearching(false); setText(''); setMessage(null);
+    setSearching(false); setText(''); setMessage(null); setLead(null);
     setFinding({ status: 'finding' });
     try {
       const next = await lookupSuburb(query);
@@ -372,7 +359,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   }, [open, key, decidedCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const show = (next: QuickView) => {
-    setSearching(false); setText(''); setMessage(null);
+    setSearching(false); setText(''); setMessage(null); setLead(null);
     if (next.kind === 'category') rememberView(userId, next.id, next.nature);
     if (finding.status === 'error' && origin) setFinding({ status: 'idle' });
     setView(next);
@@ -385,7 +372,11 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   const reach = readReach(userId, reachFor(view));
   const out = view.kind !== 'name' && (!!deck?.limited || (!unlimited && left === 0));
   const cardsWithin = (km: number) => deck ? deckCards(deck, savedAtOpen, savedAtOpen.filter((v) => v.user_id === userId), km, out) : [];
-  const cards = cardsWithin(reachKm(reach));
+  const leadDeck = lead ? decks.current[LEAD] : undefined, leading = !!leadDeck && !leadDeck.decided.length;
+  const others = cardsWithin(reachKm(reach)).filter((c) => !lead || placeKey(c) !== placeKey(lead));
+  const cards = leading ? [lead!, ...others] : others;
+  /** The set the card on top belongs to. */
+  const at = leading ? LEAD : key;
   // Only once this distance has run out: what is just beyond it.
   const beyond = deck && !cards.length ? cardsWithin(Infinity).map((c) => kmFrom(deck.coord, c)).filter((km) => km !== null).sort((a, b) => a - b) : [];
   const further = beyond.length ? widen(reach, beyond[Math.min(4, beyond.length - 1)]) : null;
@@ -394,7 +385,8 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   const card = cards[0];
   const categoryFor = (c: QuickCard): Category => c.saved ? categoryOf(c.saved) : cardCategory(view, c);
   const category = card ? categoryFor(card) : null;
-  const undoable = deck?.decided[deck.decided.length - 1]?.visit === visit.current;
+  const undoFrom = [key, LEAD].find((id) => { const d = id === LEAD ? leadDeck : deck; return d?.decided[d.decided.length - 1]?.visit === visit.current; });
+  const undoable = !!undoFrom;
   const skipped = deck?.decided.filter((d) => d.action === 'skip').length ?? 0;
 
   // One paid lookup per place; the next two cards' are fetched ahead so quick swiping doesn't outrun them.
@@ -423,7 +415,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
       const kept = (next.saved ?? next.shared)?.photo_url;
       if (next.saved || kept) ready(kept); else if (next.venueToken) void photoOf(next).then((photo) => ready(photo?.url));
     }
-  }, [open, cardKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, cardKey, !!deck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Saves and undos of one place run one after another, so a quick save, undo, save ends saved. */
   const inTurn = <T,>(place: string, work: () => Promise<T>): Promise<T> => {
@@ -445,10 +437,10 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   };
 
   const decide = (to: 'left' | 'right') => {
-    if (!card || !key || !category) return;
+    if (!card || !at || !category) return;
     const own = card.saved;
     const action: Decision['action'] = to === 'left' ? 'skip' : own ? 'open' : 'save';
-    const place = card, deckId = key, as = category, thisVisit = visit.current;
+    const place = card, deckId = at, as = category, thisVisit = visit.current;
     const entry: Decision = { id: ++ids.current, key: placeKey(place), action, visit: thisVisit };
     cardRef.current?.flyOut(to);
     patchDeck(deckId, (d) => ({ ...d, decided: [...d.decided, entry] }));
@@ -470,10 +462,11 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   };
 
   const undo = async () => {
-    if (!deck || !key || !undoable) return;
-    const last = deck.decided[deck.decided.length - 1];
-    const name = [...deck.places, ...(deck.more ?? []).flat(), ...(deck.shared ?? []), ...savedAtOpen].find((p) => placeKey(p) === last.key)?.name ?? 'That place';
-    patchDeck(key, (d) => ({ ...d, decided: d.decided.filter((x) => x.id !== last.id) }));
+    const from = undoFrom && decks.current[undoFrom];
+    if (!from) return;
+    const last = from.decided[from.decided.length - 1];
+    const name = [...from.places, ...(from.more ?? []).flat(), ...(from.shared ?? []), ...savedAtOpen].find((p) => placeKey(p) === last.key)?.name ?? 'That place';
+    patchDeck(undoFrom!, (d) => ({ ...d, decided: d.decided.filter((x) => x.id !== last.id) }));
     setMessage({ text: `${name} is back` });
     if (last.action !== 'save') return;
     const job = saves.current.get(last.id);
@@ -493,9 +486,9 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
 
   const openSaved = (venue: SavedVenue) => { setSearching(false); setListOpen(false); setDetail({ venue, owned: venue.user_id === userId, plan: () => planFromSaved(venue) }); };
   const openCard = async () => {
-    if (!card || !key || !category) return;
+    if (!card || !at || !category) return;
     if (card.saved) { openSaved(card.saved); return; }
-    const place = card, deckId = key, as = category, mine = visit.current;
+    const place = card, deckId = at, as = category, mine = visit.current;
     // The photo, if it is already here; the page doesn't wait long for a slow one.
     const photo = place.venueToken && !place.shared?.photo_url ? await Promise.race([photoOf(place), new Promise<null>((r) => { setTimeout(() => r(null), 1500); })]) : null;
     if (mine !== visit.current) return;
@@ -522,7 +515,6 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   useBackToClose(open && (!!detail || searching || listOpen || reachOpen), () => {
     if (detail) setDetail(null); else { setListOpen(false); setReachOpen(false); setSearching(false); }
   });
-  const goBack = () => { if (searching) { setSearching(false); setText(''); } else onClose(); };
 
   const typed = text.trim();
   const choices = useMemo(() => {
@@ -539,31 +531,25 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
 
   const where = origin?.source === 'suburb' ? `near ${shortPlace(origin.label)}` : 'near you';
   const activeCategory = view.kind === 'category' ? view.id : null;
-  const loading = finding.status === 'finding' || (!!origin && !deck && !(load && load !== 'loading'));
+  const loading = !leading && (finding.status === 'finding' || (!!origin && !deck && !(load && load !== 'loading')));
   const canFindMore = !!deck?.next && !out;
   const findingMore = !!more && !more.error;
   const nextCategory = QUICK_CATEGORIES[(QUICK_CATEGORIES.findIndex((c) => c.id === activeCategory) + 1) % QUICK_CATEGORIES.length];
   // The card fills what is left between the categories and the menu; its photo takes all the words don't need.
   const cardSize = activeCategory === 'outdoors'
-    ? '[--card-height:clamp(200px,calc(100dvh-498px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-424px),600px)]'
-    : '[--card-height:clamp(200px,calc(100dvh-444px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-370px),600px)]';
+    ? '[--card-height:clamp(200px,calc(100dvh-550px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-476px),600px)]'
+    : '[--card-height:clamp(200px,calc(100dvh-496px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),560px)] lg:[--card-height:clamp(260px,calc(100dvh-422px),600px)]';
   const nature: NatureKind = view.kind === 'category' ? view.nature : 'walks';
   const pickCategory = (id: Category) => show({ kind: 'category', id, nature: view.kind === 'category' ? view.nature : readView(userId).nature });
 
   return (
     <>
-    {/* The page. It is not a pop-up, so the menu wheel works on it as on any page. */}
+    {/* The Quick Find side of Discover. It is not a pop-up, so the menu works on it as on any page. */}
     <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${cardSize}`}>
       <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
-        <header className="flex min-h-16 items-center gap-2 pr-14">
-          <button type="button" onClick={goBack} className="reference-bell shrink-0 rounded-full border border-border bg-card" aria-label={searching ? 'Back to the cards' : 'Close Quick Find'}>
-            <ChevronLeft size={24} />
-          </button>
-          <BrandWordmark className="block w-[clamp(84px,27vw,130px)] min-w-0" />
-          <span className="flex-1" />
-          {visitSaves.length > 0 && !searching && <button type="button" onClick={() => setListOpen(true)} aria-label={`Saved ${visitSaves.length}`}
-            className="btn-ai-soft btn-sm min-h-11 shrink-0 rounded-full px-3 tabular-nums"><Bookmark size={16} aria-hidden /><span className="max-[359px]:hidden">Saved</span> {visitSaves.length}</button>}
+        <header className="py-2.5">
+          <DiscoverHead tab="find" onTab={(tab) => { if (tab !== 'find') { onTab?.(tab); onClose(); } }} />
           {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 
@@ -588,7 +574,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
             <div role="group" aria-label="Categories" className="mt-2 grid grid-cols-7 gap-0.5 max-[359px]:flex max-[359px]:[&>button]:flex-auto">
               {QUICK_CATEGORIES.map((c) => (
                 <button key={c.id} type="button" aria-pressed={c.id === activeCategory} onClick={() => pickCategory(c.id)}
-                  className={`flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-md border px-0 text-xs font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.id === activeCategory ? 'border-primary bg-primary-soft text-primary-text' : 'border-transparent hover:bg-muted'}`}>
+                  className={`flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-md border px-0 text-xs font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.id === activeCategory ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-transparent hover:bg-muted'}`}>
                   <c.Icon size={20} className="text-info" aria-hidden />{c.label}
                 </button>
               ))}
@@ -611,9 +597,11 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
             </section>
           ) : <>
             <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
-              <h1 className="text-heading min-w-0 truncate outline-none">{viewTitle(view)} {view.kind === 'name' ? '' : where}</h1>
+              <h2 className="text-heading mr-auto min-w-0 truncate outline-none">{viewTitle(view)} {view.kind === 'name' ? '' : where}</h2>
+              {visitSaves.length > 0 && <button type="button" onClick={() => setListOpen(true)} aria-label={`Saved ${visitSaves.length}`}
+                className="btn-ai-soft btn-sm shrink-0 px-3 tabular-nums"><Bookmark size={16} aria-hidden />{visitSaves.length}</button>}
               {origin && view.kind !== 'name' && <button type="button" onClick={() => setReachOpen(true)} aria-label={`Distance: ${reachLabel(reach)}, ${travel.label}`}
-                className="btn-outline btn-sm min-h-11 shrink-0 rounded-full px-3 tabular-nums text-info"><travel.Icon size={16} aria-hidden />{reachLabel(reach)}<ChevronDown size={16} aria-hidden /></button>}
+                className="btn-outline btn-sm shrink-0 rounded-full px-3 tabular-nums text-info"><travel.Icon size={16} aria-hidden />{reachLabel(reach)}<ChevronDown size={16} aria-hidden /></button>}
             </div>
             {activeCategory === 'outdoors' && <SegmentedControl ariaLabel="Kind of nature" tone="brand" value={nature}
               onChange={(next) => show({ kind: 'category', id: 'outdoors', nature: next })}
@@ -626,14 +614,14 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
                 <Skeleton className="h-[calc(var(--card-height)-84px)] rounded-none" />
                 <div className="h-[84px] space-y-2 p-4"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
               </div>
-            ) : !origin ? (
+            ) : !origin && !leading ? (
               <div className="rounded-lg border border-border bg-card p-5 text-center">
                 <MapPin size={32} className="mx-auto text-info" aria-hidden />
                 <h2 className="mt-2 text-subheading">Where should we look?</h2>
                 <p className="mt-1 text-small text-muted-foreground">Type a suburb above, or use where you are now.</p>
                 <button type="button" className="btn-primary mt-4 w-full" onClick={() => void locateDevice()}><LocateFixed size={18} aria-hidden />Use my location</button>
               </div>
-            ) : load && load !== 'loading' && !deck ? (
+            ) : load && load !== 'loading' && !deck && !leading ? (
               <div className="rounded-lg border border-border bg-card p-5 text-center">
                 <p role="alert" className="text-body">{load.error}</p>
                 <button type="button" className="btn-outline mt-4 w-full" onClick={() => show(view)}><RefreshCw size={16} aria-hidden />Try again</button>
@@ -647,7 +635,7 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
                   const km = origin && kmFrom(origin.coord, c);
                   const minutes = km === null ? null : reachMinutes(reach.mode, km);
                   return (
-                    <SwipeCard key={`${key}|${placeKey(c)}`} ref={i === 0 ? cardRef : undefined} behind={i > 0} label={c.name} rightLabel={c.saved ? 'Open' : 'Save'} onSwipe={decide} onTap={() => void openCard()}
+                    <SwipeCard key={`${lead && placeKey(c) === placeKey(lead) ? LEAD : key}|${placeKey(c)}`} ref={i === 0 ? cardRef : undefined} behind={i > 0} label={c.name} rightLabel={c.saved ? 'Open' : 'Save'} onSwipe={decide} onTap={() => void openCard()}
                       className="flow-box h-full overflow-hidden border border-border bg-card shadow-1">
                       <CardPhoto place={c} load={photoOf} fallback={<Icon size={56} strokeWidth={1.5} className="text-info" aria-hidden />}>
                         {(credit) => <div className="shrink-0 px-4 pb-4 pt-3">
