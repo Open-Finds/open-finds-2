@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, ChevronRight, Images, LayoutGrid, Plus, Shuffle, Zap } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, ChevronRight, Images, Plus, Shuffle, Zap } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { HomeEdit } from '../components/HomeEdit';
 import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
@@ -56,12 +56,13 @@ const unique = (plans: Plan[]) => [...new Map(plans.map((plan) => [plan.id, plan
  * Home with live tiles (founder, 26 Dec 2026): something real from every page, on one screen. Invitations waiting for an answer
  * come first, then the next five plans, friends, the five places saved last, somewhere new, the latest album, the week and how
  * many places they have visited. With no plan, a saved place takes the big spot and offers one. Nothing here asks Google or AI for anything.
- * That is our own Home: everyone can choose what is on theirs, in what order and how big (Edit Home, or hold any tile).
+ * That is our own Home: everyone can choose what is on theirs, in what order and how big (Edit Home in Settings, or hold any tile).
  */
-export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount }: {
+export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
   onFind: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
   onNotifications: () => void; unreadCount: number;
+  /** Opened from Settings to change it. */ editing?: boolean; onEdited?: () => void;
 }) {
   const { displayName, session } = useAuth();
   const user = session?.user, userId = user?.id;
@@ -87,7 +88,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const [retry, setRetry] = useState(0);
   const [another, setAnother] = useState(0);
   const online = useOnline();
-  const { tiles, change } = useHomeLayout(user), [editing, setEditing] = useState<'edit' | 'add' | null>(null);
+  const { tiles, change } = useHomeLayout(user), [editing, setEditing] = useState<'edit' | 'add' | null>(startEditing ? 'edit' : null);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
   const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
   const { node: note, say } = useUndoNote(), [passed, setPassed] = useState<string[]>([]), saving = useRef(false);
@@ -276,7 +277,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
-      {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => setEditing(null)} startAdding={editing === 'add'} />}
+      {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}
       {note && !editing && <div className="fixed inset-x-4 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-xl">{note}</div>}
 
       {/* The profile picture and the bell beside it are drawn by the app around the page (App.tsx). */}
@@ -294,7 +295,6 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
               {placed.map((tile) => <div key={tile.id} className="grid min-w-0" {...spotProps(tile)}>{widget(tile)}</div>)}</div>
             : <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">Your Home is empty</h2><p className="mt-1 text-small text-muted-foreground">Put what you use most here.</p>
               <button type="button" className="btn-primary mt-3 w-full" onClick={() => setEditing('add')}><Plus size={18} aria-hidden />Add a widget</button></div>}
-          {tiles.length > 0 && (venues.length > 0 || plans.length > 0) && <button type="button" className="btn-outline btn-sm mx-auto mt-1" onClick={() => setEditing('edit')}><LayoutGrid size={17} aria-hidden />Edit Home</button>}
         </div>}
     </main>
   );

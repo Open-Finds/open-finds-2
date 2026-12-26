@@ -286,8 +286,8 @@ const onHome = () => within(screen.getByRole('list', { name: 'On your Home' })).
 
 it('Edit Home: sizes, moving and taking off are saved at once, on the phone and with the account, and can be undone', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue]);
-  render(<HomeDashboard {...props()} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
+  render(<HomeDashboard {...props()} editing />);
+  await screen.findByRole('list', { name: 'On your Home' });
   const original = ['Next plan, wide', 'Friends, wide', 'Saved places, tall', 'Quick Find, tall', 'Albums, small', 'Visited, small', 'Rankings, wide'];
   expect(onHome()).toEqual(original);
   // Nothing to go back to yet.
@@ -316,9 +316,9 @@ it('adds Rankings in the size they choose, with the best three of the newest ran
   api.fetchAlbumHighlights.mockResolvedValue([{ post_id: 'plain', tiers: true, best: null }, { post_id: 'ranked', tiers: false, best: [spot('Tenjo'), spot('Modu'), spot('Brekkie')] }]);
   const actions = props();
   render(<HomeDashboard {...actions} />);
-  await screen.findByRole('button', { name: 'Edit Home' });
+  const held = await screen.findByRole('button', { name: /^Saved places/ });
   expect(api.fetchAlbumHighlights).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: 'Edit Home' }));
+  fireEvent.contextMenu(held);
   await userEvent.click(screen.getByRole('button', { name: 'Add a widget' }));
   await userEvent.click(screen.getByRole('button', { name: /^Rankings/ }));
   await userEvent.click(screen.getByRole('radio', { name: 'Tall' }));
@@ -347,10 +347,11 @@ it('a bigger Quick Find skips and saves on Home, with Undo', async () => {
   expect(api.deleteSavedVenue).toHaveBeenCalledWith('mine');
 });
 
-it('holding a tile opens Edit Home, like its own button', async () => {
+it('holding a tile opens Edit Home; its button is in Settings, not here (founder, 26 Dec)', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} />);
   const tile = await screen.findByRole('button', { name: /^Albums/ });
+  expect(screen.queryByRole('button', { name: 'Edit Home' })).toBeNull();
   fireEvent.contextMenu(tile);
   expect(await screen.findByRole('list', { name: 'On your Home' })).toBeInTheDocument();
 });
@@ -376,8 +377,8 @@ it('an empty Home says so, and offers a widget', async () => {
 
 it('in Edit Home a tile held still opens its options, and one that is dragged does not', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue]);
-  render(<HomeDashboard {...props()} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
+  render(<HomeDashboard {...props()} editing />);
+  await screen.findByRole('list', { name: 'On your Home' });
   const tile = screen.getByRole('button', { name: 'Albums, small. Change it' });
   fireEvent.pointerDown(tile, { button: 0, clientX: 5, clientY: 5 });
   await waitFor(() => expect(document.querySelector('.home-ghost')).not.toBeNull());

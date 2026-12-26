@@ -161,3 +161,5 @@ html.android-share-window[data-look] body { background:transparent; }
 @media(forced-colors:active) { [data-look] .reference-home::before { display:none; } }
 /* Settings: the "Aa" on Graffiti's card, whichever theme is on. */
 .look-sample-graffiti { font-family:'Unsaved Brush',sans-serif; font-weight:800; }
+/* No stroke under the title to leave room for, so it is level with Back. */
+[data-look='simple'] header > .page-title { padding-bottom:0; }

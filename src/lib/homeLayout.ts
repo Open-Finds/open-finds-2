@@ -32,13 +32,13 @@ export function moveTile(tiles: Tile[], id: WidgetId, to: number): Tile[] {
   return moved ? [...rest.slice(0, to), moved, ...rest.slice(to)] : tiles;
 }
 
-/** Only a few lines high: these don't need a photo's height. */
+/** Only a few lines high, so across the whole width they need less than a photo. */
 const SLIM: WidgetId[] = ['friends', 'week', 'visited'];
 /** `big`: a wide photo. `small`: half as high as a tall one. `slim`: as high as what is in it. */
 type Row = 'big' | 'small' | 'slim';
-export type Placed = Tile & { col: number; row: number; /** The week and Visited side by side: the week is the wider one. */ share?: 'more' | 'less' };
+export type Placed = Tile & { col: number; row: number };
 /**
- * Two across. Each goes in the first space it fits, so a later small one fills a gap. `loose`: a wide one whose words decide its
+ * Two across. Every small one is the same size, half across, so any two fit side by side (founder, 26 Dec 2026). Each goes in the first space it fits, so a later small one fills a gap. `loose`: a wide one whose words decide its
  * height for now.
  */
 export function placeTiles(tiles: Tile[], loose: WidgetId[] = []): { placed: Placed[]; rows: Row[] } {
@@ -57,11 +57,9 @@ export function placeTiles(tiles: Tile[], loose: WidgetId[] = []): { placed: Pla
   }
   const rows = taken.map((row): Row => {
     const on = row.filter((t): t is Placed => !!t);
-    if (on.every((t) => t.size !== 'tall' && (SLIM.includes(t.id) || (t.size === 'wide' && loose.includes(t.id))))) return 'slim';
+    if (on.every((t) => t.size === 'wide' && (SLIM.includes(t.id) || loose.includes(t.id)))) return 'slim';
     return on[0].size === 'wide' ? 'big' : 'small';
   });
-  const week = placed.find((t) => t.id === 'week' && t.size === 'small'), been = placed.find((t) => t.id === 'visited' && t.size === 'small');
-  if (week && been && week.row === been.row) { week.share = 'more'; been.share = 'less'; }
   // As they are read: from the top, left before right.
   return { placed: placed.sort((a, b) => a.row - b.row || a.col - b.col), rows };
 }
@@ -70,7 +68,6 @@ export function placeTiles(tiles: Tile[], loose: WidgetId[] = []): { placed: Pla
 export const gridStyle = (rows: Row[]): CSSProperties => ({ gridTemplateRows: rows.map((r) => r === 'slim' ? 'auto' : `var(--home-${r})`).join(' ') });
 export const spotProps = (t: Placed) => ({
   style: { gridColumn: t.size === 'wide' ? '1 / 3' : t.col + 1, gridRow: `${t.row + 1} / span ${t.size === 'tall' ? 2 : 1}` } as CSSProperties,
-  'data-share': t.share && `${t.share}-${t.col ? 'right' : 'left'}`,
 });
 
 /** `tiles` is null for our own. `at`: when it was changed; the newest one wins. */

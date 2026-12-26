@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useRouter, navigate } from './lib/router';
 import { closeWindows, useBackHandler, useLastBack } from './lib/back';
+import { listenForSwipeBack } from './lib/swipeBack';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
 import { SimplePlanner } from './pages/SimplePlanner';
@@ -129,6 +130,8 @@ function AppInner() {
   const [homeResetKey, setHomeResetKey] = useState(0);
   /** The memory a notification was about, until they go somewhere else. */
   const [openMemory, setOpenMemory] = useState<string | null>(null);
+  /** Home opens on Edit Home, from Settings. */
+  const [editHome, setEditHome] = useState(false);
   /** The plan an album was opened from: Back returns to it. */
   const [albumPlan, setAlbumPlan] = useState<string | null>(null);
   /** A friend request was tapped: Discover opens on the list of friends. */
@@ -346,6 +349,7 @@ function AppInner() {
   }
 
   const applyView = (v: View) => {
+    setEditHome(false);
     setOpenMemory(null);
     setAlbumPlan(null);
     setOpenPeople(false);
@@ -556,7 +560,7 @@ function AppInner() {
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onFind={openFind} onEvent={openDashboard}
             onEvents={() => switchView('events')} onAlbums={() => switchView('friends')}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={savePlace}
-            onAlbum={(id) => openAlbum(id)} />
+            onAlbum={(id) => openAlbum(id)} editing={editHome} onEdited={() => setEditHome(false)} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
@@ -568,7 +572,7 @@ function AppInner() {
         ) : view === 'friends' ? (
           <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
-          <SettingsPage onBack={() => switchView('home')}
+          <SettingsPage onBack={() => switchView('home')} onEditHome={() => { applyView('home'); setEditHome(true); }}
             onOpenPage={(page) => { if (page === 'quickfind') openFind(); else if (page === 'saved') showSaved(); else switchView(page === 'discover' ? 'venues' : page); }} />
         ) : side === 'you' ? (
           <DiscoverPage onTab={onSide} onFind={() => setQuickFind(true)} onPlan={planFromShare} onPlanOn={planOn} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
@@ -605,6 +609,8 @@ function App() {
       document.documentElement.classList.remove('android-share-window');
     };
   }, [android]);
+  // In the Android app: a browser has a swipe of its own.
+  useEffect(() => android ? listenForSwipeBack() : undefined, [android]);
   if (share === undefined) return null;
   if (share) return <AuthProvider compact><AndroidShareSheet initialShare={share} /><CreditPrompt /></AuthProvider>;
 

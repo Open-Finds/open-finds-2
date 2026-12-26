@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { moveTile, ORIGINAL, placeTiles, readTiles, useHomeLayout, type Tile } from './homeLayout';
+import { moveTile, ORIGINAL, placeTiles, readTiles, spotProps, useHomeLayout, type Tile } from './homeLayout';
 
 const save = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('./supabase', () => ({ saveHomeLayout: save }));
@@ -9,13 +9,16 @@ const t = (s: string) => readTiles(s.split(' '))!;
 const spots = (tiles: Tile[]) => placeTiles(tiles).placed.map((p) => `${p.id} ${p.row},${p.col}`);
 
 it('our own Home: a big plan, friends, Places beside Quick Find, Albums beside Visited, then Rankings (founder, 26 Dec)', () => {
-  const { placed, rows } = placeTiles(ORIGINAL);
+  const { rows } = placeTiles(ORIGINAL);
   expect(rows).toEqual(['big', 'slim', 'small', 'small', 'small', 'big']);
   expect(spots(ORIGINAL)).toEqual(['next 0,0', 'friends 1,0', 'places 2,0', 'find 2,1', 'albums 4,0', 'visited 4,1', 'ranks 5,0']);
-  expect(placed.some((p) => p.share)).toBe(false);
 });
-it('the week is wider than Visited beside it', () => {
-  expect(placeTiles(t('week:small visited:small')).placed.map((p) => p.share)).toEqual(['more', 'less']);
+it('every small one is the same size, the week and Visited too (founder, 26 Dec: they were hard to place)', () => {
+  for (const pair of ['week:small visited:small', 'albums:small visited:small', 'friends:small week:small']) {
+    const { placed, rows } = placeTiles(t(pair));
+    expect(rows).toEqual(['small']);
+    expect(placed.map((p) => spotProps(p).style.gridColumn)).toEqual([1, 2]);
+  }
 });
 it('a small one fills the gap a wide one left, and nothing ever overlaps', () => {
   expect(spots(t('find:small places:wide albums:small'))).toEqual(['find 0,0', 'albums 0,1', 'places 1,0']);

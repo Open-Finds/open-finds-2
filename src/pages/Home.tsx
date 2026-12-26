@@ -178,7 +178,7 @@ function BackButton({ onClick }: { onClick: () => void }) {
     <button
       onClick={onClick}
       aria-label="Back"
-      className="page-round absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
+      className="page-round fixed left-4 z-30 shadow-1 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
     >
       <ChevronLeft size={24} aria-hidden />
     </button>

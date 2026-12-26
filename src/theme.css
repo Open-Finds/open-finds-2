@@ -295,3 +295,10 @@ button.adventure-card:active { transform:scale(.99); }
 .photo-lifted-card { animation:photo-sway-card .4s ease-in-out infinite alternate; }
 @keyframes photo-sway-card { from { transform:rotate(-1.1deg) scale(1.02); } to { transform:rotate(1.1deg) scale(1.02); } }
 @media(prefers-reduced-motion:reduce) { .photo-press:active { transform:none; } .photo-wiggle,.photo-lifted,.photo-lifted-card { animation:none; } .photo-shape,.photo-lifted { transition:none; } }
+/* Back, the title and Done stay at the top while a page scrolls (PageHead; founder, 26 Dec 2026). */
+.page-head { --edge:18px; position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:12px; min-height:64px; margin:0 calc(-1 * var(--edge)) 8px; padding:calc(env(safe-area-inset-top,0px) + 1rem) var(--edge) 8px; background:hsl(var(--background)); }
+.page-head-bell { padding-right:72px; }
+@media(max-width:360px) { .page-head { --edge:12px; } }
+.ux-page:has(> .page-head), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head) { padding-top:0; }
+/* A clipped frame would be what they stick to, and it never scrolls. */
+.app-shell:has(.page-head) { overflow-x:clip; overflow-y:visible; }

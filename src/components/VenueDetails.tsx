@@ -205,13 +205,13 @@ export function VenueDetails({
           onInteractOutside={ignoreMenu}
           className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
-            <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
-              {/* The bell sits in the corner, level with this row; the row leaves it room. */}
-              <header className={`flex min-h-16 items-center gap-2 ${onNotifications ? 'pr-14' : ''}`}>
+            <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 sm:px-6">
+              {/* It stays at the top (founder, 26 Dec 2026). The bell sits in the corner, level with this row; the row leaves it room. */}
+              <header className={`sticky top-0 z-20 -mx-4 flex min-h-16 items-center gap-2 bg-background px-4 pb-1 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:-mx-6 sm:px-6 ${onNotifications ? 'pr-14' : ''}`}>
                 <DialogPrimitive.Close className="page-round" aria-label="Back">
                   <ChevronLeft size={24} />
                 </DialogPrimitive.Close>
-                <BrandWordmark className="block w-[clamp(120px,38vw,170px)] min-w-0" />
+                <BrandWordmark className="block w-[88px] min-w-0" />
                 <span className="flex-1" />
                 {!signedIn && <button type="button" onClick={() => onLoginRequired?.(null)} className="btn-outline btn-sm shrink-0 rounded-full"><LogIn size={16} />Log in</button>}
                 {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}

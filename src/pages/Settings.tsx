@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { PageTitle } from '../components/PageTitle';
-import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
+import { PageHead } from '../components/PageHead';
+import { LayoutGrid, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
 import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { appVersionLabel } from '../lib/appVersion';
 
-export function SettingsPage({ onBack, onOpenPage }: { onBack: () => void; onOpenPage: (page: GuidePage) => void }) {
+export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () => void; onEditHome: () => void; onOpenPage: (page: GuidePage) => void }) {
   const [privacy, setPrivacy] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
   const { session, displayName, username, refreshProfile, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
@@ -156,22 +156,16 @@ export function SettingsPage({ onBack, onOpenPage }: { onBack: () => void; onOpe
   };
 
   return (
-    <div className="ux-page relative pt-20">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="page-round absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
-      >
-        <ChevronLeft size={24} aria-hidden />
-      </button>
+    <div className="ux-page">
+      <PageHead title="Settings" onBack={onBack} />
 
       <div className="mx-auto w-full">
-        <PageTitle>Settings</PageTitle>
         <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
 
         <AppGuide onOpenPage={onOpenPage} />
 
         <AppearanceCard />
+        <button type="button" className="ux-next flow-box mb-6 w-full text-left" onClick={onEditHome}><LayoutGrid size={19} aria-hidden /><span className="min-w-0 flex-1"><span className="look-heading block text-label">Edit Home</span><span className="block text-small text-muted-foreground">Move, resize, add or take off tiles. Or hold any tile on Home</span></span><ChevronRight size={17} aria-hidden /></button>
 
         {session && <NotificationSwitches userId={session.user.id} />}
         {session && <ActivitySharing userId={session.user.id} />}

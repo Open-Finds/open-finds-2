@@ -44,6 +44,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, the quiet soft one for the second and for small ones, soft red for taking away. No hand-styled action buttons. |
 | Page heading | `PageTitle`, or `DiscoverHead` on all three sides of Discover |
 | A screen over a page, with Back | `FullPage` |
+| The top of a page in the app's own frame, with Back | `PageHead` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
 | More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
 | A choice between two or more big answers | `ChoiceTile` and `AnswerLine` (`src/components/PlanFlow.tsx`): one question at a time |
@@ -95,8 +96,8 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
 - The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
 - Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
-- That is our own Home. Everyone can change theirs in Edit Home (the button under the tiles, or hold a tile): which widgets, their order, and Small, Tall or Wide. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
-- Back is top left. The phone's Back button does the same thing.
+- That is our own Home. Everyone can change theirs in Edit Home (in Settings, or hold a tile; no button on Home): which widgets, their order, and Small, Tall or Wide. Every Small is the same size, half across; no tile has a width of its own. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
+- Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right from the left edge in the Android app (`src/lib/swipeBack.ts`), which presses the arrow on screen.
 - The keyboard opens only when someone taps a field.
 
 ## Before you say it is done

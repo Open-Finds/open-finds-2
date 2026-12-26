@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { PageTitle } from '../components/PageTitle';
+import { PageHead } from '../components/PageHead';
 import {
-  ChevronLeft,
   Building2,
   MapPin,
   Globe,
@@ -72,14 +71,8 @@ export function VenuePortalPage({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-background px-6 pt-[calc(env(safe-area-inset-top,0px)+5rem)] pb-24">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="page-round absolute left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)]"
-      >
-        <ChevronLeft size={24} aria-hidden />
-      </button>
+    <div className="ux-page">
+      <PageHead title="Venue Partner Portal" onBack={onBack} bell={false} />
 
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-8 flex items-center gap-3">
@@ -87,7 +80,6 @@ export function VenuePortalPage({ onBack }: { onBack: () => void }) {
             <Building2 size={24} className="text-muted-foreground" />
           </div>
           <div>
-            <PageTitle>Venue Partner Portal</PageTitle>
             <p className="text-sm text-muted-foreground">Promote your venue and track performance</p>
           </div>
         </div>
