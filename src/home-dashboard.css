@@ -25,16 +25,22 @@ ul.home-editing [inert] { isolation:isolate; }
 .home-ghost { position:fixed; z-index:70; pointer-events:none; opacity:.95; list-style:none; border-radius:16px; box-shadow:var(--shadow-3); }
 .home-ghost [data-tool] { display:none; }
 .home-preview { display:grid; align-items:center; min-height:clamp(216px, 27dvh, 340px); }
-.home-visited { position:relative; min-height:92px; padding:8px 48px 10px 10px; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
+.home-visited { position:relative; min-height:92px; padding:8px 66px 18px 10px; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
 .home-number { font-size:28px; line-height:34px; }
-.home-track { display:block; height:7px; margin-top:4px; border-radius:99px; overflow:hidden; background:hsl(var(--primary) / .28); }
-.home-track > span { display:block; min-width:0; height:100%; border-radius:99px; background:hsl(var(--primary)); }
+/* Along the tile's bottom edge, cut to its round corners. A few visits still show: the fill is never lost in the corner. */
+.home-track { position:absolute; inset:0; overflow:hidden; border-radius:inherit; }
+.home-track::before,.home-track > span { content:''; position:absolute; left:0; bottom:0; height:10px; }
+.home-track::before { right:0; background:hsl(var(--primary) / .28); }
+.home-track > span { background:hsl(var(--primary)); }
 /* Which card a swipe tile is on. */
 .swipe-dots { position:absolute; inset:auto 0 9px; display:flex; justify-content:center; gap:5px; pointer-events:none; }
 .swipe-dots i { --on:0; position:relative; width:calc(6px + 10px * var(--on)); height:6px; border-radius:99px; background:hsl(38 54% 96%); box-shadow:0 0 0 1px hsl(20 30% 6% / .35); }
 .swipe-dots i::after { content:''; position:absolute; inset:0; border-radius:inherit; background:hsl(var(--primary)); opacity:var(--on); }
-.home-visited .reference-quokka { position:absolute; right:4px; bottom:0; height:56px; margin:0; }
-.home-visited .quokka-bubble { right:62px; bottom:10px; width:max-content; }
+/* As tall as the tile lets it, with its feet on the bar. */
+.home-visited .reference-quokka { position:absolute; right:6px; bottom:9px; height:calc(100% - 17px); max-height:128px; margin:0; }
+/* Over its head and no wider than the tile, so it fits in either column. */
+.home-visited .quokka-bubble { right:0; bottom:calc(100% + 2px); width:max-content; max-width:min(260px, 100%); }
+.home-visited .quokka-bubble::after { left:auto; right:26px; margin:0; }
 .reference-bell,.reference-avatar { position:relative; display:grid; place-items:center; flex:none; }
 .reference-bell { width:44px; height:44px; border-radius:50%; background:hsl(var(--primary-soft)); color:hsl(var(--foreground)); }
 .dark .reference-bell { background:hsl(var(--card)); border:1px solid hsl(var(--border)); }
