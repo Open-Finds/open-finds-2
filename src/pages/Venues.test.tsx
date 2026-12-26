@@ -241,3 +241,15 @@ it('chooses several venues in the view they were in, keeps them while searching,
   expect(many.mock.calls[0][0].map((v: { id: string }) => v.id)).toEqual(['b', 'a']);
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
+
+it('with nothing saved there is no search or filter, only what to do first (founder, 27 Dec)', async () => {
+  mocks.saved.mockResolvedValue([]); mocks.collections.mockResolvedValue([]);
+  const onFind = vi.fn();
+  render(<VenuesPage onFind={onFind} onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
+  expect(await screen.findByRole('heading', { name: 'Nothing saved yet' })).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Search saved venues' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Look in Quick Find' }));
+  expect(onFind).toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+});

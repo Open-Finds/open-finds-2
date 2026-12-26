@@ -29,7 +29,8 @@ function lineRows(marks: CalendarMark[]): Map<string, number> {
 }
 
 /**
- * The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps the month open; tapping
+ * The top of Plans, and the whole month under it. The month stands where the page's name would, as the menu already says
+ * where they are, and stays there while the plans scroll (founder, 27 Dec 2026). The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps the month open; tapping
  * the month folds it to one week. Each event is a dot in its colour, up to three and then "+2"; one over several days is a
  * line under its dates, joined across each week, two at most on one day (founder, 20 and 23 Dec). A day that has been
  * shows its photo, so the month fills up with what was done (founder, 26 Dec 2026).
@@ -74,19 +75,20 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
     setAnchor(day);
   };
 
-  return <section className="mb-4 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
-    <div className="mb-1 flex items-center justify-between gap-1">
-      <h2 className="min-w-0"><button type="button" className="flex min-h-11 items-center gap-1.5 rounded-md px-1 text-subheading" aria-expanded={open} onClick={toggle}>
+  const step = 'grid size-11 place-items-center rounded-full hover:bg-muted';
+  return <>
+    <header className="page-head page-head-bell"><h1 className="sr-only">Plans</h1>
+      <h2 className="plain-title mr-auto min-w-0"><button type="button" className="page-tab flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-md" aria-expanded={open} onClick={toggle}>
         {month.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
         <ChevronDown size={18} aria-hidden className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
         <span className="sr-only">{open ? ', show one week' : ', show the whole month'}</span>
       </button></h2>
-      <div className="flex shrink-0 items-center gap-1">
-        {!showsToday && <button type="button" className="min-h-11 px-2 text-small text-info" onClick={() => { setAnchor(new Date()); onSelect(null); }}>Today</button>}
-        <button type="button" className="ux-icon" onClick={() => move(-1)} aria-label={open ? 'Previous month' : 'Previous week'}><ChevronLeft size={16} /></button>
-        <button type="button" className="ux-icon" onClick={() => move(1)} aria-label={open ? 'Next month' : 'Next week'}><ChevronRight size={16} /></button>
+      <div className="flex shrink-0 items-center">
+        <button type="button" className={step} onClick={() => move(-1)} aria-label={open ? 'Previous month' : 'Previous week'}><ChevronLeft size={20} aria-hidden /></button>
+        <button type="button" className={step} onClick={() => move(1)} aria-label={open ? 'Next month' : 'Next week'}><ChevronRight size={20} aria-hidden /></button>
       </div>
-    </div>
+    </header>
+  <section className="mb-4 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
     <div className="ux-calendar">
       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => <span key={i} className="py-1 text-center text-caption text-muted-foreground">{label}</span>)}
       {Array.from({ length: blanks }, (_, i) => <span key={`empty-${i}`} />)}
@@ -113,5 +115,6 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
         </button>;
       })}
     </div>
-  </section>;
+    {!showsToday && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => { setAnchor(new Date()); onSelect(null); }}>Back to today</button>}
+  </section></>;
 }

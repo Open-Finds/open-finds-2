@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { PageTitle } from '../components/PageTitle';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatTime, parseLocalDate } from '../lib/time';
 import { isAllDay } from '../lib/allDay';
 import {
@@ -32,6 +31,7 @@ import { OfflineNote } from '../components/OfflineNote';
 import { LoadError } from '../components/LoadError';
 import { EventCalendar, type DayPicture } from '../components/EventCalendar';
 import { Cover, PhotoTile } from '../components/HomeTiles';
+import { SwipeTile } from '../components/SwipeTile';
 import { Media } from '../components/Media';
 import { useAlbumRecord, type Outing } from '../lib/albumRecord';
 import { usePostPhotos } from '../lib/usePostPhotos';
@@ -43,7 +43,7 @@ import { codeFor, eventKind, isEventColor, tokenColor, type Coded, type EventCol
 import { useGlide } from '../lib/useGlide';
 import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
-import { addDays, coversDay, datesOf, isUpcoming, lastDay } from '../lib/planDays';
+import { addDays, coversDay, datesOf, isUpcoming } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
 import { CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Plus, X } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
@@ -68,6 +68,8 @@ const TRIP = codeFor('trip');
 
 /** Outings on show before Show all. */
 const FEW_DONE = 4;
+/** As many as Home's. */
+const NEXT_FEW = 5;
 
 /** An album's first photo, or the picture a plan was given. */
 function OutingPicture({ photo, url }: { photo?: string; url?: string | null }) {
@@ -273,7 +275,7 @@ export function EventsPage({
   const planIds = new Set(everyPlan.map((p) => p.id));
   const loose = active ? [] : outings.filter((o) => !(o.planId && planIds.has(o.planId)));
 
-  // The chosen day's events move to the top, on bigger cards, and push the rest down (founder, 20 and 23 Dec).
+  // The big tile shows the chosen day's events, or the next five when there are none (founder, 27 Dec 2026).
   // Canceled ones stay under Canceled.
   const onDay = (p: PlanWithMeta, day: string) => !p.canceled && !isUndecided(p) && coversDay(p, day);
   const tripOnDay = (t: TripWithMeta, day: string) => t.start_date <= day && day <= tripEnd(t);
@@ -281,16 +283,10 @@ export function EventsPage({
   const chosenTrips = selectedDate ? shownTrips.filter((t) => tripOnDay(t, selectedDate)) : [];
   const chosenAlbums = selectedDate ? loose.filter((o) => o.day === selectedDate) : [];
   const chosenIds = new Set([...chosen, ...chosenTrips, ...chosenAlbums].map((p) => p.id));
-  const notChosen = (p: { id: string }) => !chosenIds.has(p.id);
 
-  // Nothing on that day: offer to start one, above what's still to come that month (founder, 23 Dec).
+  // Nothing on that day: offer to start one, above the next five.
   const emptyDay = !loading && !!selectedDate && chosenIds.size === 0;
   const hiddenByFilter = emptyDay && (everyPlan.some((p) => onDay(p, selectedDate)) || trips.some((t) => tripOnDay(t, selectedDate)));
-  const month = selectedDate?.slice(0, 7) ?? '';
-  const inMonth = (from: string, to: string) => from.slice(0, 7) <= month && month <= to.slice(0, 7);
-  const monthName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { month: 'long' }) : '';
-  const monthPlans = emptyDay ? shownUpcoming.filter((p) => !isUndecided(p) && inMonth(p.date, lastDay(p))) : [];
-  const monthTrips = emptyDay ? shownTrips.filter((t) => tripEnd(t) >= localDate() && inMonth(t.start_date, tripEnd(t))) : [];
 
   const marks = [
     ...[...shownUpcoming, ...shownPast].filter((p) => !isUndecided(p) && !p.canceled).map((p) => ({ id: p.id, dates: datesOf(p), token: codeOf(p).token })),
@@ -343,7 +339,6 @@ export function EventsPage({
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
-  const planDay = () => onPlan?.(selectedDate && selectedDate >= localDate() ? selectedDate : undefined);
 
   // Only the soonest event says "Next up".
   const today = localDate();
@@ -354,10 +349,10 @@ export function EventsPage({
 
   // Past and canceled events have nothing left to cancel.
   const canCancel = (p: PlanWithMeta) => !p.isGuest && !p.isCohost && upcoming.some((u) => u.id === p.id);
-  const renderPlanCard = (p: PlanWithMeta, big = false) => (
-    <div key={p.id} data-glide={p.id} data-date={p.date} data-chosen={big ? '' : undefined} className="relative">
+  const renderPlanCard = (p: PlanWithMeta) => (
+    <div key={p.id} data-glide={p.id} data-date={p.date} className="relative">
       <EventCard
-        compact={!big}
+        compact
         hasAction
         token={codeOf(p).token}
         // Guests get the plan as their invite link shows it (RSVP, map,
@@ -385,26 +380,30 @@ export function EventsPage({
 
   const open = (p: PlanWithMeta) => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id));
   const more = (p: PlanWithMeta) => <button type="button" aria-label={`Options for ${p.title}`} onClick={() => setMenuId(p.id)} className="photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']"><MoreHorizontal size={20} aria-hidden /></button>;
-  /** What is next, on its photo. */
-  const renderNext = (p: PlanWithMeta) => {
-    const when = p.date <= today ? 'Next up · Today' : `Next up · ${eventDay(p.date)}`, isPublic = p.guests_can_invite !== false, Privacy = isPublic ? Globe : Lock;
+  /** The big tile's own size: a little higher with dots under the words. */
+  const tall = (many: boolean) => ({ big: true, lifted: many, className: many ? 'h-52' : 'h-48' });
+  /** A plan to come, on its photo: one of the next five, or of the chosen day (`onDay`), where the label is its time. */
+  const renderNext = (p: PlanWithMeta, i: number, many: boolean, ofDay = false) => {
+    // Short, so the label stays clear of the round buttons: no year on the first, only the day on the others.
+    const day = p.date <= today ? 'Today' : eventDay(p.date), when = i || ofDay ? day : `Next up · ${day.replace(/ \d{4}$/, '')}`, isPublic = p.guests_can_invite !== false, Privacy = isPublic ? Globe : Lock;
     const time = p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), going = p.going?.length ? `${p.going.length} going` : '';
-    return <div key={p.id} data-glide={p.id} data-date={p.date}><PhotoTile big plain={!p.cover_url} className="h-48" tag={when} name={p.title} label={[p.title, when, time, p.location, going].filter(Boolean).join(', ')}
-      lines={[[time, p.location].filter(Boolean).join(' · ') || 'Meet-up details inside', [p.isGuest ? 'Guest' : p.isCohost ? 'Co-host' : '', going].filter(Boolean).join(' · ')]}
+    return <div key={p.id} data-glide={i ? undefined : p.id} data-date={p.date}><PhotoTile {...tall(many)} plain={!p.cover_url} tag={(ofDay && time) || when} name={p.title} label={[p.title, when, time, p.location, going].filter(Boolean).join(', ')}
+      lines={[[!ofDay && time, p.location].filter(Boolean).join(' · ') || 'Meet-up details inside', [p.isGuest ? 'Guest' : p.isCohost ? 'Co-host' : '', going].filter(Boolean).join(' · ')]}
       icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => open(p)}
       action={<span className="absolute left-2.5 top-2.5 flex gap-2">{more(p)}<span className="photo-round photo-chip"><Privacy size={18} role="img" aria-label={isPublic ? 'Public event' : 'Private event'} /></span></span>}><Cover url={p.cover_url} /></PhotoTile></div>;
   };
   /** Something that has been: a plan, or an album without one. */
   type Done = { day: string; plan?: PlanWithMeta; album?: Outing };
-  const renderDone = ({ day, plan: p, album }: Done) => {
+  const renderDone = ({ day, plan: p, album }: Done, big?: { many: boolean; first: boolean }) => {
     const name = p?.title ?? album!.title, photo = album?.photos[0], url = album?.placePhoto ?? p?.cover_url, n = album?.item.album?.length ?? 0;
     const about = n ? `${n} ${n === 1 ? 'photo' : 'photos'}` : p?.going?.length ? `${p.going.length} went` : p?.location ?? '';
-    return <div key={p?.id ?? album!.id} data-glide={p?.id ?? album!.id}><PhotoTile className="h-44" plain={!photo && !url} title={eventDay(day)} name={name} label={[`Open ${name}`, eventDay(day), about].filter(Boolean).join(', ')} lines={[about]}
-      icon={<CalendarDays size={40} strokeWidth={1.5} />} onClick={() => (p ? open(p) : onAlbum?.(album!.id))} action={p && <span className="absolute right-1.5 top-1.5">{more(p)}</span>}><OutingPicture photo={photo} url={url} /></PhotoTile></div>;
+    return <div key={p?.id ?? album!.id} data-glide={big && !big.first ? undefined : p?.id ?? album!.id}><PhotoTile {...(big ? { ...tall(big.many), tag: 'Been and done' } : { className: 'h-44', title: eventDay(day) })} plain={!photo && !url} name={name} label={[`Open ${name}`, eventDay(day), about].filter(Boolean).join(', ')} lines={[about]}
+      icon={<CalendarDays size={40} strokeWidth={1.5} />} onClick={() => (p ? open(p) : onAlbum?.(album!.id))} action={p && <span className={big ? 'absolute left-2.5 top-2.5' : 'absolute right-1.5 top-1.5'}>{more(p)}</span>}><OutingPicture photo={photo} url={url} /></PhotoTile></div>;
   };
 
   const tripDates = (t: TripWithMeta) => (t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(tripEnd(t))}` : eventDay(t.start_date));
 
+  const tripAbout = (t: TripWithMeta) => [t.destination, `${t.dayCount} day${t.dayCount === 1 ? '' : 's'}`, `${t.totalStops} stop${t.totalStops === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
   const renderTripCard = (t: TripWithMeta) => (
     <div key={t.id} data-glide={t.id}><EventCard
       compact
@@ -413,23 +412,36 @@ export function EventsPage({
       badge={tripDates(t)}
       tags={tag('Trip')}
       title={t.name}
-      meta={[t.destination, `${t.dayCount} day${t.dayCount === 1 ? '' : 's'}`, `${t.totalStops} stop${t.totalStops === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+      meta={tripAbout(t)}
     /></div>
   );
   const heading = 'text-sm font-semibold uppercase tracking-wide text-muted-foreground';
-  const doneList: Done[] = [...shownPast.filter(notChosen).map((p) => ({ day: p.date, plan: p, album: albumOf.get(p.id) })), ...loose.filter((o) => o.day <= today && notChosen(o)).map((o) => ({ day: o.day, album: o }))]
+  /** What the big tile swipes through (founder, 27 Dec 2026), like Home's: everything on the chosen day, else the next five. */
+  const dayTiles: { id: string; card: (many: boolean, first: boolean) => ReactNode }[] = [
+    ...chosen.map((p) => ({ id: p.id, card: (many: boolean, first: boolean) => isUpcoming(p, today) ? renderNext(p, first ? 0 : 1, many, true) : renderDone({ day: selectedDate!, plan: p, album: albumOf.get(p.id) }, { many, first }) })),
+    ...chosenTrips.map((t) => ({ id: t.id, card: (many: boolean, first: boolean) => <div key={t.id} data-glide={first ? t.id : undefined}><PhotoTile {...tall(many)} plain tag="Trip" name={t.name} label={`Trip, ${t.name}, ${tripDates(t)}`} lines={[tripDates(t), tripAbout(t)]} icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => navigate(`/trip/${t.id}`)} /></div> })),
+    ...chosenAlbums.map((o) => ({ id: o.id, card: (many: boolean, first: boolean) => renderDone({ day: o.day, album: o }, { many, first }) })),
+  ];
+  const soon = shownUpcoming.filter((p) => p.date >= today && !isUndecided(p)).slice(0, NEXT_FEW);
+  const nextTiles: typeof dayTiles = soon.map((p, i) => ({ id: p.id, card: (many) => renderNext(p, i, many) }));
+  const tiles = dayTiles.length ? dayTiles : nextTiles;
+  const bigTile = tiles.length > 0 && <SwipeTile key={tiles.map((t) => t.id).join()} label={dayTiles.length ? 'Events on this day' : 'Your next plans'} next={dayTiles.length ? 'Next event' : 'Next plan'}>{tiles.map((t, i) => () => t.card(tiles.length > 1, !i))}</SwipeTile>;
+  // Only the tile's first card leaves the list: the others stay, so nothing is only behind a swipe.
+  const inList = (p: { id: string }) => p.id !== tiles[0]?.id;
+  const doneList: Done[] = [...shownPast.filter(inList).map((p) => ({ day: p.date, plan: p, album: albumOf.get(p.id) })), ...loose.filter((o) => o.day <= today && inList(o)).map((o) => ({ day: o.day, album: o }))]
     .sort((a, b) => b.day.localeCompare(a.day));
-  const next = shownUpcoming.find((p) => p.id === nextId && notChosen(p));
-  const chosenNow = chosen.filter((p) => isUpcoming(p, today)), chosenDone: Done[] = [...chosen.filter((p) => !isUpcoming(p, today)).map((p) => ({ day: selectedDate!, plan: p, album: albumOf.get(p.id) })), ...chosenAlbums.map((o) => ({ day: o.day, album: o }))];
   const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
   const dayName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
+  /** Under a chosen day, planned or not. Any other plan starts from Add. */
+  const canPlanDay = !!onPlan && !!selectedDate && selectedDate >= today;
+  const planHere = canPlanDay && <button type="button" className="btn-ai-soft mt-3 w-full" onClick={() => onPlan?.(selectedDate!)}><Plus size={17} aria-hidden />Create event on this day</button>;
+
   return (
     <div className="ux-page">
+      {/* Its month is the top of the page. */}
+      <EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
       <div className="mx-auto w-full">
-        {/* Level with the bell, which is fixed in the top right corner. */}
-        <div className="-mt-[60px] mb-6 flex min-h-11 items-center justify-between gap-3 pr-14"><PageTitle>Plans</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
-        <EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
         {codes.length > 1 && <div role="group" aria-label="Show events by colour" className="-mx-[18px] mb-4 flex gap-2 overflow-x-auto px-[18px] py-0.5 [scrollbar-width:none]">
           {[null, ...codes].map((c) => {
             const on = active === (c?.key ?? null);
@@ -444,22 +456,15 @@ export function EventsPage({
         <div ref={listRef}>
         {chosenIds.size > 0 && <section aria-label="Events on the chosen day" className="mb-6">
           <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
-          {chosenNow.length + chosenTrips.length > 0 && <div className="listing-grid">{chosenNow.map((p) => renderPlanCard(p, true))}{chosenTrips.map(renderTripCard)}</div>}
-          {chosenDone.length > 0 && <div className={`mt-2 grid gap-2 ${chosenDone.length > 1 ? 'grid-cols-2 sm:grid-cols-3' : ''}`}>{chosenDone.map(renderDone)}</div>}
+          {bigTile}
+          {planHere}
         </section>}
-        {emptyDay && <>
-          <section data-glide="empty-day" aria-label="The chosen day" className="mb-6 rounded-lg border border-border bg-card p-4">
-            <div className="flex items-center justify-between gap-2"><h2 className="text-subheading">{dayName}</h2>{clearDay}</div>
-            <p className="text-small text-muted-foreground">{hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate >= today ? 'Nothing planned yet.' : 'Nothing was planned.'}</p>
-            {onPlan && selectedDate >= today && <button type="button" className="btn-ai-soft mt-3 w-full" onClick={planDay}><Plus size={17} aria-hidden />Create event on this day</button>}
-          </section>
-          <section aria-label={`Coming up in ${monthName}`}>
-            <h2 className={`mb-2 ${heading}`}>Coming up in {monthName}</h2>
-            {monthPlans.length + monthTrips.length > 0
-              ? <div className="listing-grid">{monthPlans.map((p) => renderPlanCard(p))}{monthTrips.map(renderTripCard)}</div>
-              : <p className="text-small text-muted-foreground">Nothing else coming up in {monthName}.</p>}
-          </section>
-        </>}
+        {/* Two lines, so the next five stay in view under it. */}
+        {emptyDay && <section data-glide="empty-day" aria-label="The chosen day" className="mb-4">
+            <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
+            <div className="flex min-h-11 items-center justify-between gap-3"><p className="min-w-0 text-small text-muted-foreground">{hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate >= today ? 'Nothing planned yet.' : 'Nothing was planned.'}</p>
+            {canPlanDay && <button type="button" className="btn-ai-soft btn-sm shrink-0" aria-label="Create event on this day" onClick={() => onPlan?.(selectedDate)}><Plus size={16} aria-hidden />Create event</button>}</div>
+          </section>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
@@ -473,32 +478,33 @@ export function EventsPage({
                 <p className="text-sm text-muted-foreground">
                   Your next good night starts here.
                 </p>
+                {onPlan && <button type="button" className="btn-primary mt-4" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create a plan</button>}
               </div>
             ) : (
               <div className="space-y-6">
-                {!emptyDay && <>
-                {next && <section aria-label="Next up">{renderNext(next)}</section>}
-                {groupEvents(shownUpcoming.filter((p) => notChosen(p) && p !== next)).map((group) => (
+                {!dayTiles.length && bigTile && <section aria-label="Next up">{bigTile}</section>}
+                {groupEvents(shownUpcoming.filter(inList)).map((group) => (
                   <section key={group.label} aria-label={group.label}>
                     <h2 className={`mb-2 ${heading}`}>{group.label}</h2>
                     <div className="listing-grid">{group.events.map((p) => renderPlanCard(p))}</div>
                   </section>
                 ))}
 
-                {shownUpcoming.length === 0 && shownTrips.length === 0 && (
-                  <p className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">No upcoming events.</p>
+                {shownUpcoming.length === 0 && shownTrips.length === 0 && !(emptyDay && canPlanDay) && (
+                  <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p>
+                    {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create a plan</button>}</div>
                 )}
 
-                {shownTrips.some(notChosen) && (
+                {shownTrips.some(inList) && (
                   <section aria-label="Trips">
                     <h2 className={`mb-2 ${heading}`}>Trips</h2>
-                    <div className="listing-grid">{shownTrips.filter(notChosen).map(renderTripCard)}</div>
+                    <div className="listing-grid">{shownTrips.filter(inList).map(renderTripCard)}</div>
                   </section>
                 )}
 
                 {doneList.length > 0 && <section aria-label="Been and done">
                   <h2 className={`mb-2 ${heading}`}>Been and done</h2>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(allDone ? doneList : doneList.slice(0, FEW_DONE)).map(renderDone)}</div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(allDone ? doneList : doneList.slice(0, FEW_DONE)).map((d) => renderDone(d))}</div>
                   {doneList.length > FEW_DONE && !allDone && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => setAllDone(true)}>Show all {doneList.length}</button>}
                 </section>}
 
@@ -513,7 +519,6 @@ export function EventsPage({
                     {pastOpen && <div className="listing-grid mt-2 opacity-60">{shownCanceled.map((p) => renderPlanCard(p))}</div>}
                   </section>
                 )}
-                </>}
               </div>
             )}
             {datedUpcoming.length > 0 && <div className="mt-6 text-center">
