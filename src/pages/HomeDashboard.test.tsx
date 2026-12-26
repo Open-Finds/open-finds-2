@@ -7,7 +7,7 @@ import { flushCache, resetCacheForTests } from '../lib/cache';
 import { homeFind } from '../lib/quickFind';
 
 const api = vi.hoisted(() => ({
-  fetchSavedVenues: vi.fn(),
+  fetchSavedVenues: vi.fn(), saveSeenTips: vi.fn(async () => {}),
   fetchAllPlans: vi.fn(),
   fetchInvitedPlanIds: vi.fn(), fetchSavedPlanIds: vi.fn(async (): Promise<string[]> => []),
   fetchPlansByIds: vi.fn(),
@@ -268,7 +268,7 @@ it('Places swipes the five saved last and not visited, newest first, and plans t
   expect(screen.queryByRole('button', { name: 'Next saved place' })).toBeNull();
 });
 
-it('shows friends, with a request first, and how many saved places were visited, which is not a button', async () => {
+it('shows friends, with a request first, and how many saved places were visited, with a tip on a tap anywhere on it (founder, 26 Dec 2026)', async () => {
   const person = (id: string, status: string) => ({ friendship_id: id, user_id: id, display_name: id, username: null, status, direction: 'incoming', created_at: '' });
   api.fetchFriends.mockResolvedValue([person('Mia', 'accepted'), person('Jacky', 'pending')]);
   api.fetchSavedVenues.mockResolvedValue([venue, { ...venue, id: 'venue-2', name: 'Cafe Sopra', visited: false }]);
@@ -276,7 +276,10 @@ it('shows friends, with a request first, and how many saved places were visited,
   expect(await screen.findByRole('button', { name: 'Friends, 1 request' })).toBeInTheDocument();
   const tile = screen.getByText('Visited').parentElement!;
   expect(tile).toHaveTextContent('Visited1 of 2 saved places');
-  expect(screen.getByText('Visited').closest('button')).toBeNull();
+  const whole = within(tile).getByRole('button', { name: 'Show a tip' });
+  expect(whole).toHaveClass('absolute', 'inset-0');
+  fireEvent.click(whole);
+  expect(within(tile).getByRole('status')).toHaveTextContent(/^Did you know/);
 });
 
 it('the week names its plans, and the saved place is not the photo the next plan shows', async () => {

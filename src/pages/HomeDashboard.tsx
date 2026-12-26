@@ -253,11 +253,11 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     if (id === 'ranks') return <RankingTile ranking={ranking} title={(ranking && albumNames[ranking.post_id]) || 'Your album'} size={size} onOpen={onAlbum} onStart={onAlbums} />;
     if (id === 'albums') return memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />
       : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with mates" onClick={onAlbums} />;
-    // Only shows how they are doing: the quokka on it is what can be tapped (founder, 26 Dec: easy to mis-tap).
+    // How they are doing: the quokka stands on the bar along the bottom. A tap anywhere on it gets a tip (founder, 26 Dec).
     if (id === 'visited') return <div className="home-visited rounded-lg">
       <span data-title className="block text-label">Visited</span>
       {venues.length ? <><span className="flex flex-wrap items-baseline gap-x-1 whitespace-nowrap"><span className="look-heading home-number text-primary-text">{been}</span> <span className="text-small text-muted-foreground">of {venues.length}<span className="sr-only"> saved places</span></span></span>
-        <span aria-hidden className="home-track"><span style={{ width: `${been / venues.length * 100}%` }} /></span></> : <span className="block text-small text-muted-foreground">Nothing yet</span>}
+        <span aria-hidden className="home-track"><span className={been ? 'min-w-6' : ''} style={{ width: `${been / venues.length * 100}%` }} /></span></> : <span className="block text-small text-muted-foreground">Nothing yet</span>}
       <PerchedQuokka searching={false} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
     </div>;
     if (id === 'places') {

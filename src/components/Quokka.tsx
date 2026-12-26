@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { RING_START, stepRing, TICK_MS } from '../lib/progressRing';
 import { quokkaArt } from '../lib/looks';
@@ -18,10 +18,10 @@ function useNextTip() {
 }
 
 /** What the quokka says: a speech bubble whose tail points at it. */
-function SpeechBubble({ tail, className, ...props }: { tail: 'down' | 'right' } & HTMLAttributes<HTMLParagraphElement>) {
+function SpeechBubble({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
   return <p {...props} className={cn('relative rounded-lg border border-input bg-popover px-3 py-2 text-small text-popover-foreground',
     'after:absolute after:size-3 after:rotate-45 after:border-input after:bg-popover',
-    tail === 'down' ? 'after:-bottom-[7px] after:left-1/2 after:-ml-1.5 after:border-b after:border-r' : 'after:-right-[7px] after:top-1/2 after:-mt-1.5 after:border-r after:border-t', className)} />;
+    'after:-bottom-[7px] after:left-1/2 after:-ml-1.5 after:border-b after:border-r', className)} />;
 }
 
 /** The quokka looking through a magnifying glass, swaying as it searches (still when the phone asks for less motion). */
@@ -58,8 +58,8 @@ export function QuokkaLoading({ label = 'Loading…', page = false, leaves = pag
  * Home's quokka, standing on the first card (founder, 16 Dec: only one at a time). While Home loads it searches there;
  * coming from the app's loading screen it hops up the cards to get there, and otherwise it pops up from behind the card.
  *
- * Tapping it shows a tip in a speech bubble, which fades by itself (founder, 22 Dec 2026). `intro`: it asks to be tapped
- * first, once each time the app opens. `onTapped` is told, so it can stop asking.
+ * Tapping it, or anywhere on the card it stands on (founder, 26 Dec 2026), shows a tip in a speech bubble,
+ * which fades by itself. `intro`: it asks to be tapped first, once each time the app opens. `onTapped` is told, so it can stop asking.
  */
 const BUBBLE_MS = 6000;
 let introduced = false;
@@ -107,16 +107,13 @@ export function PerchedQuokka({ searching, intro = false, onTapped }: { searchin
     return () => clearTimeout(timer);
   }, [bubble]);
   const tap = () => { introduced = true; setBubble(nextTip()); onTapped?.(); };
-  const button = settled ? {
-    role: 'button', tabIndex: 0, alt: 'Show a tip', onClick: tap,
-    onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); tap(); } },
-  } : { alt: '' };
   return <>
     <span role="status" className="contents">
-      {bubble && settled && <SpeechBubble key={bubble} tail="right" className="quokka-bubble">{bubble}</SpeechBubble>}
+      {bubble && settled && <SpeechBubble key={bubble} className="quokka-bubble">{bubble}</SpeechBubble>}
     </span>
-    <img ref={perch} src={quokkaArt(look.id, searching ? 'search' : 'wave')} width="262" height="360" {...button}
-    className={cn('reference-quokka', settled && 'cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', searching ? 'quokka-search' : arrival === 'pop' && 'quokka-pop', arrival === 'climbing' && 'invisible')} />
+    <img ref={perch} src={quokkaArt(look.id, searching ? 'search' : 'wave')} width="262" height="360" alt=""
+    className={cn('reference-quokka', searching ? 'quokka-search' : arrival === 'pop' && 'quokka-pop', arrival === 'climbing' && 'invisible')} />
+    {settled && <button type="button" aria-label="Show a tip" onClick={tap} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />}
   </>;
 }
 
@@ -132,7 +129,7 @@ function TalkingQuokka() {
   }, [said]);
   return <>
     {/* A screen reader hears the tips it asked for, not every one that passes. */}
-    <SpeechBubble tail="down" aria-live={said.tapped ? 'polite' : 'off'} className="flex min-h-[3.75rem] w-full max-w-xs items-center justify-center text-center">{said.text}</SpeechBubble>
+    <SpeechBubble aria-live={said.tapped ? 'polite' : 'off'} className="flex min-h-[3.75rem] w-full max-w-xs items-center justify-center text-center">{said.text}</SpeechBubble>
     <button type="button" aria-label="Show another tip" onClick={() => setSaid({ text: nextTip(), tapped: true })}
       className="rounded-md px-3 pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Searching small /></button>
   </>;

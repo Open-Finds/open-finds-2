@@ -30,7 +30,7 @@
 /* Visited is purple, like the tiles without a photo. */
 [data-look='simple'] .home-visited { background:hsl(var(--ai-soft)); }
 [data-look='simple'] .home-visited .home-number { color:hsl(var(--ai-soft-foreground)); }
-[data-look='simple'] .home-track { background:hsl(var(--ai) / .25); }
+[data-look='simple'] .home-track::before { background:hsl(var(--ai) / .28); }
 [data-look='simple'] .home-track > span { background:hsl(var(--ai)); }
 /* Orange words are only for links to the main thing; the rest are the colour of the words. */
 [data-look='simple'] button.text-primary-text { color:hsl(var(--foreground)); }
