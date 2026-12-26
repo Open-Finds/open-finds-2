@@ -1,5 +1,5 @@
 import { tagLabel } from '../lib/taxonomy';
-import { PageTitle } from '../components/PageTitle';
+import { PlacesHead } from '../components/PlacesHead';
 import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -65,7 +65,9 @@ import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ onFind, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+  /** The Find side of Places (Quick Find). */
+  onFind: () => void;
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
@@ -640,7 +642,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       <Dialog open={showAddForm} onOpenChange={setShowAddForm}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Save a venue</DialogTitle>
+            <DialogTitle>Save a place</DialogTitle>
             <DialogDescription className="sr-only">Paste a link, pick screenshots, or enter a venue yourself.</DialogDescription>
           </DialogHeader>
           <div>
@@ -669,7 +671,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
                     onClick={() => handleExtract()}
                     className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-2.5 text-sm font-medium text-foreground transition-all active:scale-[0.98] disabled:opacity-50"
                   >
-                    <Sparkles size={18} />Save Venues
+                    <Sparkles size={18} />Save from this link
                   </button>
                   <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()}
                     onPlan={(venue, more) => { setShowAddForm(false); onPlanSaved(venue, more); }} />
@@ -761,17 +763,11 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
       </Dialog>
 
       <div className="mx-auto w-full">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <PageTitle>Saved Venues</PageTitle>
-            <p className="mt-1 text-sm tabular-nums text-muted-foreground">{loading ? 'Loading…' : `${total} saved`}</p>
-          </div>
-          <button
-            onClick={() => { resetForm(); setShowAddForm(true); }}
-            className="btn-primary btn-sm shrink-0"
-          >
-            <Plus size={18} /> Save Venues
-          </button>
+        {/* Level with the bell, which is fixed in the top right corner. */}
+        <div className="-mt-[60px]"><PlacesHead tab="saved" onTab={(tab) => { if (tab === 'find') onFind(); }} /></div>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p className="text-small tabular-nums text-muted-foreground">{loading ? 'Loading…' : `${total} saved`}</p>
+          <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-ai-soft btn-sm shrink-0"><Plus size={18} aria-hidden />Save a place</button>
         </div>
 
         {pageError && (
@@ -782,7 +778,7 @@ export function VenuesPage({ initialAdd = false, initialSearch, sharedLink, onSa
         )}
 
         {/* Search, with type and dietary behind the filter button */}
-        <div className="mt-5 flex gap-2">
+        <div className="mt-3 flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
             <input

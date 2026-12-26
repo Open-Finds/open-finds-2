@@ -20,6 +20,7 @@ import { usePhotoActions } from '../lib/photoActions';
 import { isVideo, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { useUndoNote } from '../lib/undoNote';
+import { photosFor, photosTaken } from '../lib/waitingPhotos';
 import { AddPhotosPage } from './AddPhotosPage';
 import { AlbumComments } from './AlbumComments';
 import { AlbumHome } from './AlbumHome';
@@ -77,7 +78,8 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   const seenKey = `album-photos:${item.item_id}`;
   const [known, setKnown] = useState<AlbumPhoto[] | null>(() => readCached<AlbumPhoto[]>(seenKey) ?? null), [isRead, setIsRead] = useState(false);
   /** Chosen, being looked over before they go in. */
-  const [waiting, setWaiting] = useState<File[] | null>(null);
+  const [waiting, setWaiting] = useState<File[] | null>(() => photosFor(item.item_id));
+  useEffect(photosTaken, []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');

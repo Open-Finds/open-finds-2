@@ -25,7 +25,7 @@ export function StepSlide({ step, slideIn = false, className = '', children }: {
   useEffect(() => {
     if (focused.current === step) return;
     focused.current = step;
-    const heading = box.current?.querySelector<HTMLElement>('h1');
+    const heading = box.current?.querySelector<HTMLElement>('h1') ?? box.current?.querySelector<HTMLElement>('h2');
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });

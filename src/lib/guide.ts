@@ -8,13 +8,17 @@ export type GuidePage = 'home' | 'venues' | 'quickfind' | 'planner' | 'events' |
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
   { title: 'Home', page: 'home', lines: [
     ['Quokka', 'Tap it for a tip.'],
-    ['Menu', 'Swipe or tap to swap pages; tap the page you are on to go back to its start.'],
+    ['Menu', 'Four pages that stay in place; tap the page you are on to go back to its start.'],
+    ['Orange plus', 'Save a place, make a plan or add photos, from any page.'],
     ['Bell', 'Your notifications and finished saves.'],
-    ['Your picture', 'Change your photo.'],
-    ['Turned real', "How many of your saved places you've visited."],
+    ['Your picture', 'Change your photo, and open Settings.'],
+    ['Next up', 'Your next plan, with who is coming.'],
+    ['Can you make it?', 'Invitations you have not answered yet.'],
+    ['Still to try', 'A saved place you have not visited, a different one each day.'],
+    ['Latest memory', 'Your newest album with mates.'],
   ] },
-  { title: 'Saved', page: 'venues', lines: [
-    ['Save Venues', 'Paste a link, pick screenshots, or type a place in.'],
+  { title: 'Places: Saved', page: 'venues', lines: [
+    ['Save a place', 'Paste a link, pick screenshots, or type a place in.'],
     ['Search and filter', 'Find places by suburb, tag, type or dietary need.'],
     ['List button beside the filter', 'Choose several places and add them to one plan.'],
     ['Collections', 'Group places, like date nights or a trip.'],
@@ -22,7 +26,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Plan from this collection', 'Open a collection to plan with only its places.'],
     ['Mark visited', 'Open a place to tick it off.'],
   ] },
-  { title: 'Quick Find', page: 'quickfind', lines: [
+  { title: 'Places: Find', page: 'quickfind', lines: [
     ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
     ['Categories', 'Tap one to see new places of that kind nearby.'],
     ['Swipe right, or Save', 'Add the place to your saved venues.'],
@@ -30,7 +34,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Undo', 'Go back to the last place, and take back its save.'],
     ['Tap a place', 'Open its page for directions, sharing and planning.'],
   ] },
-  { title: 'Create plans', page: 'planner', lines: [
+  { title: 'Make a plan', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
     ['My saved places', 'Search, sort or filter your saved venues, and add several at once.'],
     ['Search on Maps', "Find any place or address, like a friend's house; no saved venues needed."],
@@ -39,7 +43,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Edit time', "Tap it on a stop's photo to set when you'll be there."],
     ['Decide later', 'Create the plan now and pick the date later.'],
   ] },
-  { title: 'Calendar', page: 'events', lines: [
+  { title: 'Plans', page: 'events', lines: [
     ['Month name', 'Tap it to switch between one week and the whole month.'],
     ['A day', "Tap it to bring that day's events to the top, or start one."],
     ['Colours', 'Orange you host, purple you are invited to, blue is a trip.'],

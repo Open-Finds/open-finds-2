@@ -51,7 +51,7 @@ beforeEach(() => {
   mocks.locate.mockReset().mockResolvedValue({ lat: -33.87, lon: 151.21 });
 });
 
-const page = () => render(<VenuesPage onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
+const page = () => render(<VenuesPage onFind={vi.fn()} onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
 // The venue buttons only, not each row's "⋯".
 const names = () => within(screen.getAllByRole('list')[0]).getAllByRole('button')
   .filter((b) => !/^More for /.test(b.getAttribute('aria-label') ?? '')).map((b) => b.textContent ?? '');
@@ -182,12 +182,12 @@ it('renames in place, and deletes or leaves only after a confirmation window', a
   await waitFor(() => expect(mocks.leave).toHaveBeenCalledWith('cf', 'me'));
 });
 
-it('opens Save Venues as a window instead of a form above the list', async () => {
+it('opens Save a place as a window instead of a form above the list', async () => {
   page();
   await waitFor(() => expect(order()).toHaveLength(4));
   expect(screen.queryByText('Or enter the venue manually')).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: /Save Venues/ }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'Save a venue' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Save a place' }));
   expect(dialog.getByText('Or enter the venue manually')).toBeInTheDocument();
 });
 
@@ -227,7 +227,7 @@ it.each(['grid', 'large'])('%s view has the "⋯" too; photos view does not', as
 
 it('chooses several venues in the view they were in, keeps them while searching, and plans them together (founder, 17 Dec)', async () => {
   const many = vi.fn(); const user = userEvent.setup();
-  render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
+  render(<VenuesPage onFind={vi.fn()} onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
   await user.click(await screen.findByRole('button', { name: 'Select venues' }));
   // The word used to push the views off the row: no word, and the views stay.
   expect(screen.queryByText('Select')).not.toBeInTheDocument();

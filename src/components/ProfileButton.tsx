@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, ChevronRight } from 'lucide-react';
+import { Camera, Settings } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { clearProfilePhoto, profilePhotoUrl, setProfilePhoto } from '../lib/profilePhoto';
 import { cn } from '../lib/utils';
@@ -18,8 +18,8 @@ export function ProfilePicture({ className }: { className?: string }) {
 }
 
 /**
- * The person's picture on Home, to the left of the bell (founder, 16 Dec: it replaced the Settings button, which is in the menu).
- * Opens a small window with their name, where they change the photo. Nothing when signed out.
+ * The person's picture on Home, to the left of the bell (founder, 16 Dec). Opens a small window with their name, where they
+ * change the photo and open Settings, which is not in the phone's menu any more (founder, 26 Dec 2026). Nothing when signed out.
  */
 export function ProfileButton({ onSettings, className }: { onSettings?: () => void; className?: string }) {
   const { session, displayName, username } = useAuth();
@@ -56,11 +56,11 @@ export function ProfileButton({ onSettings, className }: { onSettings?: () => vo
         }} />
         {error && <p role="alert" className="text-center text-small text-destructive-text">{error}</p>}
         <div className="grid gap-2">
-          <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => picker.current?.click()}>
+          {onSettings && <button type="button" className="btn-primary w-full" onClick={() => { setOpen(false); onSettings(); }}><Settings size={17} aria-hidden />Settings</button>}
+          <button type="button" className={`${onSettings ? 'btn-ai-soft' : 'btn-primary'} w-full`} disabled={busy} onClick={() => picker.current?.click()}>
             <Camera size={17} aria-hidden />{busy ? 'Saving…' : photo ? 'Change photo' : 'Add a photo'}
           </button>
           {user.user_metadata?.profile_photo && <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => void run(() => clearProfilePhoto(user))}>Remove photo</button>}
-          {onSettings && <button type="button" className="btn-outline w-full" onClick={() => { setOpen(false); onSettings(); }}>Edit name and details<ChevronRight size={17} aria-hidden /></button>}
         </div>
       </DialogContent>
     </Dialog>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { BookOpen, Bookmark, ChevronDown, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, Users, X } from 'lucide-react';
+import { BookOpen, Bookmark, ChevronDown, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, Users, X } from 'lucide-react';
 import { StepSlide } from './StepSlide';
 import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -28,7 +28,7 @@ import { useCachedState } from '../lib/cache';
 import { CATEGORIES, categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { suburbOf } from '../lib/venuePage';
-import { BrandWordmark } from './BrandWordmark';
+import { PlacesHead } from './PlacesHead';
 import { NotificationBell } from './NotificationBell';
 
 /** Where to search from: the phone's position, or a suburb the user typed. */
@@ -522,7 +522,6 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
   useBackToClose(open && (!!detail || searching || listOpen || reachOpen), () => {
     if (detail) setDetail(null); else { setListOpen(false); setReachOpen(false); setSearching(false); }
   });
-  const goBack = () => { if (searching) { setSearching(false); setText(''); } else onClose(); };
 
   const typed = text.trim();
   const choices = useMemo(() => {
@@ -552,18 +551,12 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
 
   return (
     <>
-    {/* The page. It is not a pop-up, so the menu wheel works on it as on any page. */}
+    {/* The Find side of Places. It is not a pop-up, so the menu works on it as on any page. */}
     <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${cardSize}`}>
       <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
-        <header className="flex min-h-16 items-center gap-2 pr-14">
-          <button type="button" onClick={goBack} className="page-round" aria-label={searching ? 'Back to the cards' : 'Close Quick Find'}>
-            <ChevronLeft size={24} />
-          </button>
-          <BrandWordmark className="block w-[clamp(84px,27vw,130px)] min-w-0" />
-          <span className="flex-1" />
-          {visitSaves.length > 0 && !searching && <button type="button" onClick={() => setListOpen(true)} aria-label={`Saved ${visitSaves.length}`}
-            className="btn-ai-soft btn-sm shrink-0 rounded-full px-3 tabular-nums"><Bookmark size={16} aria-hidden /><span className="max-[359px]:hidden">Saved</span> {visitSaves.length}</button>}
+        <header className="grid min-h-16 items-center">
+          <PlacesHead tab="find" onTab={(tab) => { if (tab === 'saved') onClose(); }} />
           {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
         </header>
 
@@ -611,7 +604,9 @@ export function QuickFind({ open, startOver = 0, onClose, userId, unlimited = fa
             </section>
           ) : <>
             <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
-              <h1 className="text-heading min-w-0 truncate outline-none">{viewTitle(view)} {view.kind === 'name' ? '' : where}</h1>
+              <h2 className="text-heading mr-auto min-w-0 truncate outline-none">{viewTitle(view)} {view.kind === 'name' ? '' : where}</h2>
+              {visitSaves.length > 0 && <button type="button" onClick={() => setListOpen(true)} aria-label={`Saved ${visitSaves.length}`}
+                className="btn-ai-soft btn-sm shrink-0 px-3 tabular-nums"><Bookmark size={16} aria-hidden />{visitSaves.length}</button>}
               {origin && view.kind !== 'name' && <button type="button" onClick={() => setReachOpen(true)} aria-label={`Distance: ${reachLabel(reach)}, ${travel.label}`}
                 className="btn-outline btn-sm shrink-0 rounded-full px-3 tabular-nums text-info"><travel.Icon size={16} aria-hidden />{reachLabel(reach)}<ChevronDown size={16} aria-hidden /></button>}
             </div>

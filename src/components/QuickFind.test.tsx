@@ -101,7 +101,7 @@ describe('Quick Find', () => {
       known();
       show();
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 1, name: 'Cafe near Sydney' })).toHaveFocus();
+      expect(screen.getByRole('heading', { level: 2, name: 'Cafe near Sydney' })).toHaveFocus();
       expect(mocks.search).toHaveBeenCalledTimes(1);
       expect(mocks.search).toHaveBeenCalledWith('cafe', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
       expect(mocks.locate).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe('Quick Find', () => {
       expect(mocks.locate).not.toHaveBeenCalled();
       await press('Use my location');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 1, name: 'Cafe near you' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'Cafe near you' })).toBeInTheDocument();
     });
 
     it('says so when location is refused, and still offers a suburb', async () => {
@@ -133,7 +133,7 @@ describe('Quick Find', () => {
       await press('Bar');
       unmount();
       show();
-      expect(await screen.findByRole('heading', { level: 1, name: 'Bar near Sydney' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 2, name: 'Bar near Sydney' })).toBeInTheDocument();
     });
 
     it("opens on a different place than last time's", async () => {
@@ -177,7 +177,7 @@ describe('Quick Find', () => {
       expect(screen.getByLabelText('Search a suburb, tag or venue')).not.toHaveFocus();
     });
 
-    it('is not a pop-up, so the menu wheel works over it', async () => {
+    it('is not a pop-up, so the menu works over it', async () => {
       known();
       show();
       await cardNamed('New Noodle Bar');
@@ -304,7 +304,7 @@ describe('Quick Find', () => {
       expect(mocks.search).toHaveBeenCalledTimes(1);
       await press('Skip');
       await press('Try Bar');
-      expect(await screen.findByRole('heading', { level: 1, name: 'Bar near Sydney' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 2, name: 'Bar near Sydney' })).toBeInTheDocument();
     });
 
     it('says so when there is nothing new', async () => {
@@ -677,7 +677,7 @@ describe('Quick Find', () => {
       expect(await cardNamed('New Falls Track')).toBeInTheDocument();
       expect(queries().filter((q) => /hiking/.test(q))).toHaveLength(1);
       await press('Food');
-      expect(screen.queryByRole('radiogroup')).toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: 'Kind of nature' })).toBeNull();
     });
 
     it('a slow answer for one category never shows under another', async () => {
@@ -714,7 +714,7 @@ describe('Quick Find', () => {
       expect(mocks.search).not.toHaveBeenCalled();
       mocks.search.mockImplementation(async (query: string) => query === 'Newtown' ? [NEWTOWN] : [NOODLE]);
       await press(/^Near “Newtown”/);
-      expect(await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 2, name: 'Cafe near Newtown' })).toBeInTheDocument();
       await cardNamed('New Noodle Bar');
       expect(queries()).toEqual(['Newtown', 'cafe']);
       expect(mocks.search).toHaveBeenLastCalledWith('cafe', 'attempt-0', { lat: -33.9, lon: 151.18 }, 20);
@@ -729,7 +729,7 @@ describe('Quick Find', () => {
       await type('Newtown');
       expect(screen.getByRole('textbox')).toHaveFocus();
       fireEvent.click(screen.getByRole('button', { name: /^Near “Newtown”/ }));
-      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      await screen.findByRole('heading', { level: 2, name: 'Cafe near Newtown' });
       expect(screen.getByRole('textbox')).not.toHaveFocus();
     });
 
@@ -739,14 +739,14 @@ describe('Quick Find', () => {
       await cardNamed('New Noodle Bar');
       await type('Newtown');
       await press(/^Near “Newtown”/);
-      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      await screen.findByRole('heading', { level: 2, name: 'Cafe near Newtown' });
       unmount();
       known();
       mocks.search.mockClear();
       show();
       await type('newtown');
       await press(/^Near “newtown”/);
-      await screen.findByRole('heading', { level: 1, name: 'Cafe near Newtown' });
+      await screen.findByRole('heading', { level: 2, name: 'Cafe near Newtown' });
       await cardNamed('New Noodle Bar');
       expect(queries()).not.toContain('newtown');
     });
@@ -756,7 +756,7 @@ describe('Quick Find', () => {
       await cardNamed('New Noodle Bar');
       await type('matcha');
       await press(/^Matcha/);
-      expect(await screen.findByRole('heading', { level: 1, name: 'Matcha near Sydney' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 2, name: 'Matcha near Sydney' })).toBeInTheDocument();
       expect(await cardNamed('Another New One')).toBeInTheDocument();
       expect(mocks.search).toHaveBeenLastCalledWith('matcha', 'attempt-0', { lat: -33.87, lon: 151.21 }, 20);
     });
@@ -798,7 +798,7 @@ describe('Quick Find', () => {
       ]);
       await type('Liverpool');
       await press(/^Near/);
-      await screen.findByRole('heading', { level: 1, name: 'Cafe near Liverpool' });
+      await screen.findByRole('heading', { level: 2, name: 'Cafe near Liverpool' });
       expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
       expect(JSON.parse(localStorage.getItem(PLACE)!).label).toBe('Liverpool NSW 2170, Australia');
     });
@@ -940,14 +940,15 @@ describe('Quick Find', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('the arrow at the top closes the search list first, then Quick Find', async () => {
+    it('the X closes the search list, and Saved at the top goes back to saved places', async () => {
       const onClose = vi.fn();
       show({ onClose });
       await cardNamed('New Noodle Bar');
       await type('gle');
-      await press('Back to the cards');
+      await press('Clear search');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      await press('Close Quick Find');
+      expect(screen.getByRole('radio', { name: 'Find' })).toBeChecked();
+      await userEvent.click(screen.getByRole('radio', { name: 'Saved' }));
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });

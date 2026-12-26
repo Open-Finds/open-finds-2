@@ -17,6 +17,8 @@ import { ActivityNotice } from './components/ActivityNotice';
 import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
 import { QuickFind } from './components/QuickFind';
+import { AddWindow } from './components/AddWindow';
+import { sendPhotosTo } from './lib/waitingPhotos';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './components/ui/dialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/aiSave';
@@ -73,8 +75,8 @@ function Shell({
   isEditingItinerary = false,
   guard,
   isHome = false,
-  onQuickFind,
-  quickFindOpen,
+  onAdd,
+  addOpen,
 }: {
   children: React.ReactNode;
   view: View;
@@ -85,8 +87,8 @@ function Shell({
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
   isHome?: boolean;
-  onQuickFind: () => void;
-  quickFindOpen: boolean;
+  onAdd: () => void;
+  addOpen: boolean;
 }) {
   return (
     <>
@@ -101,7 +103,7 @@ function Shell({
       {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
       {/* Home only, to the left of the bell; it scrolls away with the page's heading (founder, 16 Dec). */}
       {isHome && <ProfileButton onSettings={() => onChangeView('settings')} className={`absolute right-[4.25rem] z-40 sm:right-[4.5rem] ${CORNER_TOP}`} />}
-      <MainNavigation view={view} onChange={onMenu} onQuickFind={onQuickFind} quickFindOpen={quickFindOpen} />
+      <MainNavigation view={view} onChange={onMenu} onAdd={onAdd} addOpen={addOpen} />
       {guard}
     </>
   );
@@ -134,6 +136,12 @@ function AppInner() {
   const [pendingPlannerVenues, setPendingPlannerVenues] = useState<PlannerVenue[]>();
   const [openSave, setOpenSave] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
+  /** The menu's plus: what are we adding? */
+  const [adding, setAdding] = useState(false);
+  /** Albums opens on a new album. */
+  const [newAlbum, setNewAlbum] = useState(false);
+  /** What to do on the page they are going to, kept while an unsaved plan asks first. */
+  const afterLeaving = useRef<(() => void) | undefined>();
   /** Rises when the menu is tapped for the page they're already on: that page goes back to its first screen. */
   const [startOver, setStartOver] = useState(0);
   /** Rises each time the menu leaves an AI Save window: it closes itself (a search carries on). */
@@ -330,6 +338,7 @@ function AppInner() {
   const applyView = (v: View) => {
     setOpenMemory(null);
     setOpenPeople(false);
+    setNewAlbum(false);
     setEditPlanId(null);
     setDashboardId(null);
     setShowNotifications(false);
@@ -352,9 +361,11 @@ function AppInner() {
       navigate('/');
     } else navigate(`/${v}`);
   };
-  const switchView = (v: View) => {
-    if (editPlanId || (plannerDirty && (view === 'planner' || view === 'discover') && v !== view)) { setPendingView(v); return; }
+  /** `then`: what to open there. It waits with the page if an unsaved plan has to be left first. */
+  const switchView = (v: View, then?: () => void) => {
+    if (editPlanId || (plannerDirty && (view === 'planner' || view === 'discover') && v !== view)) { afterLeaving.current = then; setPendingView(v); return; }
     applyView(v);
+    then?.();
   };
   const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue | PlannerVenue[], collection = '', date?: string) => {
     applyView('planner');
@@ -377,7 +388,7 @@ function AppInner() {
     }
     startPlanner('saved', stops);
   };
-  const closePlannerGuard = () => { setPendingView(null); setPendingPlannerVenues(undefined); };
+  const closePlannerGuard = () => { afterLeaving.current = undefined; setPendingView(null); setPendingPlannerVenues(undefined); };
 
   const openDashboard = (planId: string) => {
     setDashboardId(planId);
@@ -401,20 +412,21 @@ function AppInner() {
     openDashboard(planId);
   };
 
+  // The menu works over pop-ups, so changing page with it closes the ones that aren't part of a page.
+  const go = (v: View, then?: () => void) => { setAdding(false); setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v, then); };
+  const savePlace = () => go('venues', () => setOpenSave(true));
+  /** Quick Find is the Find side of Places, so Places is what is under it. It opens once the page has changed: the address
+      changing would close it again (useBackToClose). */
+  const openFind = () => go('venues', () => { void closeWindows().then(() => setQuickFind(true)); });
+
   const shellProps = {
     view,
     onChangeView: switchView,
-    // The menu works over pop-ups, so changing page with it closes the ones that aren't part of a page.
-    onMenu: (v: View) => { setQuickFind(false); setLeaveAiSave(count => count + 1); switchView(v); },
+    onMenu: (v: View) => go(v),
     unreadCount: bellCount,
     onOpenNotifications: () => setShowNotifications(true),
-    onQuickFind: () => {
-      if (quickFind) { setStartOver((n) => n + 1); return; }
-      // It opens over the page, so a venue page or window still open there would cover it.
-      setLeaveAiSave(count => count + 1);
-      void closeWindows().then(() => setQuickFind(true));
-    },
-    quickFindOpen: quickFind,
+    onAdd: () => setAdding((open) => !open),
+    addOpen: adding,
     guard: <>
       <QuickFind open={quickFind} startOver={startOver} onClose={() => setQuickFind(false)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => { setQuickFind(false); startPlanner('saved', venue); }}
@@ -423,14 +435,18 @@ function AppInner() {
         <DialogContent>
           <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
           <button className="btn-primary" onClick={() => {
+            const then = afterLeaving.current;
             closePlannerGuard();
             setPlannerDirty(false);
             if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
-            else if (pendingView) applyView(pendingView);
+            else if (pendingView) { applyView(pendingView); then?.(); }
           }}>Leave planner</button>
           <button className="btn-outline" onClick={closePlannerGuard}>Keep planning</button>
         </DialogContent>
       </Dialog>
+      {adding && <AddWindow onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner')}
+        onNewAlbum={() => go('friends', () => setNewAlbum(true))}
+        onPhotos={(album, files) => go('friends', () => { sendPhotosTo(album, files); setOpenMemory(album); })} />}
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
         closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
@@ -515,9 +531,10 @@ function AppInner() {
       {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
-          <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onVenues={() => switchView('venues')} onEvent={openDashboard}
+          <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onFind={openFind} onEvent={openDashboard}
             onEvents={() => switchView('events')}
-            unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={() => { setOpenSave(true); switchView('venues'); }} />
+            unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={savePlace}
+            onAlbum={(id) => switchView('friends', () => setOpenMemory(id))} />
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
@@ -525,14 +542,14 @@ function AppInner() {
         ) : view === 'events' ? (
           <EventsPage onOpenPlan={openDashboard} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' && !FRIENDS_FEED ? (
-          <AlbumsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+          <AlbumsPage key={`${openMemory ?? ''}${openPeople}${newAlbum}`} memory={openMemory} startNew={newAlbum} friendsFirst={openPeople} onPlan={planFromShare} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'friends' ? (
           <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('home')}
-            onOpenPage={(page) => { if (page === 'quickfind') setQuickFind(true); else switchView(page); }} />
+            onOpenPage={(page) => { if (page === 'quickfind') openFind(); else switchView(page); }} />
         ) : (
-          <VenuesPage key={savedSearch ?? ''} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} onFind={() => setQuickFind(true)} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}
             onPlanMany={(venues) => startPlanner('saved', venues.map(savedCandidate))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}

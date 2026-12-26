@@ -114,8 +114,6 @@ html.android-share-window[data-look] body { background:transparent; }
 /* Filled buttons. */
 [data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-ai-soft,.btn-destructive,.btn-secondary,.btn-outline,.btn-ghost,.btn-add,button.rounded-md,a.rounded-md,.reference-event-icon,.reference-bell,.ux-icon) { border-radius:var(--look-button-radius); }
 [data-look]:not([data-look='graffiti']) :is(.btn-primary,.btn-brand,.btn-ai,.btn-destructive,button.bg-primary-gradient,a.bg-primary-gradient,.reference-plan):not(:focus-visible) { box-shadow:var(--look-button-shadow,none); }
-[data-look='comic'] .reference-plan { border-radius:6px; }
-[data-look='collage'] .reference-plan { border-radius:3px; }
 /* The painted strips: cut-outs keep them, the others draw plain lines. */
 [data-look]:not([data-look='graffiti']) :is(.adventure-card,.ux-next,.ux-stat,.plan-section article,.flow-box)::after { display:var(--look-strip,block); }
 :is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .reference-progress progress { clip-path:none; }
@@ -123,8 +121,6 @@ html.android-share-window[data-look] body { background:transparent; }
 :is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .adventure-intro::before { clip-path:none; height:4px; }
 :is([data-look='comic'],[data-look='poster'],[data-look='cartoon'],[data-look='pixel']) .reference-stroke::after { clip-path:none; height:3px; transform:none; }
 [data-look='cartoon'] .reference-stroke::after { height:4px; border-radius:99px; }
-[data-look='cartoon'] .reference-progress progress { border-radius:99px; }
-[data-look='pixel'] .reference-progress strong::before { display:none; }
 /* Pixel art has no curves: chips, badges and the menu button turn square, with stepped corners where they are big enough. */
 [data-look='pixel'] :is(.rounded-full,.rounded-sm,.rounded-md,.rounded-lg,.rounded-xl,.rounded-3xl,.reference-badge,.reference-plan,.reference-heart,.reference-avatar,.workflow-nav,.workflow-next,.ux-progress,.ux-field) { border-radius:var(--look-round); }
 [data-look='pixel'] .arc-circle { border-radius:0; clip-path:polygon(30% 0,70% 0,70% 8%,85% 8%,85% 15%,92% 15%,92% 30%,100% 30%,100% 70%,92% 70%,92% 85%,85% 85%,85% 92%,70% 92%,70% 100%,30% 100%,30% 92%,15% 92%,15% 85%,8% 85%,8% 70%,0 70%,0 30%,8% 30%,8% 15%,15% 15%,15% 8%,30% 8%); }

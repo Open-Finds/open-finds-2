@@ -1,48 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Home, CalendarDays, Bookmark, Compass, Images, Settings, Zap, type LucideIcon } from 'lucide-react';
-import { drawDot, drawTrail, routeThrough } from '../lib/edgeTrail';
-import { EdgeCanvas, type Moment } from './EdgeCanvas';
-import { PlanIcon } from './PlanIcon';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { Bookmark, CalendarDays, Compass, Home, Images, Plus, Settings, type LucideIcon } from 'lucide-react';
 import { FRIENDS_FEED } from '../lib/features';
 import { useKeyboardOpen } from '../lib/keyboard';
+
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
-// Founder (4 Dec): Quick Find takes the big middle button; Create a plan takes Discover's place on the right
-// (they opened the same planner). The 'discover' view still exists for old links.
-type TabId = AppView | 'quickfind';
-/** `short` is the name on the phone wheel, where seven have to fit side by side. */
-type Tab = { id: TabId; label: string; short?: string; Icon: LucideIcon | typeof PlanIcon };
-const tabs: Tab[] = [
+type Tab = { id: AppView; label: string; Icon: LucideIcon };
+/**
+ * Four pages that never move, with Add in the middle (founder, 26 Dec 2026; it replaced the wheel of seven that turned).
+ * Quick Find is inside Places, making a plan is inside Add, and Settings is behind the profile picture.
+ */
+const TABS: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
-  { id: 'venues', label: 'Saved', Icon: Bookmark },
-  { id: 'quickfind', label: 'Quick Find', short: 'Find', Icon: Zap },
-  // "Calendar", not Plans, next to Create plans (founder, 8 Dec).
-  { id: 'events', label: 'Calendar', Icon: CalendarDays },
-  // Two people, not +: + means save (founder, 5 Dec).
-  { id: 'planner', label: 'Create plans', short: 'Create', Icon: PlanIcon },
-];
-const extras: Tab[] = [
-  // Shared albums (founder, 25 Dec 2026), or the friends feed; its id stays 'friends' because old 'discover' links open the planner.
+  { id: 'venues', label: 'Places', Icon: Bookmark },
+  { id: 'events', label: 'Plans', Icon: CalendarDays },
+  // Its id stays 'friends': old links use it, and the friends feed can come back.
   FRIENDS_FEED ? { id: 'friends', label: 'Discover', Icon: Compass } : { id: 'friends', label: 'Albums', Icon: Images },
-  { id: 'settings', label: 'Settings', Icon: Settings },
 ];
-// Phones (founder, 11 Dec): every page on one arc that spins; the page you're on sits in the orange circle.
-// Pop Market joins here later.
-// Left to right, in the founder's order: Home starts in the middle, with three pages either side.
-const ORDER: TabId[] = ['friends', 'planner', 'events', 'home', 'quickfind', 'venues', 'settings'];
-const wheel: Tab[] = ORDER.map((id) => [...tabs, ...extras].find((tab) => tab.id === id)!);
-const COUNT = wheel.length;
-const SPIN_MS = 220;
-/** How far a thumb moves for one page. */
-const STEP_PX = 62;
-const SLOP_PX = 8;
+/** The button a page belongs to: making a plan is part of Plans, and Settings opens from Home. */
+const homeOf = (view: AppView): AppView => view === 'planner' || view === 'discover' ? 'events' : view === 'settings' ? 'home' : view;
+
 /** The arc, in px from the top of the menu: its highest point, and how much lower the screen edges are. */
 const TOP = 16;
 const SAG = 30;
-
-const mod = (n: number) => ((n % COUNT) + COUNT) % COUNT;
-/** The short way round the wheel, from -3.5 to 3.5. */
-const wrap = (n: number) => mod(n + COUNT / 2) - COUNT / 2;
-const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
 function useHalfWidth() {
   const [half, setHalf] = useState(() => (document.documentElement.clientWidth || window.innerWidth) / 2);
@@ -54,166 +33,43 @@ function useHalfWidth() {
   return half;
 }
 
-/** How far the canvas starts above the menu (.arc-nav > canvas). */
-const ABOVE = 20;
-const SHOT_S = 0.9;
-const LINE_PX = 4;
-/** Each turn of the wheel: an orange line grows from the circle to the edge of the screen, the way they swiped, then
- * disappears from the circle outwards. The purple dot overtakes it on the way. */
-const shootOut = (way: 1 | -1): Moment => (ctx, seconds, width, _height, colour) => {
-  const p = seconds / SHOT_S;
-  if (p >= 1) return false;
-  const half = width / 2;
-  const route = routeThrough(Array.from({ length: 41 }, (_, i): [number, number] => {
-    const out = i / 40;
-    return [half + way * half * out, ABOVE + TOP + SAG * out ** 2];
-  }));
-  const end = route.length + 4;
-  ctx.strokeStyle = colour('--primary');
-  drawTrail(ctx, route, end * Math.max(0, (p - 0.55) / 0.45), end * Math.min(1, p / 0.55), LINE_PX, false);
-  const dot = (p - 0.1) * route.length * 2.4;
-  // Once its trail no longer shows on the far side of the circle.
-  if (dot > 10) drawDot(ctx, route, dot, colour('--ai'), LINE_PX);
-  return true;
-};
+type Props = { view: AppView; onChange: (view: AppView) => void; /** Opens the Add window, or closes it. */ onAdd: () => void; addOpen?: boolean };
 
-function ArcWheel({ active, onChoose }: { active: number; onChoose: (id: TabId) => void }) {
-  const half = useHalfWidth();
-  const [shot, setShot] = useState<{ way: 1 | -1 } | null>(null);
-  const shooting = useMemo(() => shot && shootOut(shot.way), [shot]);
-  const [pos, setPosState] = useState(active);
-  const position = useRef(active);
-  const goal = useRef(active);
-  const frame = useRef(0);
-  const settle = useRef(0);
-  const drag = useRef<{ x: number; start: number; moved: boolean } | null>(null);
-  const skipClick = useRef(false);
-  const latest = useRef({ active, onChoose });
-  latest.current = { active, onChoose };
-
-  const setPos = useCallback((next: number) => { position.current = next; setPosState(next); }, []);
-  const spinTo = useCallback((target: number, choose: boolean) => {
-    cancelAnimationFrame(frame.current);
-    window.clearTimeout(settle.current);
-    const from = position.current;
-    goal.current = target;
-    const done = () => {
-      const index = mod(target);
-      goal.current = index;
-      setPos(index);
-      if (!choose || index === latest.current.active) return;
-      latest.current.onChoose(wheel[index].id);
-      // The page did not change (an unsaved plan asked first): go back to where they are.
-      settle.current = window.setTimeout(() => {
-        const now = latest.current.active;
-        if (!drag.current && goal.current !== now) spinTo(goal.current + wrap(now - goal.current), false);
-      }, 500);
-    };
-    if (lessMotion()) { done(); return; }
-    let began: number | undefined;
-    const tick = (now: number) => {
-      began ??= now;
-      const t = (now - began) / SPIN_MS;
-      if (t >= 1) { done(); return; }
-      setPos(from + (target - from) * (1 - (1 - t) ** 3));
-      frame.current = requestAnimationFrame(tick);
-    };
-    frame.current = requestAnimationFrame(tick);
-  }, [setPos]);
-  useEffect(() => () => { cancelAnimationFrame(frame.current); window.clearTimeout(settle.current); }, []);
-  // The page changed some other way (Back, a button on the page): the wheel follows.
-  useEffect(() => {
-    if (!drag.current && mod(goal.current) !== active) spinTo(goal.current + wrap(active - goal.current), false);
-  }, [active, spinTo]);
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    skipClick.current = false;
-    if (event.button === 0) drag.current = { x: event.clientX, start: position.current, moved: false };
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    const held = drag.current;
-    if (!held) return;
-    const dx = event.clientX - held.x;
-    if (!held.moved) {
-      if (Math.abs(dx) < SLOP_PX) return;
-      held.moved = true;
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-      cancelAnimationFrame(frame.current);
-      window.clearTimeout(settle.current);
-    }
-    setPos(held.start - dx / STEP_PX);
-  };
-  /** Turning on to a page further right moves the icons, and the thumb, to the left. */
-  const shoot = (steps: number) => { if (steps) setShot({ way: steps > 0 ? -1 : 1 }); };
-  const endDrag = (choose: boolean) => {
-    const held = drag.current;
-    drag.current = null;
-    if (!held?.moved) return;
-    skipClick.current = true;
-    const base = Math.round(held.start);
-    const turned = position.current - base;
-    // A short swipe still counts as one page.
-    const steps = Math.round(turned) || (Math.abs(turned) > 0.25 ? Math.sign(turned) : 0);
-    if (choose) shoot(steps);
-    spinTo(choose ? base + steps : base, choose);
-  };
-  const pick = (index: number) => {
-    const by = wrap(index - mod(goal.current));
-    // The page they're on: back to its first screen (founder, 17 Dec; the circle used to hide the menu).
-    if (by === 0 && index === active) onChoose(wheel[index].id);
-    else { shoot(by); spinTo(Math.round(goal.current) + by, true); }
-  };
-
-  // Where each button sits: a wider gap beside the orange circle, then even steps to the screen edge.
-  const reach = Math.min(half, 240);
-  const near = reach * 0.36;
-  const step = (reach - 26 - near) / 2;
-  const place = (d: number) => {
-    const far = Math.abs(d);
-    const x = Math.sign(d) * (far <= 1 ? far * near : near + (far - 1) * step);
-    return { x, y: TOP + 20 + SAG * (x / half) ** 2, tilt: Math.atan((2 * SAG * x) / half ** 2) };
-  };
-
-  const edge = `M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG}`;
-  return <nav className="arc-nav" aria-label="Primary"
-    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
-    // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
-    onMouseDown={(event) => event.preventDefault()}
-    onClickCapture={(event) => { if (skipClick.current) { skipClick.current = false; event.stopPropagation(); } }}>
-    <svg className="arc-band" aria-hidden="true">
-      <path className="arc-fill" d={`${edge} V300 H-2 Z`} />
-    </svg>
-    {shooting && <EdgeCanvas moment={shooting} className="" />}
-    <span className="arc-circle" aria-hidden="true" />
-    {wheel.map(({ id, label, short, Icon }, index) => {
-      const d = wrap(index - pos);
-      const { x, y, tilt } = place(d);
-      const centre = Math.max(0, 1 - Math.abs(d));
-      return <button key={id} type="button" aria-label={label} aria-current={index === active ? 'page' : undefined}
-        data-centre={Math.abs(d) < 0.5 || undefined} className="arc-item" onClick={() => pick(index)}
-        style={{ left: half + x, top: y, opacity: Math.min(1, (3.5 - Math.abs(d)) * 2), transform: `rotate(${tilt}rad)`, '--arc-centre': centre } as CSSProperties}>
-        <Icon size={21} /><span>{Math.abs(d) < 0.5 ? label : short ?? label}</span>
-      </button>;
+function Arc({ view, onChange, onAdd, addOpen }: Props) {
+  const half = useHalfWidth(), reach = Math.min(half, 240), active = TABS.findIndex((tab) => tab.id === homeOf(view));
+  const spots = [-0.81, -0.43, 0.43, 0.81].map((part): CSSProperties => {
+    const x = part * reach;
+    return { left: half + x, top: TOP + 20 + SAG * (x / half) ** 2, transform: `rotate(${Math.atan((2 * SAG * x) / half ** 2)}rad)` };
+  });
+  // Over a pop-up, a tap here must not move the focus: the pop-up would take it back, and could open the keyboard.
+  return <nav className="arc-nav" aria-label="Primary" onMouseDown={(event) => event.preventDefault()}>
+    <svg className="arc-band" aria-hidden="true"><path className="arc-fill" d={`M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG} V300 H-2 Z`} /></svg>
+    <span aria-hidden="true" className="arc-line" style={spots[active]} />
+    {TABS.flatMap(({ id, label, Icon }, i) => {
+      const tab = <button key={id} type="button" aria-current={i !== active ? undefined : id === view ? 'page' : 'true'} className="arc-item" style={spots[i]} onClick={() => onChange(id)}><Icon size={22} aria-hidden /><span>{label}</span></button>;
+      return i === 2 ? [<button key="add" type="button" aria-haspopup="dialog" aria-expanded={!!addOpen} className="arc-add" onClick={onAdd}><span className="arc-circle"><Plus size={30} aria-hidden /></span><span>Add</span></button>, tab] : [tab];
     })}
   </nav>;
 }
 
-export function MainNavigation({ view, onChange, onQuickFind, quickFindOpen = false }: {
-  view: AppView; onChange: (view: AppView) => void; onQuickFind: () => void; quickFindOpen?: boolean;
-}) {
+export function MainNavigation(props: Props) {
   useKeyboardOpen();
-  const press = (id: TabId) => id === 'quickfind' ? onQuickFind() : onChange(id);
-  const isCurrent = (id: TabId) => id === view || (id === 'planner' && view === 'discover');
+  const { view, onChange, onAdd, addOpen } = props;
+  const row = (id: AppView, label: string, Icon: LucideIcon) => {
+    const current = id === (view === 'settings' ? view : homeOf(view));
+    return <button key={id} type="button" onClick={() => onChange(id)} aria-current={current ? 'page' : undefined}
+      className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} aria-hidden />{label}</button>;
+  };
   return <>
-    <ArcWheel active={wheel.findIndex(({ id }) => quickFindOpen ? id === 'quickfind' : isCurrent(id))} onChoose={press} />
+    <Arc {...props} />
     <aside className="ux-sidebar">
       <div className="mb-10 px-3">
         <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
-      <nav aria-label="Desktop primary" className="space-y-2">{[...tabs, ...extras].map(({ id, label, Icon }) => {
-        const current = isCurrent(id);
-        return <button key={id} onClick={() => press(id)} aria-current={current ? 'page' : undefined}
-          className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} />{label}</button>;
-      })}</nav>
+      <nav aria-label="Desktop primary" className="flex flex-1 flex-col gap-2">
+        <button type="button" className="btn-primary mb-4 w-full" aria-haspopup="dialog" aria-expanded={!!addOpen} onClick={onAdd}><Plus size={20} aria-hidden />Add</button>
+        {TABS.map(({ id, label, Icon }) => row(id, label, Icon))}
+        <div className="mt-auto">{row('settings', 'Settings', Settings)}</div>
+      </nav>
     </aside></>;
 }

@@ -373,7 +373,8 @@ export function EventsPage({
   return (
     <div className="ux-page">
       <div className="mx-auto w-full">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><PageTitle>Events</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
+        {/* Level with the bell, which is fixed in the top right corner. */}
+        <div className="-mt-[60px] mb-6 flex min-h-11 items-center justify-between gap-3 pr-14"><PageTitle>Plans</PageTitle>{onPlan && <button type="button" className="btn-primary btn-sm" onClick={planDay}><Plus size={17} />New</button>}</div>
         <EventCalendar marks={marks} selected={selectedDate} onSelect={chooseDay} />
         {codes.length > 1 && <div role="group" aria-label="Show events by colour" className="-mx-[18px] mb-4 flex gap-2 overflow-x-auto px-[18px] py-0.5 [scrollbar-width:none]">
           {[null, ...codes].map((c) => {

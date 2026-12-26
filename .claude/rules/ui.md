@@ -42,7 +42,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Job | Use |
 | --- | --- |
 | Button | `Button` (`src/components/ui/button.tsx`) or the matching `.btn-*` class: one orange main button a screen, soft purple for the second, soft blue for small ones, soft red for taking away. No hand-styled action buttons. |
-| Page heading | `PageTitle` |
+| Page heading | `PageTitle`, or `PlacesHead` on both sides of Places |
 | A screen over a page, with Back | `FullPage` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
 | More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
@@ -87,7 +87,9 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - If a lively idea makes a task slower or less clear, the task wins.
 
 ## Fixed places
-- The bell is top right on every main page. The profile picture is on Home only, left of the bell.
+- The menu never moves: Home, Places, Add, Plans, Albums. Add opens one window for saving a place, making a plan and adding photos. Quick Find is the Find side of Places.
+- The bell is top right on every main page, level with the page heading. The profile picture is on Home only, left of the bell, and opens Settings.
+- Home shows what is next. It never repeats a page the menu already opens.
 - Back is top left. The phone's Back button does the same thing.
 - The keyboard opens only when someone taps a field.
 

@@ -1,22 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { ACTIVITY_PAGE, fetchMyMemories, MEMORY_PHOTOS_MAX, type FriendActivity } from '../lib/supabase';
+import { MEMORY_PHOTOS_MAX, type FriendActivity } from '../lib/supabase';
+import { allAlbums } from '../lib/allAlbums';
 import type { Shot } from '../lib/albums';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { LoadError } from './LoadError';
 import { Media } from './Media';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-
-/** Every album I made or am in, a page at a time. */
-async function allAlbums(): Promise<FriendActivity[]> {
-  const all: FriendActivity[] = [];
-  for (let page = 0; page < 20; page++) {
-    const rows = await fetchMyMemories(all[all.length - 1]);
-    all.push(...rows);
-    if (rows.length < ACTIVITY_PAGE) break;
-  }
-  return all;
-}
 
 /** Which album the chosen photos go to: all of them move there, or a copy of each (founder, 26 Dec 2026). */
 export function PickAlbum({ photos, copy, onDone, onClose }: {
