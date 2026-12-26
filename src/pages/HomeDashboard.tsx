@@ -24,12 +24,13 @@ import { localDate, type PlannerMode } from '../lib/planner';
 import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, readView, roughOrigin, freshFirst, homeFind, recentlySeen } from '../lib/quickFind';
 import { suburbOf } from '../lib/shortPlace';
 import {
-  copyVenueToLibrary, deleteSavedVenue, fetchAlbumHighlights, fetchAllPlans, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchSuggestedVenues, saveSeenTips,
+  fetchAlbumHighlights, fetchAllPlans, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchSuggestedVenues, saveSeenTips,
   sortStops, type AlbumHighlight, type FriendActivity, type Plan, type Rsvp, type SavedVenue,
 } from '../lib/supabase';
 import { CATEGORIES, categoryOf } from '../lib/taxonomy';
 import { formatTime } from '../lib/time';
 import { keepSeenTips, seenTips, TAPPED_QUOKKA, TIPS_OFF } from '../lib/tips';
+import { useKeepPlace } from '../lib/useKeepPlace';
 import { useUndoNote } from '../lib/undoNote';
 import { useHold } from '../lib/useHold';
 
@@ -93,7 +94,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const { tiles, change } = useHomeLayout(user), [editing, setEditing] = useState<'edit' | 'add' | null>(startEditing ? 'edit' : null);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
   const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
-  const { node: note, say } = useUndoNote(), [passed, setPassed] = useState<string[]>([]), saving = useRef(false);
+  const { node: note, say } = useUndoNote(), [passed, setPassed] = useState<string[]>([]);
   const [showing, setShowing] = useState(() => homeFind.now?.userId === userId ? homeFind.now?.venue : undefined);
   const hold = useHold(() => {}, () => setEditing('edit'));
   /** Not in a window that a tile opened: React sends those here too. */
@@ -220,20 +221,9 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   // How far only when it is from the phone itself, not from a suburb they typed.
   const away = find && lookedAt?.source === 'device' && lookedAt.coord ? distanceLabel(kmFrom(lookedAt.coord, find)) : null;
   /* Saving without leaving Home, like Quick Find's own cards. */
-  const keep = async (place: SavedVenue) => {
-    if (saving.current) return;
-    saving.current = true; say(`Saving ${place.name}…`);
-    try {
-      const { venue, existed } = await copyVenueToLibrary(place, null);
-      markSeen(userId, place); setVenues((all) => all.some((v) => v.id === venue.id) ? all : [...all, venue]);
-      // The saved copy can be written a little differently.
-      setPassed((all) => [...all, placeKey(place)]);
-      say(`Saved ${place.name}`, existed ? undefined : () => {
-        void deleteSavedVenue(venue.id).then(() => { setVenues((all) => all.filter((v) => v.id !== venue.id)); setPassed((all) => all.filter((k) => k !== placeKey(place))); }, () => say(`Couldn’t undo that. ${place.name} is still in your places.`));
-      });
-    } catch { say(`Couldn’t save ${place.name}. Check your connection and try again.`); }
-    saving.current = false;
-  };
+  const keep = useKeepPlace({ userId, say,
+    onKept: (place, venue) => { setVenues((all) => all.some((v) => v.id === venue.id) ? all : [...all, venue]); setPassed((all) => [...all, placeKey(place)]); },
+    onUndone: (place, venue) => { setVenues((all) => all.filter((v) => v.id !== venue.id)); setPassed((all) => all.filter((k) => k !== placeKey(place))); } });
   const been = venues.filter((venue) => venue.visited).length;
   const firstName = displayName?.trim().split(/\s+/)[0] || 'there';
   const planTile = (plan: Plan, i: number, big: boolean, swipes: boolean, small: boolean) => {
@@ -295,7 +285,7 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
       {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}
       {note && !editing && <div className="fixed inset-x-4 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-xl">{note}</div>}
 
-      {/* The profile picture and the bell beside it are drawn by the app around the page (App.tsx). */}
+      {/* The bell beside it is drawn by the app around the page (App.tsx). */}
       <header className="home-top"><BrandWordmark className="home-wordmark" />
         <div className="min-w-0"><h1 className="look-heading line-clamp-2">Hi, {firstName}</h1><p className="text-small text-muted-foreground">{shortDay(new Date())}</p></div>
       </header>

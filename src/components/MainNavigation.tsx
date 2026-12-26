@@ -1,23 +1,25 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { CalendarDays, Compass, Home, Images, Plus, Settings, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Compass, Home, Plus, Settings, type LucideIcon } from 'lucide-react';
 import { useKeyboardOpen } from '../lib/keyboard';
+import { ProfilePicture } from './ProfileButton';
 
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
-type Tab = { id: AppView; label: string; Icon: LucideIcon };
+type Tab = { id: AppView; label: string; /** Left out: my own picture. */ Icon?: LucideIcon };
 /**
  * Four pages that never move, with Add in the middle (founder, 26 Dec 2026; it replaced the wheel of seven that turned).
- * Quick Find and saved places are inside Discover, making a plan is inside Add, and Settings is behind the profile picture.
+ * Quick Find is on Discover, making a plan is inside Add, and what is mine (places, albums, Settings) is behind my picture, as
+ * on Instagram and Facebook.
  */
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
-  // Its id stays 'venues': old links use it. What friends save, Quick Find and my saved places (founder, 26 Dec 2026).
+  // Its id stays 'venues': old links use it. Quick Find, and what mates are up to (founder, 26 Dec 2026).
   { id: 'venues', label: 'Discover', Icon: Compass },
   { id: 'events', label: 'Plans', Icon: CalendarDays },
   // Its id stays 'friends': old links use it.
-  { id: 'friends', label: 'Albums', Icon: Images },
+  { id: 'friends', label: 'You' },
 ];
-/** The button a page belongs to: making a plan is part of Plans, and Settings opens from Home. */
-const homeOf = (view: AppView): AppView => view === 'planner' || view === 'discover' ? 'events' : view === 'settings' ? 'home' : view;
+/** The button a page belongs to: making a plan is part of Plans, and Settings opens from You. */
+const homeOf = (view: AppView): AppView => view === 'planner' || view === 'discover' ? 'events' : view === 'settings' ? 'friends' : view;
 
 /** The arc, in px from the top of the menu: its highest point, and how much lower the screen edges are. */
 const TOP = 16;
@@ -46,7 +48,7 @@ function Arc({ view, onChange, onAdd, addOpen }: Props) {
     <svg className="arc-band" aria-hidden="true"><path className="arc-fill" d={`M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG} V300 H-2 Z`} /></svg>
     <span aria-hidden="true" className="arc-line" style={spots[active]} />
     {TABS.flatMap(({ id, label, Icon }, i) => {
-      const tab = <button key={id} type="button" aria-current={i !== active ? undefined : id === view ? 'page' : 'true'} className="arc-item" style={spots[i]} onClick={() => onChange(id)}><Icon size={22} aria-hidden /><span>{label}</span></button>;
+      const tab = <button key={id} type="button" aria-current={i !== active ? undefined : id === view ? 'page' : 'true'} className="arc-item" style={spots[i]} onClick={() => onChange(id)}>{Icon ? <Icon size={22} aria-hidden /> : <ProfilePicture className="menu-face" />}<span>{label}</span></button>;
       return i === 2 ? [<button key="add" type="button" aria-haspopup="dialog" aria-expanded={!!addOpen} className="arc-add" onClick={onAdd}><span className="arc-circle"><Plus size={30} aria-hidden /></span><span>Add</span></button>, tab] : [tab];
     })}
   </nav>;
@@ -55,10 +57,10 @@ function Arc({ view, onChange, onAdd, addOpen }: Props) {
 export function MainNavigation(props: Props) {
   useKeyboardOpen();
   const { view, onChange, onAdd, addOpen } = props;
-  const row = (id: AppView, label: string, Icon: LucideIcon) => {
+  const row = (id: AppView, label: string, Icon?: LucideIcon) => {
     const current = id === (view === 'settings' ? view : homeOf(view));
     return <button key={id} type="button" onClick={() => onChange(id)} aria-current={current ? 'page' : undefined}
-      className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted'}`}><Icon size={20} aria-hidden />{label}</button>;
+      className={`flex min-h-12 w-full items-center gap-3 rounded-md px-4 text-label ${current ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted'}`}>{Icon ? <Icon size={20} aria-hidden /> : <ProfilePicture className="menu-face -mx-[3px]" />}{label}</button>;
   };
   return <>
     <Arc {...props} />

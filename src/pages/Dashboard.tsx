@@ -67,8 +67,10 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan, onAlbum, onAgain,
+  problem = '', onBack, onEditPlan, onAlbum, onAgain,
 }: {
+  /** Something about who sees this plan that went wrong as it was made. */
+  problem?: string;
   /** Opens this plan's album. */
   onAlbum?: (id: string) => void;
   /** A new plan with the same places. */
@@ -78,7 +80,7 @@ export function DashboardPage({
   onEditPlan?: (planId: string) => void;
 }) {
   const { session, displayName } = useAuth();
-  const [privacyError, setPrivacyError] = useState('');
+  const [privacyError, setPrivacyError] = useState(problem);
   const [loadError, setLoadError] = useState(false);
   // Locked private event: null, or whether a password would open it.
   const [privateEvent, setPrivateEvent] = useState<{ hasPassword: boolean } | null>(null);

@@ -50,8 +50,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  * options and a photo each open in a window; All photos is a page. Everyone in it adds photos and places and has a ranking
  * of their own; whoever made it changes the rest.
  */
-export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onChanged, onGone, onAddFriends, talk, onSaveAll, onPlan }: {
-  item: FriendActivity; userId: string; friends: FriendWithProfile[]; onBack: () => void;
+export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlace, onSave, onChanged, onGone, onAddFriends, talk, onSaveAll, onPlan }: {
+  item: FriendActivity; /** The window over it that is open from the start. */ opens?: 'ranking' | 'comments' | null; userId: string; friends: FriendWithProfile[]; onBack: () => void;
   onPlace: (stop: MemoryStop) => void; onSave: (stop: MemoryStop) => void;
   /** Something in it changed: read it again. */
   onChanged: () => Promise<void>;
@@ -72,7 +72,7 @@ export function MemoryPage({ item, userId, friends, onBack, onPlace, onSave, onC
   /** The plan it was made from: I was on it too. */
   const planId = canAdd ? readCached<AlbumFact[]>('albums:facts')?.find((f) => f.post_id === item.item_id)?.plan_id : null;
   /** The window over the album. */
-  const [open, setOpen] = useState<'options' | 'comments' | 'ranking' | 'places' | 'about' | 'who' | null>(null);
+  const [open, setOpen] = useState<'options' | 'comments' | 'ranking' | 'places' | 'about' | 'who' | null>(opens);
   /** All photos, a page of its own; and looking for a place to add, in the window with the places. */
   const [allPhotos, setAllPhotos] = useState(false), [adding, setAdding] = useState(false);
   /** In All photos: only the ones this person is on. */

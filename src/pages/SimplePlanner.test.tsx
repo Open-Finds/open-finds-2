@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn(), info: vi.fn(), quiet: vi.fn(), locate: vi.fn(), days: vi.fn(), search: vi.fn(), suggest: vi.fn(), picked: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), confirm: vi.fn(), edits: vi.fn(), plan: vi.fn(), stops: vi.fn(), timing: vi.fn(), support: vi.fn(), geocode: vi.fn(), info: vi.fn(), quiet: vi.fn(), locate: vi.fn(), days: vi.fn(), search: vi.fn(), suggest: vi.fn(), picked: vi.fn(), update: vi.fn() }));
 vi.mock('../lib/geolocation', () => ({ quietLocation: mocks.quiet, locateUser: mocks.locate }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode, searchGooglePlaces: mocks.search, suggestAddresses: mocks.suggest, fetchPickedPlace: mocks.picked }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'qa' } }, displayName: 'QA', subscriptionTier: 'free', premiumUnlocked: true }) }));
-vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, fetchAllCollectionMemberships: async () => ({ f0: ['c1'], d0: ['c1'] }),
+vi.mock('../lib/supabase', () => ({ fetchSavedVenues: mocks.saved, updatePlan: mocks.update, fetchAllCollectionMemberships: async () => ({ f0: ['c1'], d0: ['c1'] }),
   fetchPlan: mocks.plan, fetchStops: mocks.stops, canEditPlan: async (p: { owner_id?: string } | null, u: string) => p?.owner_id === u, sortStopsForNight: <T,>(rows: T[]) => rows, nightKey: (t: string) => (t < '05:00' ? '1' : '0') + t,
   fetchPlannerSixStopSupport: mocks.support, fetchPlannerTimingSupport: mocks.timing, hasPremium: () => true, fetchEventInfoSupport: mocks.info, fetchPlannerDaysSupport: mocks.days, fetchCollections: async () => [{ id: 'c1', name: 'Japan', created_at: '2026-01-01' }] }));
 vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePlannerEdits: mocks.edits }));
@@ -19,7 +19,7 @@ const venue = (id: string, name: string, type: string) => ({ id, name, address: 
 const saves = [{ ...venue('f0', 'Food One', 'food'), address: '9 Restwell St, Bankstown NSW 2200' }, venue('f1', 'Food Two', 'food'), venue('d0', 'Sweet One', 'dessert'), venue('c0', 'Cafe One', 'cafe')];
 const done = vi.fn();
 beforeEach(() => {
-  localStorage.clear(); done.mockReset();
+  localStorage.clear(); done.mockReset(); mocks.update.mockReset().mockResolvedValue({});
   mocks.saved.mockReset().mockResolvedValue(saves);
   mocks.confirm.mockReset().mockResolvedValue('new-plan');
   mocks.edits.mockReset().mockResolvedValue('plan-1');
@@ -606,4 +606,29 @@ it("Search on Maps saves Google's full address for a place (regression, 22 Dec: 
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(sent().stops[0]).toMatchObject({ name: 'Wentworth Park', address: 'Wentworth Park Rd, Glebe NSW 2037', lat: -33.87, lon: 151.19 });
   expect(sent().isPublic).toBe(false);
+});
+
+it('an open event is shown to mates once it is made, and says when it could not be (founder, 26 Dec)', async () => {
+  const { unmount } = renderPlanner({ forMates: true }); const user = userEvent.setup();
+  await begin(user, 'My saved places'); await add(user, 'Cafe One');
+  await user.click(await screen.findByRole('button', { name: 'Continue' }));
+  expect(await screen.findByText('Your mates see this plan in Discover and can ask to join.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
+  expect(sent().isPublic).toBe(true);
+  expect(mocks.update).toHaveBeenCalledWith('new-plan', { show_to_friends: true, open_to_friends: true });
+  unmount(); mocks.update.mockRejectedValue(new Error('offline')); done.mockReset();
+  renderPlanner({ forMates: true }); await begin(user, 'My saved places'); await add(user, 'Cafe One'); await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan', true));
+});
+
+it('an open event with a typed-in address starts private, and mates are not shown it', async () => {
+  renderPlanner({ forMates: true }); const user = userEvent.setup();
+  await begin(user, 'Search on Maps');
+  await user.type(screen.getByLabelText(maps), '1 Home St, Newtown'); await user.click(await place('1 Home St, Newtown'));
+  await user.click(screen.getByRole('button', { name: 'Add 1 place' })); await user.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(await screen.findByText('Private, so your mates will not see this plan in Discover.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
+  expect(sent().isPublic).toBe(false); expect(mocks.update).not.toHaveBeenCalled();
 });

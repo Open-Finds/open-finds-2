@@ -16,8 +16,10 @@ type CardProps = { item: FriendActivity; userId: string; day: string; /** Its ne
 /** Photos first: a video's first picture is a black square more often than not. */
 const coverOf = (item: FriendActivity) => { const all = (item.album ?? []).map((p) => p.photo); return all.find((p) => !isVideo(p)) ?? all[0]; };
 const names = (item: FriendActivity) => item.title ?? item.name;
-const said = (item: FriendActivity, day: string, fresh: number) => `Open ${names(item)}, ${shortDay(day)}${fresh ? `, ${fresh} new ${fresh === 1 ? 'photo' : 'photos'}` : ''}`;
-const about = (item: FriendActivity, day: string) => { const n = item.album?.length ?? 0; return `${shortDay(day)} · ${n} ${n === 1 ? 'photo' : 'photos'}`; };
+/** On an album nobody else is in: who can see it (founder, 26 Dec 2026: private and shared ones are in one list). */
+const seenBy = (item: FriendActivity) => item.shared ? 'Mates can see' : 'Only you';
+const said = (item: FriendActivity, day: string, fresh: number, solo: boolean) => `Open ${names(item)}, ${shortDay(day)}${solo ? `, ${seenBy(item).toLowerCase()}` : ''}${fresh ? `, ${fresh} new ${fresh === 1 ? 'photo' : 'photos'}` : ''}`;
+const about = (item: FriendActivity, day: string, small = false) => { const n = item.album?.length ?? 0; return `${small ? shortDay(day).replace(/^\p{L}+,? /u, '') : shortDay(day)} · ${n} ${n === 1 ? 'photo' : 'photos'}`; };
 const AlbumTag = ({ name, small }: { name: string; small?: boolean }) => <span className={`venue-label album-tag look-heading ${small ? 'album-tag-small' : ''}`}><span className="line-clamp-2">{name}</span></span>;
 const Fresh = ({ n, className }: { n: number; className: string }) => n > 0 ? <span className={`photo-chip absolute rounded-full px-2.5 py-1 text-xs font-bold ${className}`}>{n} new</span> : null;
 const card = 'block w-full select-none overflow-hidden text-left [-webkit-touch-callout:none]';
@@ -26,13 +28,13 @@ const card = 'block w-full select-none overflow-hidden text-left [-webkit-touch-
 export function AlbumHero({ item, userId, day, best, onOpen, onHold }: CardProps) {
   const cover = coverOf(item), { links } = usePostPhotos(cover ? [cover] : []), url = cover ? links?.[0] : memoryPlacePhoto(item);
   const fresh = newPhotos(item), people = facesOf(item, userId), solo = people.length < 2, Who = item.shared ? Users : Lock;
-  return <button type="button" aria-label={said(item, day, fresh)} {...useHold(onOpen, onHold)} className={`album-hero relative mt-3 h-60 rounded-lg bg-ai-soft ${card}`}>
+  return <button type="button" aria-label={said(item, day, fresh, solo)} {...useHold(onOpen, onHold)} className={`album-hero relative mt-3 h-60 rounded-lg bg-ai-soft ${card}`}>
     {url && <Media name={cover ?? ''} url={url} className="absolute inset-0 size-full object-cover" />}
     <span aria-hidden className="photo-fades absolute inset-0" />
     <Fresh n={fresh} className="left-3 top-3.5" /><AlbumTag name={names(item)} />
     <span className="absolute inset-x-3.5 bottom-3 block">
       {best?.said && <Bubble by={best.said_by!} text={best.said} className="mb-2 pr-10" />}
-      <span className="album-line flex min-h-8 items-center gap-1.5 text-small font-semibold">{solo && <><Who size={16} aria-hidden />{item.shared ? 'Shared' : 'Only you'} ·</>}
+      <span className="album-line flex min-h-8 items-center gap-1.5 text-small font-semibold">{solo && <><Who size={16} aria-hidden />{seenBy(item)} ·</>}
         <span className="min-w-0 flex-1 truncate">{about(item, day)}</span>{!solo && <Faces people={people} className="size-7 text-xs" />}</span></span>
   </button>;
 }
@@ -53,13 +55,13 @@ function Best({ item, best, solo, link }: { item: FriendActivity; best?: AlbumHi
 export function AlbumCard({ item, userId, day, best, onOpen, onHold }: CardProps) {
   const cover = coverOf(item), wanted = [...(cover ? [cover] : []), ...(best?.best ?? []).flatMap((b) => b.photo ?? [])], { links } = usePostPhotos(wanted);
   const link = (photo: string) => links?.[wanted.indexOf(photo)], url = cover ? link(cover) : memoryPlacePhoto(item) ?? item.photo_url;
-  const people = facesOf(item, userId), solo = people.length < 2, fresh = newPhotos(item);
-  return <button type="button" aria-label={said(item, day, fresh)} {...useHold(onOpen, onHold)} className={`rounded-lg border border-border bg-card ${card}`}>
+  const people = facesOf(item, userId), solo = people.length < 2, fresh = newPhotos(item), Who = item.shared ? Users : Lock;
+  return <button type="button" aria-label={said(item, day, fresh, solo)} {...useHold(onOpen, onHold)} className={`rounded-lg border border-border bg-card ${card}`}>
     <span className="relative block aspect-[1/.92] bg-ai-soft">{url && <Media name={cover ?? ''} url={url} className="absolute inset-0 size-full object-cover" />}
       <AlbumTag small name={names(item)} /><Fresh n={fresh} className="bottom-2 left-2" />
-      {!solo && <span className="absolute bottom-2 right-2"><Faces people={people} className="size-7 text-xs" /></span>}</span>
+      <span className="absolute bottom-2 right-2">{solo ? <span className="photo-chip flex items-center gap-1 rounded-full px-2.5 py-1 text-small font-semibold"><Who size={14} aria-hidden />{seenBy(item)}</span> : <Faces people={people} className="size-7 text-xs" />}</span></span>
     <span aria-hidden className="flex h-12 items-center gap-1.5 overflow-hidden px-2 pt-1"><Best item={item} best={best} solo={solo} link={link} /></span>
-    <span className="block truncate px-2.5 pb-2.5 pt-1 text-small text-muted-foreground">{about(item, day)}</span>
+    <span className="block truncate px-2.5 pb-2.5 pt-1 text-small text-muted-foreground">{about(item, day, true)}</span>
   </button>;
 }
 

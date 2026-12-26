@@ -29,7 +29,7 @@ import { useCachedState } from '../lib/cache';
 import { categoryOf, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { suburbOf } from '../lib/venuePage';
-import { DiscoverHead } from './DiscoverHead';
+import { PageHead } from './PageHead';
 import { NotificationBell } from './NotificationBell';
 
 /** Where to search from: the phone's position, or a suburb the user typed. */
@@ -88,14 +88,12 @@ const tidyLocationError = (e: unknown) =>
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
  * kept, so going back to one finds the same card and costs nothing. No AI is used.
  */
-export function QuickFind({ open, first, startOver = 0, onTab, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, first, startOver = 0, onClose, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
   open: boolean;
   /** The place to open on, before the usual cards: what Home's tile showed. It needs a position. */
   first?: SavedVenue | null;
   /** Rises when Quick Find is tapped in the menu while already here: back to the cards. */
   startOver?: number;
-  /** Another side of Discover was chosen; onClose follows. */
-  onTab?: (tab: 'you' | 'saved') => void;
   onClose: () => void;
   userId: string | undefined;
   /** An admin: no daily limit on searches, so none is shown. The server decides it for itself. */
@@ -544,18 +542,16 @@ export function QuickFind({ open, first, startOver = 0, onTab, onClose, userId, 
 
   return (
     <>
-    {/* The Quick Find side of Discover. It is not a pop-up, so the menu works on it as on any page. */}
+    {/* Opened from Discover's big tile, or Home's. It is not a pop-up, so the menu works on it as on any page. */}
     <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${cardSize}`}>
       <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 pt-[calc(env(safe-area-inset-top,0px)+6px)] sm:px-6">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
-        <header className="py-2.5">
-          <DiscoverHead tab="find" onTab={(tab) => { if (tab !== 'find') { onTab?.(tab); onClose(); } }} />
-          {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
-        </header>
+        <PageHead title="Quick Find" onBack={onClose} />
+        {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
 
         <StepSlide step={0} slideIn>
           {/* Always on screen: search and categories stay put while the rest scrolls under them. */}
-          <div className="sticky top-0 z-20 -mx-4 bg-background px-4 pb-2 pt-1 sm:-mx-6 sm:px-6">
+          <div className="sticky top-[calc(env(safe-area-inset-top,0px)+4rem)] z-20 -mx-4 bg-background px-4 pb-2 pt-1 sm:-mx-6 sm:px-6">
             <form role="search" className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); box.current?.blur(); }}>
               <label htmlFor="quick-find-search" className="sr-only">Search a suburb, tag or venue</label>
               <div className="relative">

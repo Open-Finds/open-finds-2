@@ -1,7 +1,7 @@
 /* Dashboard and mobile navigation */
 .reference-home { max-width: 720px; padding-top: calc(env(safe-area-inset-top, 0px) + 6px); }
-/* Home's heading: the logo and the greeting on one line with the profile picture and the bell, which the app draws in the corner. */
-.home-top { display:flex; align-items:center; gap:10px; min-height:64px; padding-right:106px; margin-bottom:6px; }
+/* Home's heading: the logo and the greeting on one line with the bell, which the app draws in the corner. */
+.home-top { display:flex; align-items:center; gap:10px; min-height:64px; padding-right:56px; margin-bottom:6px; }
 .home-wordmark { flex:none; width:clamp(84px, 26vw, 116px); height:auto; }
 .home-top h1 { font-size:clamp(18px, 5.2vw, 24px); line-height:1.2; overflow-wrap:anywhere; }
 /* Tiles grow with the phone's height, so everything fits one screen on most phones. */
@@ -91,8 +91,11 @@ ul.home-editing [inert] { isolation:isolate; }
 .arc-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:60px; height:56px; margin:-24px 0 0 -30px; padding-top:11px; }
 .arc-item[aria-current] { color:hsl(var(--primary-text)); font-weight:700; }
 .arc-item[aria-current] > svg { stroke-width:2.6; }
+/* My own picture in the menu. The orange ring round it says I am there, clear of the word below. */
+.menu-face { background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); width:24px; height:24px; margin-block:-3px 1px; border-width:0; font-size:13px; }
+[aria-current] > .menu-face { outline:2px solid hsl(var(--primary)); outline-offset:1px; }
 .arc-item,.arc-circle { transition:color 150ms ease; }
-.arc-item:active > svg,.arc-add:active .arc-circle { scale:.92; }
+.arc-item:active > :is(svg,.menu-face),.arc-add:active .arc-circle { scale:.92; }
 /* Slides along the arc to the page they chose. Its place is the middle of a button; the line is below the word. */
 .arc-line { position:absolute; width:22px; height:3px; margin:28px 0 0 -11px; transform-origin:50% -28px; border-radius:99px; background:hsl(var(--primary)); transition:left 200ms ease-out,top 200ms ease-out,transform 200ms ease-out; }
 .arc-add { left:50%; top:4px; width:68px; margin-left:-34px; display:grid; justify-items:center; gap:4px; }

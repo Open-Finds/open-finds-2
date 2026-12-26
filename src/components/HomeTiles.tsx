@@ -37,11 +37,11 @@ type Person = { id: string; name: string; me?: boolean };
  * (founder, 26 Dec 2026: a label on every tile was too much). A small one has its page's name at the top, like Plans and Visited.
  * `action` is a round symbol in its top right corner, like Discover's bookmark, so the words have the whole width.
  */
-export function PhotoTile({ title, sticker, tag, name, label, lines, people = [], big, plain, lifted, stacked, icon, action, className, children, onClick }: {
+export function PhotoTile({ title, sticker, tag, name, label, lines, people = [], big, plain, lifted, stacked, large, icon, action, className, children, onClick }: {
   /** The page a small tile stands for. */ title?: string; /** Instead of it: something worth a label, such as how many friends saved a place. */ sticker?: string; /** On the purple label. */ tag?: string; name: string;
   /** What a screen reader says. */ label: string; /** Under the name. */ lines: string[];
   people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
-  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; className?: string; children?: ReactNode; onClick: () => void;
+  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; /** Discover's own Quick Find: a bigger name. */ large?: boolean; className?: string; children?: ReactNode; onClick: () => void;
 }) {
   const ink = plain ? 'text-foreground' : 'album-line';
   return <div className={cn('relative min-w-0', className)}>
@@ -52,8 +52,8 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
       {tag && <span className="venue-label album-tag look-heading home-tag"><span className="line-clamp-2">{tag}</span></span>}
       {sticker && <span className="absolute left-2 right-14 top-2"><span className="venue-label venue-label-small font-bold"><span className="line-clamp-2 text-balance">{sticker}</span></span></span>}
       {title && <span data-title className={cn(ink, 'absolute left-2.5 right-12 top-2 truncate text-label')}>{title}</span>}
-      <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (big ? 'bottom-6' : 'bottom-7'))}>
-        <span className="min-w-0 flex-1"><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{name}</span>
+      <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (stacked ? 'bottom-[5.25rem]' : big ? 'bottom-6' : 'bottom-7'))}>
+        <span className="min-w-0 flex-1"><span className={cn('line-clamp-2 [overflow-wrap:anywhere]', large ? 'look-heading text-title' : 'text-label')}>{name}</span>
           {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</span>
         {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
     </button>
@@ -131,18 +131,18 @@ export function MemoryTile({ item, today, onOpen }: { item: FriendActivity; toda
 }
 
 /** The best three of the newest album with a ranking: my own, or its maker's until I have one. */
-export function RankingTile({ ranking, title, size, onOpen, onStart }: { ranking: AlbumHighlight | null; /** The album's name. */ title: string; size: Size; onOpen: (id: string) => void; onStart: () => void }) {
+export function RankingTile({ ranking, title, page = 'Rankings', size, onOpen, onStart }: { /** Its heading: the album itself, on Discover. */ page?: string; ranking: AlbumHighlight | null; /** The album's name. */ title: string; size: Size; onOpen: (id: string) => void; onStart: () => void }) {
   const best = ranking?.best ?? [], photos = best.flatMap((b) => b.photo ?? []), { links } = usePostPhotos(photos);
   if (!ranking || !best.length) return <SoftTile tone="ai" icon={<Trophy size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Rankings" line="Rank the places in an album" onClick={onStart} />;
   const spot = (i: number) => ranking.tiers ? best[i].tier : `${i + 1}`, open = () => onOpen(ranking.post_id);
-  const said = `Rankings. Open ${title}: ${best.map((b, i) => `${spot(i)}, ${b.name}`).join('; ')}`;
+  const said = `${page}. Open ${title}: ${best.map((b, i) => `${spot(i)}, ${b.name}`).join('; ')}`;
   const picture = (i: number, className: string) => { const { photo, photo_url } = best[i], url = (photo && links?.[photos.indexOf(photo)]) || null;
     return photo && url && isVideo(photo) ? <Media name={photo} url={url} className={cn('object-cover', className)} /> : <ShopPicture url={url ?? photo_url} className={cn('rounded-none', className)} />; };
   const badge = (i: number) => <span className={`look-heading grid size-7 shrink-0 place-items-center rounded-full text-label ${ranking.tiers ? TIER_LOOK[best[i].tier] : i ? 'bg-card text-card-foreground' : 'bg-primary text-primary-foreground'}`}>{spot(i)}</span>;
   if (size === 'small') return <PhotoTile title="Rankings" name={best[0].name} label={said} lines={[title]} icon={null} onClick={open}>{picture(0, 'absolute inset-0 size-full')}<span aria-hidden className="absolute right-2 top-2 z-[1]">{badge(0)}</span></PhotoTile>;
   const wide = size === 'wide';
   return <button type="button" aria-label={said} onClick={open} className="flex size-full min-w-0 flex-col gap-2 rounded-lg bg-ai-soft p-2.5 text-left text-foreground">
-    <span data-title className={wide ? 'flex w-full items-baseline justify-between gap-3' : 'block w-full'}><span className="block text-label">Rankings</span><span className="block min-w-0 truncate text-small text-muted-foreground">{title}</span></span>
+    <span data-title className={wide ? 'flex w-full items-baseline justify-between gap-3' : 'block w-full'}><span className={cn('block text-label', wide && 'line-clamp-2 min-w-0 [overflow-wrap:anywhere]')}>{page}</span><span className="block min-w-0 shrink-0 truncate text-small text-muted-foreground">{title}</span></span>
     <span className={wide ? 'grid min-h-0 w-full flex-1 grid-cols-3 gap-2' : 'grid min-h-0 w-full flex-1 grid-rows-3 gap-1.5'}>{best.map((b, i) => wide
       ? <span key={i} className="flex min-h-0 min-w-0 flex-col gap-1"><span className="relative min-h-0 flex-1 overflow-hidden rounded-sm">{picture(i, 'absolute inset-0 size-full')}<span className="absolute left-1.5 top-1.5">{badge(i)}</span></span><span className="line-clamp-2 min-h-10 text-small font-semibold [overflow-wrap:anywhere]">{b.name}</span></span>
       : <span key={i} className="flex min-h-0 min-w-0 items-center gap-2"><span className="relative h-full w-14 shrink-0 overflow-hidden rounded-sm">{picture(i, 'absolute inset-0 size-full')}<span className="absolute left-1 top-1">{badge(i)}</span></span><span className="line-clamp-2 min-w-0 text-small font-semibold [overflow-wrap:anywhere]">{b.name}</span></span>)}</span>

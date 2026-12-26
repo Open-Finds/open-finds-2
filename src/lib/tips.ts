@@ -26,7 +26,7 @@ export const DID_YOU_KNOW = [
   'give an event its own colour in Plans',
   'tap the month name in Plans to see the whole month',
   'find a new place nearby with Quick Find, in Discover',
-  'see what your friends saved in Discover',
+  'see where your mates have been in Discover',
   'start an album from a plan that just ended',
   'share your month with mates as one picture',
   'let friends add their own photos to your album',
