@@ -19,10 +19,10 @@ export const WIDGETS: Record<WidgetId, { title: string; about: string; sizes: Si
   week: { title: 'Plans', about: 'Your next seven days', sizes: ['small', 'wide'] },
   visited: { title: 'Visited', about: 'How many saves you have been to, and the quokka', sizes: ['small', 'wide'] },
 };
-/** The founder's own (26 Dec 2026). No week: the event at the top is enough. */
+/** The founder's own (27 Dec 2026): The Unsaved on the right, under the thumb of most people, the small ones on its left. No week: the event at the top is enough. */
 export const ORIGINAL: Tile[] = [
-  { id: 'next', size: 'wide' }, { id: 'friends', size: 'wide' }, { id: 'places', size: 'tall' }, { id: 'find', size: 'tall' },
-  { id: 'albums', size: 'small' }, { id: 'visited', size: 'small' }, { id: 'ranks', size: 'wide' },
+  { id: 'next', size: 'wide' }, { id: 'friends', size: 'wide' }, { id: 'places', size: 'wide' },
+  { id: 'albums', size: 'small' }, { id: 'find', size: 'tall' }, { id: 'visited', size: 'small' }, { id: 'ranks', size: 'wide' },
 ];
 export const sameTiles = (a: Tile[], b: Tile[]) => a.length === b.length && a.every((t, i) => t.id === b[i].id && t.size === b[i].size);
 

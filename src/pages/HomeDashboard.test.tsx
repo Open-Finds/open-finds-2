@@ -317,7 +317,7 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} editing />);
   await screen.findByRole('list', { name: 'On your Home' });
-  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, tall', 'The Unsaved, tall', 'Albums, small', 'Visited, small', 'Rankings, wide'];
+  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, wide', 'Albums, small', 'The Unsaved, tall', 'Visited, small', 'Rankings, wide'];
   expect(onHome()).toEqual(original);
   // Nothing to go back to yet.
   expect(screen.queryByRole('button', { name: 'Original' })).toBeNull();
@@ -325,7 +325,8 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   expect(onHome()).not.toContain('Friends, wide');
   await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(onHome()).toEqual(original);
-  await userEvent.click(screen.getByRole('button', { name: 'Saved places is tall. Make it wide' }));
+  // Round through its three sizes, back to wide.
+  for (const [size, next] of [['wide', 'small'], ['small', 'tall'], ['tall', 'wide']]) await userEvent.click(screen.getByRole('button', { name: `Saved places is ${size}. Make it ${next}` }));
   await userEvent.click(screen.getByRole('button', { name: 'Saved places, wide. Change it' }));
   await userEvent.click(screen.getByRole('button', { name: 'Move up' }));
   expect(onHome().slice(0, 3)).toEqual(['Next plan, wide', 'Saved places, wide', 'Friends, wide']);

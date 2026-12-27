@@ -8,10 +8,10 @@ beforeEach(() => { localStorage.clear(); save.mockClear(); });
 const t = (s: string) => readTiles(s.split(' '))!;
 const spots = (tiles: Tile[]) => placeTiles(tiles).placed.map((p) => `${p.id} ${p.row},${p.col}`);
 
-it('our own Home: a big plan, friends, Places beside The Unsaved, Albums beside Visited, then Rankings (founder, 26 Dec)', () => {
+it('our own Home: The Unsaved on the right, Albums and Visited on its left (founder, 27 Dec)', () => {
   const { rows } = placeTiles(ORIGINAL);
-  expect(rows).toEqual(['big', 'slim', 'small', 'small', 'small', 'big']);
-  expect(spots(ORIGINAL)).toEqual(['next 0,0', 'friends 1,0', 'places 2,0', 'find 2,1', 'albums 4,0', 'visited 4,1', 'ranks 5,0']);
+  expect(rows).toEqual(['big', 'slim', 'big', 'small', 'small', 'big']);
+  expect(spots(ORIGINAL)).toEqual(['next 0,0', 'friends 1,0', 'places 2,0', 'albums 3,0', 'find 3,1', 'visited 4,0', 'ranks 5,0']);
 });
 it('every small one is the same size, the week and Visited too (founder, 26 Dec: they were hard to place)', () => {
   for (const pair of ['week:small visited:small', 'albums:small visited:small', 'friends:small week:small']) {
