@@ -13,6 +13,7 @@ import { isVideo } from '../lib/postPhotos';
 import { TIER_LOOK } from '../lib/ranking';
 import { fetchEventColors, type AlbumHighlight, type FriendActivity, type Plan } from '../lib/supabase';
 import { useFriends } from '../lib/useFriends';
+import { useHold } from '../lib/useHold';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { cn } from '../lib/utils';
 import { eventDay } from './EventCard';
@@ -37,15 +38,16 @@ type Person = { id: string; name: string; me?: boolean };
  * (founder, 26 Dec 2026: a label on every tile was too much). A small one has its page's name at the top, like Plans and Visited.
  * `action` is a round symbol in its top right corner, like Discover's bookmark, so the words have the whole width.
  */
-export function PhotoTile({ title, sticker, tag, name, label, lines, people = [], big, plain, lifted, stacked, large, icon, action, className, children, onClick }: {
+export function PhotoTile({ title, sticker, tag, name, label, lines, people = [], big, plain, lifted, stacked, large, icon, action, className, children, onClick, onHold }: {
   /** The page a small tile stands for. */ title?: string; /** Instead of it: something worth a label, such as how many friends saved a place. */ sticker?: string; /** On the purple label. */ tag?: string; name: string;
   /** What a screen reader says. */ label: string; /** Under the name. */ lines: string[];
   people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
-  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; /** A place in Discover's For you: a bigger name. */ large?: boolean; className?: string; children?: ReactNode; onClick: () => void;
+  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; /** A place in Discover's For you: a bigger name. */ large?: boolean; className?: string; children?: ReactNode; onClick: () => void; /** The same options as its "…". */ onHold?: () => void;
 }) {
+  const hold = useHold(onClick, onHold);
   const ink = plain ? 'text-foreground' : 'album-line';
   return <div className={cn('relative min-w-0', className)}>
-    <button type="button" aria-label={label} onClick={onClick} className="album-hero absolute inset-0 size-full select-none overflow-hidden rounded-lg bg-ai-soft text-left">
+    <button type="button" aria-label={label} {...hold} className="album-hero absolute inset-0 size-full select-none overflow-hidden rounded-lg bg-ai-soft text-left">
       <span aria-hidden className={`absolute grid text-ai ${big ? `left-5 ${tag ? 'top-[3.75rem]' : 'top-5'}` : 'inset-x-0 bottom-20 top-9 place-items-center'}`}>{icon}</span>
       {children}
       {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', !big && 'home-fade-small', stacked && 'home-fade-deep')} />}

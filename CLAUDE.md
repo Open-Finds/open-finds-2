@@ -41,7 +41,7 @@ Whenever you change or add a pattern (a button, back arrow, card, menu, gesture,
 ## What the app has
 Home, Discover (For you and Friends, two small words at the top), Plans (calendar and Create plan) and You (Albums and Places), on the arc menu with Add in the middle. You is the person's own picture in the menu, and Settings is the gear on it. Also AI Save (a shared link or screenshot becomes a venue), Quick Share, friends, RSVPs and notifications.
 
-- Hidden, not deleted: trips and the old friends feed (`src/lib/features.ts`). Friends, on Discover, shows friends' albums, rankings, comments, visits and open events. What they saved is on For you (founder, 27 Dec 2026). Quick Find (swipe cards of new places from Google) opens from Home and from the end of For you.
+- Hidden, not deleted: trips and the old friends feed (`src/lib/features.ts`). Friends, on Discover, shows friends' albums, rankings, comments, visits and open events. For you is anonymous: it learns from what this person saves, likes, reviews and hides, and never says who saved a place (founder, 27 Dec 2026). Home's The Unsaved tile shows one of its places. Quick Find (swipe cards of new places from Google) opens from the end of For you.
 - Our picks (in For you) and Pop-ups: made-up ones on staging only, hidden in the live app until there are real ones (`src/lib/picks.ts`, `src/lib/samples.ts`, `src/components/PickPage.tsx`).
 - AI Find and AI Discover are separate. Do not merge their code, prompts or UI without approval.
 - The roadmap (master.md) is in the founder's Claude Project, not here. Ask for the relevant part.

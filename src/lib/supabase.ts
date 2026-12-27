@@ -1354,21 +1354,23 @@ export async function fetchSuggestedVenues(near: { lat: number; lon: number }, c
   return (data ?? []) as PublicVenue[];
 }
 
-/** A place in Discover's feed (discover_places). `place_id`: its shared venue; null when only a friend saved it and Google has not confirmed it. */
-export type DiscoverPlace = {
-  key: string; place_id: string | null; name: string; address: string; type: VenueType; category: string; lat: number | null; lon: number | null; tags: string[]; photo_url: string | null;
-  /** How many people saved it, not counting me. */ savers: number; friends: { id: string; name: string; visited: boolean }[];
+/** A place in Discover's For you (for_you_places). Nobody is named: who saved it is only ever a number, and only from three people up. */
+export type ForYouPlace = {
+  /** Its shared venue. */ place_id: string; name: string; address: string; type: VenueType; category: string; lat: number; lon: number; tags: string[]; photo_url: string | null;
+  /** Dietary needs someone marked it with (DIETARY_OPTIONS). */ diets: string[]; /** 0: fewer than three. */ savers: number; likes: number; liked: boolean; reviews: number; stars: number | null;
+  /** The tag of theirs it was chosen for, such as cuisine:japanese. */ because: string | null;
   /** I have it too. */ is_mine: boolean; /** Of the whole answer, not only this page. */ total: number;
 };
 export const PLACES_PAGE = 20;
-/** Places friends and other people saved near a point, a page at a time. Free: nothing is asked of Google. */
-export async function fetchDiscoverPlaces(near: { lat: number; lon: number }, ask: { categories: string[]; tags: string[] | null; words: string | null; friends: boolean; km: number | null; mine: boolean; skip: number }): Promise<DiscoverPlace[]> {
-  const { data, error } = await supabase.rpc('discover_places', {
+export type ForYouAsk = { categories: string[]; tags: string[] | null; words: string | null; diets: string[]; km: number | null; mine: boolean; /** Already on screen. */ shown: string[] };
+/** Places near a point, the ones they are most likely to want first, a page at a time. Free: nothing is asked of Google. */
+export async function fetchForYou(near: { lat: number; lon: number }, ask: ForYouAsk): Promise<ForYouPlace[]> {
+  const { data, error } = await supabase.rpc('for_you_places', {
     p_lat: near.lat, p_lon: near.lon, p_categories: ask.categories.length ? ask.categories : null, p_tags: ask.tags, p_words: ask.words,
-    p_friends: ask.friends, p_mine: ask.mine, p_km: ask.km, p_skip: ask.skip, p_limit: PLACES_PAGE,
+    p_diets: ask.diets.length ? ask.diets : null, p_mine: ask.mine, p_km: ask.km, p_shown: ask.shown.length ? ask.shown : null, p_limit: PLACES_PAGE,
   });
   if (error) throw error;
-  return (data ?? []) as DiscoverPlace[];
+  return (data ?? []) as ForYouPlace[];
 }
 
 /**

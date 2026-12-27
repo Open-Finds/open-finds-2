@@ -1,16 +1,19 @@
 import type { Coord } from './geolocation';
-import { nameList } from './friendActivity';
+import { DIETS } from './placeFilter';
 import type { Pick } from './picks';
 import { distanceLabel, kmFrom, type QuickView } from './quickFind';
 import { suburbOf } from './shortPlace';
-import type { DiscoverPlace, SavedVenue } from './supabase';
-import { CATEGORY_LABELS, SPECIALTY_PARENTS, categoryOf, displayTags, normalizeTags, tagLabel, type Category } from './taxonomy';
+import type { ForYouPlace, SavedVenue } from './supabase';
+import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, displayTags, normalizeTags, tagLabel, type Category } from './taxonomy';
 
-/** Discover's For you: places friends and other people saved, to scroll through, search and filter (founder, 27 Dec 2026). */
-export type Choices = { /** Only what friends saved. */ friends: boolean; categories: Category[]; /** Null: any distance. */ km: number | null };
-export const NO_CHOICES: Choices = { friends: false, categories: [], km: null };
+/**
+ * Discover's For you: places chosen for this person from what everyone saves, to scroll through, search and filter (founder, 27 Dec
+ * 2026). What comes first, and why, is worked out in the database (for_you_places).
+ */
+export type Choices = { categories: Category[]; /** Only places marked with all of these. */ diets: string[]; /** Null: any distance. */ km: number | null };
+export const NO_CHOICES: Choices = { categories: [], diets: [], km: null };
 export const DISTANCES = [2, 5, 10, 25];
-export const howMany = (c: Choices) => Number(c.friends) + c.categories.length + Number(c.km !== null);
+export const howMany = (c: Choices) => c.categories.length + c.diets.length + Number(c.km !== null);
 /** Tapped under the search box before anything is typed. Tags the app gives places by itself. */
 export const POPULAR = ['specialty:matcha', 'specialty:pho', 'specialty:ramen', 'specialty:brunch', 'specialty:gelato', 'specialty:cocktails', 'specialty:korean_bbq'];
 
@@ -34,20 +37,32 @@ export function onGoogle(text: string, { categories }: Choices): QuickView | und
   return categories.length ? { kind: 'category', id: categories[0], nature: 'walks' } : undefined;
 }
 
-/** For the venue page, saving and planning. A place Google has not confirmed keeps no shared id, so a save of it is a plain copy. */
-export const placeVenue = (p: DiscoverPlace): SavedVenue => ({
-  id: p.place_id ?? `friend:${p.key}`, venue_id: p.place_id, user_id: '', created_at: '', name: p.name, address: p.address, type: p.type, link: null, lat: p.lat, lon: p.lon,
+/** Offered under "Never show me": every kind of place, then food people most often don't eat or don't want. */
+export const AVOIDABLE = [...CATEGORIES.map((c) => `category:${c}`), ...['steak', 'seafood', 'bbq', 'korean_bbq', 'burgers', 'buffet', 'curry', 'coffee', 'craft_beer', 'cocktails'].map((s) => `specialty:${s}`),
+  ...['american', 'chinese', 'french', 'greek', 'indian', 'italian', 'japanese', 'korean', 'lebanese', 'malaysian', 'mexican', 'middle_eastern', 'spanish', 'thai', 'turkish', 'vietnamese'].map((c) => `cuisine:${c}`)];
+export const dietLabel = (key: string) => DIETS.find((d) => d.key === key)?.label ?? key;
+
+/** For the venue page, saving and planning. */
+export const placeVenue = (p: ForYouPlace): SavedVenue => ({
+  id: p.place_id, venue_id: p.place_id, user_id: '', created_at: '', name: p.name, address: p.address, type: p.type, link: null, lat: p.lat, lon: p.lon,
   tags: p.tags, photo_url: p.photo_url, photo_checked_at: 'public', collection: null, visited: false, personal_note: null, rating: null,
 });
 
-const first = (name: string) => name.trim().split(/\s+/)[0];
-const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
-/** Why this place is here. Friends by name; everyone else is only a number. */
-export function why({ friends, savers }: DiscoverPlace): { title: string; line: string } {
-  if (!friends.length) return { title: 'From The Unsaved', line: `${people(savers)} saved this` };
-  const names = friends.length < 3 ? nameList(friends.map((f) => ({ name: first(f.name) }))) : `${first(friends[0].name)} and ${friends.length - 1} friends`;
-  const went = friends.filter((f) => f.visited), others = savers - friends.length;
-  return { title: `${names} saved this`, line: went.length ? `${nameList(went.slice(0, 2).map((f) => ({ name: first(f.name) })))} went here` : others > 0 ? `So did ${people(others)} on The Unsaved` : 'From your friends' };
+const KINDS: Record<Category, string> = { food: 'food spots', dessert: 'desserts', cafe: 'cafes', bar: 'bars', nightlife: 'nights out', activity: 'things to do', outdoors: 'nature' };
+/** "Japanese food", "matcha", "date night places", "cafes". */
+function liking(tag: string): string {
+  const [family, name] = tag.split(':'), label = tagLabel(tag);
+  if (family === 'category') return KINDS[name as Category] ?? label;
+  if (family === 'cuisine') return `${label} food`;
+  const plain = label.toLowerCase().replace('korean bbq', 'Korean BBQ').replace(/^bbq/, 'BBQ');
+  return family === 'attribute' ? `${plain} places` : plain;
+}
+/** Why this place is here. About them, never about who saved it. */
+export function why({ because, savers, diets, is_mine }: ForYouPlace, needs: string[]): { title: string; line: string } {
+  const suits = diets.filter((d) => needs.includes(d)).map((d) => dietLabel(d).toLowerCase());
+  const line = is_mine ? 'In your places' : suits.length ? `Marked ${suits.join(', ')} by someone who saved it` : savers ? `${savers} people saved this` : '';
+  if (because) return { title: `Because you like ${liking(because)}`, line: line || 'From The Unsaved' };
+  return savers ? { title: 'Popular on The Unsaved', line } : { title: 'From The Unsaved', line: line || 'Somewhere new for you' };
 }
 
 /** "Matcha · Newtown · 1.2 km". No distance when we don't know where they are. */
@@ -56,16 +71,16 @@ export function about(venue: SavedVenue, from: Coord | null, asked?: string[] | 
   return [tags[0] ? tagLabel(tags[0]) : CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address), distanceLabel(kmFrom(from, venue))].filter(Boolean).join(' · ');
 }
 
-export type FeedItem = { id: string; place: DiscoverPlace } | { id: string; pick: Pick };
+export type FeedItem = { id: string; place: ForYouPlace } | { id: string; pick: Pick };
 /** One paid place in every eight, never near the top, and none on a list too short for it. */
 export const PICK_EVERY = 8;
-export function withPicks(places: DiscoverPlace[], picks: Pick[]): FeedItem[] {
+export function withPicks(places: ForYouPlace[], picks: Pick[]): FeedItem[] {
   return places.flatMap((place, i): FeedItem[] => {
     const nth = (i + 1) / (PICK_EVERY - 1), pick = Number.isInteger(nth) ? picks[nth - 1] : undefined;
-    return [{ id: place.key, place }, ...(pick ? [{ id: pick.venue.id, pick }] : [])];
+    return [{ id: place.place_id, place }, ...(pick ? [{ id: pick.venue.id, pick }] : [])];
   });
 }
-/** Paid places that fit what is being looked for: close enough, and the right kind. A search or "friends" shows none. */
-export const picksFor = (picks: Pick[], from: Coord, text: string, { friends, categories, km }: Choices): Pick[] => text.trim() || friends ? [] : picks
+/** Paid places that fit what is being looked for: close enough, and the right kind. A search or a dietary need shows none. */
+export const picksFor = (picks: Pick[], from: Coord, text: string, { categories, diets, km }: Choices): Pick[] => text.trim() || diets.length ? [] : picks
   .filter(({ venue }) => (!categories.length || categories.includes(categoryOf(venue))) && (kmFrom(from, venue) ?? Infinity) <= (km ?? 100))
   .sort((a, b) => kmFrom(from, a.venue)! - kmFrom(from, b.venue)!);

@@ -769,8 +769,16 @@ User views available plans in Settings -> opens subscription manager -> selects 
 
 ---
 
-### 9. Discover: For you (v1.45.0)
-Open Discover -> scroll places saved by friends and other people, 20 at a time (`fetchDiscoverPlaces`, database function `discover_places`) -> search a food, a venue or a suburb, change where to look, or use the one Filter button (friends, kinds of place, distance) -> Save (with Undo), Plan it or Share -> at the end, or when nothing matches, Quick Find opens over it and asks Google for the same thing. Friends are named only when they share what they save; everyone else is only a number, and only for places Google confirmed. Files: `src/pages/ForYou.tsx`, `src/components/PlacePost.tsx`, `src/components/PlaceFilter.tsx`, `src/lib/discoverPlaces.ts`, `src/lib/findSuburb.ts`.
+### 9. Discover: For you, likes and reviews (v1.46.0)
+Open Discover -> scroll places chosen for this person, 20 at a time (`fetchForYou`, database function `for_you_places`) -> search a food, a venue or a suburb, change where to look, or use the one Filter button (kinds of place, dietary needs, distance, and what to never show) -> Like, Review, Save (with Undo), or "…" for Plan it, Share and Not for me -> at the end, or when nothing matches, Quick Find opens over it and asks Google for the same thing.
+
+- **What comes first.** The database learns from this person's own saves (visited and well rated ones count more, badly rated ones count against), likes, reviews and "Not for me", newer ones more (half as much after 180 days). Kinds of place and tags they lean to score highest, then dietary matches, how many saved and liked a place, its stars, a photo and how near it is, with a small daily change and a limit on the same kind over and over.
+- **What stays out.** Places they saved already, hid, or put under Never show me (`feed_tastes`), and food that clashes with the dietary needs in Settings unless somebody marked it suitable. Dietary marks come from people's tags, so the app always says to check with the venue.
+- **Anonymous.** It never says who saved a place. The number of savers is given only from three up, and only places Google confirmed are used.
+- **Reviews.** One per person and place: stars, up to 500 characters and 3 photos, shown by first name under the place and on its venue page. Photos are in the private bucket `review-photos` and others see them only once an admin passes them (Admin, Reports). Reviews can be reported, and their writer blocked.
+- **Home.** The Unsaved tile shows a new place from the same list each time the app is opened or refreshed. Swipe it right to discover more, or left (or tap) to see the venue (`src/components/UnsavedTile.tsx`).
+
+Database: `supabase/migrations/20270115120000_for_you_likes_reviews.sql`. Files: `src/pages/ForYou.tsx`, `src/components/PlacePost.tsx`, `PlaceFilter.tsx`, `PlaceReviews.tsx`, `LikeButton.tsx`, `PostReportsPanel.tsx`, `src/lib/placeSocial.ts`, `src/lib/discoverPlaces.ts`, `src/lib/findSuburb.ts`. The older `discover_places` function stays for app versions before 1.46.0.
 
 ---
 
