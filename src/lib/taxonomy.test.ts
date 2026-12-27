@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, CATEGORY_LABELS, categoryOf, categoryStorage, classifyVenue, displayTags, matchesTaxonomy, matchesVibes, normalizeTags, supportedExtractionTags, tagsFromText } from './taxonomy';
+import { CATEGORIES, CATEGORY_LABELS, categoryOf, categoryStorage, classifyVenue, displayTags, matchesTaxonomy, matchesVibes, normalizeTags, supportedExtractionTags, tagLabel, tagsFromText } from './taxonomy';
 describe('compatible six-category taxonomy', () => {
   it('keeps legacy Activity distinct from Outdoors and outdoor seating', () => {
     expect(CATEGORIES).toHaveLength(7);
@@ -52,3 +52,5 @@ describe('compatible six-category taxonomy', () => {
     expect(supportedExtractionTags(['matcha', 'brunch'], 'Matcha Lab - iced raspberry earl grey')).toEqual(['specialty:matcha']);
   });
 });
+
+it('writes BBQ as people do', () => expect(tagLabel('specialty:korean_bbq')).toBe('Korean BBQ'));

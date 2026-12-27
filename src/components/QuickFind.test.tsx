@@ -713,9 +713,7 @@ describe('Quick Find', () => {
     it('opening it twice asks Google for nothing; the first swipe asks once, and the card on top stays', async () => {
       const { rerender } = show();
       await cardNamed('First Cafe');
-      // To Friends and back is the same card; opening Discover again starts on another.
-      rerender(<QuickFind {...props} open={false} />); rerender(<QuickFind {...props} open keep />);
-      await cardNamed('First Cafe');
+      // Opening it again starts on another.
       rerender(<QuickFind {...props} open={false} />); rerender(<QuickFind {...props} open />);
       await cardNamed('Second Cafe');
       expect(mocks.search).not.toHaveBeenCalled();
@@ -878,7 +876,7 @@ describe('Quick Find', () => {
       await type('Liverpool');
       await press(/^Near/);
       await screen.findByRole('heading', { level: 2, name: 'Cafe near Liverpool' });
-      expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 }, undefined);
+      expect(mocks.search).toHaveBeenCalledWith('Liverpool', 'attempt-0', { lat: -33.87, lon: 151.21 });
       expect(JSON.parse(localStorage.getItem(PLACE)!).label).toBe('Liverpool NSW 2170, Australia');
     });
 
@@ -1016,14 +1014,21 @@ describe('Quick Find', () => {
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
     });
 
-    it('the X closes the search list; a side of Discover has its words at the top and no Back', async () => {
-      show({ head: <h1>Discover</h1> });
+    it('opened from Discover for matcha, it asks Google for that at once, and the phone goes back to Discover', async () => {
+      const onBack = vi.fn();
+      show({ start: { kind: 'tag', tag: 'specialty:matcha' }, onBack });
+      await waitFor(() => expect(queries()).toEqual(['matcha']));
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: { overlayDepth: 0 } })); });
+      expect(onBack).toHaveBeenCalled();
+    });
+
+    it('the X closes the search list, and its title stands at the top', async () => {
+      show({ head: <h1>Quick Find</h1> });
       await cardNamed('New Noodle Bar');
       await type('gle');
       await press('Clear search');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 1, name: 'Discover' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: 'Quick Find' })).toBeInTheDocument();
     });
   });
 });

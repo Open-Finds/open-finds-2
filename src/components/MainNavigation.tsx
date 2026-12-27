@@ -7,12 +7,12 @@ export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'se
 type Tab = { id: AppView; label: string; /** Left out: my own picture. */ Icon?: LucideIcon };
 /**
  * Four pages that never move, with Add in the middle (founder, 26 Dec 2026; it replaced the wheel of seven that turned).
- * Quick Find is on Discover, making a plan is inside Add, and what is mine (places, albums, Settings) is behind my picture, as
+ * Quick Find is on Home and in Discover, making a plan is inside Add, and what is mine (places, albums, Settings) is behind my picture, as
  * on Instagram and Facebook.
  */
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
-  // Its id stays 'venues': old links use it. Quick Find, and what mates are up to (founder, 26 Dec 2026).
+  // Its id stays 'venues': old links use it. For you, and what friends are up to (founder, 27 Dec 2026).
   { id: 'venues', label: 'Discover', Icon: Compass },
   { id: 'events', label: 'Plans', Icon: CalendarDays },
   // Its id stays 'friends': old links use it.

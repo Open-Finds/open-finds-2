@@ -15,8 +15,7 @@ export const TRIPS_ENABLED = false;
 export const FRIENDS_FEED: boolean = false;
 
 /**
- * Our picks (hidden from Discover since 26 Dec 2026, until venues pay): venues that pay to be seen there (founder, 26 Dec 2026). Not shown
- * anywhere now: Discover lost the section, and the made-up venues (lib/samples.ts), until there are real ones. Every one says
- * "Sponsored", and they are never mixed with places people chose for free.
+ * Our picks: venues that pay to be seen in Discover's For you, one in every eight places at most (founder, 27 Dec 2026). Off until there are
+ * real ones; the staging app shows the made-up venues (lib/samples.ts). Every one says "Sponsored".
  */
 export const SPONSORED_PICKS: boolean = false;

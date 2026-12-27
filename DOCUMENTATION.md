@@ -769,6 +769,11 @@ User views available plans in Settings -> opens subscription manager -> selects 
 
 ---
 
+### 9. Discover: For you (v1.45.0)
+Open Discover -> scroll places saved by friends and other people, 20 at a time (`fetchDiscoverPlaces`, database function `discover_places`) -> search a food, a venue or a suburb, change where to look, or use the one Filter button (friends, kinds of place, distance) -> Save (with Undo), Plan it or Share -> at the end, or when nothing matches, Quick Find opens over it and asks Google for the same thing. Friends are named only when they share what they save; everyone else is only a number, and only for places Google confirmed. Files: `src/pages/ForYou.tsx`, `src/components/PlacePost.tsx`, `src/components/PlaceFilter.tsx`, `src/lib/discoverPlaces.ts`, `src/lib/findSuburb.ts`.
+
+---
+
 ## Current Feature Handoff Notes
 
 ### Saved venue improvements

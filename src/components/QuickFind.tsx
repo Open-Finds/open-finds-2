@@ -9,11 +9,11 @@ import { ReachDialog } from './ReachDialog';
 import { SwipeCard, type SwipeCardHandle } from './SwipeCard';
 import { PhotoLimitError, SearchLimitError, discoverPlaces, fetchQuickFindPhoto, searchGooglePlaces, type GooglePlaceChoice, type PlacePhoto } from '../lib/apiKeys';
 import { inAttempt as inOneAttempt } from '../lib/inAttempt';
-import { ProviderUnavailableError } from '../lib/providerErrors';
+import { lookupSuburb as findSuburbPlace, searchFailure, tidyLocationError } from '../lib/findSuburb';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import {
   cardOf, DECK_MAX_AGE_MS, FEW_SAVES, FAR_KM, NATURE_KINDS, QUICK_CATEGORIES, REACH_MODES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
-  markSeen, pickSuburb, placeKey, reachFor, reachKm, reachLabel, reachMinutes, readReach, rememberReach, widen, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
+  markSeen, placeKey, reachFor, reachKm, reachLabel, reachMinutes, readReach, rememberReach, widen, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
   readPlace, readView, rememberPlace, rememberView,
   type Decision, type Deck, type NatureKind, type QuickCard, type QuickView, type Reach,
 } from '../lib/quickFind';
@@ -33,20 +33,6 @@ import { NotificationBell } from './NotificationBell';
 /** Where to search from: the phone's position, or a suburb the user typed. */
 type Origin = { coord: Coord; label: string; source: 'device' | 'suburb'; query?: string };
 
-const suburbKey = (userId: string | undefined) => `unsaved:quick-find:suburbs:${userId ?? 'signed-out'}`;
-function readSuburb(userId: string | undefined, query: string): { coord: Coord; label: string } | null {
-  try {
-    const hit = (JSON.parse(localStorage.getItem(suburbKey(userId)) ?? '{}') as Record<string, { coord: Coord; label: string }>)[query];
-    return hit && Number.isFinite(hit.coord?.lat) && Number.isFinite(hit.coord?.lon) && typeof hit.label === 'string' ? hit : null;
-  } catch { return null; }
-}
-function rememberSuburb(userId: string | undefined, query: string, found: { coord: Coord; label: string }) {
-  try {
-    const all = JSON.parse(localStorage.getItem(suburbKey(userId)) ?? '{}') as Record<string, unknown>;
-    const keys = Object.keys(all).filter((k) => k !== query).slice(-49);
-    localStorage.setItem(suburbKey(userId), JSON.stringify({ ...Object.fromEntries(keys.map((k) => [k, all[k]])), [query]: { coord: found.coord, label: found.label } }));
-  } catch { /* storage unavailable */ }
-}
 type Finding = { status: 'idle' | 'finding' } | { status: 'error'; message: string };
 type Detail = { venue: SavedVenue; owned: boolean; plan: () => PlannerVenue; card?: { place: QuickCard; deck: string; category: Category; credit: PlacePhoto['credit'] } };
 type SaveResult = { row: SavedVenue; made: boolean };
@@ -68,17 +54,6 @@ const sharedNear = (view: QuickView, near: Coord): Promise<SavedVenue[]> => view
   fetchSuggestedVenues(near, view.id).then((rows) => rows.map(asVenue)).catch(() => []),
   new Promise<SavedVenue[]>((r) => { setTimeout(() => r([]), 4000); }),
 ]);
-function searchFailure(e: unknown, what: string): string {
-  if (e instanceof ProviderUnavailableError && e.reason === 'testing_limit') {
-    const minutes = Math.max(1, Math.ceil((e.retryAfterSeconds ?? 60) / 60));
-    return `You've hit the testing limit for Google searches. Try again in ${minutes} min.`;
-  }
-  return `${what} is busy right now. Try again in a minute.`;
-}
-
-const tidyLocationError = (e: unknown) =>
-  e instanceof Error ? e.message.replace(/ Enter a suburb or postcode instead\.?| or enter a suburb or postcode\.?/, '') : 'Could not get your location.';
-
 /**
  * Quick Find: discover a new place nearby and save it (founder, 24 Dec 2026). One card at a time from Google: right or
  * Save keeps it, left or Skip passes, Undo goes back one. Mixed in are places other people have saved (On The Unsaved) and
@@ -88,19 +63,21 @@ const tidyLocationError = (e: unknown) =>
  * One Google search per category (or tag, or name) and area, asked only after a choice is tapped. Each set of cards is
  * kept, so going back to one finds the same card and costs nothing. No AI is used.
  *
- * It is the first side of Discover (founder, 27 Dec 2026), so it is on screen before anyone has asked for anything. It then
- * starts on the free cards, and asks Google at the first swipe or choice, or at once when there are none.
+ * It opens over Discover's feed (founder, 27 Dec 2026), from Home's tile or when the feed has run out. It starts on the free
+ * cards, and asks Google at the first swipe or choice, or at once when there are none, or when it was opened for something (`start`).
  */
-export function QuickFind({ open, first, keep = false, startOver = 0, head, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
+export function QuickFind({ open, first, start, startOver = 0, head, onBack, userId, unlimited = false, onPlan, unreadCount, onNotifications }: {
   open: boolean;
   /** The place to open on, before the usual cards: what Home's tile showed. It needs a position. */
   first?: SavedVenue | null;
-  /** Back from Friends beside it: the same card, its Undo and what was saved are still there. */
-  keep?: boolean;
+  /** What was being looked for in Discover: Google is asked for it at once. */
+  start?: QuickView;
   /** Rises when Quick Find is tapped in the menu while already here: back to the cards. */
   startOver?: number;
-  /** The words at the top of Discover. */
+  /** Its title, with Back. */
   head?: React.ReactNode;
+  /** The phone's Back leaves it. */
+  onBack?: () => void;
   userId: string | undefined;
   /** An admin: no daily limit on searches, so none is shown. The server decides it for itself. */
   unlimited?: boolean;
@@ -181,14 +158,13 @@ export function QuickFind({ open, first, keep = false, startOver = 0, head, user
       setDetail(null); setSearching(false); setText(''); setListOpen(false); setReachOpen(false); setMessage(null); setFinding({ status: 'finding' });
       return;
     }
-    if (keep && visit.current) { setFinding({ status: 'idle' }); return; }
     setVisitSaves([]);
     visit.current++;
-    asked.current = !!first;
+    asked.current = !!first || !!start;
     const mine = ++whereChoice.current;
     let live = true;
     const current = () => live && mine === whereChoice.current;
-    setView(readView(userId));
+    setView(start ?? readView(userId));
     noPhotos.current = false; setPhotosOut(false); setLeft(null); setMore(null);
     delete decks.current[LEAD];
     setLead(null);
@@ -270,18 +246,8 @@ export function QuickFind({ open, first, keep = false, startOver = 0, head, user
     const key = query.toLowerCase();
     const running = lookups.current.get(key);
     if (running) return running;
-    const remembered = readSuburb(userId, key);
-    const job = remembered ? Promise.resolve<Origin>({ ...remembered, source: 'suburb', query }) : (async () => {
-      // Ranked near the phone (if location is already allowed) or the last place used, so "Liverpool" finds the
-      // one nearby (NSW), not the famous one (UK). A hint, not a filter: a faraway suburb typed in full still works.
-      const last = readPlace(userId);
-      const near = await quietLocation() ?? (origin ? roughOrigin(origin.coord) : null) ?? (last?.coord ?? null);
-      const place = pickSuburb(await googleSearch(query, near ?? undefined), near);
-      if (!place) return null;
-      const found: Origin = { coord: { lat: place.lat, lon: place.lon }, label: place.address || place.name, source: 'suburb', query };
-      rememberSuburb(userId, key, found);
-      return found;
-    })();
+    const job = findSuburbPlace(userId, query, async () => await quietLocation() ?? (origin ? roughOrigin(origin.coord) : null) ?? readPlace(userId)?.coord ?? null)
+      .then((found): Origin | null => found && { ...found, source: 'suburb', query });
     lookups.current.set(key, job);
     job.catch(() => lookups.current.delete(key));
     return job;
@@ -547,6 +513,7 @@ export function QuickFind({ open, first, keep = false, startOver = 0, head, user
 
   // The phone's Back closes what is on top (the venue page, the search list). One entry for all of them, because the list
   // can open a venue page. Quick Find itself is a page like any other.
+  useBackToClose(open && !!onBack, () => onBack?.());
   useBackToClose(open && (!!detail || searching || listOpen || reachOpen), () => {
     if (detail) setDetail(null); else { setListOpen(false); setReachOpen(false); setSearching(false); }
   });
@@ -579,7 +546,7 @@ export function QuickFind({ open, first, keep = false, startOver = 0, head, user
 
   return (
     <>
-    {/* A side of Discover, not a pop-up, so the menu works on it as on any page. */}
+    {/* A page over Discover, not a pop-up, so the menu works on it as on any page. */}
     <section ref={page} aria-label="Quick Find" hidden={!!detail} className={`fixed inset-0 z-50 lg:left-64 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground ${cardSize}`}>
       <div className="venue-room mx-auto w-full max-w-2xl px-[18px] pb-32 max-[360px]:px-3 lg:px-8">
         {/* The bell sits in the corner, level with this row; the row leaves it room. */}
@@ -799,7 +766,7 @@ function Message({ message, hint = '' }: { message: { text: string; bad?: boolea
   return <p role={message?.bad ? 'alert' : 'status'} className={`mt-2 min-h-5 truncate text-center text-small ${message?.bad ? 'whitespace-normal text-destructive-text' : 'text-muted-foreground'}`}>{message?.text ?? hint}</p>;
 }
 
-function Choice({ icon, title, detail, onPick }: { icon: React.ReactNode; title: string; detail: string; onPick: () => void }) {
+export function Choice({ icon, title, detail, onPick }: { icon: React.ReactNode; title: string; detail: string; onPick: () => void }) {
   return (
     <li>
       <button type="button" onClick={onPick} className="grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">

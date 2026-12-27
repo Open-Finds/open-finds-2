@@ -3,7 +3,7 @@ import { backArrow, ownsSwipe, sideways } from './swipeBack';
 
 /**
  * A swipe over a page with two sides goes to the one beside it (founder, 27 Dec 2026). A Quick Find card, a photo row, a slider
- * and anything else that moves sideways keeps its own swipe, so on Quick Find only the space around the card changes side.
+ * and anything else that moves sideways keeps its own swipe, and a page with Back never changes side.
  * `words`: the page's small words (PageTabs), which do the same with a tap. Not under a window, nor on a page with Back.
  */
 export function useSwipeSides(words: { readonly current: HTMLElement | null }, go: (step: 1 | -1) => void) {

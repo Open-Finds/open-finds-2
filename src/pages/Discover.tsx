@@ -24,12 +24,12 @@ import { useUndoNote } from '../lib/undoNote';
 const first = (name: string) => name.trim().split(/\s+/)[0];
 
 /**
- * The Friends side of Discover (founder, 27 Dec 2026), beside Quick Find: a small bar to share something, then friends' albums,
+ * The Friends side of Discover (founder, 27 Dec 2026), beside For you: a small bar to share something, then friends' albums,
  * rankings, comments, visits and open events. What they save is not here, and what I saved is on You. Pop-ups and Our picks are
  * hidden, not deleted (lib/picks.ts, PickPage), until there are real ones.
  */
 export function DiscoverPage({ onSide, onPlan, onNewAlbum, onPhotos, onRank, onEvent, unreadCount, onNotifications }: {
-  /** To Quick Find, beside this. */ onSide: (side: DiscoverSide) => void; onPlan: PlanVenues;
+  /** To For you, beside this. */ onSide: (side: DiscoverSide) => void; onPlan: PlanVenues;
   /** An album of a plan that has just ended, or an empty one. */ onNewAlbum: (plan?: ReadyPlan) => void; onPhotos: (album: string, files: File[]) => void; /** Its ranking. */ onRank: (album: string) => void;
   /** A plan mates can ask to join. */ onEvent: () => void; unreadCount?: number; onNotifications?: () => void;
 }) {

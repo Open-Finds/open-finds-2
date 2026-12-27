@@ -9,15 +9,15 @@ import { PageTabs } from './ui/page-tabs';
 export type DiscoverSide = 'find' | 'friends';
 
 /**
- * The top of Discover, the same on both sides (founder, 27 Dec 2026). Our picks joins them when a real venue pays: until then
- * it would be an empty page (SPONSORED_PICKS, PickPage).
+ * The top of Discover, the same on both sides (founder, 27 Dec 2026). Our picks has no side of its own: a venue that pays
+ * is one of the places in For you, and says so.
  */
 export function DiscoverHead({ side, onSide, fresh, children }: { side: DiscoverSide; onSide: (side: DiscoverSide) => void; fresh?: boolean; /** Beside the bell. */ children?: ReactNode }) {
   return <header className="page-head page-head-bell"><h1 className="sr-only">Discover</h1>
-    <div className="mr-auto min-w-0"><PageTabs label="Discover" value={side} onChange={onSide} options={[{ value: 'find', label: 'Quick Find' }, { value: 'friends', label: 'Friends', fresh }]} /></div>{children}</header>;
+    <div className="mr-auto min-w-0"><PageTabs label="Discover" value={side} onChange={onSide} options={[{ value: 'find', label: 'For you' }, { value: 'friends', label: 'Friends', fresh }]} /></div>{children}</header>;
 }
 
-/** The same over Quick Find, where it also looks for anything new from friends. What it finds is ready when they go there. */
+/** The same over For you, where it also looks for anything new from friends. What it finds is ready when they go there. */
 export function FindHead({ onSide }: { onSide: (side: DiscoverSide) => void }) {
   const { session } = useAuth(), userId = session?.user.id, { friends } = useFriends();
   const some = friends.some((f) => f.status === 'accepted');
@@ -32,7 +32,7 @@ export function FindHead({ onSide }: { onSide: (side: DiscoverSide) => void }) {
   return <DiscoverHead side="find" onSide={onSide} fresh={newestFromFriends(items, news, friends) > friendsSeen()} />;
 }
 
-/** Quick Find is drawn by the app itself, so its cards are kept (each set is a paid search). This says when it is on screen. */
+/** Quick Find opens over For you and is drawn by the app itself, so its cards are kept (each set is a paid search). This says when it is on screen. */
 export function FindShown({ onShown }: { onShown: (shown: boolean) => void }) {
   useLayoutEffect(() => { onShown(true); return () => onShown(false); }, [onShown]);
   return null;
