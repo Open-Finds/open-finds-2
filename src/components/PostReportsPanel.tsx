@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { fetchCommentReports, fetchPostReports, resolveCommentReport, resolvePostReport, type CommentReport, type PostReport } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
 import { LoadError } from './LoadError';
-import { fetchReviewsToCheck, settleReviewPhoto, settleReviewReport, type ReviewToCheck } from '../lib/placeSocial';
+import { clearPicture, fetchPlacePictures, fetchReviewsToCheck, settleReviewPhoto, settleReviewReport, usePicture as makePicture, type PlacePicture, type ReviewToCheck } from '../lib/placeSocial';
 import { REVIEW_PHOTOS } from '../lib/postPhotos';
 import { PostPhotos } from './PostPhotos';
 import { QuokkaLoading } from './Quokka';
 
-/** Admins: posts, comments and reviews that somebody reported, to keep or remove for everyone, and review photos nobody else sees until they are passed here. */
+/** Admins: posts, comments and reviews that somebody reported, to keep or remove for everyone, and review photos nobody else sees until they are passed here.
+ * Under them, each place's picture: one of those photos, in place of Google's (founder, 27 Dec 2026). */
 export function PostReportsPanel() {
   const [reports, setReports] = useState<PostReport[] | null>(null);
   const [comments, setComments] = useState<CommentReport[]>([]);
   const [reviews, setReviews] = useState<ReviewToCheck[]>([]);
+  const [pictures, setPictures] = useState<PlacePicture[]>([]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setFailed(false);
-    Promise.all([fetchPostReports(), fetchCommentReports(), fetchReviewsToCheck()]).then(([p, c, r]) => { setReports(p); setComments(c); setReviews(r); }, () => setFailed(true));
+    Promise.all([fetchPostReports(), fetchCommentReports(), fetchReviewsToCheck(), fetchPlacePictures()]).then(([p, c, r, x]) => { setReports(p); setComments(c); setReviews(r); setPictures(x); }, () => setFailed(true));
   }, []);
   useEffect(load, [load]);
   const resolve = async (postId: string, remove: boolean) => {
@@ -32,7 +35,12 @@ export function PostReportsPanel() {
   };
   const settle = async (review: ReviewToCheck, act: () => Promise<void>, after: Partial<ReviewToCheck> | null) => {
     setBusy(review.id); setError('');
-    try { await act(); setReviews((now) => now.flatMap((r) => { if (r.id !== review.id) return [r]; const next = { ...r, ...after }; return after && (next.reports || next.waiting.length) ? [next] : []; })); }
+    try { await act(); void fetchPlacePictures().then(setPictures, () => {}); setReviews((now) => now.flatMap((r) => { if (r.id !== review.id) return [r]; const next = { ...r, ...after }; return after && (next.reports || next.waiting.length) ? [next] : []; })); }
+    catch { setError('That could not be saved. Try again.'); } finally { setBusy(''); }
+  };
+  const picture = async (key: string, act: () => Promise<void>) => {
+    setBusy(key); setError('');
+    try { await act(); setPictures(await fetchPlacePictures()); }
     catch { setError('That could not be saved. Try again.'); } finally { setBusy(''); }
   };
   if (failed) return <LoadError onRetry={load} />;
@@ -40,6 +48,7 @@ export function PostReportsPanel() {
   // Two people may report the same post.
   const posts = reports.filter((r, i) => reports.findIndex((x) => x.post_id === r.post_id) === i);
   const reportedComments = comments.filter((r, i) => comments.findIndex((x) => x.comment_id === r.comment_id) === i);
+  const places = [...new Map(pictures.map((p) => [p.place_id, p.place]))];
   return <section className="grid gap-3" aria-label="Reports and review photos">
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
     {!posts.length && !reportedComments.length && !reviews.length && <p className="rounded-lg border border-border bg-card p-6 text-center text-small text-muted-foreground">Nothing to check.</p>}
@@ -49,7 +58,8 @@ export function PostReportsPanel() {
       {others.length > 0 && <PostPhotos photos={others} about={r.place} bucket={REVIEW_PHOTOS} />}
       {r.waiting.map((photo, i) => <div key={photo} className="mt-3"><p className="text-small font-semibold">New photo: only {r.by_name} sees it until you allow it</p><PostPhotos photos={[photo]} about={r.place} bucket={REVIEW_PHOTOS} />
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary btn-sm" disabled={!!busy} aria-label={`Allow photo ${i + 1}`} onClick={() => void settle(r, () => settleReviewPhoto(r.id, photo, true), { waiting: r.waiting.filter((p) => p !== photo) })}>Allow photo</button>
+          {r.shared.includes(photo) && <button type="button" className="btn-secondary btn-sm" disabled={!!busy} aria-label={`Use photo ${i + 1} as the picture of ${r.place}`} onClick={() => void settle(r, () => makePicture({ place_id: r.place_id, review_id: r.id, photo }), { waiting: r.waiting.filter((p) => p !== photo) })}>Use as the place’s picture</button>}
+          <button type="button" className="btn-outline btn-sm" disabled={!!busy} aria-label={`Allow photo ${i + 1}`} onClick={() => void settle(r, () => settleReviewPhoto(r.id, photo, true), { waiting: r.waiting.filter((p) => p !== photo) })}>Allow in the review only</button>
           <button type="button" className="btn-destructive btn-sm" disabled={!!busy} aria-label={`Remove photo ${i + 1}`} onClick={() => void settle(r, () => settleReviewPhoto(r.id, photo, false), { photos: r.photos.filter((p) => p !== photo), waiting: r.waiting.filter((p) => p !== photo) })}>Remove photo</button></div></div>)}
       <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
         <button type="button" className="btn-destructive btn-sm" disabled={!!busy} onClick={() => void settle(r, () => settleReviewReport(r.id, true), null)}>Remove whole review</button>
@@ -73,5 +83,13 @@ export function PostReportsPanel() {
         <button type="button" className="btn-outline btn-sm" disabled={!!busy} onClick={() => void resolveComment(r.comment_id, false)}>Keep it</button>
       </div>
     </article>)}
+    {places.length > 0 && <section aria-labelledby="place-pictures" className="mt-6"><h2 id="place-pictures" className="text-heading">Place pictures</h2>
+      <p className="mt-1 text-small text-muted-foreground">People’s photos you allowed. The one you use shows on every card of the place, so Google is not asked for one.</p>
+      <div className="mt-3 grid gap-3">{places.map(([id, place]) => { const own = pictures.filter((p) => p.place_id === id); return <article key={id} aria-label={`Pictures of ${place}`} className="rounded-lg border border-border bg-card p-4 [overflow-wrap:anywhere]">
+        <h3 className="text-label">{place}</h3>{!own.some((p) => p.used) && <p className="text-small text-muted-foreground">Shows Google’s photo now.</p>}
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">{own.map((p, i) => <li key={p.photo} className="flex flex-col"><div className={p.used ? '[&_button]:ring-2 [&_button]:ring-primary' : ''}><PostPhotos photos={[p.photo]} about={`${place} by ${p.by_name}`} bucket={REVIEW_PHOTOS} /></div>
+          <p className="mt-1 text-small text-muted-foreground">{p.used ? <strong className="text-foreground">In use · {p.by_name}</strong> : p.by_name}</p>
+          <button type="button" className={`mt-auto btn-sm ${p.used ? 'btn-outline' : 'btn-ai-soft'}`} disabled={!!busy} aria-label={p.used ? `Use Google’s photo for ${place}` : `Use photo ${i + 1} as the picture of ${place}`} onClick={() => void picture(p.photo, () => p.used ? clearPicture(id) : makePicture(p))}>{busy === p.photo && <Loader2 size={16} className="animate-spin" aria-hidden />}{p.used ? 'Use Google’s' : 'Use this one'}</button></li>)}</ul>
+      </article>; })}</div></section>}
   </section>;
 }
