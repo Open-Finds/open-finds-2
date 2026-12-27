@@ -63,7 +63,7 @@ export function QuokkaLoading({ label = 'Loading…', page = false, leaves = pag
  */
 const BUBBLE_MS = 6000;
 let introduced = false;
-export function PerchedQuokka({ searching, intro = false, onTapped }: { searching: boolean; intro?: boolean; onTapped?: () => void }) {
+export function PerchedQuokka({ searching, intro = false, introAfter = 900, onTapped }: { searching: boolean; intro?: boolean; /** Later when another tile is showing something first. */ introAfter?: number; onTapped?: () => void }) {
   const { look } = useLook();
   const perch = useRef<HTMLImageElement>(null);
   const [arrival, setArrival] = useState<'climbing' | 'landed' | 'pop'>('pop');
@@ -98,9 +98,9 @@ export function PerchedQuokka({ searching, intro = false, onTapped }: { searchin
   const settled = !searching && arrival !== 'climbing';
   useEffect(() => {
     if (!intro || !settled || introduced) return;
-    const timer = setTimeout(() => { introduced = true; setBubble(TAP_ME); }, 900);
+    const timer = setTimeout(() => { introduced = true; setBubble(TAP_ME); }, introAfter);
     return () => clearTimeout(timer);
-  }, [intro, settled]);
+  }, [intro, introAfter, settled]);
   useEffect(() => {
     if (!bubble) return;
     const timer = setTimeout(() => setBubble(undefined), BUBBLE_MS);
@@ -109,7 +109,7 @@ export function PerchedQuokka({ searching, intro = false, onTapped }: { searchin
   const tap = () => { introduced = true; setBubble(nextTip()); onTapped?.(); };
   return <>
     <span role="status" className="contents">
-      {bubble && settled && <SpeechBubble key={bubble} className="quokka-bubble">{bubble}</SpeechBubble>}
+      {bubble && settled && <SpeechBubble key={bubble} className="quokka-bubble pointer-events-none">{bubble}</SpeechBubble>}
     </span>
     <img ref={perch} src={quokkaArt(look.id, searching ? 'search' : 'wave')} width="262" height="360" alt=""
     className={cn('reference-quokka', searching ? 'quokka-search' : arrival === 'pop' && 'quokka-pop', arrival === 'climbing' && 'invisible')} />

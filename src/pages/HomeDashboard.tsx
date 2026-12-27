@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Images, Plus, Shuffle, Zap } from 'lucide-react';
+import { useEffect, useState, type SyntheticEvent } from 'react';
+import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Plus, Shuffle, Zap } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { HomeEdit } from '../components/HomeEdit';
 import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
@@ -7,11 +7,12 @@ import { LoadError } from '../components/LoadError';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka, QuokkaLoading } from '../components/Quokka';
 import { SwipeTile } from '../components/SwipeTile';
+import { UnsavedTile } from '../components/UnsavedTile';
 import { VenueDetails } from '../components/VenueDetails';
 import { VenueThumb } from '../components/VenueThumb';
 import { useAuth } from '../context/AuthContext';
 import { shortDay } from '../lib/albums';
-import { asVenue } from '../lib/alsoLike';
+import { placeVenue } from '../lib/discoverPlaces';
 import { eventStart, isAllDay } from '../lib/allDay';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -21,16 +22,15 @@ import { readMyRsvp } from '../lib/myRsvp';
 import { isUndecided } from '../lib/noDate';
 import { addDays, isUpcoming } from '../lib/planDays';
 import { localDate, type PlannerMode } from '../lib/planner';
-import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, readView, roughOrigin, freshFirst, homeFind, recentlySeen } from '../lib/quickFind';
+import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, roughOrigin, freshFirst, homeFind, recentlySeen, hintDue } from '../lib/quickFind';
 import { suburbOf } from '../lib/shortPlace';
 import {
-  copyVenueToLibrary, deleteSavedVenue, fetchAlbumHighlights, fetchAllPlans, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchSuggestedVenues, saveSeenTips,
+  fetchAlbumHighlights, fetchAllPlans, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchForYou, saveSeenTips,
   sortStops, type AlbumHighlight, type FriendActivity, type Plan, type Rsvp, type SavedVenue,
 } from '../lib/supabase';
-import { CATEGORIES, categoryOf } from '../lib/taxonomy';
+import { categoryOf } from '../lib/taxonomy';
 import { formatTime } from '../lib/time';
 import { keepSeenTips, seenTips, TAPPED_QUOKKA, TIPS_OFF } from '../lib/tips';
-import { useUndoNote } from '../lib/undoNote';
 import { useHold } from '../lib/useHold';
 
 /** What a plan's card needs from its stops and answers. */
@@ -60,9 +60,9 @@ const unique = (plans: Plan[]) => [...new Map(plans.map((plan) => [plan.id, plan
  * many places they have visited. With no plan, a saved place takes the big spot and offers one. Nothing here asks Google or AI for anything.
  * That is our own Home: everyone can choose what is on theirs, in what order and how big (Edit Home in Settings, or hold any tile).
  */
-export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
+export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
-  /** Quick Find, on this place first. */ onFind: (first?: SavedVenue) => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
+  /** Quick Find. */ onFind: () => void; /** Discover's For you. */ onDiscover: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
   onNotifications: () => void; unreadCount: number;
   /** Opened from Settings to change it. */ editing?: boolean; onEdited?: () => void;
 }) {
@@ -91,9 +91,10 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const [another, setAnother] = useState(0);
   const online = useOnline();
   const { tiles, change } = useHomeLayout(user), [editing, setEditing] = useState<'edit' | 'add' | null>(startEditing ? 'edit' : null);
+  // One thing moves at a time: first The Unsaved tile shows how to swipe it, then the quokka asks to be tapped.
+  const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') && hintDue() ? 7000 : 900);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
   const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
-  const { node: note, say } = useUndoNote(), [passed, setPassed] = useState<string[]>([]), saving = useRef(false);
   const [showing, setShowing] = useState(() => homeFind.now?.userId === userId ? homeFind.now?.venue : undefined);
   const hold = useHold(() => {}, () => setEditing('edit'));
   /** Not in a window that a tile opened: React sends those here too. */
@@ -182,33 +183,31 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
   const recent = toTry.filter((venue) => venue !== hero).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')).slice(0, SWIPES);
   const places = recent.length ? recent : venues.filter((venue) => venue !== hero && (!planPhoto || venue.photo_url !== planPhoto)).slice(0, 1);
 
-  /* Quick Find's tile: a place other people saved. Near where Quick Find last looked and of the kind it opens on; if nobody saved
-     many like that, other kinds, then near my own saves. From our own database, so it is free; Google is asked only once Quick
-     Find itself is opened. The last ones stay until there are new ones, and my own places fill in, so it is never blank. A new
-     one each time the app is opened or refreshed (founder, 26 Dec 2026). */
-  const wantsFind = uses('find'), lookedAt = readPlace(userId), saved = venues.find((venue) => venue.lat != null && venue.lon != null), kind = readView(userId).id;
+  /* The Unsaved's tile: somewhere new, chosen for them like Discover's For you, from what everyone saves. Near where they last looked,
+     then near my own saves. From our own database, so it is free. The last ones stay until there are new ones, and my own places fill
+     in, so it is never blank. A new one each time the app is opened or refreshed (founder, 26 Dec 2026), with its page
+     one swipe away and the whole feed the other (founder, 27 Dec 2026). */
+  const wantsFind = uses('find'), lookedAt = readPlace(userId), saved = venues.find((venue) => venue.lat != null && venue.lon != null);
   const areas = JSON.stringify([...new Map([lookedAt?.coord, saved && { lat: saved.lat!, lon: saved.lon! }].flatMap((at) => at ? [roughOrigin(at)] : []).map((at) => [JSON.stringify(at), at])).values()]);
-  const mine = new Set(venues.map(placeKey)), mineRef = useRef(mine);
-  mineRef.current = mine;
+  const mine = new Set(venues.map(placeKey));
   useEffect(() => {
     if (state !== 'ready' || !wantsFind) return;
     let live = true;
     void (async () => {
       const all = new Map<string, SavedVenue>();
-      for (const at of JSON.parse(areas) as { lat: number; lon: number }[]) for (const what of [kind, ...CATEGORIES.filter((c) => c !== kind)]) {
-        const rows = await fetchSuggestedVenues(at, what), good = rows.filter((row) => row.photo_url && row.lat != null && row.lon != null && !mineRef.current.has(placeKey(row))).slice(0, 12).map(asVenue);
+      for (const at of JSON.parse(areas) as { lat: number; lon: number }[]) {
+        const rows = await fetchForYou(at, { categories: [], tags: null, words: null, diets: [], km: null, mine: false, shown: [] });
         if (!live) return;
-        if (!good.length) continue;
-        for (const venue of good) all.set(placeKey(venue), venue);
-        setFound([...all.values()]);
+        for (const row of rows) if (row.photo_url && !all.has(row.place_id)) all.set(row.place_id, placeVenue(row));
+        if (all.size) setFound([...all.values()]);
         if (all.size >= FEW_FINDS) return;
       }
     })().catch(() => {});
     return () => { live = false; };
-  }, [state, wantsFind, areas, kind, retry, setFound]);
-  const fresh = found.filter((venue) => !mine.has(placeKey(venue)) && !passed.includes(placeKey(venue)));
-  const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && !passed.includes(placeKey(venue)) && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
-  const held = showing && !passed.includes(placeKey(showing)) && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;
+  }, [state, wantsFind, areas, retry, setFound]);
+  const fresh = found.filter((venue) => !mine.has(placeKey(venue)));
+  const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
+  const held = showing && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;
   // Somewhere not shown yet, here or in Quick Find, then whatever was shown longest ago.
   const find = held ?? freshFirst([...fresh, ...own], recentlySeen(userId))[0], isOwn = !!find && find.user_id === userId;
   useEffect(() => {
@@ -216,24 +215,8 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     homeFind.now = { userId, venue: find };
     markSeen(userId, find); setShowing(find);
   }, [state, wantsFind, find, held, userId]);
-  const openFind = (venue: SavedVenue) => { homeFind.now = null; onFind(venue); };
   // How far only when it is from the phone itself, not from a suburb they typed.
   const away = find && lookedAt?.source === 'device' && lookedAt.coord ? distanceLabel(kmFrom(lookedAt.coord, find)) : null;
-  /* Saving without leaving Home, like Quick Find's own cards. */
-  const keep = async (place: SavedVenue) => {
-    if (saving.current) return;
-    saving.current = true; say(`Saving ${place.name}…`);
-    try {
-      const { venue, existed } = await copyVenueToLibrary(place, null);
-      markSeen(userId, place); setVenues((all) => all.some((v) => v.id === venue.id) ? all : [...all, venue]);
-      // The saved copy can be written a little differently.
-      setPassed((all) => [...all, placeKey(place)]);
-      say(`Saved ${place.name}`, existed ? undefined : () => {
-        void deleteSavedVenue(venue.id).then(() => { setVenues((all) => all.filter((v) => v.id !== venue.id)); setPassed((all) => all.filter((k) => k !== placeKey(place))); }, () => say(`Couldn’t undo that. ${place.name} is still in your places.`));
-      });
-    } catch { say(`Couldn’t save ${place.name}. Check your connection and try again.`); }
-    saving.current = false;
-  };
   const been = venues.filter((venue) => venue.visited).length;
   const firstName = displayName?.trim().split(/\s+/)[0] || 'there';
   const planTile = (plan: Plan, i: number, big: boolean, swipes: boolean, small: boolean) => {
@@ -252,13 +235,13 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
     if (id === 'week') return <WeekTile plans={soon} today={today} onOpen={onEvents} />;
     if (id === 'ranks') return <RankingTile ranking={ranking} title={(ranking && albumNames[ranking.post_id]) || 'Your album'} size={size} onOpen={onAlbum} onStart={onAlbums} />;
     if (id === 'albums') return memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />
-      : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with mates" onClick={onAlbums} />;
+      : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with friends" onClick={onAlbums} />;
     // How they are doing: the quokka stands on the bar along the bottom. A tap anywhere on it gets a tip (founder, 26 Dec).
     if (id === 'visited') return <div className="home-visited rounded-lg">
       <span data-title className="block text-label">Visited</span>
       {venues.length ? <><span className="flex flex-wrap items-baseline gap-x-1 whitespace-nowrap"><span className="look-heading home-number text-primary-text">{been}</span> <span className="text-small text-muted-foreground">of {venues.length}<span className="sr-only"> saved places</span></span></span>
         <span aria-hidden className="home-track"><span className={been ? 'min-w-6' : ''} style={{ width: `${been / venues.length * 100}%` }} /></span></> : <span className="block text-small text-muted-foreground">Nothing yet</span>}
-      <PerchedQuokka searching={false} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
+      <PerchedQuokka introAfter={quokkaWaits} searching={false} intro={!!tipsSeen && !tipsSeen.has(TAPPED_QUOKKA) && !tipsSeen.has(TIPS_OFF)} onTapped={quokkaTapped} />
     </div>;
     if (id === 'places') {
       const cards = small ? places.slice(0, 1) : places;
@@ -266,9 +249,9 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
         : <SoftTile tone="ai" icon={<Bookmark size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Saved places" line={venues.length ? `${venues.length} saved. Add another` : 'Your saves live here'} onClick={onSave} />;
     }
     if (id === 'find') {
-      if (!find) return <SoftTile tone="ai" icon={<Zap size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Quick Find" line="Find somewhere new" onClick={() => onFind()} />;
-      return <PhotoTile className="size-full" lifted={size === 'tall' && places.length > 1} title="Quick Find" name={find.name} label={`Quick Find. Open on ${find.name}`} lines={[isOwn ? 'From your saves' : away ? `${away} away` : suburbOf(find.address) || 'Somewhere new']} icon={null} onClick={() => openFind(find)}
-        action={!isOwn && <button type="button" className={CORNER} aria-label={`Save ${find.name}`} onClick={() => void keep(find)}><Bookmark size={19} aria-hidden /></button>}><Cover url={find.photo_url} /></PhotoTile>;
+      if (!find) return <SoftTile tone="ai" icon={<Compass size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="The Unsaved" line="Discover somewhere new" onClick={onDiscover} />;
+      const see = () => setDetail(isOwn ? venues.find((venue) => venue.id === find.id) ?? find : find);
+      return <UnsavedTile venue={find} line={isOwn ? 'From your saves' : away ? `${away} away` : suburbOf(find.address) || 'Somewhere new'} still={!!editing} onVenue={see} onDiscover={onDiscover} />;
     }
     if (next) {
       const cards = small ? shownPlans.slice(0, 1) : shownPlans, all = !small && soon.length > 1;
@@ -293,9 +276,8 @@ export function HomeDashboard({ onPlan, onFind, onEvent, onEvents, onSave, onAlb
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
       {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}
-      {note && !editing && <div className="fixed inset-x-4 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-xl">{note}</div>}
 
-      {/* The profile picture and the bell beside it are drawn by the app around the page (App.tsx). */}
+      {/* The bell beside it is drawn by the app around the page (App.tsx). */}
       <header className="home-top"><BrandWordmark className="home-wordmark" />
         <div className="min-w-0"><h1 className="look-heading line-clamp-2">Hi, {firstName}</h1><p className="text-small text-muted-foreground">{shortDay(new Date())}</p></div>
       </header>

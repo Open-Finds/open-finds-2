@@ -70,7 +70,7 @@ export function displayTags(tags: string[]): string[] {
 export function tagLabel(tag: string): string {
   const normalized = normalizeTags([tag])[0] ?? tag;
   if (normalized.startsWith('category:')) return CATEGORY_LABELS[normalized.slice(9) as Category] ?? tag;
-  if (/^(cuisine|specialty|attribute):/.test(normalized)) return normalized.split(':')[1].replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  if (/^(cuisine|specialty|attribute):/.test(normalized)) return normalized.split(':')[1].replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace('Bbq', 'BBQ');
   return tag;
 }
 export function categoryOf(v: { type: string; tags?: string[] | null; name?: string }): Category {

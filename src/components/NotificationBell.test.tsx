@@ -19,10 +19,8 @@ it('keeps the bell fixed in the corner, whatever the page, with its unread count
   expect(screen.getByRole('button', { name: 'Notifications' })).toHaveTextContent('');
 });
 
-it('opens Settings from the profile picture', async () => {
-  const settings = vi.fn();
-  render(<ProfileButton onSettings={settings} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Your profile' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(settings).toHaveBeenCalledOnce();
+it('changes the photo from the row in Settings', async () => {
+  render(<ProfileButton>QA</ProfileButton>);
+  await userEvent.click(screen.getByRole('button', { name: 'Change your photo' }));
+  expect(await screen.findByRole('button', { name: /photo/i })).toBeInTheDocument();
 });

@@ -4,6 +4,9 @@ import { AlsoLike } from './AlsoLike';
 import { brandTokens, otherBranches, switchableBranches } from '../lib/venueBranches';
 import { asVenue } from '../lib/alsoLike';
 import { FriendsRatings } from './FriendsRatings';
+import { LikeButton } from './LikeButton';
+import { PlaceReviews } from './PlaceReviews';
+import { fetchPlaceSocial, type PlaceSocial } from '../lib/placeSocial';
 import { PlanIcon } from './PlanIcon';
 import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
@@ -39,8 +42,8 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 
 /**
  * A venue's own page: photo, what it is and where, the two main actions
- * (save state and Add to plan), directions, the map, the post it was saved
- * from, and similar places nearby. Full screen over the current view;
+ * (save state and Add to plan), directions, likes, what people who went say
+ * (founder, 27 Dec 2026, where the map was), the post it was saved from, and similar places nearby. Full screen over the current view;
  * Back (or Escape) returns to it.
  *
  * Someone else's venue (a shared collection, or a link) offers Save instead
@@ -50,7 +53,7 @@ const panel = 'rounded-[19px] border border-border/70 bg-card shadow-1 dark:bord
 export function VenueDetails({
   venue, onClose, onPlan, onSaved, owned, related = [], onOpenVenue, unreadCount, onNotifications,
   signedIn = true, asPage = false, onLoginRequired, autoSave = false, onCopied,
-  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, shareLink, saveVenue, photoCredit, notice, checkAddress = false, friendsSaid,
+  collections, venueCollectionIds, onToggleCollection, onDeleted, shareUrl, shareLink, saveVenue, photoCredit, notice, checkAddress = false, friendsSaid, onSocial,
 }: {
   venue: SavedVenue; onClose: () => void; onPlan: () => void;
   onSaved: (v: SavedVenue) => void; owned: boolean;
@@ -68,6 +71,8 @@ export function VenueDetails({
   checkAddress?: boolean;
   /** Discover: what friends who went said about it, with their photos. */
   friendsSaid?: ReactNode;
+  /** A like or a review changed here, for the page behind. */
+  onSocial?: (change: Partial<Pick<PlaceSocial, 'liked' | 'likes' | 'reviews' | 'stars'>>) => void;
   /** Edit pop-up: the collection chips, when the caller has them. */
   collections?: Collection[];
   venueCollectionIds?: string[];
@@ -113,8 +118,6 @@ export function VenueDetails({
   const source = linkHref(venue.link);
   const origin = source ? sourceOf(source) : null;
   const directions = mapsDirectionsUrl([venue.address], venue.name);
-  const place = venue.lat != null && venue.lon != null ? `${venue.lat},${venue.lon}` : `${venue.name}, ${venue.address}`;
-  const mapsLink = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: place })}`;
   const area = suburbOf(venue.address);
   // Other saved branches of this chain, nearest first (founder, 21 Dec 2026). Your own saves only, for now.
   const branches = useMemo(() => otherBranches(venue, related), [venue, related]);
@@ -134,6 +137,17 @@ export function VenueDetails({
   }, [venue.id, venue.name, venue.address]);
   const switchable = useMemo(() => switchableBranches(venue, related, publicBranches), [venue, related, publicBranches]);
   const tags = (venue.tags ?? []).filter((t) => !/^favourite$/i.test(t.trim()) && !t.startsWith('category:'));
+
+  // Likes and reviews are on the shared venue, so only a place Google confirmed has them. A Quick Share copy has an id of its own.
+  const [social, setSocial] = useState<PlaceSocial | null>(null), sharedId = venue.venue_id === undefined || venue.venue_id ? venue.venue_id ?? venue.id : null;
+  useEffect(() => {
+    setSocial(null);
+    if (!sharedId) return;
+    let live = true;
+    fetchPlaceSocial(sharedId).then((now) => { if (live) setSocial(now); }, () => {});
+    return () => { live = false; };
+  }, [sharedId]);
+  const socialChanged = (to: Partial<PlaceSocial>) => { setSocial((now) => now && { ...now, ...to }); onSocial?.(to); };
 
   // Back from a suggestion returns to the venue it was opened from. (Opened as a page, the address does that.)
   const trail = useRef<SavedVenue[]>([]);
@@ -254,6 +268,7 @@ export function VenueDetails({
                   {onDeleted && <button type="button" aria-label="Remove" title="Remove" onClick={() => setRemoving(true)} className="grid size-11 place-items-center rounded-full text-destructive-text hover:bg-destructive-soft"><Trash2 size={19} aria-hidden /></button>}
                 </div>}
               </div>
+              <p className="text-small text-muted-foreground">{displayAddress(venue.name, venue.address)}</p>
               {onOpenVenue && switchable.length > 0 && (
                 <button type="button" onClick={() => setSwitching(true)}
                   className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-full px-1 text-small font-semibold text-info hover:underline">
@@ -271,11 +286,13 @@ export function VenueDetails({
               {error && <p role="alert" className="mt-3 text-small text-destructive-text">{error}</p>}
               {copied && <p role="status" className="mt-3 rounded-md bg-success-soft px-4 py-3 text-small">{copied.existed ? 'Already in your venues' : 'Saved to your venues'}.</p>}
 
-              <div className="mt-2 grid grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] items-center">
+              <div className={`mt-2 grid items-center ${social ? 'grid-cols-[minmax(0,1.25fr)_1px_minmax(0,1fr)_1px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]'}`}>
                 {directions
-                  ? <a href={directions} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Navigation size={19} aria-hidden />Get directions</a>
+                  ? <a href={directions} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Navigation size={19} aria-hidden />Directions</a>
                   : <span />}
                 <span aria-hidden className="h-7 bg-border" />
+                {social && <><LikeButton placeId={social.place_id} name={venue.name} value={social} onChange={socialChanged} onProblem={setError} onLogin={signedIn ? undefined : () => onLoginRequired?.(null)}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted" /><span aria-hidden className="h-7 bg-border" /></>}
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
 
@@ -308,15 +325,7 @@ export function VenueDetails({
               )}
               {!owned && signedIn && <FriendsRatings venueId={venue.id} owned={false} />}
 
-              <a href={mapsLink} target="_blank" rel="noopener noreferrer" aria-label={`View ${venue.name} on Google Maps`}
-                className={`${panel} relative mt-4 block h-36 overflow-hidden`}>
-                {/* Shown until (or if) Google's map loads. */}
-                <span aria-hidden className="absolute inset-0 grid place-items-center bg-muted text-primary"><MapPin size={34} fill="currentColor" className="stroke-card" /></span>
-                <iframe title={`Map of ${venue.name}`} src={`https://maps.google.com/maps?${new URLSearchParams({ q: place, z: '15', output: 'embed' })}`}
-                  loading="lazy" tabIndex={-1} aria-hidden className="pointer-events-none relative size-full border-0" />
-                <span className="absolute bottom-3 right-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-card px-4 text-small font-semibold shadow-2">View on Maps<ExternalLink size={15} aria-hidden /></span>
-              </a>
-              <p className="mt-2 px-1 text-small text-muted-foreground">{displayAddress(venue.name, venue.address)}</p>
+              {social && <PlaceReviews key={social.place_id} placeId={social.place_id} name={venue.name} page signedIn={signedIn} onLogin={() => onLoginRequired?.(null)} onChange={(reviews, stars) => socialChanged({ reviews, stars })} />}
 
               {source && origin && (
                 <section aria-labelledby="origin" className={`${panel} mt-4 flex items-center gap-4 p-3`}>

@@ -1360,6 +1360,25 @@ export async function fetchSuggestedVenues(near: { lat: number; lon: number }, c
   return (data ?? []) as PublicVenue[];
 }
 
+/** A place in Discover's For you (for_you_places). Nobody is named: who saved it is only ever a number, and only from three people up. */
+export type ForYouPlace = {
+  /** Its shared venue. */ place_id: string; name: string; address: string; type: VenueType; category: string; lat: number; lon: number; tags: string[]; photo_url: string | null;
+  /** Dietary needs someone marked it with (DIETARY_OPTIONS). */ diets: string[]; /** 0: fewer than three. */ savers: number; likes: number; liked: boolean; reviews: number; stars: number | null;
+  /** The tag of theirs it was chosen for, such as cuisine:japanese. */ because: string | null;
+  /** I have it too. */ is_mine: boolean; /** Of the whole answer, not only this page. */ total: number;
+};
+export const PLACES_PAGE = 20;
+export type ForYouAsk = { categories: string[]; tags: string[] | null; words: string | null; diets: string[]; km: number | null; mine: boolean; /** Already on screen. */ shown: string[] };
+/** Places near a point, the ones they are most likely to want first, a page at a time. Free: nothing is asked of Google. */
+export async function fetchForYou(near: { lat: number; lon: number }, ask: ForYouAsk): Promise<ForYouPlace[]> {
+  const { data, error } = await supabase.rpc('for_you_places', {
+    p_lat: near.lat, p_lon: near.lon, p_categories: ask.categories.length ? ask.categories : null, p_tags: ask.tags, p_words: ask.words,
+    p_diets: ask.diets.length ? ask.diets : null, p_mine: ask.mine, p_km: ask.km, p_shown: ask.shown.length ? ask.shown : null, p_limit: PLACES_PAGE,
+  });
+  if (error) throw error;
+  return (data ?? []) as ForYouPlace[];
+}
+
 /**
  * Saves someone else's venue into my library (and a collection, if one is
  * picked). When I already have it (same name and address), that one is used,
@@ -1487,6 +1506,22 @@ export async function fetchDiscoverFeed(after?: FriendActivity): Promise<FriendA
   });
   if (error) throw error;
   return (data ?? []) as FriendActivity[];
+}
+
+/** A mate's latest ranking of an album I can open, or the latest thing one of them said on it (20270113120000). */
+export type AlbumNews = {
+  post_id: string; kind: 'ranking' | 'comment'; at: string; user_id: string; display_name: string;
+  title: string; maker_id: string; maker: string; /** When the album was made: finds it in the feed. */ made_at: string; is_member: boolean;
+  said: string | null; photo: string | null; photo_url: string | null; places: number; tiers: boolean; best: AlbumHighlight['best'];
+};
+export const fetchAlbumNews = async () => (await memoryCall('mates_album_news', {}) ?? []) as AlbumNews[];
+/** One post from the feed, however far back it is. */
+export async function fetchFeedItem(id: string, madeAt: string): Promise<FriendActivity> {
+  const { data, error } = await supabase.rpc('discover_feed', { p_before: madeAt, p_before_item: LAST_ID, p_limit: 3 });
+  if (error) throw error;
+  const found = ((data ?? []) as FriendActivity[]).find((item) => item.item_id === id);
+  if (!found) throw new Error('That album is no longer there');
+  return found;
 }
 
 /** What a friend sees of a public event before they are let in. plan_id: already in, so the whole page opens. */

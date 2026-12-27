@@ -75,6 +75,9 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUp
       case 'plan_invite':
         if (planId) navigate(`/plan/${planId}`);
         break;
+      case 'review_photos':
+        navigate('/admin');
+        break;
       case 'team_role':
         // Made a worker or manager: their new tab, with the role loaded.
         await refreshProfile();

@@ -9,14 +9,13 @@ export const TRIPS_ENABLED = false;
 
 /**
  * The first Discover page: friends' free days, a box to post from and everything they do in one list (pages/Friends.tsx). The
- * founder (25 Dec 2026) made that page shared albums instead (pages/Albums.tsx). Hidden, not deleted. Friends' saves and
- * open events are back, on the new Discover (pages/Discover.tsx, 26 Dec 2026).
+ * founder (25 Dec 2026) made that page shared albums instead (pages/Albums.tsx). Hidden, not deleted. What mates do is
+ * on the new Discover (pages/Discover.tsx, 26 Dec 2026).
  */
 export const FRIENDS_FEED: boolean = false;
 
 /**
- * Our picks in Discover: venues that pay to be seen there (founder, 26 Dec 2026). True shows the live sponsored venues, counted
- * for the venue. Until then only the staging app has the section, with made-up venues (lib/samples.ts). Every one says
- * "Sponsored", and they are never mixed with places people chose for free.
+ * Our picks: venues that pay to be seen in Discover's For you, one in every eight places at most (founder, 27 Dec 2026). Off until there are
+ * real ones; the staging app shows the made-up venues (lib/samples.ts). Every one says "Sponsored".
  */
 export const SPONSORED_PICKS: boolean = false;

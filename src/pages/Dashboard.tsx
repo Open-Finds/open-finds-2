@@ -76,9 +76,11 @@ const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').th
  */
 export function DashboardPage({
   id,
-  onBack, onEditPlan, onAlbum, onAgain, checklistView: mdChecklistView, offlineCopy = false, passwordHelp = false, noInviteMessage = false, shareLayouts, calendarItems = false, keepStopTimes = false, stopDate = false,
+  problem = '', onBack, onEditPlan, onAlbum, onAgain, checklistView: mdChecklistView, offlineCopy = false, passwordHelp = false, noInviteMessage = false, shareLayouts, calendarItems = false, keepStopTimes = false, stopDate = false,
   stopEnds: wantsEnds = false, distanceUnits, calendarFormat, savedMessages = false,
 }: {
+  /** Something about who sees this plan that went wrong as it was made. */
+  problem?: string;
   /** MD's Settings, tracker 29: open from this phone's copy when there's no internet. */
   offlineCopy?: boolean;
   /** MD's Settings, tracker 33: share the link without the invite message. */
@@ -112,7 +114,7 @@ export function DashboardPage({
   onEditPlan?: (planId: string) => void;
 }) {
   const { session, displayName } = useAuth();
-  const [privacyError, setPrivacyError] = useState('');
+  const [privacyError, setPrivacyError] = useState(problem);
   const [loadError, setLoadError] = useState(false);
   // Tracker 29: showing the phone's copy because the fresh one couldn't load.
   const [offline, setOffline] = useState(false);

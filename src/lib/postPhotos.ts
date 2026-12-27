@@ -6,6 +6,8 @@ import { readCached, writeCached } from './cache';
 
 /** Photos and videos on friends' posts and memories: a private bucket, readable only by people who can see the post (20261222120000). */
 const BUCKET = 'post-photos';
+/** Photos on reviews of places: others see one only after an admin has passed it (20270115120000). */
+export const REVIEW_PHOTOS = 'review-photos';
 /** How many can be chosen at once. */
 export const PHOTOS_AT_ONCE = 20;
 const LONG_SIDE = 1600;
@@ -45,16 +47,16 @@ export async function readyMedia(file: File): Promise<Blob> {
 }
 
 /** Uploads them all to the person's own folder, or none. Returns their names, for the post. */
-export async function uploadPostPhotos(userId: string, photos: Blob[]): Promise<string[]> {
+export async function uploadPostPhotos(userId: string, photos: Blob[], bucket = BUCKET): Promise<string[]> {
   const names = photos.map((photo) => `${userId}/${crypto.randomUUID()}.${KIND(photo) ?? 'jpg'}`);
   const results: boolean[] = [];
   // A few at a time: twenty at once is too much for a phone connection.
   for (let i = 0; i < photos.length && !results.includes(false); i += 4) {
-    results.push(...await Promise.all(photos.slice(i, i + 4).map((photo, n) => supabase.storage.from(BUCKET)
+    results.push(...await Promise.all(photos.slice(i, i + 4).map((photo, n) => supabase.storage.from(bucket)
       .upload(names[i + n], photo, { contentType: KIND(photo) ? photo.type.split(';')[0] : 'image/jpeg', upsert: false }).then(({ error }) => !error, () => false))));
   }
   if (results.includes(false)) {
-    await removePostPhotos(names.filter((_, i) => results[i]));
+    await removePostPhotos(names.filter((_, i) => results[i]), bucket);
     throw new Error('The photos could not be sent. Check your connection and try again.');
   }
   // Mine play at once: they never have to come back down.
@@ -76,8 +78,8 @@ export async function copyPostPhotos(userId: string, names: string[]): Promise<s
 }
 
 // A leftover file can be seen by nobody else, so failures are ignored.
-export async function removePostPhotos(names: string[]): Promise<void> {
-  if (names.length) await supabase.storage.from(BUCKET).remove(names).then(() => {}, () => {});
+export async function removePostPhotos(names: string[], bucket = BUCKET): Promise<void> {
+  if (names.length) await supabase.storage.from(bucket).remove(names).then(() => {}, () => {});
 }
 
 const HOUR = 3600;
@@ -86,13 +88,13 @@ const LINKS = 'post-photo-links';
 type Links = Record<string, { url: string; until: number }>;
 
 /** Links that work for an hour, in the same order; null for one that can't be shown. */
-export async function postPhotoLinks(names: string[]): Promise<(string | null)[]> {
+export async function postPhotoLinks(names: string[], bucket = BUCKET): Promise<(string | null)[]> {
   const now = Date.now();
   let links: Links = readCached<Links>(LINKS) ?? {};
   const fresh = (name: string) => { const link = links[name]; return link && link.until > now ? link.url : null; };
   const missing = names.filter((name) => !fresh(name));
   if (missing.length) {
-    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(missing, HOUR);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, HOUR);
     if (error) throw error;
     // Read again: another list may have added its own meanwhile. Links that ran out are dropped.
     links = Object.fromEntries(Object.entries(readCached<Links>(LINKS) ?? {}).filter(([, link]) => link.until > now));

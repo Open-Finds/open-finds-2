@@ -26,11 +26,11 @@ it('shows the whole month first, keeps it open when a day is chosen, and folds t
 it('moves a week at a time, names the month most of the week is in, and comes back with Today', () => {
   render(<EventCalendar marks={[]} selected={null} onSelect={vi.fn()} />);
   click(/December 2026/);
-  expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Back to today' })).toBeNull();
   for (let i = 0; i < 3; i++) click('Next week');
   expect(days()).toEqual(['28', '29', '30', '31', '1', '2', '3']);
   expect(screen.getByRole('button', { name: /December 2026/ })).toBeInTheDocument();
-  click('Today');
+  click('Back to today');
   expect(days()[0]).toBe('7');
   click(/December 2026/); click('Next month');
   expect(screen.getByRole('button', { name: /January 2027/ })).toBeInTheDocument();
