@@ -28,11 +28,11 @@ beforeEach(() => {
   api.fetchFriendEventPhotos.mockResolvedValue({}); api.fetchActivitySharing.mockResolvedValue(true);
 });
 
-it('says Quick Find and Friends at the top, with a dot only while something from a friend is unseen (founder, 27 Dec)', async () => {
+it('says For you and Friends at the top, with a dot only while something from a friend is unseen (founder, 27 Dec)', async () => {
   api.fetchDiscoverFeed.mockResolvedValue([item()]);
   const onSide = vi.fn(), first = render(<FindHead onSide={onSide} />);
   const friends = await screen.findByRole('tab', { name: 'Friends, something new' });
-  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Quick Find', 'Friends, something new']);
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['For you', 'Friends, something new']);
   await userEvent.click(friends); expect(onSide).toHaveBeenCalledWith('friends');
   first.unmount();
   const page = open(); await feed(); page.unmount();

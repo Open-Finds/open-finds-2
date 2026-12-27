@@ -24,7 +24,12 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Plans', 'A widget you can add: your next seven days, with a dot for each plan.'],
   ] },
   { title: 'Discover', page: 'discover', lines: [
-    ['Quick Find and Friends', 'The two sides of Discover; tap the words at the top, or swipe the space around the card.'],
+    ['For you and Friends', 'The two sides of Discover; tap the words at the top, or swipe across the page.'],
+    ['For you', 'Keep scrolling through places your friends and other people saved.'],
+    ['Search', 'Type a food like matcha or pho, a venue or a suburb.'],
+    ['Where', 'Tap the suburb beside the search to look somewhere else.'],
+    ['Filter', 'Only your friends’ places, a kind of place, or how far.'],
+    ['Sponsored', 'This word is on every venue that pays to be there.'],
     ['Orange dot on Friends', 'A friend did something since you last looked.'],
     ['Been somewhere good?', 'Share a visit, photos, a ranking or an open event with your friends.'],
     ['Friends', 'Their new albums, rankings, comments and visits, newest first.'],
@@ -41,6 +46,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Mark visited', 'Open a place to tick it off.'],
   ] },
   { title: 'Quick Find', page: 'quickfind', lines: [
+    ['Where it is', 'Its tile on Home, or the end of For you in Discover.'],
     ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
     ['Categories', 'Tap one to see new places of that kind nearby.'],
     ['Swipe right, or Save', 'Add the place to your saved venues.'],

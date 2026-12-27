@@ -41,7 +41,7 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
   /** The page a small tile stands for. */ title?: string; /** Instead of it: something worth a label, such as how many friends saved a place. */ sticker?: string; /** On the purple label. */ tag?: string; name: string;
   /** What a screen reader says. */ label: string; /** Under the name. */ lines: string[];
   people?: Person[]; big?: boolean; /** There is no photo: dark words on the soft purple. */ plain?: boolean; /** Room for a swipe tile's dots under the words. */ lifted?: boolean; /** Behind the photo, for when there is none. */ icon: ReactNode;
-  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; /** Discover's own Quick Find: a bigger name. */ large?: boolean; className?: string; children?: ReactNode; onClick: () => void;
+  action?: ReactNode; /** `action` is a row of buttons under the words instead. */ stacked?: boolean; /** A place in Discover's For you: a bigger name. */ large?: boolean; className?: string; children?: ReactNode; onClick: () => void;
 }) {
   const ink = plain ? 'text-foreground' : 'album-line';
   return <div className={cn('relative min-w-0', className)}>
