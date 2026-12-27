@@ -32,7 +32,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'venues', label: 'Venues' },
   { key: 'team', label: 'Team' },
   { key: 'results', label: 'AI Save results' },
-  { key: 'reports', label: 'Reported posts' },
+  { key: 'reports', label: 'Reports and photos' },
 ];
 const goTab = (t: Tab) => navigate(t === 'overview' ? '/admin' : `/admin/${t}`);
 

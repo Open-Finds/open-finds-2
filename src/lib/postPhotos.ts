@@ -10,15 +10,17 @@ const BUCKET = 'post-photos';
 export const REVIEW_PHOTOS = 'review-photos';
 /** How many can be chosen at once. */
 export const PHOTOS_AT_ONCE = 20;
+/** The photo each place shows on its cards, picked by an admin from someone's review: public, so a smaller copy (20270116120000). */
+export const PLACE_PHOTOS = 'place-photos';
 const LONG_SIDE = 1600;
 const MAX_BYTES = 2 * 1024 * 1024;
 
 /** A fresh, smaller JPEG, of all of it or the part that was chosen. The original is never sent: phone photos carry the place they were taken. */
-export async function smallerPhoto(file: File, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }): Promise<Blob> {
+export async function smallerPhoto(file: File, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }, longSide = LONG_SIDE, maxBytes = MAX_BYTES): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('Choose a photo.');
   try {
     const bitmap = await createImageBitmap(file);
-    const w = bitmap.width * crop.w, h = bitmap.height * crop.h, scale = Math.min(1, LONG_SIDE / Math.max(w, h));
+    const w = bitmap.width * crop.w, h = bitmap.height * crop.h, scale = Math.min(1, longSide / Math.max(w, h));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(w * scale));
     canvas.height = Math.max(1, Math.round(h * scale));
@@ -31,7 +33,7 @@ export async function smallerPhoto(file: File, crop: Crop = { x: 0, y: 0, w: 1, 
     // A very busy picture can still be too big for the bucket: once more, plainer.
     for (const quality of [0.82, 0.6]) {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-      if (blob && blob.size <= MAX_BYTES) return blob;
+      if (blob && blob.size <= maxBytes) return blob;
     }
   } catch { /* said below */ }
   throw new Error('That photo could not be opened. Try a different one.');

@@ -1,4 +1,5 @@
 import { isGoogleMapsLink, searchGooglePlaces, verifyVenuePlaceDetailed, type GooglePlaceChoice } from './apiKeys';
+import { isPlacePhoto } from './placePhoto';
 import { findBranches } from './aiSaveBranches';
 import { withOtherBranches } from './aiSaveOtherBranches';
 import { findFromSlides } from './aiSaveSlides';
@@ -705,9 +706,7 @@ export async function readPublicVenue(id: string): Promise<(PublicVenue & { phot
   if (error) throw error;
   if (!data) return null;
   const { name, address, type, link, photo_url } = data;
-  // Only Google's photo server: nothing else is loaded into the page.
-  const photo = typeof photo_url === 'string' && /^https:\/\/lh\d\.googleusercontent\.com\//.test(photo_url);
-  return { name, address, type, link, ...(photo ? { photo_url } : {}) };
+  return { name, address, type, link, ...(isPlacePhoto(photo_url) ? { photo_url } : {}) };
 }
 
 export function guestSave(id: string, venue: PublicVenue): void {
