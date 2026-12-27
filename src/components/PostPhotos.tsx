@@ -3,8 +3,8 @@ import { usePostPhotos } from '../lib/usePostPhotos';
 import { PhotoViewer } from './PhotoViewer';
 
 /** A post's photos: two across, with the first one wide when there are one or three. Tap one to see all of it. */
-export function PostPhotos({ photos, about }: { photos: string[]; about: string }) {
-  const { links, failed, retry } = usePostPhotos(photos);
+export function PostPhotos({ photos, about, bucket }: { photos: string[]; about: string; bucket?: string }) {
+  const { links, failed, retry } = usePostPhotos(photos, bucket);
   const [open, setOpen] = useState<number | null>(null);
 
   if (failed) return <button type="button" className="btn-outline btn-sm mt-3 w-full" onClick={retry}>Photos didn't load. Try again</button>;

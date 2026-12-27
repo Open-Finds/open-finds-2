@@ -8,7 +8,7 @@ import { FullPage } from './FullPage';
 import { LoadError } from './LoadError';
 import { Skeleton } from './ui/skeleton';
 
-/** A month with mates as one picture to share. Nothing leaves the phone until they share it. */
+/** A month with friends as one picture to share. Nothing leaves the phone until they share it. */
 export function RecapPage({ recap, onBack }: { recap: Recap; onBack: () => void }) {
   const [picture, setPicture] = useState<{ blob: Blob; url: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -24,7 +24,7 @@ export function RecapPage({ recap, onBack }: { recap: Recap; onBack: () => void 
       .then((blob) => { if (live) { url = URL.createObjectURL(blob); setPicture({ blob, url }); } }, () => { if (live) setFailed(true); });
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [shown, attempt]);
-  const title = `${shown.month} with mates`;
+  const title = `${shown.month} with friends`;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const share = async () => {
     setBusy(true); setNote('');
@@ -36,7 +36,7 @@ export function RecapPage({ recap, onBack }: { recap: Recap; onBack: () => void 
       <button type="button" className="btn-primary btn-lg w-full" disabled={!picture || busy} onClick={() => void share()}>{busy ? <Loader2 size={19} className="animate-spin" aria-hidden /> : <Share2 size={19} aria-hidden />}Share recap</button></>}>
     <div className="mx-auto mt-4 w-full max-w-sm">
       {failed ? <LoadError onRetry={() => setAttempt((n) => n + 1)} />
-        : picture ? <img src={picture.url} alt={`${title}: ${count(shown.days, 'day out', 'days out')}, ${count(shown.places, 'place', 'places')}, ${count(shown.mates, 'mate', 'mates')}`} className="mx-auto max-h-[62dvh] rounded-lg shadow-3" />
+        : picture ? <img src={picture.url} alt={`${title}: ${count(shown.days, 'day out', 'days out')}, ${count(shown.places, 'place', 'places')}, ${count(shown.mates, 'friend', 'friends')}`} className="mx-auto max-h-[62dvh] rounded-lg shadow-3" />
         : <Skeleton className="mx-auto aspect-[9/16] h-[62dvh] rounded-lg" />}
     </div>
   </FullPage>;

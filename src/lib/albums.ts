@@ -68,7 +68,7 @@ export function markSeen(item: FriendActivity) {
 }
 /** The first time this page is used nothing counts as new, or every old album would. */
 export function startSeen(items: FriendActivity[]) { if (!readCached<Seen>(SEEN)) { writeCached(SEEN, {}); items.forEach(markSeen); } }
-/** How many photos mates added since I last opened it, on this phone. */
+/** How many photos friends added since I last opened it, on this phone. */
 export function newPhotos(item: FriendActivity): number {
   const seen = readCached<Seen>(SEEN);
   if (!seen) return 0;
@@ -79,10 +79,10 @@ export function newPhotos(item: FriendActivity): number {
   return at >= 0 ? item.album!.slice(at + 1).filter((p) => p.by !== 'You').length : Math.max(0, others(item).length - was.others);
 }
 
-/* ── A month with mates ── */
+/* ── A month with friends ── */
 
 export type Recap = { month: string; days: number; places: number; mates: number; photos: string[] };
-/** The newest month with photos from a day with mates. Photos: up to six, one from each album before a second from any. */
+/** The newest month with photos from a day with friends. Photos: up to six, one from each album before a second from any. */
 export function latestRecap(items: FriendActivity[], facts: AlbumFact[], me: string, now = new Date()): Recap | null {
   const dayOf = new Map(facts.map((f) => [f.post_id, f.day]));
   const dated = items.filter((i) => i.title && (i.people?.length ?? 0) > 0 && (i.album ?? []).some((p) => !isVideo(p.photo)))
@@ -103,3 +103,10 @@ export function latestRecap(items: FriendActivity[], facts: AlbumFact[], me: str
 
 /** Who can read the comments on a photo. */
 export const seenBy = (shot: Shot) => shot.shared ? `${shot.maker === 'You' || (shot.is_own && shot.maker === shot.by_name) ? 'Your' : `${shot.maker}'s`} friends can see comments.` : 'Only the people in this album see comments.';
+
+/* ── A plan that has just ended ── */
+
+const SKIPPED = 'albums:skipped';
+/** Plans I don't want an album of. */
+export const skippedPlans = () => readCached<string[]>(SKIPPED) ?? [];
+export function skipPlan(id: string): string[] { const next = [...skippedPlans(), id].slice(-50); writeCached(SKIPPED, next); return next; }

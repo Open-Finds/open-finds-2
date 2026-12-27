@@ -54,7 +54,7 @@ export async function drawRecap(recap: Recap, urls: string[]): Promise<Blob> {
     c.restore(); shot.close?.();
   });
 
-  const stats: [number, string][] = [[recap.days, recap.days === 1 ? 'day out' : 'days out'], [recap.places, recap.places === 1 ? 'place' : 'places'], [recap.mates, recap.mates === 1 ? 'mate' : 'mates']];
+  const stats: [number, string][] = [[recap.days, recap.days === 1 ? 'day out' : 'days out'], [recap.places, recap.places === 1 ? 'place' : 'places'], [recap.mates, recap.mates === 1 ? 'friend' : 'friends']];
   stats.filter(([n]) => n > 0).forEach(([n, word], i) => {
     c.fillStyle = paper;
     c.font = `800 120px ${heading}`; c.fillText(String(n), 62 + i * 340, 1755);

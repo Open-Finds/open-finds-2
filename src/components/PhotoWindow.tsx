@@ -34,7 +34,7 @@ type Props = {
   rank?: (stop: MemoryStop) => ReactNode; rankError: string; onTakeOff?: (stop: MemoryStop) => (() => void) | undefined;
   onPlace: (stop: MemoryStop) => void; onSave: (stop: MemoryStop) => void; onWrong: (stop: MemoryStop) => void;
   onPatch: (id: string, next: Partial<Shot>) => void; onName: NameShop; notice: Note | null; onRemove: (id: string) => Promise<void>;
-  /** Who is in the album, and which of them are on a photo; `onTag` only for someone in it, with mates to tag. */
+  /** Who is in the album, and which of them are on a photo; `onTag` only for someone in it, with friends to tag. */
   mates?: { people: { id: string; name: string; me: boolean }[]; on: (shot: Shot) => string[]; onTag?: (shot: Shot, person: string, on: boolean) => void; error: string };
   /** From the page with all my photos: to the album this one is in, and my own tag off it. */
   onAlbum?: (shot: Shot) => void; onUntag?: (shot: Shot) => void;
@@ -131,7 +131,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank
         {(tagged.length > 0 || canTag) && <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {tagged.length > 0 && <ul aria-label="In this photo" className="contents">{tagged.slice(0, tagged.length > TAGS ? TAGS - 1 : TAGS).map((p) => <li key={p.id} className="photo-chip inline-flex h-9 items-center gap-1.5 rounded-full pl-1.5 pr-3 text-small font-semibold"><Face name={p.me ? 'You' : p.name} className="size-6 text-xs" /><span className="max-w-24 truncate">{p.me ? 'You' : p.name.trim().split(/\s+/)[0]}</span></li>)}
             {tagged.length > TAGS && <li className="photo-chip inline-flex h-9 items-center rounded-full px-3 text-small font-semibold">+{tagged.length - TAGS + 1}</li>}</ul>}
-          {canTag && <button type="button" aria-label="Tag mates" className="photo-chip pointer-events-auto relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-small font-semibold before:absolute before:-inset-1" onClick={() => onPanel('tag')}><UserPlus size={16} aria-hidden />{tagged.length ? 'Tag' : 'Tag mates'}</button>}
+          {canTag && <button type="button" aria-label="Tag friends" className="photo-chip pointer-events-auto relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-small font-semibold before:absolute before:-inset-1" onClick={() => onPanel('tag')}><UserPlus size={16} aria-hidden />{tagged.length ? 'Tag' : 'Tag friends'}</button>}
         </div>}
         {name ? <button type="button" aria-label={place ? `${name}, about this shop` : name} disabled={!place} className="pointer-events-auto mt-2.5 block min-h-11 max-w-full text-left" onClick={() => onPanel('shop')}><VenueLabel name={name} className="venue-label-large" /></button>
           : canName && <button type="button" className={chip} onClick={change}><MapPin size={17} aria-hidden />Add the shop</button>}
@@ -147,7 +147,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank
       </div>
       {panel === 'more' && <SlideUp label={shot ? `More for this ${what}` : 'More for this shop'} onClose={() => onPanel(null)}>
         {shot && onAlbum && <SlideAction icon={Images} onClick={from(() => { onClose(); onAlbum(shot); })}>{`Open ${shot.title}`}</SlideAction>}
-        {canTag && <SlideAction icon={UserPlus} onClick={() => onPanel('tag')}>Tag mates</SlideAction>}
+        {canTag && <SlideAction icon={UserPlus} onClick={() => onPanel('tag')}>Tag friends</SlideAction>}
         {shot && onUntag && <SlideAction icon={X} onClick={from(() => onUntag(shot))}>Take my tag off</SlideAction>}
         {change && <SlideAction icon={MapPin} onClick={change}>{name ? 'Change the shop' : 'Add the shop'}</SlideAction>}
         {place && <SlideAction icon={Info} onClick={about(place)}>About this shop</SlideAction>}

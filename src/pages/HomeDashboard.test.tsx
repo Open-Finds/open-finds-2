@@ -14,8 +14,8 @@ const api = vi.hoisted(() => ({
   fetchStops: vi.fn(), fetchStopsForPlans: vi.fn(async () => new Map()),
   fetchRsvps: vi.fn(),
   sortStops: vi.fn(stops => stops),
-  fetchRsvpsForPlans: vi.fn(), fetchMyMemories: vi.fn(), fetchFriends: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchEventColors: vi.fn(async () => ({})),
-  fetchAlbumHighlights: vi.fn(), saveHomeLayout: vi.fn(async () => {}), copyVenueToLibrary: vi.fn(), deleteSavedVenue: vi.fn(async () => {}),
+  fetchRsvpsForPlans: vi.fn(), fetchMyMemories: vi.fn(), fetchFriends: vi.fn(), fetchForYou: vi.fn(), fetchEventColors: vi.fn(async () => ({})),
+  fetchAlbumHighlights: vi.fn(), saveHomeLayout: vi.fn(async () => {}),
 }));
 vi.mock('../lib/supabase', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'QA', session: { user: { id: 'qa', user_metadata: { profile_photo: 'https://example.com/me.jpg' } } } }) }));
@@ -26,7 +26,7 @@ const venue = { id: 'venue-1', name: 'Supper Club', address: '11 Test Street', t
 const dinner = { id: 'event-1', title: 'Dinner', date: '2099-10-17', location: 'Bankstown' };
 const album = { item_id: 'album-1', title: 'Newtown night', name: 'x', user_id: 'qa', display_name: 'QA', is_own: true, happened_at: '2026-12-20T00:00:00Z', people: [{ id: 'mia', name: 'Mia' }], album: [], stops: [] };
 const props = () => ({
-  onPlan: vi.fn(), onFind: vi.fn(), onAlbum: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
+  onPlan: vi.fn(), onFind: vi.fn(), onDiscover: vi.fn(), onAlbum: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
   onSave: vi.fn(), onAlbums: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
 });
 
@@ -43,7 +43,7 @@ beforeEach(() => {
   api.fetchRsvps.mockResolvedValue([]);
   api.fetchMyMemories.mockResolvedValue([]);
   api.fetchFriends.mockResolvedValue([]);
-  api.fetchSuggestedVenues.mockResolvedValue([]);
+  api.fetchForYou.mockResolvedValue([]);
   api.fetchAlbumHighlights.mockResolvedValue([]);
 });
 
@@ -52,9 +52,9 @@ it('someone new gets one thing to do, and a way to look around', async () => {
   render(<HomeDashboard {...actions} />);
   await screen.findByText('Save your first place');
   await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
-  await userEvent.click(screen.getByRole('button', { name: /Quick Find/ }));
+  await userEvent.click(screen.getByRole('button', { name: /The Unsaved/ }));
   expect(actions.onSave).toHaveBeenCalledOnce();
-  expect(actions.onFind).toHaveBeenCalledOnce();
+  expect(actions.onDiscover).toHaveBeenCalledOnce();
   expect(screen.queryByText('Can you make it?')).toBeNull();
 });
 
@@ -168,26 +168,27 @@ it('one invitation says what it is and opens it', async () => {
   expect(actions.onEvent).toHaveBeenCalledWith('i1');
 });
 
-const shared = { id: 's1', name: 'Tenjo', address: '5 Other Street, Redfern NSW 2016', type: 'food', tags: [], lat: -33.9, lon: 151.2, photo_url: 'https://example.com/t.jpg' };
+const shared = { place_id: 's1', name: 'Tenjo', address: '5 Other Street, Redfern NSW 2016', type: 'food', tags: [], lat: -33.9, lon: 151.2, photo_url: 'https://example.com/t.jpg' };
 
-it('the Quick Find tile opens Quick Find on the place it shows, never one I have (founder, 26 Dec)', async () => {
+it('The Unsaved tile shows somewhere new, never one I have, with its page or the whole feed one tap away (founder, 27 Dec)', async () => {
   const near = { ...venue, lat: -33.89, lon: 151.2 };
   api.fetchSavedVenues.mockResolvedValue([near]);
-  api.fetchSuggestedVenues.mockResolvedValue([{ ...shared, id: 's0', name: near.name, address: near.address }, { ...shared, id: 's2', name: 'No photo', photo_url: null }, shared]);
+  api.fetchForYou.mockResolvedValue([{ ...shared, place_id: 's0', name: near.name, address: near.address }, { ...shared, place_id: 's2', name: 'No photo', photo_url: null }, shared]);
   const actions = props();
   render(<HomeDashboard {...actions} />);
-  const tile = await screen.findByRole('button', { name: 'Quick Find. Open on Tenjo' });
-  expect(tile).toHaveTextContent('Redfern');
-  expect(screen.queryByRole('button', { name: /^Skip/ })).toBeNull();
-  await userEvent.click(tile);
-  expect(actions.onFind).toHaveBeenCalledWith(expect.objectContaining({ name: 'Tenjo', lat: -33.9 }));
+  expect(await screen.findByRole('button', { name: 'The Unsaved. Open Tenjo' })).toHaveTextContent('Redfern');
+  await userEvent.click(screen.getByRole('button', { name: 'Discover more' }));
+  expect(actions.onDiscover).toHaveBeenCalledOnce();
   expect(screen.queryByRole('dialog')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'The Unsaved. Open Tenjo' }));
+  expect(screen.getByRole('dialog', { name: 'Venue page Tenjo' })).toHaveAttribute('data-owned', 'false');
+  expect(actions.onFind).not.toHaveBeenCalled();
 });
 
-it('Quick Find shows another place each time the app is opened or refreshed, not on every visit to Home', async () => {
+it('The Unsaved tile shows another place each time the app is opened or refreshed, not on every visit to Home', async () => {
   api.fetchSavedVenues.mockResolvedValue([{ ...venue, lat: -33.89, lon: 151.2 }]);
-  api.fetchSuggestedVenues.mockResolvedValue(['Tenjo', 'Kobo', 'Modu'].map((name) => ({ ...shared, id: name, name })));
-  const shown = async () => (await screen.findByRole('button', { name: /^Quick Find\. Open on/ })).getAttribute('aria-label');
+  api.fetchForYou.mockResolvedValue(['Tenjo', 'Kobo', 'Modu'].map((name) => ({ ...shared, place_id: name, name })));
+  const shown = async () => (await screen.findByRole('button', { name: /^The Unsaved\. Open / })).getAttribute('aria-label');
   const page = render(<HomeDashboard {...props()} />), first = await shown();
   page.unmount();
   render(<HomeDashboard {...props()} />);
@@ -197,33 +198,32 @@ it('Quick Find shows another place each time the app is opened or refreshed, not
   expect(seen.size).toBe(3);
 });
 
-it('with nothing from other people, Quick Find shows a place of mine instead of going blank', async () => {
+it('with nothing from other people, The Unsaved tile shows a place of mine instead of going blank', async () => {
   const mine = Array.from({ length: 8 }, (_, i) => ({ ...venue, id: `m${i}`, name: `Mine ${i}`, address: `${i} Road, Enmore NSW 2042`, lat: -33.9, lon: 151.1, user_id: 'qa', visited: false, photo_url: `https://example.com/${i}.jpg`, created_at: `2026-12-0${i + 1}T00:00:00Z` }));
   api.fetchSavedVenues.mockResolvedValue(mine);
-  api.fetchSuggestedVenues.mockResolvedValue([]);
+  api.fetchForYou.mockResolvedValue([]);
   const actions = props();
   render(<HomeDashboard {...actions} />);
-  const tile = await screen.findByRole('button', { name: /^Quick Find\. Open on Mine/ });
+  const tile = await screen.findByRole('button', { name: /^The Unsaved\. Open Mine/ });
   expect(tile).toHaveTextContent('From your saves');
   await userEvent.click(tile);
-  expect(actions.onFind).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'qa' }));
+  expect(screen.getByRole('dialog', { name: /^Venue page Mine/ })).toHaveAttribute('data-owned', 'true');
 });
 
-it('the Quick Find tile does not go blank after looking somewhere with nothing saved (founder, 26 Dec)', async () => {
+it('The Unsaved tile does not go blank after looking somewhere with nothing saved (founder, 26 Dec)', async () => {
   localStorage.setItem('unsaved:quick-find:place:qa', JSON.stringify({ source: 'device', coord: { lat: -30, lon: 150 } }));
-  localStorage.setItem('unsaved:quick-find:category:qa', JSON.stringify({ id: 'outdoors' }));
   api.fetchSavedVenues.mockResolvedValue([{ ...venue, lat: -33.89, lon: 151.2 }]);
-  // Nobody saved anything there, and near my own saves only food.
-  api.fetchSuggestedVenues.mockImplementation(async (at: { lat: number }, kind: string) => at.lat < -33 && kind === 'food' ? [shared] : []);
+  // Nobody saved anything there, only near my own saves.
+  api.fetchForYou.mockImplementation(async (at: { lat: number }) => at.lat < -33 ? [shared] : []);
   const first = render(<HomeDashboard {...props()} />);
-  expect(await screen.findByRole('button', { name: /Open on Tenjo/ })).toHaveTextContent('km away');
-  expect(api.fetchSuggestedVenues.mock.calls[0][1]).toBe('outdoors');
+  expect(await screen.findByRole('button', { name: /Open Tenjo/ })).toHaveTextContent('km away');
+  expect(api.fetchForYou).toHaveBeenCalledTimes(2);
   // Nothing at all next time: the last one stays.
   first.unmount();
-  api.fetchSuggestedVenues.mockResolvedValue([]);
+  api.fetchForYou.mockResolvedValue([]);
   render(<HomeDashboard {...props()} />);
-  await waitFor(() => expect(api.fetchSuggestedVenues.mock.calls.length).toBeGreaterThan(16));
-  expect(screen.getByRole('button', { name: /Open on Tenjo/ })).toBeInTheDocument();
+  await waitFor(() => expect(api.fetchForYou.mock.calls.length).toBe(4));
+  expect(screen.getByRole('button', { name: /Open Tenjo/ })).toBeInTheDocument();
 });
 
 it('swipes the next five plans, then offers all of them, and goes back to the first', async () => {
@@ -317,7 +317,7 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} editing />);
   await screen.findByRole('list', { name: 'On your Home' });
-  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, tall', 'Quick Find, tall', 'Albums, small', 'Visited, small', 'Rankings, wide'];
+  const original = ['Next plan, wide', 'Friends, wide', 'Saved places, wide', 'Albums, small', 'The Unsaved, tall', 'Visited, small', 'Rankings, wide'];
   expect(onHome()).toEqual(original);
   // Nothing to go back to yet.
   expect(screen.queryByRole('button', { name: 'Original' })).toBeNull();
@@ -325,7 +325,8 @@ it('Edit Home: sizes, moving and taking off are saved at once, on the phone and 
   expect(onHome()).not.toContain('Friends, wide');
   await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(onHome()).toEqual(original);
-  await userEvent.click(screen.getByRole('button', { name: 'Saved places is tall. Make it wide' }));
+  // Round through its three sizes, back to wide.
+  for (const [size, next] of [['wide', 'small'], ['small', 'tall'], ['tall', 'wide']]) await userEvent.click(screen.getByRole('button', { name: `Saved places is ${size}. Make it ${next}` }));
   await userEvent.click(screen.getByRole('button', { name: 'Saved places, wide. Change it' }));
   await userEvent.click(screen.getByRole('button', { name: 'Move up' }));
   expect(onHome().slice(0, 3)).toEqual(['Next plan, wide', 'Saved places, wide', 'Friends, wide']);
@@ -358,21 +359,6 @@ it('adds Rankings in the size they choose, with the best three of the newest ran
   expect(actions.onAlbum).toHaveBeenCalledWith('ranked');
 });
 
-it('a bigger Quick Find saves on Home, with Undo, and shows the next', async () => {
-  arranged('find:wide');
-  api.fetchSavedVenues.mockResolvedValue([{ ...venue, lat: -33.9, lon: 151 }]);
-  const shared = (id: string, name: string) => ({ ...venue, id, name, address: '5 Other St, Redfern NSW 2016', lat: -33.9, lon: 151.2, photo_url: 'https://example.com/p.jpg', visited: false });
-  api.fetchSuggestedVenues.mockResolvedValue([shared('s1', 'Tenjo'), shared('s2', 'Kobo')]);
-  render(<HomeDashboard {...props()} />);
-  const first = (await screen.findByRole('button', { name: /^Quick Find\. Open on/ })).getAttribute('aria-label')!.split('Open on ')[1], other = first === 'Tenjo' ? 'Kobo' : 'Tenjo';
-  api.copyVenueToLibrary.mockResolvedValue({ venue: { ...shared('mine', first), user_id: 'qa' }, existed: false });
-  await userEvent.click(await screen.findByRole('button', { name: `Save ${first}` }));
-  expect(await screen.findByText(`Saved ${first}`)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: `Save ${other}` })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  expect(api.deleteSavedVenue).toHaveBeenCalledWith('mine');
-});
-
 it('holding a tile opens Edit Home; its button is in Settings, not here (founder, 26 Dec)', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue]);
   render(<HomeDashboard {...props()} />);
@@ -385,10 +371,10 @@ it('holding a tile opens Edit Home; its button is in Settings, not here (founder
 it('our own Home has symbols, not worded buttons, and no week (founder, 26 Dec)', async () => {
   api.fetchSavedVenues.mockResolvedValue([{ ...venue, visited: false, lat: -33.9, lon: 151 }]);
   api.fetchAllPlans.mockResolvedValue([dinner]);
-  api.fetchSuggestedVenues.mockResolvedValue([{ ...venue, id: 's1', name: 'Tenjo', address: '5 Other St, Redfern NSW 2016', lat: -33.9, lon: 151.2, photo_url: 'https://example.com/p.jpg' }]);
+  api.fetchForYou.mockResolvedValue([shared]);
   render(<HomeDashboard {...props()} />);
-  for (const name of ['Save Tenjo', 'Plan it at Supper Club', 'Add friend']) expect(await screen.findByRole('button', { name })).toHaveTextContent('');
-  expect(screen.getByRole('button', { name: /^Quick Find\. Open on/ })).toHaveTextContent('Quick Find');
+  for (const name of ['Plan it at Supper Club', 'Add friend']) expect(await screen.findByRole('button', { name })).toHaveTextContent('');
+  expect(screen.getByRole('button', { name: /^The Unsaved\. Open / })).toHaveTextContent('The Unsaved');
   expect(screen.queryByRole('button', { name: /^Plans,/ })).toBeNull();
 });
 

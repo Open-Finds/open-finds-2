@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { PageHead } from '../components/PageHead';
+import { ProfileButton, ProfilePicture } from '../components/ProfileButton';
 import { LayoutGrid, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
 import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
@@ -160,7 +161,11 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
       <PageHead title="Settings" onBack={onBack} />
 
       <div className="mx-auto w-full">
-        <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
+        <ProfileButton className="mb-6 mt-3 flex w-full items-center gap-4 rounded-lg text-left">
+          <ProfilePicture className="size-16 text-title" />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="look-heading block text-label">{displayName?.trim() || 'Your profile'}</span>
+            <span className="block text-small text-muted-foreground">{currentEmail}</span><span className="block text-small font-semibold text-info">Change photo</span></span>
+        </ProfileButton>
 
         <AppGuide onOpenPage={onOpenPage} />
 

@@ -8,10 +8,10 @@
 const EDGE = 40, FAR = 80, QUICK = 500;
 
 /** The arrow of the page on top: the ones under a window are hidden from screen readers. */
-const arrow = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-label="Back"]')].filter((b) => !b.disabled && !b.closest('[aria-hidden="true"],[inert]')).pop();
+export const backArrow = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-label="Back"]')].filter((b) => !b.disabled && !b.closest('[aria-hidden="true"],[inert]')).pop();
 
 /** Something under the finger that moves sideways itself. */
-function ownsSwipe(from: Element | null, edge: boolean): boolean {
+export function ownsSwipe(from: Element | null, edge: boolean): boolean {
   for (let el = from; el && el !== document.body; el = el.parentElement) {
     if (el.matches('input, textarea, select, [contenteditable="true"], .touch-none, .touch-pan-y')) return true;
     if (el.scrollLeft > 0) return true;
@@ -21,6 +21,13 @@ function ownsSwipe(from: Element | null, edge: boolean): boolean {
   return false;
 }
 
+/** Which way a finger went, when it was quick, far enough and more sideways than up or down. */
+export function sideways(from: { x: number; y: number; at: number }, to?: { clientX: number; clientY: number }): 'left' | 'right' | null {
+  if (!to || Date.now() - from.at > QUICK) return null;
+  const right = to.clientX - from.x, far = Math.abs(right);
+  return far >= FAR && far > Math.abs(to.clientY - from.y) * 2 ? right > 0 ? 'right' : 'left' : null;
+}
+
 export function listenForSwipeBack(root: Document = document): () => void {
   let from: { x: number; y: number; at: number } | null = null;
   const start = (e: TouchEvent) => {
@@ -28,11 +35,9 @@ export function listenForSwipeBack(root: Document = document): () => void {
     from = e.touches.length === 1 && !ownsSwipe(e.target as Element, t.clientX <= EDGE) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
   };
   const end = (e: TouchEvent) => {
-    const was = from, t = e.changedTouches[0];
+    const was = from;
     from = null;
-    if (!was || !t || Date.now() - was.at > QUICK) return;
-    const right = t.clientX - was.x, down = Math.abs(t.clientY - was.y);
-    if (right >= FAR && right > down * 2) arrow()?.click();
+    if (was && sideways(was, e.changedTouches[0]) === 'right') backArrow()?.click();
   };
   const stop = () => { from = null; };
   root.addEventListener('touchstart', start, { passive: true }); root.addEventListener('touchend', end, { passive: true }); root.addEventListener('touchcancel', stop, { passive: true });
