@@ -8,7 +8,7 @@ beforeEach(() => { localStorage.clear(); save.mockClear(); });
 const t = (s: string) => readTiles(s.split(' '))!;
 const spots = (tiles: Tile[]) => placeTiles(tiles).placed.map((p) => `${p.id} ${p.row},${p.col}`);
 
-it('our own Home: a big plan, friends, Places beside Quick Find, Albums beside Visited, then Rankings (founder, 26 Dec)', () => {
+it('our own Home: a big plan, friends, Places beside The Unsaved, Albums beside Visited, then Rankings (founder, 26 Dec)', () => {
   const { rows } = placeTiles(ORIGINAL);
   expect(rows).toEqual(['big', 'slim', 'small', 'small', 'small', 'big']);
   expect(spots(ORIGINAL)).toEqual(['next 0,0', 'friends 1,0', 'places 2,0', 'find 2,1', 'albums 4,0', 'visited 4,1', 'ranks 5,0']);
@@ -21,7 +21,7 @@ it('every small one is the same size, the week and Visited too (founder, 26 Dec:
   }
 });
 it('a small one fills the gap a wide one left, and nothing ever overlaps', () => {
-  expect(spots(t('find:small places:wide albums:small'))).toEqual(['find 0,0', 'albums 0,1', 'places 1,0']);
+  expect(spots(t('week:small places:wide albums:small'))).toEqual(['week 0,0', 'albums 0,1', 'places 1,0']);
   const ids = ['ranks', 'next', 'places', 'find', 'albums', 'friends', 'week', 'visited'], sizes = ['small', 'tall', 'wide'];
   for (let n = 0; n < 3 ** 8; n += 7) {
     const tiles = readTiles(ids.map((id, i) => `${id}:${sizes[Math.floor(n / 3 ** i) % 3]}`))!, used = new Set<string>();
@@ -29,6 +29,9 @@ it('a small one fills the gap a wide one left, and nothing ever overlaps', () =>
       const cell = `${p.row + r},${c}`; expect(used.has(cell)).toBe(false); used.add(cell);
     }
   }
+});
+it('The Unsaved is never the small size: its words and two ways to swipe would not fit', () => {
+  expect(readTiles(['find:small'])).toEqual([{ id: 'find', size: 'tall' }]);
 });
 it('leaves out what it does not know, and anything twice', () => {
   expect(readTiles(['places:huge', 'later:wide', 'places:wide', 'toString:wide', 7])).toEqual([{ id: 'places', size: 'small' }]);
