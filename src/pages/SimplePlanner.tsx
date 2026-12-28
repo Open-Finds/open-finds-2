@@ -24,6 +24,8 @@ import { AnswerLine, ChoiceTile, TILES, tileLook, TileWords } from '../component
 import { Dock, PlanPage, TextButton } from '../components/planner/Calm';
 import { MapsPage, type MapsPick } from '../components/planner/MapsPage';
 import { PlanDays, StopMenu, TimeWindow, type Way } from '../components/planner/PlanDays';
+import { isMyCopy } from '../lib/keptPages';
+import { readCached, writeCached } from '../lib/cache';
 import { SavedPage } from '../components/planner/SavedPage';
 import { SurprisePage, type SurpriseResult } from '../components/planner/SurprisePage';
 import { useToast } from '../components/planner/useToast';
@@ -102,23 +104,32 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // Null until the switch is used. A home address shouldn't be open to anyone with the link, so a plan with a place
   // from Search on Maps starts private.
   const [publicChoice, setPublicChoice] = useState<boolean | null>(null);
-  const [infoSupported, setInfoSupported] = useState(false);
-  useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
-  const [saved, setSaved] = useState<SavedVenue[]>([]);
-  const [loading, setLoading] = useState(true);
+  // What the phone kept from last time shows straight away; the fresh copy takes its place. A plan being edited always waits
+  // for the fresh one, so nothing newer is saved over.
+  const [kept] = useState(() => { const mine = isMyCopy(session?.user.id), read = <T,>(key: string) => (mine ? readCached<T>(key) : undefined);
+    return { venues: read<SavedVenue[]>('venues'), collections: read<Collection[]>('venues:collections'), members: read<Record<string, string[]>>('venues:memberships'), days: read<true>('planner:days'), info: read<true>('planner:info') }; });
+  const keep = (key: string, value: unknown) => { if (isMyCopy(session?.user.id)) writeCached(key, value); };
+  const [infoSupported, setInfoSupported] = useState(!!kept.info);
+  useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) { setInfoSupported(ok); if (ok) keep('planner:info', true); } }, () => {}); return () => { live = false; };
+  // Once: `keep` only writes the phone's copy.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [saved, setSaved] = useState<SavedVenue[]>(kept.venues ?? []);
+  const [loading, setLoading] = useState(!kept.venues);
   const [loadingPlan, setLoadingPlan] = useState(!!editPlanId);
   // Which collections each venue is in; null until it's known.
-  const [members, setMembers] = useState<Record<string, string[]> | null>(null);
-  const [collections, setCollections] = useState<Collection[]>([]);
+  const [members, setMembers] = useState<Record<string, string[]> | null>(kept.members ?? null);
+  const [collections, setCollections] = useState<Collection[]>(kept.collections ?? []);
   const [from, setFrom] = useState(collectionId);
   // Null until the server answers; only a server that can't store days skips "a day, or a few?".
-  const [daysSupported, setDaysSupported] = useState<boolean | null>(null);
+  const [daysSupported, setDaysSupported] = useState<boolean | null>(kept.days ?? null);
   useEffect(() => {
     let live = true;
-    void fetchPlannerDaysSupport().then((ok) => { if (live) setDaysSupported(ok); }, () => { if (live) setDaysSupported(false); });
-    fetchCollections().then((rows) => { if (live) setCollections(rows); }, () => {});
-    fetchAllCollectionMemberships().then((map) => { if (live) setMembers(map); }, () => { if (live) { setMembers({}); setFrom(''); setCollections([]); } });
+    void fetchPlannerDaysSupport().then((ok) => { if (live) { setDaysSupported(ok); if (ok) keep('planner:days', true); } }, () => { if (live && !kept.days) setDaysSupported(false); });
+    fetchCollections().then((rows) => { if (live) { setCollections(rows); keep('venues:collections', rows); } }, () => {});
+    fetchAllCollectionMemberships().then((map) => { if (live) { setMembers(map); keep('venues:memberships', map); } }, () => { if (live && !kept.members) { setMembers({}); setFrom(''); setCollections([]); } });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [fewerDays, setFewerDays] = useState<number | null>(null);
   const [moving, setMoving] = useState<DraftStop | null>(null);
@@ -203,7 +214,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   useEffect(() => {
     let live = true;
     const savedRequest = fetchSavedVenues();
-    savedRequest.then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
+    savedRequest.then((v) => { if (live) { setSaved(v); keep('venues', v); } }, () => { if (live && !kept.venues) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
       .finally(() => { if (live) setLoading(false); });
     if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[])]).then(async ([p, rows, venues]) => {
       if (!live) return;
@@ -222,6 +233,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       setDetails({ name: p.title, date: p.date, endDate, startTime: start, endTime: p.end_time?.slice(0, 5) ?? '' });
     }, () => { if (live) setError('This plan could not be loaded. Close and try again.'); }).finally(() => { if (live) setLoadingPlan(false); });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editPlanId, owner]);
 
   const candidates = useMemo(() => saved.map(savedCandidate), [saved]);

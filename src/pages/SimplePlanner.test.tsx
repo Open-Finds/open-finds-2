@@ -12,6 +12,7 @@ vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePl
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 import { SimplePlanner } from './SimplePlanner';
 import { handleBack } from '../lib/back';
+import { resetCacheForTests, setCacheOwner, writeCached } from '../lib/cache';
 import { localDate, type PlannerDraft } from '../lib/planner';
 
 const venue = (id: string, name: string, type: string) => ({ id, name, address: `${id} Test St`, type, tags: [], link: null, lat: -33.8, lon: 151.2,
@@ -19,7 +20,7 @@ const venue = (id: string, name: string, type: string) => ({ id, name, address: 
 const saves = [{ ...venue('f0', 'Food One', 'food'), address: '9 Restwell St, Bankstown NSW 2200' }, venue('f1', 'Food Two', 'food'), venue('d0', 'Sweet One', 'dessert'), venue('c0', 'Cafe One', 'cafe')];
 const done = vi.fn();
 beforeEach(() => {
-  localStorage.clear(); done.mockReset(); mocks.update.mockReset().mockResolvedValue({});
+  localStorage.clear(); resetCacheForTests(); done.mockReset(); mocks.update.mockReset().mockResolvedValue({});
   mocks.saved.mockReset().mockResolvedValue(saves);
   mocks.confirm.mockReset().mockResolvedValue('new-plan');
   mocks.edits.mockReset().mockResolvedValue('plan-1');
@@ -655,4 +656,20 @@ it('an open event with a typed-in address starts private, and mates are not show
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   expect(sent().isPublic).toBe(false); expect(mocks.update).not.toHaveBeenCalled();
+});
+
+// Founder, 29 Dec 2026: Create plan opens with the places the phone already has.
+it('shows the saved places kept on the phone before the fresh list arrives, even with no signal', async () => {
+  setCacheOwner('qa'); writeCached('venues', saves); mocks.saved.mockRejectedValue(new Error('offline'));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  expect(await place('Food One')).toBeInTheDocument();
+  expect(screen.queryByText(/could not be loaded/)).toBeNull();
+});
+
+it('editing a plan still waits for the fresh plan', async () => {
+  setCacheOwner('qa'); writeCached('venues', saves); mocks.plan.mockReturnValue(new Promise(() => {}));
+  renderPlanner({ editPlanId: 'plan-1' });
+  expect(await screen.findByText('Loading your plan…')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save stops' })).toBeDisabled();
 });

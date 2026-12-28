@@ -577,7 +577,7 @@ function AppInner() {
   if (dashboardId) {
     return (
       <Shell {...shellProps}>
-        <DashboardPage id={dashboardId} problem={notShown === dashboardId ? 'Your plan is made, but your friends could not be shown it. Turn it on below.' : undefined} onBack={closeDashboard} onEditPlan={handleEditPlan} onAlbum={(album) => openAlbum(album, dashboardId)} onAgain={planFromShare} />
+        <DashboardPage key={dashboardId} id={dashboardId} problem={notShown === dashboardId ? 'Your plan is made, but your friends could not be shown it. Turn it on below.' : undefined} onBack={closeDashboard} onEditPlan={handleEditPlan} onAlbum={(album) => openAlbum(album, dashboardId)} onAgain={planFromShare} />
       </Shell>
     );
   }

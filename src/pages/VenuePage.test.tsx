@@ -1,19 +1,22 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { VenuePage } from './VenuePage';
+import { resetCacheForTests, setCacheOwner } from '../lib/cache';
+import { keepPage } from '../lib/keptPages';
 import { pendingVenueAction, rememberVenueAction } from '../lib/pendingVenue';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), details: vi.fn(), mine: vi.fn() }));
 vi.mock('../lib/aiSave', () => ({ readPublicVenue: mocks.read, shareRecommendationOrigin: () => 'https://share.example' }));
 vi.mock('../lib/shareOrigin', () => ({ shareRecommendationOrigin: () => 'https://share.example' }));
 vi.mock('../lib/supabase', () => ({ fetchPublicVenue: mocks.place, fetchSavedVenue: vi.fn(), fetchMySaveOf: mocks.mine, fetchSavedVenues: vi.fn().mockResolvedValue([]) }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 vi.mock('./Login', () => ({ LoginPage: () => null }));
 vi.mock('../components/VenueDetails', () => ({
   VenueDetails: (props: { venue: { name: string } }) => { mocks.details(props); return <h1>{props.venue.name}</h1>; },
 }));
 
 const id = '497dfa0b-29bf-446d-a272-f8a9211d53bd';
-beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); mocks.mine.mockResolvedValue(null); });
+beforeEach(() => { localStorage.clear(); resetCacheForTests(); vi.clearAllMocks(); mocks.mine.mockResolvedValue(null); });
 
 // Regression: Quick Share links opened an older, basic page.
 it('opens a Quick Share link as the venue page, which shares the same link on', async () => {
@@ -91,4 +94,33 @@ it('a shared venue I already saved opens as mine, and still opens when that chec
   render(<VenuePage id={id} signedIn onClose={() => {}} />);
   await screen.findByRole('heading', { name: 'Cafe' });
   expect(mocks.details.mock.lastCall![0].owned).toBe(false);
+});
+
+// Founder, 29 Dec 2026: a venue opened before shows straight away.
+it('shows a venue opened before straight away, then the fresh copy, and keeps it when there is no signal', async () => {
+  setCacheOwner('me'); keepPage('venue', id, 'me', { venue: { ...shared, name: 'Last copy' }, owned: false });
+  mocks.place.mockResolvedValue(shared);
+  const { unmount } = render(<VenuePage id={id} signedIn onClose={() => {}} />);
+  expect(screen.getByRole('heading', { name: 'Last copy' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Cafe' })).toBeInTheDocument();
+  unmount(); mocks.place.mockRejectedValue(new Error('offline'));
+  render(<VenuePage id={id} signedIn onClose={() => {}} />);
+  await act(async () => {});
+  expect(screen.getByRole('heading', { name: 'Cafe' })).toBeInTheDocument();
+});
+
+it('a change made while the fresh copy is loading is not undone by it', async () => {
+  setCacheOwner('me'); keepPage('venue', id, 'me', { venue: shared, owned: true });
+  let answer!: (v: unknown) => void; mocks.place.mockReturnValue(new Promise((r) => { answer = r; }));
+  render(<VenuePage id={id} signedIn onClose={() => {}} />);
+  act(() => mocks.details.mock.lastCall![0].onSaved({ ...shared, name: 'My new name' }));
+  await act(async () => { answer(shared); });
+  expect(screen.getByRole('heading', { name: 'My new name' })).toBeInTheDocument();
+});
+
+it('a signed-out visitor is never shown a kept copy', () => {
+  setCacheOwner('me'); keepPage('venue', id, 'me', { venue: { ...shared, name: 'Last copy' }, owned: true });
+  mocks.place.mockReturnValue(new Promise(() => {}));
+  render(<VenuePage id={id} signedIn={false} onClose={() => {}} />);
+  expect(screen.queryByText('Last copy')).toBeNull();
 });
