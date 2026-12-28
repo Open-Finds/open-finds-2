@@ -16,10 +16,11 @@ const mediaOk = () => vi.stubGlobal('fetch', vi.fn()
   .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' })));
 
 /** `placeId`: the save is linked to a shared venue with this Google id. */
-const database = (placeId: string | null) => ({
+const database = (placeId: string | null, picture?: string) => ({
   from: (table: string) => ({
     select: (columns: string) => {
-      const row = table === 'venues' ? { google_place_id: placeId }
+      const row = table === 'place_covers' ? (picture ? { url: picture } : null)
+        : table === 'venues' ? { id: 'shared-1', google_place_id: placeId }
         : columns === 'venue_id' ? { venue_id: placeId ? 'shared-1' : null }
         : { id: 'v1', name: 'Test Cafe', address: '1 Test St', photo_url: null, photo_checked_at: null };
       const query = { eq: () => query, maybeSingle: async () => ({ data: row }) };
@@ -189,6 +190,9 @@ describe('venue-photo for a Quick Find Google place', () => {
     .mockResolvedValueOnce(Response.json({ photoUri: 'https://lh3.example/photo.jpg' }));
 
   it('looks up the signed place by id, with no paid search, and stores nothing', async () => {
+    // Only read, for a picture of the place's own.
+    const db = database('ChIJ_other'), update = vi.fn();
+    mocks.db.mockReturnValue({ from: (table: string) => ({ ...db.from(table), update }) });
     mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_quick_place', name: 'New Cafe', address: '9 New St' });
     vi.stubGlobal('fetch', google());
     expect(await (await request({ venue_token: 't' })).json()).toEqual({ url: 'https://lh3.example/photo.jpg' });
@@ -196,7 +200,7 @@ describe('venue-photo for a Quick Find Google place', () => {
     const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
     expect(urls[0]).toContain('/places/ChIJ_quick_place');
     expect(urls.some((url) => url.includes('searchText'))).toBe(false);
-    expect(mocks.db).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('refuses a token that is forged, expired or issued to someone else', async () => {
@@ -288,6 +292,24 @@ describe('venue-photo for a Quick Find Google place', () => {
     mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });
     vi.stubGlobal('fetch', vi.fn());
     expect((await request({ venue_token: 't' })).status).toBe(429);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('venue-photo for a place with somebody’s own photo as its picture (founder, 27 Dec 2026)', () => {
+  const picture = 'https://crpkzysdtnoomzimibhe.supabase.co/storage/v1/object/public/place-photos/shared-1/a.jpg';
+  beforeEach(() => { mocks.db.mockReturnValue(database('ChIJ_linked_place', picture)); vi.stubGlobal('fetch', vi.fn()); });
+
+  it('gives it for a save, also when asked to look again, and pays Google nothing', async () => {
+    expect(await (await request({ venue_id: 'v1' })).json()).toEqual({ url: picture });
+    expect(await (await request({ venue_id: 'v1', refresh: true })).json()).toEqual({ url: picture });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('gives it on a Quick Find card, even past the daily limit', async () => {
+    mocks.token.mockResolvedValue({ google_place_id: 'ChIJ_linked_place', name: 'Test Cafe', address: '1 Test St' });
+    mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });
+    expect(await (await request({ venue_token: 'signed', quick_find: true })).json()).toEqual({ url: picture });
     expect(fetch).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { REVIEW_PHOTOS, removePostPhotos, uploadPostPhotos } from './postPhotos';
+import { PLACE_PHOTOS, REVIEW_PHOTOS, removePostPhotos, smallerPhoto, uploadPostPhotos } from './postPhotos';
 import { supabase } from './supabase';
 
 /** Likes and reviews on places (founder, 27 Dec 2026). Every place here is a shared venue; a save's own id works too, the database finds its venue. */
@@ -29,17 +29,26 @@ export const reportReview = (id: string) => call<void>('report_place_review', { 
 /** Everything this person wrote, or comes to write, goes out of my sight. */
 export const setReviewerBlocked = (reviewId: string, blocked: boolean) => call<void>('set_reviewer_blocked', { p_review_id: reviewId, p_blocked: blocked });
 
-/** Mine, new or changed. `kept` are photos it already had; `was` are all of those, so the ones left out are deleted. */
+/**
+ * Files nobody uses any more, of my own photos (or any, for an admin). A leftover costs next to nothing, so a failure waits for the next time.
+ */
+async function tidyPlacePictures(): Promise<void> {
+  try { await removePostPhotos(await call<string[] | null>('place_pictures_to_delete', {}) ?? [], PLACE_PHOTOS); } catch { /* next time */ }
+}
+
+/** Mine, new or changed. The form says a photo may become the place's picture (`p_shared`): keep that line. `kept` are photos it already had; `was` are all of those, so the ones left out are deleted. */
 export async function saveReview(id: string, { stars, body, kept, fresh, was }: { stars: number; body: string; kept: string[]; fresh: Blob[]; was: string[] }): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Sign in first');
   const sent = await uploadPostPhotos(session.user.id, fresh, REVIEW_PHOTOS);
-  try { await call('save_place_review', { p_id: id, p_stars: stars, p_body: body, p_photos: [...kept, ...sent] }); }
+  try { await call('save_place_review', { p_id: id, p_stars: stars, p_body: body, p_photos: [...kept, ...sent], p_shared: true }); }
   catch (e) { void removePostPhotos(sent, REVIEW_PHOTOS); throw e; }
-  void removePostPhotos(was.filter((name) => !kept.includes(name)), REVIEW_PHOTOS);
+  const gone = was.filter((name) => !kept.includes(name));
+  if (gone.length) { void removePostPhotos(gone, REVIEW_PHOTOS); void tidyPlacePictures(); }
 }
 export async function deleteReview(id: string): Promise<void> {
-  void removePostPhotos(await call<string[] | null>('delete_place_review', { p_review_id: id }) ?? [], REVIEW_PHOTOS);
+  const gone = await call<string[] | null>('delete_place_review', { p_review_id: id }) ?? [];
+  if (gone.length) { void removePostPhotos(gone, REVIEW_PHOTOS); void tidyPlacePictures(); }
 }
 
 /** Kinds of place and food they never want in For you. */
@@ -54,7 +63,32 @@ export async function saveAvoid(userId: string, avoid: string[]): Promise<void> 
 }
 
 /** Admins only (the database enforces it): reported reviews, and photos nobody has looked at yet. */
-export type ReviewToCheck = { id: string; place: string; by_name: string; stars: number; body: string; photos: string[]; waiting: string[]; reports: number; created_at: string };
+export type ReviewToCheck = { id: string; place: string; by_name: string; stars: number; body: string; photos: string[]; waiting: string[]; reports: number; created_at: string;
+  place_id: string; /** The photos that may become the place's picture: their owner was told. */ shared: string[] };
 export const fetchReviewsToCheck = async () => await call<ReviewToCheck[] | null>('reviews_to_check', {}) ?? [];
-export const settleReviewPhoto = (id: string, photo: string, ok: boolean) => call<void>('settle_review_photo', { p_review_id: id, p_photo: photo, p_ok: ok });
-export const settleReviewReport = (id: string, remove: boolean) => call<void>('settle_review_report', { p_review_id: id, p_remove: remove });
+export const settleReviewPhoto = async (id: string, photo: string, ok: boolean) => { await call<void>('settle_review_photo', { p_review_id: id, p_photo: photo, p_ok: ok }); if (!ok) void tidyPlacePictures(); };
+export const settleReviewReport = async (id: string, remove: boolean) => { await call<void>('settle_review_report', { p_review_id: id, p_remove: remove }); if (remove) void tidyPlacePictures(); };
+
+/** Admins: the passed photos a place's picture can be picked from. `used`: it is the picture now. */
+export type PlacePicture = { place_id: string; place: string; review_id: string; photo: string; by_name: string; used: boolean };
+export async function fetchPlacePictures(): Promise<PlacePicture[]> {
+  void tidyPlacePictures();
+  return await call<PlacePicture[] | null>('place_pictures', {}) ?? [];
+}
+/** On cards it is small, and it is sent again and again: about a tenth of the size of the review's own. */
+const PICTURE_SIDE = 1000, PICTURE_BYTES = 1024 * 1024;
+/** From now on the place shows this photo everywhere, and Google is not asked for one. Passes the photo too. */
+export async function usePicture({ place_id, review_id, photo }: Pick<PlacePicture, 'place_id' | 'review_id' | 'photo'>): Promise<void> {
+  const { data, error } = await supabase.storage.from(REVIEW_PHOTOS).download(photo);
+  if (error || !data) throw error ?? new Error('No photo');
+  const small = await smallerPhoto(new File([data], 'photo.jpg', { type: 'image/jpeg' }), undefined, PICTURE_SIDE, PICTURE_BYTES);
+  const files = supabase.storage.from(PLACE_PHOTOS), file = `${place_id}/${crypto.randomUUID()}.jpg`;
+  // Its name is never used again, so phones may keep it for a month.
+  const sent = await files.upload(file, small, { contentType: 'image/jpeg', upsert: false, cacheControl: '2592000' });
+  if (sent.error) throw sent.error;
+  try { await call('set_place_picture', { p_review_id: review_id, p_photo: photo, p_url: files.getPublicUrl(file).data.publicUrl }); }
+  catch (e) { void removePostPhotos([file], PLACE_PHOTOS); throw e; }
+  void tidyPlacePictures();
+}
+/** Back to Google's photo. */
+export async function clearPicture(placeId: string): Promise<void> { await call('clear_place_picture', { p_place_id: placeId }); void tidyPlacePictures(); }
