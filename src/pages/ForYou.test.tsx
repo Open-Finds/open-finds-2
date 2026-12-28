@@ -96,7 +96,7 @@ describe('something new each time', () => {
       expect(within(one).getByText('Google Maps')).toHaveAttribute('translate', 'no');
       expect(within(one).queryByRole('button', { name: /Like|Reviews/ })).toBeNull(); expect(within(one).getByRole('button', { name: 'Plan Google 1' })).toBeInTheDocument();
       feed.fetchQuickFindPhoto.mockResolvedValue({ url: 'https://lh3.googleusercontent.com/x', credit: { name: 'Sam Lee', uri: null } });
-      see(one.firstElementChild!, '400px'); await waitFor(() => expect(one).toHaveTextContent('Photo: Sam Lee · Google Maps'));
+      see(one.firstElementChild!, '400px'); await waitFor(() => expect(one).toHaveTextContent('Google Maps · Photo: Sam Lee'));
       first.unmount(); open(); see((await card('Google 1')).firstElementChild!, '400px'); await waitFor(() => expect(screen.getByText(/Sam Lee/)).toBeInTheDocument());
       expect(feed.fetchQuickFindPhoto).toHaveBeenCalledTimes(1);
     });
