@@ -8,11 +8,12 @@ export function useKeepPlace({ userId, say, onKept, onUndone }: {
   /** `venue`: my own copy, which can be written a little differently. */ onKept: (place: SavedVenue, venue: SavedVenue) => void; onUndone: (place: SavedVenue, venue: SavedVenue) => void;
 }) {
   const saving = useRef(false);
-  return async (place: SavedVenue) => {
+  /** `save`: another way to save it, for a place straight from Google. */
+  return async (place: SavedVenue, save?: () => Promise<{ venue: SavedVenue; existed: boolean }>) => {
     if (saving.current) return;
     saving.current = true; say(`Saving ${place.name}…`);
     try {
-      const { venue, existed } = await copyVenueToLibrary(place, null);
+      const { venue, existed } = await (save?.() ?? copyVenueToLibrary(place, null));
       markSeen(userId, place); onKept(place, venue);
       say(`Saved ${place.name}`, existed ? undefined : () => { void deleteSavedVenue(venue.id).then(() => onUndone(place, venue), () => say(`Couldn’t undo that. ${place.name} is still in your places.`)); });
     } catch { say(`Couldn’t save ${place.name}. Check your connection and try again.`); }

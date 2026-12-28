@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), geocode: vi.fn(), admin: vi.fn() }));
-vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), limit: vi.fn(), key: vi.fn(), geocode: vi.fn(), admin: vi.fn(), known: vi.fn() }));
+vi.mock('../_shared/auth.ts', () => ({ requireUser: mocks.auth, serviceClient: () => ({ from: () => ({ select: () => ({ in: mocks.known }) }) }) }));
 vi.mock('../_shared/admin.ts', () => ({ isAdmin: mocks.admin }));
 vi.mock('../_shared/ratelimit.ts', () => ({ consumeRateLimit: mocks.limit }));
 vi.mock('../_shared/maps.ts', () => ({ getGoogleMapsApiKey: mocks.key, geocodeAU: mocks.geocode, logGoogleError: vi.fn() }));
@@ -29,6 +29,7 @@ beforeEach(async () => {
   mocks.limit.mockResolvedValue({ available: true, allowed: true, remaining: 5, retryAfter: 0 });
   mocks.key.mockResolvedValue('server-secret');
   mocks.admin.mockResolvedValue(false);
+  mocks.known.mockResolvedValue({ data: [], error: null });
   await import('./index');
 });
 
@@ -361,6 +362,39 @@ describe('resolve-place Phase 4 verification', () => {
       await request({ search: true, query: 'cafe', limit });
       expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 5 });
     }
+  });
+
+  describe('places for a For you that runs short', () => {
+    const near = { lat: -33.87, lon: 151.21 };
+    const top = (over = {}) => request({ search: true, feed: true, near, turn: 1, ...over });
+    const cafe = (id: string, over = {}) => place({ id, displayName: { text: id }, ...over });
+
+    it('counts one for the person and one for everyone, and leaves Quick Find its searches', async () => {
+      places(cafe('ChIJnewplace001'));
+      const body = await (await top({ query: 'anything I like' })).json();
+      expect(body.candidates).toHaveLength(1); expect(body.candidates[0]).toMatchObject({ name: 'ChIJnewplace001', category: 'cafe' });
+      expect(mocks.limit).toHaveBeenCalledWith('feed-search', 'user-1', 1, 86400, { failClosed: true });
+      expect(mocks.limit).toHaveBeenCalledWith('feed-search', 'everyone', 100, 86400, { failClosed: true });
+      expect(mocks.limit).not.toHaveBeenCalledWith('quick-find-search', expect.anything(), expect.anything(), expect.anything(), expect.anything());
+      expect(fetch).toHaveBeenCalledTimes(1);
+      // The words are ours, never the caller's.
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ textQuery: 'best things to do' });
+    });
+
+    it.each(['user-1', 'everyone'])('pays Google for nothing past the limit for %s', async (who) => {
+      mocks.limit.mockImplementation(async (bucket: string, subject: string) => ({ available: true, allowed: !(bucket === 'feed-search' && subject === who), remaining: 0, retryAfter: 500 }));
+      const response = await top();
+      expect(response.status).toBe(429); expect(await response.json()).toMatchObject({ code: 'feed_used' }); expect(fetch).not.toHaveBeenCalled();
+      // An admin can look again, but never past the limit for everyone.
+      mocks.admin.mockResolvedValue(true); places(cafe('ChIJnewplace001'));
+      expect((await top()).status).toBe(who === 'user-1' ? 200 : 429);
+    });
+
+    it('leaves out places The Unsaved knows already, and needs a position', async () => {
+      places(cafe('ChIJnewplace001'), cafe('ChIJknownplace1')); mocks.known.mockResolvedValue({ data: [{ google_place_id: 'ChIJknownplace1' }], error: null });
+      expect((await (await top()).json()).candidates.map((c: { name: string }) => c.name)).toEqual(['ChIJnewplace001']);
+      expect((await top({ near: undefined })).status).toBe(400);
+    });
   });
 
   describe('Quick Find searches a day', () => {

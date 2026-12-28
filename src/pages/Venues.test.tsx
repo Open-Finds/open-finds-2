@@ -94,13 +94,29 @@ it('filters by dietary need in the filter window, offering only tags in use', as
   page();
   await waitFor(() => expect(order()).toHaveLength(4));
   await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'Sort and filter' }));
-  const dietary = within(dialog.getByRole('group', { name: 'Dietary' }));
-  expect(dietary.getAllByRole('button').map((b) => b.textContent)).toEqual(['Vegan', 'Halal']);
-  await userEvent.click(dietary.getByRole('button', { name: 'Vegan' }));
-  await userEvent.click(dialog.getByRole('button', { name: 'Show 1 venue' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Filter' }));
+  await userEvent.click(dialog.getByRole('button', { name: /^Dietary needs/ }));
+  expect(dialog.getAllByRole('checkbox').map((b) => b.textContent)).toEqual(['Vegan', 'Halal']);
+  await userEvent.click(dialog.getByRole('checkbox', { name: 'Vegan' }));
+  await userEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  expect(dialog.getByRole('button', { name: /^Dietary needs/ })).toHaveTextContent('Vegan');
+  await userEvent.click(dialog.getByRole('button', { name: 'Show 1 place' }));
   expect(order()).toEqual(['b']);
   expect(screen.getByRole('button', { name: 'Filters, 1 on' })).toBeInTheDocument();
+});
+
+it('filters by several kinds at once, and Clear takes them off', async () => {
+  page();
+  await waitFor(() => expect(order()).toHaveLength(4));
+  await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Filter' }));
+  expect(dialog.getByRole('button', { name: 'Clear' })).toBeDisabled();
+  await userEvent.click(dialog.getByRole('button', { name: 'Food' }));
+  const food = dialog.getByRole('button', { name: /^Show \d/ }).textContent;
+  await userEvent.click(dialog.getByRole('button', { name: 'Bar' }));
+  expect(dialog.getByRole('button', { name: /^Show \d/ }).textContent).not.toBe(food);
+  await userEvent.click(dialog.getByRole('button', { name: 'Clear' }));
+  expect(dialog.getByRole('button', { name: 'Show 4 places' })).toBeInTheDocument();
 });
 
 it('shows collections as tabs and makes a new one from the All collections window', async () => {
@@ -230,7 +246,7 @@ it('chooses several venues in the view they were in, keeps them while searching,
   render(<VenuesPage onSaveLink={vi.fn()} saveVersion={0} onPlanSaved={vi.fn()} onPlanMany={many} />);
   await user.click(await screen.findByRole('button', { name: 'Filters' }));
   await user.click(screen.getByRole('button', { name: 'Photos view' }));
-  await user.click(screen.getByRole('button', { name: 'Choose several for a plan' }));
+  await user.click(screen.getByRole('button', { name: /^Choose several for a plan/ }));
   expect(screen.getByRole('button', { name: 'Add to plan' })).toBeDisabled();
   await user.click(screen.getByRole('checkbox', { name: 'City Pho' }));
   await user.type(screen.getByLabelText('Search saved venues'), 'Parramatta');

@@ -27,7 +27,7 @@ import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
 import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
-import { PhotoCredit } from './PhotoCredit';
+import { PhotoCredit, fromGoogle } from './PhotoCredit';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import type { VenueAction } from '../lib/pendingVenue';
@@ -238,7 +238,7 @@ export function VenueDetails({
                 <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
                   canFetch={owned} className="absolute inset-0 size-full rounded-none" />
               </div>
-              {photoCredit && <PhotoCredit credit={photoCredit} className="mt-1 px-1" />}
+              {(photoCredit || venue.id.startsWith('quickfind:') || fromGoogle(venue.photo_url)) && <PhotoCredit credit={photoCredit ?? null} className="mt-1 px-1" />}
 
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
                 {venue.name}

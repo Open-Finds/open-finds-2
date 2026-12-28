@@ -4,7 +4,7 @@ import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 import { Skeleton } from './ui/skeleton';
-import { PhotoCredit } from './PhotoCredit';
+import { PhotoCredit, fromGoogle } from './PhotoCredit';
 import { VenueWords } from './VenueWords';
 import { kindAndPlace } from '../lib/discoverPlaces';
 import { ReachDialog } from './ReachDialog';
@@ -642,7 +642,8 @@ export function QuickFind({ open, first, start, startOver = 0, head, onBack, use
                       <CardPhoto place={c} load={photoOf} fallback={<Icon size={56} strokeWidth={1.5} className="text-ai" aria-hidden />}>
                         {(credit) => <VenueWords heading="h2" name={c.name} line={kindAndPlace({ ...c, type: kind, tags: [`category:${kind}`] })}>
                           <span className="block truncate text-small tabular-nums">{[distanceLabel(km), minutes !== null && `~${minutes} min ${reach.mode === 'transit' ? 'transit' : travel.by}`, kind === 'outdoors' && km !== null && km > FAR_KM && 'Worth the drive'].filter(Boolean).join(' · ')}</span>
-                          {credit ? <PhotoCredit credit={credit} className="pointer-events-auto mt-1 w-fit max-w-full !text-inherit" /> : photosOut && !c.saved && <span className="mt-1 block truncate text-caption">Photo limit reached for now</span>}
+                          {photosOut && !credit && !c.saved && <span className="mt-1 block truncate text-caption">Photo limit reached for now</span>}
+                          {(!(c.saved ?? c.shared) || fromGoogle((c.saved ?? c.shared)?.photo_url)) && <PhotoCredit credit={credit} className="pointer-events-auto mt-1 w-fit max-w-full !text-inherit" />}
                         </VenueWords>}
                       </CardPhoto>
                     </SwipeCard>

@@ -113,7 +113,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   // Choosing several venues for a plan (founder, 17 Dec); null when not choosing. Kept while searching and filtering.
   const [selected, setSelected] = useState<string[] | null>(null);
   const [planningSelected, setPlanningSelected] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<Category[]>([]);
   const sharedHandled = useRef(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
@@ -279,7 +279,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
       const collectionNames = (v: SavedVenue) => (memberships[v.id] ?? []).map((id) => collections.find((c) => c.id === id)?.name ?? '').join(' ');
       result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
-    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
+    return result.filter((v) => !categoryFilter.length || categoriesOf(v).some((c) => categoryFilter.includes(c)));
   }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections]);
 
   const resetForm = () => {
@@ -426,12 +426,12 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
     }
   };
 
-  const filterCount = (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
+  const filterCount = categoryFilter.length + dietaryFilter.length;
   const hasFilters = search.trim() !== '' || filterCount > 0;
   const clearFilters = () => {
     setSearch('');
     setDietaryFilter([]);
-    setCategoryFilter('all');
+    setCategoryFilter([]);
   };
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
@@ -575,7 +575,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
       />
       <VenueFilterDialog
         open={filterOpen} onOpenChange={setFilterOpen}
-        category={categoryFilter} onCategory={setCategoryFilter}
+        categories={categoryFilter} onCategories={setCategoryFilter}
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
         sort={prefs.sort} onSort={(sort) => setPrefs((p) => ({ ...p, sort }))}
