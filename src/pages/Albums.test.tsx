@@ -127,7 +127,7 @@ it('asks where new photos were taken, and sends when and where with them', async
   await userEvent.click(within(look).getByRole('button', { name: 'The Back Room' }));
   await userEvent.click(await within(look).findByRole('button', { name: 'Add it to the album' }));
   await waitFor(() => expect(api.describeAlbumPhotos).toHaveBeenCalledWith(['me/c.jpg'], ['2026-12-20T08:10:00.000Z'], 's2'));
-  expect(await within(page).findByText('Added.')).toBeInTheDocument();
+  expect(await within(page).findByText('Photo added')).toBeInTheDocument();
 });
 
 it('a photo can be cropped or left out before it goes in (founder, 25 Dec)', async () => {

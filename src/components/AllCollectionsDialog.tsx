@@ -6,24 +6,13 @@ import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, type CollectionSort } from '.
 import { SegmentedControl } from './ui/segmented-control';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Faces } from './Face';
 import { cn } from '../lib/utils';
 
 /** Small round faces for the people in a shared collection. */
-function Faces({ people }: { people: { user_id: string; display_name: string | null; username: string | null }[] }) {
-  const name = (p: typeof people[number]) => p.display_name || p.username || 'Friend';
-  const shown = people.slice(0, 3);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span className="flex shrink-0 pl-1.5" aria-hidden>
-        {shown.map((p) => (
-          <span key={p.user_id} className="-ml-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-accent-highlight/20 text-caption font-medium text-accent-highlight">
-            {name(p).charAt(0).toUpperCase()}
-          </span>
-        ))}
-      </span>
-      <span className="truncate">with {people.map(name).join(', ')}</span>
-    </span>
-  );
+function With({ people }: { people: Member[] }) {
+  const all = people.map((p) => ({ id: p.user_id, name: p.display_name || p.username || 'Friend' }));
+  return <span className="flex min-w-0 items-center gap-1.5 text-small text-muted-foreground"><Faces people={all} size={24} /><span className="truncate">with {all.map((p) => p.name).join(', ')}</span></span>;
 }
 
 type Member = { user_id: string; display_name: string | null; username: string | null };
@@ -121,7 +110,7 @@ export function AllCollectionsDialog({
                 {on && <Check size={14} className="shrink-0 text-accent-highlight" aria-label="Open now" />}
               </span>
               {!mine ? <span className="truncate text-xs text-muted-foreground">Shared with you{people.length ? ` · with ${people.map((p) => p.display_name || p.username || 'Friend').join(', ')}` : ''}</span>
-                : people.length > 0 && <Faces people={people} />}
+                : people.length > 0 && <With people={people} />}
             </button>
             {mine ? (
               <span className="flex shrink-0 items-center">

@@ -218,7 +218,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
         await describeAlbumPhotos(names, chosen.map((p) => p.taken), place?.id ?? null).catch(() => {});
       } catch (problem) { why = memoryProblem(problem, 'They could not be added. Check your connection and try again.'); throw problem; }
     });
-    if (done) { setWaiting(null); setAllPhotos(true); setStatus('Added.'); } else setError('');
+    if (done) { setWaiting(null); setAllPhotos(true); say(chosen.length === 1 ? 'Photo added' : `${chosen.length} photos added`, undefined, true); } else setError('');
     return done ? null : why ?? 'Something else is still being saved. Try again in a moment.';
   };
   const addPlace = async (place: MemoryPlace) => {

@@ -13,7 +13,7 @@ import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, ArrowLeftRight, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
+  AlertTriangle, ArrowLeftRight, Bookmark, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
 } from 'lucide-react';
 import { fetchVenueBranches, updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { RemoveVenueDialog } from './ConfirmDialog';
@@ -29,6 +29,7 @@ import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
 import { PhotoCredit, fromGoogle } from './PhotoCredit';
 import { SaveVenueSheet } from './SaveVenueSheet';
+import { DrawnTick } from './DrawnTick';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import type { VenueAction } from '../lib/pendingVenue';
 import { sourceOf, suburbOf, venueShareUrl } from '../lib/venuePage';
@@ -202,7 +203,7 @@ export function VenueDetails({
       {!owned && (
         <button type="button" className={`${pill} ${copied ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
           disabled={!!copied} aria-pressed={copied ? true : undefined} onClick={startSave} tabIndex={dock && !showDock ? -1 : undefined}>
-          {copied ? <BookmarkCheck size={22} strokeWidth={2.2} /> : <Bookmark size={22} strokeWidth={2.2} />}{copied ? 'Saved' : 'Save'}
+          {copied ? <DrawnTick size={22} /> : <Bookmark size={22} strokeWidth={2.2} />}{copied ? 'Saved' : 'Save'}
         </button>
       )}
       {owned && (

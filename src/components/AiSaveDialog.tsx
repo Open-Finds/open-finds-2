@@ -1,4 +1,5 @@
 import { TalkingQuokka } from './Quokka';
+import { DrawnTick } from './DrawnTick';
 import { linkSteps, type AiSaveStep } from '../lib/aiSaveSteps';
 import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
@@ -1029,7 +1030,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
           <Button disabled={saving || detailsMatchSaved} onClick={() => void save(venue)}>
-            {saving ? 'Saving…' : detailsMatchSaved ? 'Saved' : 'Save Venue'}
+            {saving ? 'Saving…' : detailsMatchSaved ? <><DrawnTick />Saved</> : 'Save Venue'}
           </Button>
           <Button variant="ai-outline" onClick={() => startSharing()}>Quick Share</Button>
           <Button variant="outline" className={saved ? undefined : 'col-span-2'} onClick={() => onPlan(venue)}>Create Plan</Button>

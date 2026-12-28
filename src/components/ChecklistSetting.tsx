@@ -7,7 +7,7 @@ export function ChecklistSetting() {
   return <section className="rounded-lg border border-border bg-card p-4" aria-label="Event checklist">
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
       <div className="min-w-0">
-        <label htmlFor="setting-checklist" className="text-label">Checklists on events</label>
+        <label htmlFor="setting-checklist" className="text-label">Event checklist</label>
         <p id="setting-checklist-help" className="text-small text-muted-foreground">Hosts can add a checklist to an event. Invited guests can see it. Saved on this phone or browser.</p>
       </div>
       <Switch id="setting-checklist" aria-describedby="setting-checklist-help" className="shrink-0" checked={on} onCheckedChange={setChecklistOn} />

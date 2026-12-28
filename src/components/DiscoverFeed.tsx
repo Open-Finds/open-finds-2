@@ -13,7 +13,8 @@ import { CategoryTag } from './CategoryChips';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FriendEventPage } from './FriendEventPage';
 import { LoadError } from './LoadError';
-import { MemoryActions, MemoryCard, MemoryPictures, MemoryTile, People } from './Memory';
+import { Faces } from './Face';
+import { MemoryActions, MemoryCard, MemoryPictures, MemoryTile } from './Memory';
 import { MemoryPage } from './MemoryPage';
 import { PersonInitial } from './PersonInitial';
 import { PostComments } from './PostComments';
@@ -308,7 +309,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     const people = everyoneIn(item, userId);
     return <>
       <div className="flex items-center gap-3">
-        <People people={people} />
+        <Faces people={people} size={36} />
         <div className="min-w-0 flex-1"><p className="font-semibold">{nameList(people)}</p><p className="text-sm text-muted-foreground">{when(item)}</p></div>
         {!item.is_own && <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={`Report ${item.title}, by ${item.display_name}`} onClick={() => setReporting(item)}><Flag size={17} aria-hidden /></button>}
       </div>

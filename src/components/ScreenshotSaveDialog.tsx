@@ -1,4 +1,5 @@
 import { TalkingQuokka } from './Quokka';
+import { DrawnTick } from './DrawnTick';
 import { screenshotSteps } from '../lib/aiSaveSteps';
 import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
@@ -308,7 +309,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
           </div>
           <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
             <Button disabled={saving || isSaved(0)} onClick={() => void saveSelected()}>
-              {saving ? 'Saving…' : isSaved(0) ? 'Saved' : 'Save Venue'}
+              {saving ? 'Saving…' : isSaved(0) ? <><DrawnTick />Saved</> : 'Save Venue'}
             </Button>
             <Button variant="ai-outline" onClick={() => setSharing(0)}>Quick Share</Button>
             <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create Plan</Button>

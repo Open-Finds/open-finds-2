@@ -36,7 +36,7 @@ export function AlbumHero({ item, userId, day, best, onOpen, onHold }: CardProps
     <span className="absolute inset-x-3.5 bottom-3 block">
       {best?.said && <Bubble by={best.said_by!} text={best.said} className="mb-2 pr-10" />}
       <span className={`${bare ? '' : 'album-line'} flex min-h-8 items-center gap-1.5 text-small font-semibold`}>{solo && <><Who size={16} aria-hidden />{seenBy(item)} ·</>}
-        <span className="min-w-0 flex-1 truncate">{about(item, day)}</span>{!solo && <Faces people={people} className="size-7 text-xs" />}</span></span>
+        <span className="min-w-0 flex-1 truncate">{about(item, day)}</span>{!solo && <Faces people={people} size={28} />}</span></span>
   </button>;
 }
 
@@ -61,7 +61,7 @@ export function AlbumCard({ item, userId, day, best, onOpen, onHold }: CardProps
     <span className="relative block aspect-[1/.92] bg-ai-soft">{url && <Media name={cover ?? ''} url={url} className="absolute inset-0 size-full object-cover" />}
       {!cover && !url && <span aria-hidden className="absolute inset-0 grid place-items-center text-ai"><Camera size={32} /></span>}
       <AlbumTag small name={names(item)} /><Fresh n={fresh} className="bottom-2 left-2" />
-      <span className="absolute bottom-2 right-2">{solo ? <span className="photo-chip flex items-center gap-1 rounded-full px-2.5 py-1 text-small font-semibold"><Who size={14} aria-hidden />{seenBy(item)}</span> : <Faces people={people} className="size-7 text-xs" />}</span></span>
+      <span className="absolute bottom-2 right-2">{solo ? <span className="photo-chip flex items-center gap-1 rounded-full px-2.5 py-1 text-small font-semibold"><Who size={14} aria-hidden />{seenBy(item)}</span> : <Faces people={people} size={28} />}</span></span>
     <span aria-hidden className="flex h-12 items-center gap-1.5 overflow-hidden px-2 pt-1"><Best item={item} best={best} solo={solo} link={link} /></span>
     <span className="block truncate px-2.5 pb-2.5 pt-1 text-small text-muted-foreground">{about(item, day, true)}</span>
   </button>;

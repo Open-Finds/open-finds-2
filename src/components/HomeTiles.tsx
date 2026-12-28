@@ -59,7 +59,7 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
       <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (stacked ? 'bottom-[5.25rem]' : big ? 'bottom-6' : 'bottom-7'))}>
         <span className="min-w-0 flex-1">{large ? <VenueWords name={name} line={lines[0]} /> : <><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{name}</span>
           {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</>}</span>
-        {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
+        {people.length > 0 && <Faces people={people} />}</span>
     </button>
     {action}
   </div>;
@@ -77,7 +77,7 @@ export function InviteRow({ plans, today, onOpen }: { plans: Plan[]; today: stri
   const [one] = plans, many = plans.length > 1;
   const hosts = [...new Map(plans.filter((p) => p.host_name).map((p) => [p.host_name!, { id: p.host_name!, name: p.host_name! }])).values()];
   return <button type="button" onClick={onOpen} className="home-row w-full rounded-lg border border-border bg-card text-left">
-    {hosts.length > 0 && <Faces people={hosts.slice(0, 3)} className="size-9 text-small" />}
+    {hosts.length > 0 && <Faces people={hosts} size={36} />}
     <span className="min-w-0 flex-1"><strong className="block text-label">Can you make it?</strong>
       <span className="line-clamp-2 text-small text-muted-foreground [overflow-wrap:anywhere]">{many ? `${plans.length} invites are waiting` : `${one.title} · ${whenOf(one, today)}`}</span></span>
     <span className="flex shrink-0 items-center text-small font-semibold text-info">Answer<ChevronRight size={18} aria-hidden /></span>
@@ -93,7 +93,7 @@ export function FriendsRow({ userId, tick, small }: { userId?: string; tick: num
   if (!userId) return null;
   if (small) return <FriendsButton list={list} open={open} onOpen={setOpen}>
     <button type="button" aria-label={['Friends', line].filter(Boolean).join(', ')} onClick={() => setOpen(true)} data-title className="flex size-full min-w-0 flex-col justify-between gap-2 rounded-lg border border-border bg-card p-2.5 text-left">
-      {mates.length > 0 ? <Faces people={mates.map((f) => ({ id: f.user_id, name: f.display_name }))} className="size-8 text-small" /> : <UserPlus size={28} strokeWidth={1.7} className="text-info" aria-hidden />}
+      {mates.length > 0 ? <Faces people={mates.map((f) => ({ id: f.user_id, name: f.display_name }))} /> : <UserPlus size={28} strokeWidth={1.7} className="text-info" aria-hidden />}
       <span className="block min-w-0 max-w-full"><span className="block text-label">Friends</span>{line && <span className={`block truncate text-small ${asking ? 'text-primary-text' : 'text-muted-foreground'}`}>{line}</span>}</span>
     </button>
   </FriendsButton>;

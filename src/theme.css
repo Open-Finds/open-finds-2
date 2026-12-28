@@ -318,3 +318,7 @@ button.adventure-card:active { transform:scale(.99); }
 .drawn-tick path { stroke-dasharray:1; animation:tick-draw .25s ease-out; }
 @keyframes tick-draw { from { stroke-dashoffset:1; } }
 @media(prefers-reduced-motion:reduce) { .drawn-tick path { animation:none; } }
+/* Faces fan out once, from behind the first (founder, 28 Dec 2026). */
+.faces-one { animation:faces-fan .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes faces-fan { from { transform:translateX(var(--faces-from,0)); } }
+@media(prefers-reduced-motion:reduce) { .faces-one { animation:none; } }

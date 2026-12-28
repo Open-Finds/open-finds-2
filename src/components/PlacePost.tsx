@@ -5,6 +5,7 @@ import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import type { PlaceProblem } from '../lib/placeSocial';
 import { categoryOf } from '../lib/taxonomy';
 import type { SavedVenue } from '../lib/supabase';
+import { DrawnTick } from './DrawnTick';
 import { Cover, PhotoTile } from './HomeTiles';
 import { LikeButton, type Liking } from './LikeButton';
 import { MoreMenu, MoreWindow, type MoreAction } from './MoreMenu';
@@ -32,8 +33,10 @@ export function PlacePost({ venue, label, about, credit, photoWanted, loadPhoto,
   /** Another way to get it, for a place straight from Google. */ loadPhoto?: () => Promise<PlacePhoto | null>; /** It comes from Google, so it says so even without a photo. */ google?: boolean;
   /** One of their own places, to go to: planning is the main button. */ planFirst?: boolean;
   saved: boolean; social?: Social; onSocial?: (change: Partial<Social>) => void; onOpen: () => void; onSave: () => void; onPlan: () => void; onShare?: () => void; /** Never again. */ onHide?: () => void;
-  /** Something is wrong with the place itself. */ onProblem?: (reason: PlaceProblem) => void; /** It was looked at. */ onSeen?: () => void; /** A short message over the page. */ onSay?: (text: string, undo?: () => void) => void;
+  /** Something is wrong with the place itself. */ onProblem?: (reason: PlaceProblem) => void; /** It was looked at. */ onSeen?: () => void; /** A short message over the page. */ onSay?: (text: string, undo?: () => void, worked?: boolean) => void;
 }) {
+  /** It was saved already when it came on screen: no tick has to draw itself. */
+  const [savedBefore] = useState(saved);
   const Icon = CATEGORY_ICONS[categoryOf(venue)], quiet = 'btn-ghost shrink-0 gap-1 px-2 text-small font-semibold min-[400px]:gap-1.5 min-[400px]:px-2.5', [reading, setReading] = useState(false), [opened, setOpened] = useState(false), [held, setHeld] = useState(false), [asking, setAsking] = useState(false), row = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null), whole = useRef<HTMLElement>(null);
   const [found, setFound] = useState<{ url: string; credit: { name: string; uri: string | null } | null } | null>(null), url = venue.photo_url ?? found?.url, by = venue.photo_url ? credit : found?.credit;
   /** From the end of the reviews: back to the place they belong to, not wherever the page ends up without them. */
@@ -73,7 +76,7 @@ export function PlacePost({ venue, label, about, credit, photoWanted, loadPhoto,
         : <button type="button" className={`${quiet} ${social ? '' : '-ml-2'}`} onClick={onPlan} aria-label={`Plan ${venue.name}`}><CalendarPlus size={19} aria-hidden />Plan</button>}
       <span className="ml-auto" />
       {planFirst ? <button type="button" className="btn-primary !h-10 shrink-0 !gap-1.5 !px-5 !text-label after:absolute after:-inset-y-0.5 after:inset-x-0 after:content-['']" onClick={onPlan} aria-label={`Plan ${venue.name}`}><CalendarPlus size={18} aria-hidden />Plan it</button>
-        : saved ? <span role="status" className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-label"><Check size={18} aria-hidden />Saved</span>
+        : saved ? <span role="status" className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-label">{savedBefore ? <Check size={18} aria-hidden /> : <DrawnTick />}Saved</span>
         : <button type="button" className="btn-primary !h-10 shrink-0 !gap-1.5 !px-3.5 min-[400px]:!px-5 !text-label after:absolute after:-inset-y-0.5 after:inset-x-0 after:content-['']" onClick={onSave} aria-label={`Save ${venue.name}`}><Bookmark size={18} aria-hidden />Save</button>}
     </div>
     {/* Closed, it is only out of sight: a review half written is still there. */}

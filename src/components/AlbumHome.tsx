@@ -71,7 +71,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
   const tile = (p: Shot, className = '') => { const url = link(p.photo), shop = p === hero ? null : shopOf(p), here = p === hero ? [] : people.filter((x) => on?.(p).includes(x.id));
     return <button key={p.id} type="button" className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg bg-muted ${className}`} onClick={(e) => onOpen(p.id, e.currentTarget.getBoundingClientRect())}
       aria-label={`Open cover ${isVideo(p.photo) ? 'video' : 'photo'} ${shots.indexOf(p) + 1}, added by ${p.is_own ? 'you' : p.by_name}`}>{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}
-      {(shop || here.length > 0) && <span aria-hidden className="absolute inset-x-1.5 bottom-1.5 flex items-end justify-between gap-1">{shop ? <VenueLabel name={shop} className="venue-label-small min-w-0" /> : <span />}{here.length > 0 && <span className="shrink-0"><Faces people={here.slice(0, 2)} className="size-6 border text-[0.625rem]" /></span>}</span>}</button>; };
+      {(shop || here.length > 0) && <span aria-hidden className="absolute inset-x-1.5 bottom-1.5 flex items-end justify-between gap-1">{shop ? <VenueLabel name={shop} className="venue-label-small min-w-0" /> : <span />}{here.length > 0 && <span className="shrink-0"><Faces people={here} size={24} most={2} /></span>}</span>}</button>; };
   const all = shots.length > 0 && <button type="button" className="relative grid min-w-0 auto-cols-fr grid-flow-col gap-1 overflow-hidden rounded-lg bg-muted" aria-label={`All photos, ${shots.length}`} onClick={onPhotos}>
           {behind.map((p) => { const url = link(p.photo); return <span key={p.id} className="relative overflow-hidden">{url && <Media name={p.photo} url={url} className="absolute inset-0 size-full object-cover" />}</span>; })}
           <span className="photo-chip absolute inset-y-0 right-0 grid w-1/2 place-items-center text-center text-small font-bold leading-tight">All {shots.length}<br />{shots.length === 1 ? 'photo' : 'photos'}</span></button>;
@@ -84,7 +84,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
         {onOptions && <button type="button" className="photo-chip photo-round" aria-label="Album options" onClick={onOptions}><MoreHorizontal size={22} aria-hidden /></button>}</div>
       {title}
       <button type="button" className={`${bare ? '' : 'album-line'} absolute inset-x-0 bottom-0 flex min-h-12 items-center gap-1.5 px-4 pb-1 text-left text-small font-semibold`} aria-label={`About this album. ${shared === undefined ? '' : shared ? 'Shared, ' : 'Private, '}${dates}`} onClick={onAbout}>
-        {shared !== undefined && <><Who size={16} aria-hidden /><span>{shared ? 'Shared' : 'Private'} ·</span></>}<span className="min-w-0 flex-1 truncate">{dates}</span>{people.length > 1 && <Faces people={people} className="size-7 text-xs" />}<ChevronRight size={18} className="shrink-0" aria-hidden /></button>
+        {shared !== undefined && <><Who size={16} aria-hidden /><span>{shared ? 'Shared' : 'Private'} ·</span></>}<span className="min-w-0 flex-1 truncate">{dates}</span>{people.length > 1 && <Faces people={people} size={28} />}<ChevronRight size={18} className="shrink-0" aria-hidden /></button>
     </div>
     <div className="flex flex-[3_1_0] flex-col gap-2 px-2.5 pt-2">
       {bars}
@@ -95,7 +95,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
       {(places || (chat ? on && people.length > 1 : shots.length > 0)) && <div className={`${beside} min-h-20 flex-[1_1_0]`}>
         {chat && on && people.length > 1 && <button type="button" className={`${widget} border-transparent bg-ai-soft`} onClick={onWho} aria-label={`Who is in it. ${people.map((p) => `${p.me ? 'You' : p.name}, ${shots.filter((s) => on(s).includes(p.id)).length}`).join('. ')}`}>
           <span className="look-heading flex items-center gap-1.5 truncate text-subheading"><Users size={17} className="shrink-0 text-ai" aria-hidden />Who is in it</span>
-          <span aria-hidden className="mt-1 flex"><Faces people={people} className="size-9 text-small" /></span></button>}
+          <span aria-hidden className="mt-1 flex"><Faces people={people} size={36} /></span></button>}
         {places && <button type="button" className={`${widget} border-transparent bg-info-soft`} aria-label={n ? `Places, ${n}` : 'Add a place'} onClick={onPlaces}><span className="look-heading flex items-center gap-1.5 text-subheading"><MapPin size={17} className="shrink-0 text-info" aria-hidden />{n ? `${n} ${n === 1 ? 'place' : 'places'}` : 'Add a place'}</span>
           <span className="line-clamp-2 text-small leading-snug [overflow-wrap:anywhere]">{!n ? 'Where was this?' : n > 3 ? `${places.slice(0, 2).join(', ')} and ${n - 2} more` : nameList(places.map((name) => ({ name })))}</span></button>}
         {!chat && all}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageHead } from '../components/PageHead';
+import { SavingButton } from '../components/DrawnTick';
 import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
 import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, updatePlan, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -36,6 +37,9 @@ import { useLook } from '../components/ThemeProvider';
 import { QuokkaLoading } from '../components/Quokka';
 import { cn } from '../lib/utils';
 import { formatTime } from '../lib/time';
+
+/** Long enough to see that the plan is made (DrawnTick). */
+const TICK_MS = 320;
 
 /**
  * Create plan (made calmer 22 Dec 2026: "the buttons are too big"; see components/planner/Calm.tsx).
@@ -281,6 +285,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     commit({ ...draft, flow: { ...flow, ways } }, `Place left open${dayName(day) ? ` for ${dayName(day)}` : ''}`); closePage();
   };
 
+  const [made, setMade] = useState(false);
   const finalise = async (chosen: PlanDetails = details) => {
     let d = chosen;
     if (busy || finished.current) return;
@@ -319,7 +324,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       keepEarlierPlaces(owner, list);
       finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false);
       const open = forMates && isPublic && !editPlanId;
-      if (open && !await updatePlan(id, { show_to_friends: true, open_to_friends: true }).then(() => true, () => false)) onDone(id, true); else onDone(id);
+      const hidden = open && !await updatePlan(id, { show_to_friends: true, open_to_friends: true }).then(() => true, () => false);
+      const go = () => { if (hidden) onDone(id, true); else onDone(id); };
+      // The tick draws itself, then the plan opens.
+      if (editPlanId) go(); else { setMade(true); window.setTimeout(go, TICK_MS); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create this plan. Your venues are kept.'); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }
     finally { setBusy(false); }
   };
@@ -368,7 +376,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     here={here} onLocate={locate} emptyDays={emptyDays.map(dayName)} only={from ? collections.find((c) => c.id === from)?.name ?? 'this collection' : null} onAllSaves={() => setFrom('')} onBack={closePage} onAdd={addSurprise} />;
   if (page === 'own') return <MapsPage owner={owner} startQuery={mapsQuery} near={nearGoogle} room={room} day={note} taken={(v) => has(stops, v)} onBack={closePage} onAdd={addFromMaps} onLater={!editPlanId && !total ? decideLater : undefined} />;
   if (page === 'finish') return <PlanPage title="Last step" onBack={closePage} toast={toast}
-    dock={<button type="button" className="btn-primary w-full shadow-2" disabled={busy} onClick={() => void finalise()}><Check size={17} aria-hidden />{busy ? 'Creating…' : 'Create plan'}</button>}>
+    dock={<SavingButton className="btn-primary w-full shadow-2" busy={busy} done={made} doneWords="Plan created" onClick={() => void finalise()}>{busy ? 'Creating…' : <><Check size={17} aria-hidden />Create plan</>}</SavingButton>}>
     {problem}
     <p className="mb-4 text-muted-foreground">{whenText}, {total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'place to be confirmed'}</p>
     <label className="block text-label" htmlFor="plan-name">Name your plan <span className="text-small font-normal text-muted-foreground">· optional</span></label>
