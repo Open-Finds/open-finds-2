@@ -495,7 +495,11 @@ export async function fetchQuickFindPhoto(venueToken: string): Promise<PlacePhot
 async function placePhoto(what: { venue_token: string }): Promise<PlacePhoto | null> {
   try { return await askPlacePhoto(what); } catch { return null; }
 }
-async function askPlacePhoto(what: { venue_token: string; quick_find?: true }): Promise<PlacePhoto | null> {
+/** Google's photo of a place in For you that has none yet. The server looks once for each place, whoever asks. Null: none, or not now. */
+export async function fetchSharedPhoto(placeId: string): Promise<PlacePhoto | null> {
+  try { return await askPlacePhoto({ place_id: placeId }); } catch { return null; }
+}
+async function askPlacePhoto(what: { venue_token: string; quick_find?: true } | { place_id: string }): Promise<PlacePhoto | null> {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
     method: 'POST',
     headers: await edgeAuthHeaders(),

@@ -84,7 +84,8 @@ Deno.serve(async (req: Request) => {
     // function scopes every read and write of saved_venues to that verified user id.
     const { data, error } = await serviceClient().rpc("save_verified_venue", {
       p_user: auth.user.id,
-      p_place: { ...place, category: placeCategory },
+      // Only Google's own word corrects the kind of a venue that is there already, never somebody's choice.
+      p_place: { ...place, category: placeCategory, category_from: place.category ? "google" : "person" },
       p_save: save,
     });
     if (error || !data) {

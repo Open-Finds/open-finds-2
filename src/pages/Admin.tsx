@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageTitle } from '../components/PageTitle';
 import {
-  ChevronLeft, ShieldCheck, Plus, Search, Loader2, Pencil, Trash2, Check, Pause, Play, X,
+  ChevronLeft, ChevronRight, ShieldCheck, Plus, Search, Loader2, Pencil, Trash2, Check, Pause, Play, X,
   Building2, Mail, Phone, MapPin, Users, Lock, UserRound, Clock, Wallet,
 } from 'lucide-react';
 import {
   fetchAdminPartners, adminUpdatePartner, adminDeletePartner,
   fetchTeam, setTeamRole, setCommission, fetchVisitRate, setVisitRate, fetchPayouts, recordPayout, deletePayout,
-  partnerStatus, isManagerRole, ROLE_LABELS, fetchAiUsageSummary,
+  partnerStatus, isManagerRole, ROLE_LABELS, fetchAiUsageSummary, fetchCommentReports, fetchPostReports,
   type AiUsageSummary, type AdminPartner, type AppRole, type Payout, type TeamMember, type PartnerStatus,
 } from '../lib/supabase';
+import { fetchPlacesToCheck, fetchReviewsToCheck } from '../lib/placeSocial';
 import { navigate } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
@@ -28,11 +29,12 @@ import { QuokkaLoading } from '../components/Quokka';
 type Tab = 'overview' | 'approvals' | 'venues' | 'team' | 'results' | 'reports';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
+  // Second, so a phone shows it without sliding the row (founder, 28 Dec 2026: a review photo was waiting there unseen).
+  { key: 'reports', label: 'Reports and photos' },
   { key: 'approvals', label: 'Approvals' },
   { key: 'venues', label: 'Venues' },
   { key: 'team', label: 'Team' },
   { key: 'results', label: 'AI Save results' },
-  { key: 'reports', label: 'Reports and photos' },
 ];
 const goTab = (t: Tab) => navigate(t === 'overview' ? '/admin' : `/admin/${t}`);
 
@@ -97,6 +99,17 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
     if (canManage) void load();
   }, [canManage, load]);
 
+  // Counted again on every tab: some may have been settled on Reports and photos.
+  const [toCheck, setToCheck] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let on = true;
+    Promise.all([fetchReviewsToCheck(), fetchPostReports(), fetchCommentReports(), fetchPlacesToCheck()]).then(([reviews, posts, comments, places]) => {
+      if (on) setToCheck(places.length + reviews.length + new Set(posts.map((p) => p.post_id)).size + new Set(comments.map((c) => c.comment_id)).size);
+    }, () => { /* the tab itself says when it cannot load */ });
+    return () => { on = false; };
+  }, [isAdmin, tab]);
+
   const act = async (id: string, change: () => Promise<void>) => {
     setBusyId(id);
     setError(null);
@@ -159,8 +172,8 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
                     )}
                   >
                     {t.label}
-                    {t.key === 'approvals' && pending.length > 0 && (
-                      <span className={cn('ml-1.5 rounded-full px-1.5 text-xs', tab === t.key ? 'bg-card' : 'bg-primary-soft text-primary-soft-foreground')}>{pending.length}</span>
+                    {(t.key === 'approvals' ? pending.length : t.key === 'reports' ? toCheck : 0) > 0 && (
+                      <span className={cn('ml-1.5 rounded-full px-1.5 text-xs', tab === t.key ? 'bg-card' : 'bg-primary-soft text-primary-soft-foreground')}>{t.key === 'approvals' ? pending.length : toCheck}</span>
                     )}
                   </button>
                 ))}
@@ -170,6 +183,13 @@ export function AdminPage({ tab: tabParam, onBack }: { tab?: string; onBack: () 
             {tab !== 'overview' && (
               <button onClick={() => goTab('overview')} className="mb-4 flex items-center gap-1 text-sm font-semibold text-info hover:underline">
                 <ChevronLeft size={16} /> Admin overview
+              </button>
+            )}
+
+            {tab === 'overview' && toCheck > 0 && (
+              <button type="button" onClick={() => goTab('reports')} className="mb-4 flex min-h-12 w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 text-left">
+                <span><strong className="block text-label">{toCheck} to check</strong><span className="text-small text-muted-foreground">New review photos, or something people reported</span></span>
+                <ChevronRight size={20} className="shrink-0 text-muted-foreground" aria-hidden />
               </button>
             )}
 

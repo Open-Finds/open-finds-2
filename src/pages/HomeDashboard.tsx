@@ -12,7 +12,7 @@ import { VenueDetails } from '../components/VenueDetails';
 import { VenueThumb } from '../components/VenueThumb';
 import { useAuth } from '../context/AuthContext';
 import { shortDay } from '../lib/albums';
-import { placeVenue } from '../lib/discoverPlaces';
+import { placeVenue, placesSeen } from '../lib/discoverPlaces';
 import { eventStart, isAllDay } from '../lib/allDay';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -196,7 +196,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     void (async () => {
       const all = new Map<string, SavedVenue>();
       for (const at of JSON.parse(areas) as { lat: number; lon: number }[]) {
-        const rows = await fetchForYou(at, { categories: [], tags: null, words: null, diets: [], km: null, mine: false, shown: [] });
+        const rows = await fetchForYou(at, { categories: [], tags: null, words: null, diets: [], km: null, mine: false, shown: [], seen: placesSeen(userId) });
         if (!live) return;
         for (const row of rows) if (row.photo_url && !all.has(row.place_id)) all.set(row.place_id, placeVenue(row));
         if (all.size) setFound([...all.values()]);
@@ -204,7 +204,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
       }
     })().catch(() => {});
     return () => { live = false; };
-  }, [state, wantsFind, areas, retry, setFound]);
+  }, [state, wantsFind, areas, retry, setFound, userId]);
   const fresh = found.filter((venue) => !mine.has(placeKey(venue)));
   const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
   const held = showing && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;

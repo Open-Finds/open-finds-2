@@ -21,6 +21,7 @@ import { Faces } from './Face';
 import { FriendsButton } from './FriendsButton';
 import { Media } from './Media';
 import { ShopPicture } from './ShopPicture';
+import { VenueWords } from './VenueWords';
 
 /** `isGuest`: someone else's plan, which decides its colour. */
 export type HomePlan = Plan & { isGuest?: boolean };
@@ -55,8 +56,8 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
       {sticker && <span className="absolute left-2 right-14 top-2"><span className="venue-label venue-label-small font-bold"><span className="line-clamp-2 text-balance">{sticker}</span></span></span>}
       {title && <span data-title className={cn(ink, 'absolute left-2.5 right-12 top-2 truncate text-label')}>{title}</span>}
       <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (stacked ? 'bottom-[5.25rem]' : big ? 'bottom-6' : 'bottom-7'))}>
-        <span className="min-w-0 flex-1"><span className={cn('line-clamp-2 [overflow-wrap:anywhere]', large ? 'look-heading text-title' : 'text-label')}>{name}</span>
-          {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</span>
+        <span className="min-w-0 flex-1">{large ? <VenueWords name={name} line={lines[0]} /> : <><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{name}</span>
+          {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</>}</span>
         {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
     </button>
     {action}

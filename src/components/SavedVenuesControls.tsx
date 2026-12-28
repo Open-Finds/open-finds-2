@@ -11,8 +11,8 @@ import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VI
 import { AppSelect } from './ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { VenueThumb } from './VenueThumb';
-import { VenueLabel, VenueMenu, VenuePhotoCard } from './VenuePhotoCard';
-import { shortPlace } from '../lib/shortPlace';
+import { VenueMenu, VenuePhotoCard } from './VenuePhotoCard';
+import { kindAndPlace } from '../lib/discoverPlaces';
 import { ConfirmDialog } from './ConfirmDialog';
 export { ConfirmDialog };
 import { cn } from '../lib/utils';
@@ -486,8 +486,8 @@ export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }
         <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at} canFetch={!readOnly}
           className="size-12 rounded-md" fallback={<CategoryFallback venue={venue} size={20} />} />
         <span className="min-w-0 flex-1">
-          <VenueLabel name={venue.name} />
-          <span className="mt-0.5 block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span>
+          <span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{venue.name}</span>
+          <span className="mt-0.5 block truncate text-small text-muted-foreground">{kindAndPlace(venue)}</span>
         </span>
         {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
         {!actions && <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />}
@@ -516,7 +516,7 @@ export function VenueSelectItem({ venue, distance, view, canFetch, selected, onT
           <span className="absolute inset-x-0 bottom-0 truncate bg-card/90 px-1 py-0.5 text-center text-xs text-foreground">{venue.name}</span>
         </> : view === 'list' ? <span className="flex min-w-0 items-center gap-3 px-3 py-2.5">
           {thumb('size-12 rounded-md', 20)}
-          <span className="min-w-0 flex-1"><VenueLabel name={venue.name} /><span className="mt-0.5 block truncate text-small text-muted-foreground">{shortPlace(venue.address)}</span></span>
+          <span className="min-w-0 flex-1"><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{venue.name}</span><span className="mt-0.5 block truncate text-small text-muted-foreground">{kindAndPlace(venue)}</span></span>
           {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
         </span> : <VenuePhotoCard venue={venue} small={view === 'grid'} canFetch={canFetch} distance={distance} hideLink />}
         <span aria-hidden className={cn('pointer-events-none absolute inset-0 rounded-[inherit] border-[3px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-ring',

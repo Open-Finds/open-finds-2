@@ -3,14 +3,27 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PostReportsPanel } from './PostReportsPanel';
 
-const api = vi.hoisted(() => ({ fetchReviewsToCheck: vi.fn(), fetchPlacePictures: vi.fn(), settleReviewPhoto: vi.fn(), settleReviewReport: vi.fn(), usePicture: vi.fn(), clearPicture: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchReviewsToCheck: vi.fn(), fetchPlacePictures: vi.fn(), settleReviewPhoto: vi.fn(), settleReviewReport: vi.fn(), usePicture: vi.fn(), clearPicture: vi.fn(), fetchPlacesToCheck: vi.fn(), settlePlace: vi.fn() }));
 vi.mock('../lib/placeSocial', () => api);
 vi.mock('../lib/supabase', () => ({ fetchPostReports: async () => [], fetchCommentReports: async () => [], resolvePostReport: vi.fn(), resolveCommentReport: vi.fn() }));
 vi.mock('./PostPhotos', () => ({ PostPhotos: ({ photos }: { photos: string[] }) => <span>{photos.join()}</span> }));
 
 const review = { id: 'r1', place: 'Kobo', place_id: 'p1', by_name: 'Mia', stars: 4, body: 'Nice', photos: ['a.jpg', 'b.jpg'], waiting: ['a.jpg', 'b.jpg'], shared: ['a.jpg'], reports: 0, created_at: new Date().toISOString() };
 const picture = (photo: string, used: boolean) => ({ place_id: 'p1', place: 'Kobo', review_id: 'r1', photo, by_name: 'Mia', used });
-beforeEach(() => { vi.clearAllMocks(); api.fetchReviewsToCheck.mockResolvedValue([review]); api.fetchPlacePictures.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); api.fetchReviewsToCheck.mockResolvedValue([review]); api.fetchPlacePictures.mockResolvedValue([]); api.fetchPlacesToCheck.mockResolvedValue([]); });
+
+it('a wrong place is taken out, or given its right kind, in one step', async () => {
+  const wrong = (id: string, name: string) => ({ place_id: id, name, address: '1 Oak St, Sefton NSW 2162', category: 'food', reasons: ['kind'], reports: 1, savers: 1, created_at: new Date().toISOString() });
+  api.fetchReviewsToCheck.mockResolvedValue([]); api.fetchPlacesToCheck.mockResolvedValue([wrong('w1', 'Karate Club'), wrong('w2', 'The Cave')]);
+  render(<PostReportsPanel />); const user = userEvent.setup();
+  expect(await screen.findByRole('article', { name: 'Karate Club, reported' })).toHaveTextContent('Reported as the wrong kind of place.');
+  await user.click(screen.getByRole('button', { name: 'Take Karate Club out of Discover' }));
+  expect(api.settlePlace).toHaveBeenCalledWith('w1', false, undefined);
+  await waitFor(() => expect(screen.queryByRole('article', { name: 'Karate Club, reported' })).toBeNull());
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Kind of The Cave' }), 'outdoors');
+  expect(api.settlePlace).toHaveBeenLastCalledWith('w2', true, 'outdoors');
+  expect(await screen.findByText('Nothing to check.')).toBeInTheDocument();
+});
 
 it('a waiting photo becomes the place’s picture in one tap, but only when its owner was told', async () => {
   api.usePicture.mockResolvedValue(undefined);

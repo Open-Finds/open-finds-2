@@ -1361,14 +1361,16 @@ export type ForYouPlace = {
   /** Dietary needs someone marked it with (DIETARY_OPTIONS). */ diets: string[]; /** 0: fewer than three. */ savers: number; likes: number; liked: boolean; reviews: number; stars: number | null;
   /** The tag of theirs it was chosen for, such as cuisine:japanese. */ because: string | null;
   /** I have it too. */ is_mine: boolean; /** Of the whole answer, not only this page. */ total: number;
+  /** It was in `seen`. */ seen?: boolean; /** Who took Google's photo: Google asks for it wherever the photo is. */ photo_by?: string | null; photo_by_link?: string | null;
+  /** Its photo was looked for already, found or not. */ photo_checked?: boolean;
 };
 export const PLACES_PAGE = 20;
-export type ForYouAsk = { categories: string[]; tags: string[] | null; words: string | null; diets: string[]; km: number | null; mine: boolean; /** Already on screen. */ shown: string[] };
+export type ForYouAsk = { categories: string[]; tags: string[] | null; words: string | null; diets: string[]; km: number | null; mine: boolean; /** Already on screen. */ shown: string[]; /** Looked at on other days, longest ago first: these come last. */ seen?: string[] };
 /** Places near a point, the ones they are most likely to want first, a page at a time. Free: nothing is asked of Google. */
 export async function fetchForYou(near: { lat: number; lon: number }, ask: ForYouAsk): Promise<ForYouPlace[]> {
   const { data, error } = await supabase.rpc('for_you_places', {
     p_lat: near.lat, p_lon: near.lon, p_categories: ask.categories.length ? ask.categories : null, p_tags: ask.tags, p_words: ask.words,
-    p_diets: ask.diets.length ? ask.diets : null, p_mine: ask.mine, p_km: ask.km, p_shown: ask.shown.length ? ask.shown : null, p_limit: PLACES_PAGE,
+    p_diets: ask.diets.length ? ask.diets : null, p_mine: ask.mine, p_km: ask.km, p_shown: ask.shown.length ? ask.shown : null, p_limit: PLACES_PAGE, ...(ask.seen?.length ? { p_seen: ask.seen } : {}),
   });
   if (error) throw error;
   return (data ?? []) as ForYouPlace[];

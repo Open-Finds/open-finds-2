@@ -46,7 +46,7 @@ describe('save-verified-venue', () => {
     expect(mocks.rpc).toHaveBeenCalledWith('save_verified_venue', {
       p_user: 'user-1',
       // Google gave no category, so the saver's choice sets it.
-      p_place: { ...place, category: 'cafe' },
+      p_place: { ...place, category: 'cafe', category_from: 'person' },
       p_save: { name: 'Test Cafe', address: '1 Test St, Sydney NSW 2000', type: 'food', link: 'https://www.instagram.com/reel/x' },
     });
   });
@@ -54,7 +54,14 @@ describe('save-verified-venue', () => {
   it('keeps Google\'s category over the saver\'s', async () => {
     const venueToken = await sign({ ...place, category: 'bar' }, 'user-1');
     await request({ venueToken, category: 'cafe' });
-    expect(mocks.rpc.mock.calls[0][1].p_place.category).toBe('bar');
+    expect(mocks.rpc.mock.calls[0][1].p_place).toMatchObject({ category: 'bar', category_from: 'google' });
+  });
+
+  it('passes on that a school is not a place for Discover, and nothing for other places', async () => {
+    await request({ venueToken: await sign({ ...place, not_for_discover: true }, 'user-1') });
+    expect(mocks.rpc.mock.calls[0][1].p_place.not_for_discover).toBe(true);
+    await request({ venueToken: await sign(place, 'user-1') });
+    expect(mocks.rpc.mock.calls[1][1].p_place).not.toHaveProperty('not_for_discover');
   });
 
   it('requires a signed-in user', async () => {
