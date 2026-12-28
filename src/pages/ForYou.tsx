@@ -211,7 +211,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
         const venue = placeVenue(item.place), reason = why(item.place, needs);
         return <li key={item.id} className="min-w-0"><PlacePost venue={venue} title={reason.title} line={reason.line} about={about(venue, from, tags)} saved={item.place.is_mine && !own(venue) ? true : isSaved(venue)}
           face={<img src="/brand/orbit-standalone.webp" alt="" className="size-9 shrink-0 object-contain" />}
-          social={{ id: item.place.place_id, liked: item.place.liked, likes: item.place.likes, reviews: item.place.reviews, stars: item.place.stars }} onSocial={(to) => change(item.place.place_id, to)} onHide={() => void hide(item.place)} onProblem={say}
+          social={{ id: item.place.place_id, liked: item.place.liked, likes: item.place.likes, reviews: item.place.reviews, stars: item.place.stars }} onSocial={(to) => change(item.place.place_id, to)} onHide={() => void hide(item.place)} onSay={say}
           onOpen={() => openPlace(venue)} onSave={() => void keep(venue)} onPlan={() => onPlan(savedCandidate(own(venue) ?? venue))} onShare={() => void share(venue)} /></li>;
       })}</ul>
       <div ref={end} className="mt-8 grid justify-items-center gap-3 text-center">
@@ -227,6 +227,6 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} checkAddress={detail.owned} onClose={() => setDetail(null)} onSocial={(to) => { const id = detail.venue.venue_id; if (id) change(id, to); }} onPlan={() => onPlan(savedCandidate(detail.venue))}
       onSaved={(venue) => { setDetail((d) => d && { ...d, venue }); setSaved((all) => all.map((v) => v.id === venue.id ? venue : v)); }} onCopied={(venue) => { setAdded((all) => ({ ...all, [key(detail.venue)]: true })); setSaved((all) => [...all.filter((v) => v.id !== venue.id), venue]); }}
       related={saved} onOpenVenue={openPlace} />}
-    {note.node && <div className="fixed inset-x-4 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-xl">{note.node}</div>}
+    {note.floating()}
   </div>;
 }
