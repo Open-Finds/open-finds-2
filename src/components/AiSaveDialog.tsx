@@ -1,5 +1,6 @@
-import { QuokkaProgress } from './Quokka';
-import { linkProgress } from '../lib/progressRing';
+import { TalkingQuokka } from './Quokka';
+import { linkSteps, type AiSaveStep } from '../lib/aiSaveSteps';
+import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ImagePlus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
@@ -199,12 +200,17 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   const searchStarted = useRef<number>();
   /** The person saved from screenshots in this attempt. */
   const usedShots = useRef(false);
-  /** The progress bar: how far the search has got (read from `progress` while busy). */
-  const [ringStep, setRingStep] = useState(() => linkProgress(progress.current));
+  /** What it is doing, read from `progress` on a timer: the share window over another app may never get animation frames. */
+  const stepsNow = (stopped = false) => linkSteps(progress.current, { mapsLink: isGoogleMapsLink(link), stopped });
+  const [steps, setSteps] = useState(stepsNow);
+  /** Where it stopped, when nothing came of it. */
+  const [stoppedAt, setStoppedAt] = useState<AiSaveStep[] | null>(null);
   useEffect(() => {
     if (!busy) return;
-    const timer = setInterval(() => setRingStep(linkProgress(progress.current)), 250);
+    setStoppedAt(null); setSteps(stepsNow());
+    const timer = setInterval(() => setSteps((was) => { const now = stepsNow(); return JSON.stringify(now) === JSON.stringify(was) ? was : now; }), 200);
     return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
   useEffect(() => {
@@ -337,6 +343,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         })).catch(() => undefined);
         searchStarted.current = undefined;
       }
+      // The list stays, with the step it stopped at, when there is nothing to choose from.
+      const nothing = !found.current && !areaOnly && !result.choices?.length;
+      const ended = nothing ? stepsNow(true) : null;
+      setStoppedAt(ended?.some((step) => step.state === 'stopped') ? ended : null);
       // The screenshot offer says what happened, in its own words.
       if (offer) { setError(''); return; }
       if (!result.issue) return;
@@ -827,7 +837,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         {compact && <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />}
         <div className="pr-10">
         <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
-        <DialogDescription aria-live="polite">{busy ? (issue?.stage === 'verify' ? 'Verifying venue…' : 'Finding the venue…')
+        <DialogDescription aria-live="polite">{busy ? 'This usually takes 10 to 30 seconds.'
           : sharing ? 'Recommend this venue to a friend.'
           : rows ? (listedRows ? `We found ${listedRows} ${listedRows === 1 ? 'venue' : 'venues'}. Tick the ones to save.` : "We're unsure of the venues in this post.")
           : choosing && issue?.areaOnly ? `This post doesn't name the place, only the area (${issue.areaOnly.area}). It says where the walk starts, so you can save that instead.`
@@ -836,14 +846,15 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
           : editing ? 'Check the venue details.' : 'Choose what to do with this venue.'}</DialogDescription>
         </div>
       </div>
-      {busy && <QuokkaProgress key={attempt} value={ringStep} tips />}
+      {busy && <TalkingQuokka key={attempt} />}
       <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => pickShots(event.target)} />
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}
       {allSaved && <p className="text-sm text-muted-foreground">All saved. This list stays under Notifications for a day.</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {stoppedAt && !busy && !venue && !rows && !saved && !choosing && <div className="rounded-lg border border-border p-3"><AiSaveSteps steps={stoppedAt} /></div>}
+      {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
       {error && errorCode === 'SIGNED-OUT' && <Button variant="outline" onClick={() => { void signOut().catch(() => undefined); }}>Sign in again</Button>}
-      {busy ? <AiSaveWaiting note="You can close this. AI Save keeps working, and the result waits under Notifications." />
+      {busy ? <AiSaveWaiting steps={steps} note="You can close this. AI Save keeps working, and the result waits under Notifications." />
       : sharing && shareVenue ? <QuickSharePanel venue={shareVenue} saved={sharingRow !== undefined ? savedRows[sharingRow] : saved} onBack={() => { setSharing(false); setError(''); }}
         onShared={sharingRow === undefined ? undefined : () => { setSharedRows(current => new Set(current).add(sharingRow)); setSharing(false); }} />
       : rows ? <>

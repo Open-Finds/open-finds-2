@@ -119,6 +119,8 @@ export type SharedVenueProgress = {
   attemptId?: string;
   /** The AI with web search has already been asked for this link, so it is not asked again. */
   searched?: boolean;
+  /** Only while it runs, for the steps on screen (aiSaveSteps): the web-search AI is looking, or the venue's name is settled and Google is next. */
+  finding?: 'web' | 'done';
   /** A post that names several venues: each one, checked against Google. Kept so a reopened dialog does not check again. */
   rows?: VenueRow[];
   /** The carousel's slide pictures have been read by the AI, so they are not read (or paid for) again. */
@@ -442,6 +444,7 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
   let link: string | undefined;
   // Each run (the first try, or a Retry) reads the post afresh; within a run it is read once.
   forgetPostRead(progress.identification);
+  progress.finding = undefined;
   try {
     link = sourceUrl(input);
     const mapsLink = isGoogleMapsLink(link);
@@ -529,9 +532,11 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
           }
         }
         progress.searched = true;
+        progress.finding = 'web';
         progress.candidates = keepEveryVenue(progress.candidates, await identify(true));
       }
     }
+    if (!mapsLink && progress.candidates?.length) progress.finding = 'done';
     // A post that names several venues: check each one, and let the user tick which to save.
     if (!mapsLink && !progress.verified && (progress.rows || (progress.candidates?.length ?? 0) > 1)) {
       stage = 'verify';
@@ -562,8 +567,10 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
           // Only for what the AI itself read in this call, never for details the user corrected.
           if (readByAI && !progress.searched && !mapsLink && (check.reason ?? 'no_match') === 'no_match') {
             progress.searched = true;
+            progress.finding = 'web';
             stage = 'identify';
             const retry = await identify(true);
+            progress.finding = 'done';
             stage = 'verify';
             if (hasAddressEvidence(retry) && !sameVenues(retry, candidates)) {
               candidates = retry;

@@ -33,6 +33,7 @@ export async function writeProgress(link: string, progress: SharedVenueProgress)
     const rest: SharedVenueProgress = { ...progress };
     delete rest.attemptId;
     delete rest.checkedSaved;
+    delete rest.finding;
     let value = JSON.stringify({ at: Date.now(), progress: rest });
     if (value.length > SIZE_LIMIT) value = JSON.stringify({ at: Date.now(), progress: lighter(rest) });
     if (value.length > SIZE_LIMIT) return;

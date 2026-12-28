@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { RING_START, stepRing, TICK_MS } from '../lib/progressRing';
 import { quokkaArt } from '../lib/looks';
 import { climbFrames, HOP_MS, landings, quokkaArrives, quokkaLeaves, restingBox } from '../lib/quokkaClimb';
 import { shuffledTips, TAP_ME } from '../lib/tips';
@@ -117,68 +116,13 @@ export function PerchedQuokka({ searching, intro = false, introAfter = 900, onTa
   </>;
 }
 
-/** The searching quokka with its tips in a speech bubble: they change by themselves, and a tap shows the next one. */
-function TalkingQuokka() {
+/** The searching quokka in AI Save. It says a tip only when it is tapped, so it doesn't compete with the steps (founder, 28 Dec 2026). */
+export function TalkingQuokka() {
   const nextTip = useNextTip();
-  const [said, setSaid] = useState({ text: TAP_ME, tapped: false });
-  // Each tip gets its full time, tapped or not.
-  useEffect(() => {
-    const timer = setTimeout(() => setSaid({ text: nextTip(), tapped: false }), said.text === TAP_ME ? 3000 : 5000);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [said]);
-  return <>
-    {/* A screen reader hears the tips it asked for, not every one that passes. */}
-    <SpeechBubble aria-live={said.tapped ? 'polite' : 'off'} className="flex min-h-[3.75rem] w-full max-w-xs items-center justify-center text-center">{said.text}</SpeechBubble>
-    <button type="button" aria-label="Show another tip" onClick={() => setSaid({ text: nextTip(), tapped: true })}
+  const [said, setSaid] = useState(TAP_ME);
+  return <div className="flex flex-col items-center">
+    <SpeechBubble aria-live="polite" className="w-full max-w-xs text-center">{said}</SpeechBubble>
+    <button type="button" aria-label="Show a tip" onClick={() => setSaid(nextTip())}
       className="rounded-md px-3 pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Searching small /></button>
-  </>;
-}
-
-/** AI Save and Quick Find at work: the quokka searches above a bar that fills. How the bar moves: see lib/progressRing. */
-export function QuokkaProgress({ value, done = false, onFilled, label = 'AI Save progress', flip, tips = false, className }: {
-  /** Real progress, 0 to 1: it only changes the bar's speed. */
-  value: number;
-  /** The result is in: the bar fills the rest of the way. */
-  done?: boolean;
-  /** Called once the bar is full. */
-  onFilled?: () => void;
-  /** What a screen reader calls it. */
-  label?: string;
-  /** Faces the other way. */
-  flip?: boolean;
-  /** It says tips while people wait (AI Save). */
-  tips?: boolean;
-  className?: string;
-}) {
-  const [shown, setShown] = useState(0);
-  const latest = useRef({ value, done, onFilled });
-  latest.current = { value, done, onFilled };
-
-  useEffect(() => {
-    // A timer, not requestAnimationFrame: the share pop-up over another app may never get animation frames,
-    // and the bar must still move there. The CSS transition below smooths between ticks.
-    let last = performance.now();
-    let state = RING_START;
-    const timer = setInterval(() => {
-      const now = performance.now();
-      const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
-      last = now;
-      state = stepRing(state, latest.current.value, latest.current.done, dt);
-      setShown(state.shown);
-      if (state.shown >= 1) {
-        clearInterval(timer);
-        latest.current.onFilled?.();
-      }
-    }, TICK_MS);
-    return () => clearInterval(timer);
-  }, []);
-
-  return <div className={cn('flex flex-col items-center gap-2', className)}>
-    {tips ? <TalkingQuokka /> : <Searching small flip={flip} />}
-    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown * 100)}
-      className="h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-muted">
-      <div className="size-full origin-left rounded-full bg-primary" style={{ transform: `scaleX(${shown})`, transition: `transform ${TICK_MS}ms linear` }} />
-    </div>
   </div>;
 }

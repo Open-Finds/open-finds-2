@@ -640,13 +640,48 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     let finish: (result: SharedVenueResult) => void = () => undefined;
     mocks.identifySharedVenue.mockReturnValueOnce(new Promise<SharedVenueResult>(resolve => { finish = resolve; }));
     await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
-    expect(screen.getByText('Looking…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Opening the link…');
     expect(screen.getByText('Tap me for tips!')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Write a message' })).not.toBeInTheDocument();
     for (const name of ['Save Venue', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeDisabled();
     await act(async () => finish({ venue, candidates: [candidate] }));
-    expect(screen.queryByText('Looking…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'AI Save steps' })).not.toBeInTheDocument();
     for (const name of ['Save Venue', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeEnabled();
+  });
+
+  it('ticks each step only when it has really passed, without animation frames, and says each new one once (founder, 28 Dec 2026)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    let progress: Record<string, unknown> = {};
+    let finish: (result: SharedVenueResult) => void = () => undefined;
+    mocks.identifySharedVenue.mockImplementationOnce((_link: string, now: Record<string, unknown>) => { progress = now; return new Promise<SharedVenueResult>(resolve => { finish = resolve; }); });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    const later = (change: Record<string, unknown>) => { Object.assign(progress, change); act(() => { vi.advanceTimersByTime(250); }); };
+    const done = () => screen.getAllByRole('listitem').filter(item => item.textContent?.startsWith('Done')).map(item => item.textContent?.replace('Done: ', ''));
+    // However long it takes, nothing is ticked by itself.
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(done()).toEqual([]);
+    later({ checkedSaved: true });
+    expect(done()).toEqual(['Opening the link']);
+    expect(screen.getByRole('status')).toHaveTextContent('Reading the caption…');
+    later({ identification: { metadata: {} } });
+    later({ candidates: [candidate, candidate, candidate], searched: true, finding: 'web' });
+    expect(done()).toEqual(['Opening the link', 'Reading the caption']);
+    expect(screen.getByRole('status')).toHaveTextContent('Looking a bit harder…');
+    later({ finding: 'done' });
+    expect(screen.getByRole('status')).toHaveTextContent('Confirming 3 venues on Google Maps…');
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    await act(async () => finish({ venue, candidates: [candidate] }));
+    expect(screen.queryByRole('list', { name: 'AI Save steps' })).not.toBeInTheDocument();
+  });
+
+  it('stops at the step that failed and names it, with the usual message, code and ways on', async () => {
+    mocks.identifySharedVenue.mockImplementationOnce(async (_link: string, now: Record<string, unknown>) => { now.checkedSaved = true; return { candidates: [], issue: { stage: 'identify', retryable: true } }; });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(screen.getByText('It stopped at “Reading the caption”.')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Done: Opening the link', 'Stopped here: Reading the caption', 'Next: Finding the venue', 'Next: Confirming on Google Maps']);
+    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
   });
 
   it("shows the venue's own photo, asking Google once, also in Quick Share", async () => {

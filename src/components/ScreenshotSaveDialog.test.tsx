@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), search: vi.fn(), insert: vi.fn(), update: vi.fn(), plan: vi.fn(), record: vi.fn() }));
-vi.mock('../lib/aiSaveScreenshots', () => ({ findFromScreenshots: mocks.read, MAX_SCREENSHOTS: 6, READ: 0.6 }));
+vi.mock('../lib/aiSaveScreenshots', () => ({ findFromScreenshots: mocks.read, MAX_SCREENSHOTS: 6 }));
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: async () => null, fetchVenuePhoto: async () => null }));
 vi.mock('../lib/geolocation', () => ({ quietLocation: async () => null }));
 vi.mock('../lib/supabase', () => ({ insertSavedVenue: mocks.insert, updateSavedVenue: mocks.update }));
@@ -80,6 +80,7 @@ it('falls back to searching by name when nothing can be read', async () => {
 it('says so (and keeps the search) when the pictures cannot be opened or read', async () => {
   await act(async () => { render(<ScreenshotSaveDialog onPlan={mocks.plan} count={2} loadImages={async () => []} onClose={vi.fn()} />); });
   expect(screen.getByRole('alert')).toHaveTextContent("couldn't open these pictures");
+  expect(screen.getByText('It stopped at “Reading your screenshots”.')).toBeInTheDocument();
   expect(mocks.read).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Search Google Maps')).toBeInTheDocument();
 });
@@ -88,7 +89,9 @@ it('waits like the link sheet while reading, then shares a saved venue with no m
   let finish: (rows: unknown[]) => void = () => {};
   mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   await open();
-  expect(screen.getByText('Looking…')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Reading your screenshots…');
+  act(() => mocks.read.mock.calls[0][2](2));
+  expect(screen.getByRole('status')).toHaveTextContent('Confirming 2 venues on Google Maps…');
   expect(screen.getByRole('button', { name: 'Save Venue' })).toBeDisabled();
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
