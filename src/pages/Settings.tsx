@@ -1,4 +1,7 @@
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
+import { lazyPage } from '../lib/lazyPage';
+import { DELETE_ACCOUNT } from '../lib/features';
+import type { LegalId } from '../lib/legal';
 import { PageHead } from '../components/PageHead';
 import { ProfileButton, ProfilePicture } from '../components/ProfileButton';
 import { LayoutGrid, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
@@ -20,8 +23,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { appVersionLabel } from '../lib/appVersion';
 
+const LegalPage = lazyPage(() => import('../components/LegalPage').then((m) => m.LegalPage));
+const DeleteAccountPage = lazyPage(() => import('../components/DeleteAccountPage').then((m) => m.DeleteAccountPage));
+
 export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () => void; onEditHome: () => void; onOpenPage: (page: GuidePage) => void }) {
-  const [privacy, setPrivacy] = useState(false);
+  const [privacy, setPrivacy] = useState(false), [reading, setReading] = useState<LegalId | null>(null), [deleting, setDeleting] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState('');
   const { session, displayName, username, refreshProfile, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
   const currentEmail = session?.user.email ?? '';
@@ -292,8 +298,11 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
           </button>
         </section>
 
+        {DELETE_ACCOUNT && <button type="button" className="min-h-11 w-full text-label text-destructive-text" onClick={() => setDeleting(true)}>Delete my account</button>}
         </div></details>
-        <section className="mb-6 flow-box border border-border bg-card p-4"><h2 className="text-caption text-muted-foreground">Support</h2><details className="mt-3"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Help &amp; feedback</span></summary><p className="mt-2 text-small text-muted-foreground">Save places from links in Venues. Use Plan to combine saved places and Our Picks, then invite friends after confirming. If a service fails, keep your draft and retry. Feedback contact details have not been configured yet.</p></details><p className="mt-3 text-small text-muted-foreground">Terms &amp; privacy documents are not available yet.</p></section>
+        <section className="mb-6 flow-box border border-border bg-card p-4"><h2 className="text-caption text-muted-foreground">Support</h2><details className="mt-3"><summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Help &amp; feedback</span></summary><p className="mt-2 text-small text-muted-foreground">If something doesn’t load, check your connection and try again: what you typed is kept on this phone.</p></details>
+          {(['terms', 'privacy'] as const).map((id) => <button key={id} type="button" className="flex min-h-11 w-full items-center text-left text-label" onClick={() => setReading(id)}><span className="flex-1">{id === 'terms' ? 'Terms of use' : 'Privacy policy'}</span><ChevronRight size={17} aria-hidden /></button>)}</section>
+        <Suspense fallback={null}>{reading && <LegalPage id={reading} onBack={() => setReading(null)} />}{deleting && session && <DeleteAccountPage userId={session.user.id} onBack={() => setDeleting(false)} />}</Suspense>
         {/* Credits: earned by reviewing sponsored venues */}
         {!hideBilling && credits != null && (
           <section className="mb-6 flow-box border border-border bg-card p-5">

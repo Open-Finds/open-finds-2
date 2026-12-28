@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { postFromParam } from './publicRecommendation.js';
+import type { LegalId } from './legal';
 
 export type Route =
   | { name: 'home' }
@@ -23,6 +24,7 @@ export type Route =
   | { name: 'venue-portal' }
   | { name: 'venue-dashboard' }
   | { name: 'subscription' }
+  | { name: 'legal'; id: LegalId }
   | { name: 'admin'; tab?: string };
 
 function parseHash(): Route {
@@ -69,6 +71,7 @@ function parseHash(): Route {
   if (parts[0] === 'venue-portal') return { name: 'venue-portal' };
   if (parts[0] === 'venue-dashboard') return { name: 'venue-dashboard' };
   if (parts[0] === 'subscription') return { name: 'subscription' };
+  if (parts[0] === 'privacy' || parts[0] === 'terms' || parts[0] === 'delete-account') return { name: 'legal', id: parts[0] };
   if (parts[0] === 'admin') return parts[1] ? { name: 'admin', tab: parts[1] } : { name: 'admin' };
   return { name: 'home' };
 }

@@ -1,6 +1,6 @@
 import { BRAND } from '../lib/brand';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, LogIn, UserPlus, User, AtSign, Check, X, Loader2, ChevronLeft } from 'lucide-react';
 import {
   signIn,
@@ -15,6 +15,9 @@ import {
   type OAuthProvider,
 } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { LegalLinks } from '../components/LegalLinks';
+import { lazyPage } from '../lib/lazyPage';
+import type { LegalId } from '../lib/legal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,6 +35,8 @@ const SOCIAL_PROVIDERS: { id: OAuthProvider; label: string; allowed: boolean }[]
   { id: 'google', label: 'Continue with Google', allowed: import.meta.env.VITE_GOOGLE_SIGN_IN !== 'false' },
   { id: 'facebook', label: 'Continue with Facebook', allowed: import.meta.env.VITE_FACEBOOK_SIGN_IN !== 'false' },
 ];
+
+const LegalPage = lazyPage(() => import('../components/LegalPage').then((m) => m.LegalPage), { quietly: false });
 
 const EXPIRED_LINK = 'That link has expired or was already used. Enter your email to get a new one.';
 
@@ -61,6 +66,7 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
   // "Forgot password?": ask for the email, send the reset link.
   const [resetting, setResetting] = useState(Boolean(authLinkError));
   const [resetSent, setResetSent] = useState(false);
+  const [reading, setReading] = useState<LegalId | null>(null);
   const [liveProviders, setLiveProviders] = useState<Set<OAuthProvider>>(new Set());
   const socialProviders = compact ? [] : SOCIAL_PROVIDERS.filter((p) => p.allowed && liveProviders.has(p.id));
 
@@ -423,9 +429,11 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
         </div>
         )}
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          Your saved venues are private to your account.
+        <p className="mt-6 text-center text-small text-muted-foreground">
+          Your notes are private. Friends you accept can see places you save, and you can turn that off in Settings.
         </p>
+        <LegalLinks onOpen={setReading} before={mode === 'signup' ? 'By making an account you agree to our' : undefined} />
+        {reading && <Suspense fallback={null}><LegalPage id={reading} onBack={() => setReading(null)} /></Suspense>}
       </div>
     </div>
   );

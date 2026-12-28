@@ -51,6 +51,7 @@ const NotificationsPage = lazyPage(() => import('./pages/Notifications').then((m
 const VenuePage = lazyPage(() => import('./pages/VenuePage').then((m) => m.VenuePage));
 /** Rarely opened, or the way in: only when needed. */
 const rarely = { quietly: false };
+const LegalPage = lazyPage(() => import('./components/LegalPage').then((m) => m.LegalPage), rarely);
 const LoginPage = lazyPage(() => import('./pages/Login').then((m) => m.LoginPage), rarely);
 const FriendsPage = lazyPage(() => import('./pages/Friends').then((m) => m.FriendsPage), rarely);
 const AndroidShareSheet = lazyPage(() => import('./components/AndroidShareSheet').then((m) => m.AndroidShareSheet), rarely);
@@ -311,6 +312,9 @@ function AppInner() {
       }
     })();
   }, [me]);
+
+  // The privacy policy, terms and how to delete an account: open to everyone.
+  if (route.name === 'legal') return <LegalPage id={route.id} onBack={() => navigate('/')} />;
 
   // An event's invitation and RSVP pages. Someone without the app gets them on
   // their own; someone signed in (opening an invite from Events or a

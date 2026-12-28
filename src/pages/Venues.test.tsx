@@ -18,6 +18,8 @@ vi.mock('../components/ScreenshotPicker', () => ({ ScreenshotPicker: () => null 
 vi.mock('../components/ShareCollectionModal', () => ({ ShareCollectionModal: () => null }));
 vi.mock('../components/VenueDetails', () => ({ VenueDetails: () => null }));
 vi.mock('../components/AddToPlanDialog', () => ({ AddToPlanDialog: ({ venues, onNewPlan }: { venues: { name: string }[]; onNewPlan: () => void }) => <button type="button" onClick={onNewPlan}>New plan with {venues.map((v) => v.name).join(' and ')}</button> }));
+// Downloaded when it is opened; here already, so the tests don't wait for it.
+import '../components/AllCollectionsDialog';
 import { VenuesPage } from './Venues';
 import { resetCacheForTests } from '../lib/cache';
 import { GeolocationFailure } from '../lib/geolocation';
