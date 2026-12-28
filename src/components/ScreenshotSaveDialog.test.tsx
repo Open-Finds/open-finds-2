@@ -91,7 +91,7 @@ it('waits like the link sheet while reading, then shares a saved venue with no m
   await open();
   expect(screen.getByRole('status')).toHaveTextContent('Reading your screenshots…');
   act(() => mocks.read.mock.calls[0][2](2));
-  expect(screen.getByRole('status')).toHaveTextContent('Confirming 2 venues on Google Maps…');
+  expect(screen.getByRole('status')).toHaveTextContent('Confirming on Google Maps…');
   expect(screen.getByRole('button', { name: 'Save Venue' })).toBeDisabled();
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));

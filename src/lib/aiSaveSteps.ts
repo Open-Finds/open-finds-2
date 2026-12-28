@@ -12,9 +12,14 @@ const inOrder = (parts: Part[], stopped: boolean): AiSaveStep[] => {
   const at = parts.findIndex((part) => !part.done);
   return parts.map(({ id, label }, i) => ({ id, label, state: at < 0 || i < at ? 'done' : i > at ? 'later' : stopped ? 'stopped' : 'now' }));
 };
-const confirming = (venues: number) => venues > 1 ? `Confirming ${venues} venues on Google Maps` : 'Confirming on Google Maps';
 /** AI Save checks at most this many venues of one post (MAX_VENUES in aiSave). */
 const MOST = 10;
+/**
+ * One step for the whole search, however long it takes (founder, 29 Dec 2026: no "Looking a bit harder"). The number is here
+ * because this line is short: in the Google Maps one it took a second line, and the window grew while it searched.
+ */
+const finding = (venues: number) => venues > 1 ? `Finding ${Math.min(MOST, venues)} venues` : 'Finding the venue';
+const CONFIRMING = 'Confirming on Google Maps';
 
 export function linkSteps(progress: SharedVenueProgress, { mapsLink = false, stopped = false } = {}): AiSaveStep[] {
   const checked = !!(progress.verified || progress.rows || progress.branchRows), found = checked || !!progress.known?.length || progress.finding === 'done';
@@ -24,8 +29,8 @@ export function linkSteps(progress: SharedVenueProgress, { mapsLink = false, sto
     { id: 'open', label: 'Opening the link', done: !!progress.checkedSaved },
     // The page could not be read but the search went on, with the words the phone sent: it did not run, so it isn't shown.
     ...(mapsLink || (!read && !!progress.candidates) ? [] : [{ id: 'caption' as const, label: 'Reading the caption', done: read }]),
-    ...(mapsLink ? [] : [{ id: 'find' as const, label: progress.finding === 'web' ? 'Looking a bit harder' : 'Finding the venue', done: found }]),
-    { id: 'confirm', label: confirming(Math.min(MOST, progress.candidates?.length ?? 0)), done: checked },
+    ...(mapsLink ? [] : [{ id: 'find' as const, label: finding(progress.candidates?.length ?? 0), done: found }]),
+    { id: 'confirm', label: CONFIRMING, done: checked },
   ], stopped);
 }
 
@@ -33,7 +38,7 @@ export function linkSteps(progress: SharedVenueProgress, { mapsLink = false, sto
 export function screenshotSteps({ venues, done = false, stopped = false }: { venues?: number; done?: boolean; stopped?: boolean }): AiSaveStep[] {
   return inOrder([
     { id: 'shots', label: 'Reading your screenshots', done: venues !== undefined },
-    { id: 'find', label: 'Finding the venue', done: !!venues },
-    { id: 'confirm', label: confirming(venues ?? 0), done },
+    { id: 'find', label: finding(venues ?? 0), done: !!venues },
+    { id: 'confirm', label: CONFIRMING, done },
   ], stopped);
 }

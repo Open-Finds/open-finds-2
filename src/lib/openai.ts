@@ -529,13 +529,20 @@ function reconcileCaption(caption: CaptionEvidence, name: string, items: Extract
  * address: it would be searched on Google as one. It counts as no address, so the next step (a search or the web AI) runs.
  */
 const NOT_AN_ADDRESS = /\b(?:not (?:explicitly |specifically )?(?:provided|specified|available|stated|given|mentioned|known)|externally known|no address|if known)\b/i;
+/** What "I" is followed by when a person is talking ("I Tried The Best Pizza"), also in a headline's capitals. */
+const I_SAID = /^I\s+(?:am|was|will|would|can|could|did|do|have|had|ate|tried|try|found|find|went|go|got|get|visited|love|loved|like|liked|think|thought|know|knew|need|needed|want|wanted|made|make|spent|paid|waited|asked|saw|took|drove|flew|just|never|always|finally|really|recently|still|also)\b/i;
+/** "I" is also Italian for "the": "I Gladiatori Osteria Romana" is a restaurant, and was dropped as a person talking (29 Dec 2026). */
+const withoutItalianI = (name: string) => /^I\s+\p{Lu}/u.test(name) && !I_SAID.test(name) ? name.replace(/^I\s+/, '') : name;
+/** The post puts this name right after a 📍: the creator says it is the place, however it reads ("📍 My Mother's Cupboard Cafe"). */
+const pinned = (name: string, caption: string) => caption.split('\u{1F4CD}').slice(1).some(after => captionKey(after).startsWith(captionKey(name)));
+
 /**
  * Text that reads like a sentence or a headline, not a venue's name ("ONE OF THE BEST PIZZAS I'VE HAD IN SYDNEY?!"). A post's
  * title is not the place it is about; keeping it as the name fills the form with something that has to be deleted, and sends
  * Google off to find unrelated places. Real names with a "!" or "?" ("Which Wich?") are short, so a long phrase is needed.
  */
 export function looksLikeSentence(name: string): boolean {
-  const text = name.trim();
+  const text = withoutItalianI(name.trim());
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length >= 9 || text.length > 80) return true;
   if (words.length >= 4 && /[?!]/.test(text)) return true;
@@ -737,7 +744,7 @@ export async function extractVenuesFromLink(
     const name = typeof obj.name === 'string' ? obj.name.trim() : '';
     const address = usableAddress(typeof obj.address === 'string' ? obj.address.trim() : '');
     if (!name || (!address && !options?.verifySeparately)) continue;
-    if (looksLikeSentence(name)) continue;
+    if (looksLikeSentence(name) && !pinned(name, captionPlainText(meta))) continue;
     const type = normalizeType(obj.type);
     if (!type) continue;
     const order = typeof obj.order === 'number' ? obj.order : items.length + 1;

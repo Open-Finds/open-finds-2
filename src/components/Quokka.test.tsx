@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PerchedQuokka, QuokkaLoading, TalkingQuokka } from './Quokka';
+import { DID_YOU_KNOW } from '../lib/tips';
 
 it('says what is loading, to screen readers too', () => {
   render(<QuokkaLoading label="Loading your places…" />);
@@ -37,7 +38,9 @@ it('says a tip in AI Save only when it is tapped, so it stays out of the way of 
   vi.useFakeTimers();
   render(<TalkingQuokka />);
   const quokka = screen.getByRole('button', { name: 'Show a tip' });
-  const said = () => quokka.previousElementSibling?.textContent;
+  const said = () => quokka.previousElementSibling?.querySelector('span')?.textContent;
+  // Every tip holds its place in the bubble, so the window never changes size on a tap (founder, 29 Dec 2026).
+  expect(quokka.previousElementSibling?.querySelectorAll('[data-room][aria-hidden]')).toHaveLength(DID_YOU_KNOW.length);
   act(() => { vi.advanceTimersByTime(20_000); });
   expect(said()).toBe('Tap me for tips!');
   fireEvent.click(quokka);

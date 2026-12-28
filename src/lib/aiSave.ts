@@ -119,8 +119,8 @@ export type SharedVenueProgress = {
   attemptId?: string;
   /** The AI with web search has already been asked for this link, so it is not asked again. */
   searched?: boolean;
-  /** Only while it runs, for the steps on screen (aiSaveSteps): the web-search AI is looking, or the venue's name is settled and Google is next. */
-  finding?: 'web' | 'done';
+  /** Only while it runs, for the steps on screen (aiSaveSteps): the venue's name is settled and Google is next. */
+  finding?: 'done';
   /** A post that names several venues: each one, checked against Google. Kept so a reopened dialog does not check again. */
   rows?: VenueRow[];
   /** The carousel's slide pictures have been read by the AI, so they are not read (or paid for) again. */
@@ -532,7 +532,6 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
           }
         }
         progress.searched = true;
-        progress.finding = 'web';
         progress.candidates = keepEveryVenue(progress.candidates, await identify(true));
       }
     }
@@ -567,7 +566,7 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
           // Only for what the AI itself read in this call, never for details the user corrected.
           if (readByAI && !progress.searched && !mapsLink && (check.reason ?? 'no_match') === 'no_match') {
             progress.searched = true;
-            progress.finding = 'web';
+            progress.finding = undefined;
             stage = 'identify';
             const retry = await identify(true);
             progress.finding = 'done';

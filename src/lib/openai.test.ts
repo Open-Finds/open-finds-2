@@ -209,12 +209,13 @@ describe('a headline is not a venue name', () => {
     "Best pizza in Sydney!!! You have to try this place",
     'my new favourite sando spot in Sydney and trust me I have tried a lot',
     'We tried every dumpling place in the Sydney CBD so you do not have to',
+    'I Tried The Best Pizza', 'I ATE THE BIGGEST STEAK', 'where I eat in Sydney',
   ])('rejects %s', name => expect(looksLikeSentence(name)).toBe(true));
 
   it.each([
     'Johnny Gio\u2019s Pizza Waterloo', 'Which Wich?', 'Yum Cha Palace!', 'Oyama Ramen', 'The Palace Chinese Restaurant',
     'Ocean Royale at Club Auburn', 'SALTED. Cafe & Bakery', 'Daruma Dumplings Beer House', 'Sculpture by the Sea, Bondi',
-    '\u8336\u4ead \u7fbd\u7576 (Chatei Hatou)',
+    '\u8336\u4ead \u7fbd\u7576 (Chatei Hatou)', 'I Gladiatori Osteria Romana', 'I GLADIATORI OSTERIA ROMANA',
   ])('keeps the real name %s', name => expect(looksLikeSentence(name)).toBe(false));
 
   it('drops a headline the AI returned as a venue, and keeps the venue next to it', async () => {
@@ -227,6 +228,18 @@ describe('a headline is not a venue name', () => {
       ));
     const items = await extractVenuesFromLink(link, { verifySeparately: true, search: false });
     expect(items.map(item => item.name)).toEqual(['Real Pizza Co']);
+  });
+
+  it.each([
+    ['I Gladiatori Osteria Romana', '3/5 George Street, North Strathfield NSW 2137'],
+    ["My Mother's Cupboard Cafe", '1 Test St, Sydney NSW 2000'],
+  ])('keeps %s, which the creator pinned as the place (29 Dec 2026)', async (name, address) => {
+    const link = 'https://www.tiktok.com/@creator/video/1';
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ platform: 'tiktok', contentType: 'video', url: link, fetched: true,
+      ogDescription: `A TASTE OF ROME IN SYDNEY! What I had: Pistachio Gelato \u{1F4CD} ${name} - ${address} @venue #sydneyfood ad` }))
+      .mockResolvedValueOnce(aiVenues({ name, address, type: 'food' }));
+    const items = await extractVenuesFromLink(link, { verifySeparately: true, search: false });
+    expect(items).toEqual([expect.objectContaining({ name, address })]);
   });
 
   it('returns nothing when the only "venue" is a headline, so the form starts empty', async () => {

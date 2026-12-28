@@ -665,11 +665,11 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(done()).toEqual(['Opening the link']);
     expect(screen.getByRole('status')).toHaveTextContent('Reading the caption…');
     later({ identification: { metadata: {} } });
-    later({ candidates: [candidate, candidate, candidate], searched: true, finding: 'web' });
+    later({ candidates: [candidate, candidate, candidate], searched: true });
     expect(done()).toEqual(['Opening the link', 'Reading the caption']);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking a bit harder…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding 3 venues…');
     later({ finding: 'done' });
-    expect(screen.getByRole('status')).toHaveTextContent('Confirming 3 venues on Google Maps…');
+    expect(screen.getByRole('status')).toHaveTextContent('Confirming on Google Maps…');
     vi.useRealTimers();
     vi.unstubAllGlobals();
     await act(async () => finish({ venue, candidates: [candidate] }));

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type
 import { flushSync } from 'react-dom';
 import { quokkaArt } from '../lib/looks';
 import { climbFrames, HOP_MS, landings, quokkaArrives, quokkaLeaves, restingBox } from '../lib/quokkaClimb';
-import { shuffledTips, TAP_ME } from '../lib/tips';
+import { DID_YOU_KNOW, shuffledTips, TAP_ME } from '../lib/tips';
 import { cn } from '../lib/utils';
 import { useLook } from './ThemeProvider';
 
@@ -116,12 +116,16 @@ export function PerchedQuokka({ searching, intro = false, introAfter = 900, onTa
   </>;
 }
 
-/** The searching quokka in AI Save. It says a tip only when it is tapped, so it doesn't compete with the steps (founder, 28 Dec 2026). */
+/** The searching quokka in AI Save. It says a tip only when it is tapped, so it doesn't compete with the steps (founder, 28 Dec 2026).
+ * Its bubble always has room for the longest tip, at any text size, so the window never changes size on a tap (founder, 29 Dec 2026). */
 export function TalkingQuokka() {
   const nextTip = useNextTip();
   const [said, setSaid] = useState(TAP_ME);
   return <div className="flex flex-col items-center">
-    <SpeechBubble aria-live="polite" className="w-full max-w-xs text-center">{said}</SpeechBubble>
+    <SpeechBubble aria-live="polite" className="grid w-full max-w-xs items-center text-center">
+      <span className="col-start-1 row-start-1">{said}</span>
+      {DID_YOU_KNOW.map((tip) => <span key={tip} aria-hidden data-room className="invisible col-start-1 row-start-1">{tip}</span>)}
+    </SpeechBubble>
     <button type="button" aria-label="Show a tip" onClick={() => setSaid(nextTip())}
       className="rounded-md px-3 pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Searching small /></button>
   </div>;

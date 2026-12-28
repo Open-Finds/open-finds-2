@@ -21,9 +21,10 @@ it('leaves out a step that does not run, instead of ticking it', () => {
 });
 
 it('counts several venues, never more than are checked', () => {
-  const now = (n: number) => linkSteps({ checkedSaved: true, identification: { metadata: {} as never }, candidates: items(n), finding: 'done' })[3].label;
-  expect(now(3)).toBe('Confirming 3 venues on Google Maps');
-  expect(now(25)).toBe(`Confirming ${MAX_VENUES} venues on Google Maps`);
+  const find = (n: number) => linkSteps({ checkedSaved: true, identification: { metadata: {} as never }, candidates: items(n), finding: 'done' })[2].label;
+  expect(find(1)).toBe('Finding the venue');
+  expect(find(3)).toBe('Finding 3 venues');
+  expect(find(25)).toBe(`Finding ${MAX_VENUES} venues`);
 });
 
 it('stops at the step that failed', () => {
@@ -33,5 +34,5 @@ it('stops at the step that failed', () => {
 });
 
 it('screenshots have their own first step', () => {
-  expect(said(screenshotSteps({ venues: 3 }))).toEqual(['done: Reading your screenshots', 'done: Finding the venue', 'now: Confirming 3 venues on Google Maps']);
+  expect(said(screenshotSteps({ venues: 3 }))).toEqual(['done: Reading your screenshots', 'done: Finding 3 venues', 'now: Confirming on Google Maps']);
 });
