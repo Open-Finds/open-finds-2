@@ -293,6 +293,30 @@ it('keeps the venues and shows the problem when creating fails', async () => {
   expect(done).not.toHaveBeenCalled();
 });
 
+it('a double tap makes one plan, not two', async () => {
+  mocks.confirm.mockReturnValue(new Promise(() => {}));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One');
+  await user.click(await screen.findByRole('button', { name: 'Continue' }));
+  await user.dblClick(await screen.findByRole('button', { name: 'Create plan' }));
+  expect(mocks.confirm).toHaveBeenCalledTimes(1);
+});
+
+it('six places need a server that allows six: otherwise nothing is made and they are all kept', async () => {
+  mocks.support.mockResolvedValue(false);
+  mocks.saved.mockResolvedValue(Array.from({ length: 6 }, (_, i) => ({ ...venue(`m${i}`, `Many ${i}`, 'bar'), address: `${i} King St, Newtown NSW 2042` })));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await user.click(await screen.findByRole('button', { name: /^Newtown/ }));
+  await add(user, ...Array.from({ length: 6 }, (_, i) => `Many ${i}`));
+  await create(user);
+  expect(await screen.findByRole('alert')).toHaveTextContent('This server still allows 5 stops');
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(names()).toHaveLength(6);
+});
+
 it('with no end times on the server, a plan with no times starts at 7 pm instead of failing', async () => {
   mocks.timing.mockResolvedValue(false);
   renderPlanner(); const user = userEvent.setup();

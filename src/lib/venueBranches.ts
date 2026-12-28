@@ -1,3 +1,4 @@
+import { venueNameKey } from './venueNameKey';
 import { nameTokens, normalizeAddress, normalizeName, streetKey } from './venueMatch';
 
 /**
@@ -91,8 +92,10 @@ export function sameChain(a: BranchPlace, b: BranchPlace): boolean {
     const [small, big] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
     return small.some((t) => !GENERIC.has(t)) && small.every((t) => big.includes(t));
   }
-  // Generic names ("Bowling Club") only match exactly.
-  return normalizeName(a.name) === normalizeName(b.name);
+  // Generic names ("Bowling Club") only match exactly. Compared with every alphabet kept: two names in Chinese or Korean used
+  // to be nothing but spaces here, so any two of them counted as one chain (29 Dec 2026).
+  const name = venueNameKey(a.name);
+  return !!name && name === venueNameKey(b.name);
 }
 
 /** Within this, two saves of one chain are one place (a food court can hold two different chains, never two of one). */

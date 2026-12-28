@@ -31,6 +31,7 @@ import { useBackToClose } from '../lib/useBackToClose';
 import { useFeedTopUp, type FeedGoogle } from '../lib/feedTopUp';
 import { useKeepPlace } from '../lib/useKeepPlace';
 import { useUndoNote } from '../lib/undoNote';
+import { useCloseUp } from '../lib/useCloseUp';
 
 type Where = { coord: Coord; label: string; /** We know this is where they want to look, so distances mean something. */ known: boolean };
 /** Until they say where: Sydney is where the app starts. No question before the first place. */
@@ -164,6 +165,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
     }
     choose({ ...next });
   };
+  const shelf = useCloseUp<HTMLUListElement>();
   const change = (id: string, to: Partial<Social>) => setList((now) => now && { ...now, rows: now.rows.map((r) => r.place_id === id ? { ...r, ...(to.liked === undefined ? {} : { liked: to.liked, likes: to.likes! }), ...(to.reviews === undefined ? {} : { reviews: to.reviews, stars: to.stars ?? null }) } : r) });
   const hide = async (place: ForYouPlace) => {
     const at = list?.rows.findIndex((r) => r.place_id === place.place_id) ?? 0;
@@ -256,7 +258,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
       {!list && failed !== 'all' ? <FeedSkeleton label="Finding places…" /> : !count && !filled ? failed ? <LoadError onRetry={() => void load()} />
         : <EmptySide picture={<PlacesToCome />} title={active.length ? 'Nothing like that yet' : `Nothing saved ${near} yet`} text={active.length ? choices.diets.length ? `Nobody has marked one ${choices.diets.map((d) => dietLabel(d).toLowerCase()).join(' and ')} ${near} yet.` : `Nobody on The Unsaved has saved one ${near}.` : 'Look somewhere else, or be the first to find something here.'}>
           {google}{active.length ? <button type="button" className="btn-ai-soft h-12" onClick={clear}>Clear search and filter</button> : <button type="button" className="btn-ai-soft h-12" onClick={() => setOpen('where')}><MapPin size={18} aria-hidden />Look somewhere else</button>}</EmptySide>
-      : <><ul aria-label="Places for you" className="grid gap-7">{items.map((item) => {
+      : <><ul ref={shelf} aria-label="Places for you" className="grid gap-7">{items.map((item) => {
         if ('pick' in item) { const { venue, sample } = item.pick;
           return <li key={item.id} className="min-w-0"><PlacePost venue={venue} label={sample ? 'Sponsored. Sample: not a real place' : 'Sponsored'}
             about={about(venue, from)} saved={isSaved(venue)} onOpen={() => setPick(item.pick)} onSave={() => void keep(venue)} onPlan={() => onPlan(savedCandidate(venue))} /></li>; }

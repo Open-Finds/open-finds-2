@@ -1,4 +1,5 @@
 import type { SavedVenue } from './supabase';
+import { plainLetters } from './venueNameKey';
 
 /**
  * Duplicate detection for saved venues.
@@ -42,13 +43,8 @@ const STREET_ABBREVIATIONS: Record<string, string> = {
 
 const NAME_NOISE = new Set(['the', 'a', 'an', 'restaurant', 'cafe', 'bar', 'bistro', 'kitchen', 'co', 'and']);
 
-function stripDiacritics(s: string): string {
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
 export function normalizeName(raw: string): string {
-  return stripDiacritics(raw)
-    .toLowerCase()
+  return plainLetters(raw)
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -61,8 +57,7 @@ export function nameTokens(raw: string): string[] {
 }
 
 export function normalizeAddress(raw: string): string {
-  return stripDiacritics(raw)
-    .toLowerCase()
+  return plainLetters(raw)
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)

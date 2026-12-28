@@ -1,3 +1,4 @@
+import { CloseUpList } from '../CloseUpList';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, Clock, MoreHorizontal, MapPin, Route, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
 import { mapsDirectionsUrl, mapsPlace } from '../../lib/maps';
@@ -84,7 +85,7 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
     return <>
       <div className="flex min-h-11 items-center justify-between gap-3 text-small text-muted-foreground"><span className="tabular-nums">{stops.length} of {DAY_STOPS} places</span>
         {route && <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-label text-info"><Route size={18} aria-hidden />Directions</a>}</div>
-      <ol aria-label="Itinerary stops">{stops.map(stopRow)}</ol>
+      <CloseUpList ordered label="Itinerary stops">{stops.map(stopRow)}</CloseUpList>
       {stops.length < DAY_STOPS ? <><SectionTitle>Add more</SectionTitle>
         <div className="flex flex-wrap justify-between gap-x-3">{WAYS.map(({ way, Icon, short }) => <TextButton key={way} icon={<Icon size={18} aria-hidden />} onClick={() => onWay(way)}>{short}</TextButton>)}</div></>
         : <p className="pt-3 text-muted-foreground">This day is full.</p>}

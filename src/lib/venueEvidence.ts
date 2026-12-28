@@ -1,3 +1,4 @@
+import { plainLetters } from './venueNameKey';
 /**
  * Free evidence for where a venue is, read with plain code before any paid AI
  * or Google call: the area a creator tagged, the venue's own profile bio, and
@@ -44,12 +45,14 @@ export function captionHandles(texts: (string | null | undefined)[], skip: (stri
   return [...found];
 }
 
-const squash = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const squash = (value: string) => plainLetters(value).replace(/[^a-z0-9]/g, '');
 
 /** "@duchuongsandwiches" is the venue "Du Chuong Sandwiches"; "@darumabeerhouse_strathfield" is "Daruma Dumplings Beer House". */
 export function handleMatchesName(handle: string, name: string): boolean {
-  const h = squash(handle);
-  const n = squash(name);
+  // "@saltandstraw" and "@saltnstraw" are "Salt & Straw": a handle has no "&", so it is written out (29 Dec 2026).
+  return ['', ' and ', ' n '].some((and) => sameWords(squash(handle), squash(name.replace(/&/g, and))));
+}
+function sameWords(h: string, n: string): boolean {
   if (h.length < 5 || n.length < 5) return false;
   if (h === n || h.includes(n) || n.includes(h)) return true;
   let shared = 0;

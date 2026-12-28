@@ -16,7 +16,7 @@ function Faces({ people }: { people: { user_id: string; display_name: string | n
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span className="flex shrink-0 pl-1.5" aria-hidden>
         {shown.map((p) => (
-          <span key={p.user_id} className="-ml-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-accent-highlight/20 text-[11px] font-medium text-accent-highlight">
+          <span key={p.user_id} className="-ml-1.5 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-accent-highlight/20 text-caption font-medium text-accent-highlight">
             {name(p).charAt(0).toUpperCase()}
           </span>
         ))}

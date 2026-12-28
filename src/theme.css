@@ -152,7 +152,7 @@ html.android-share-window body {
 .adventure-display { font-size:clamp(1.8rem,5.5vw,2.55rem); line-height:1.22; letter-spacing:0; text-wrap:balance; }
 .adventure-intro { position:relative; overflow:hidden; padding:24px 20px; border:1px solid hsl(var(--border)); border-radius:20px; background:hsl(var(--card)); }
 .adventure-intro::before { content:''; position:absolute; inset:0 0 auto; height:4px; background:var(--adventure-gradient); }
-.adventure-kicker { font-size:11px; line-height:1.4; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:hsl(var(--muted-foreground)); }
+.adventure-kicker { font-size:12px; line-height:1.4; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:hsl(var(--muted-foreground)); }
 .adventure-card { transition:transform 160ms ease,border-color 160ms ease,box-shadow 160ms ease; }
 .adventure-card:focus-within { border-color:hsl(var(--input)); }
 @media(hover:hover) { button.adventure-card:hover,.adventure-card:has(button):hover { transform:translateY(-2px); border-color:hsl(var(--input)); box-shadow:var(--shadow-2); } }
@@ -161,7 +161,7 @@ button.adventure-card:active { transform:scale(.99); }
 .home-venue-preview .discovery-card:nth-child(3) { display:none; }
 @media(min-width:1024px) { .home-venue-preview .discovery-card:nth-child(3) { display:block; } }
 .ux-bottom { padding-bottom:max(env(safe-area-inset-bottom),10px); }
-.ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:11px; font-weight:600; border-bottom:2px solid transparent; }
+.ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:12px; font-weight:600; border-bottom:2px solid transparent; }
 .ux-tab[aria-current=page] >span:last-child { border-bottom-color:currentColor; }
 .ux-tab[aria-current=page] >span:first-child:not(.ux-plan-button) { border-radius:12px; background:hsl(var(--primary-soft)); min-width:42px; }
 .ux-icon,.ux-tab,.ux-sidebar button { transition:background-color 150ms ease,color 150ms ease,transform 150ms ease; }
