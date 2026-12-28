@@ -19,6 +19,7 @@ import { PersonInitial } from './PersonInitial';
 import { PostComments } from './PostComments';
 import { PlanVenuesDialog, type PlanVenues } from './PlanVenuesDialog';
 import { STOPS_A_DAY } from '../lib/addToPlan';
+import { useUndoNote } from '../lib/undoNote';
 import { PostPhotos } from './PostPhotos';
 import { SaveVenueSheet } from './SaveVenueSheet';
 import { VenueSavedDialog } from './VenueSavedDialog';
@@ -117,7 +118,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
   const [holdBusy, setHoldBusy] = useState(false);
   const [holdError, setHoldError] = useState('');
   const [reporting, setReporting] = useState<FriendActivity | null>(null);
-  const [reported, setReported] = useState(false);
+  const note = useUndoNote();
   /** Whose comments are open, on the list or on the memory's own page. */
   const [talking, setTalking] = useState<string | null>(null);
   /** Likes on their way, so a second tap waits for the first. */
@@ -395,7 +396,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
 
   return (
     <div>
-      {reported && <p role="status" className="mt-4 text-small text-muted-foreground">Thanks. We'll take a look.</p>}
+      {note.floating()}
       {!mine && !layout && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
         className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
       {waiting && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
@@ -439,7 +440,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
       <ConfirmDialog open={!!leaving} onOpenChange={(o) => { if (!o) setLeaving(null); }} title="Leave this album?" body="The photos and videos you added go with you. The places stay." confirm="Leave"
         onConfirm={async () => { if (leaving) { void removePostPhotos(await leaveMemory(leaving.item_id)); drop(leaving); } }} />
       <ConfirmDialog open={!!reporting} onOpenChange={(o) => { if (!o) setReporting(null); }} title="Report this post?" body="The Unsaved team will look at it, and you won't see it again. Your friend isn't told." confirm="Report post"
-        onConfirm={async () => { if (reporting) { await reportFriendPost(reporting.item_id); drop(reporting); setReported(true); } }} />
+        onConfirm={async () => { if (reporting) { await reportFriendPost(reporting.item_id); drop(reporting); note.say("Thanks. We'll take a look."); } }} />
       {saving && <SaveVenueSheet venue={saving} onClose={() => setSaving(null)} onSaved={() => { markSaved(saving); setJustSaved(saving); setSaving(null); }} />}
       {justSaved && <VenueSavedDialog onClose={() => setJustSaved(null)} onPlan={(v) => { setJustSaved(null); onOpen(null); onPlan(v); }} venue={shared(justSaved)} />}
       {detail && <VenueDetails venue={detail} owned={false} shareUrl={detail.id.startsWith('friend:') ? mapsLink(detail) : undefined}
