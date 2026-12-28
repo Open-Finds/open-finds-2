@@ -480,14 +480,22 @@ export function EventsPage({
 
   /** Under a chosen day, planned or not. Any other plan starts from Add. */
   const canPlanDay = !!onPlan && !!selectedDate && selectedDate >= today;
-  /** People are often on the day already when they think of it. */
-  const birthdayHere = signedIn && !!selectedDate && !chosenBirthdays.length && <button type="button" className="btn-ghost btn-sm mt-1 w-full text-info" onClick={() => setWindowOpen('add-birthday')}><Cake size={16} aria-hidden />Add a birthday</button>;
-  const planHere = canPlanDay && <button type="button" className="btn-ai-soft mt-3 w-full" onClick={() => onPlan?.(selectedDate!)}><Plus size={17} aria-hidden />Create event on this day</button>;
+  /** Right under the calendar, so a tap on a date and a tap here starts a plan, without scrolling (founder, 28 Dec 2026). */
+  const dayNote = !emptyDay ? '' : hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate! >= today ? 'Nothing planned yet.' : 'This day has passed. Plans start from today.';
+  const dayBar = selectedDate && <section aria-label="The chosen day" className="relative z-10 mb-4">
+    <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
+    {dayNote && <p className="mb-2 text-small text-muted-foreground">{dayNote}</p>}
+    <div className="flex gap-2">
+      {canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Make a plan</button>}
+      {signedIn && <button type="button" className="btn-ai-soft min-w-0 flex-1 px-3" aria-label="Add a birthday" onClick={() => setWindowOpen('add-birthday')}><Cake size={17} className="shrink-0" aria-hidden />{canPlanDay ? 'Birthday' : 'Add a birthday'}</button>}
+    </div>
+  </section>;
 
   return (
     <div className="ux-page">
       {/* Its month is the top of the page. */}
       <EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
+      {dayBar}
       <div className="mx-auto w-full">
         {/* The last one fades out under the edge, so it is clear there are more; the colours stay beside them (founder, 28 Dec 2026). */}
         {(codes.length > 1 || signedIn) && <div className="mb-4 flex items-center gap-1">
@@ -506,17 +514,8 @@ export function EventsPage({
 
         <div ref={listRef}>
         {chosenIds.size > 0 && <section aria-label="Events on the chosen day" className="mb-6">
-          <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
           {bigTile}
-          {planHere}{birthdayHere}
         </section>}
-        {/* Two lines, so the next five stay in view under it. */}
-        {emptyDay && <section data-glide="empty-day" aria-label="The chosen day" className="mb-4">
-            <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
-            <div className="flex min-h-11 items-center justify-between gap-3"><p className="min-w-0 text-small text-muted-foreground">{hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate >= today ? 'Nothing planned yet.' : 'Nothing was planned.'}</p>
-            {canPlanDay && <button type="button" className="btn-ai-soft btn-sm shrink-0" aria-label="Create event on this day" onClick={() => onPlan?.(selectedDate)}><Plus size={16} aria-hidden />Create event</button>}</div>
-            {birthdayHere}
-          </section>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
