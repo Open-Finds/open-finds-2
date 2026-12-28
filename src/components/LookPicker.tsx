@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import { LOOKS, quokkaArt } from '../lib/looks';
 import { cn } from '../lib/utils';
-import { ThemeSwitch, useLook } from './ThemeProvider';
+import { useLook } from './ThemeProvider';
 
 /**
  * Settings: the app's theme. One tap changes every page; the layout never changes.
@@ -41,17 +41,5 @@ export function LookPicker() {
         );
       })}
     </div>
-  );
-}
-
-/** Settings' Appearance card: closed until tapped, with the chosen theme's name on it (founder, 16 Dec). */
-export function AppearanceCard() {
-  const { look } = useLook();
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="mb-6 flow-box border border-border bg-card p-4" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-11 cursor-pointer text-label"><span className="look-heading">Appearance</span> <span className="block text-small font-normal text-muted-foreground">Theme: {look.name}</span></summary>
-      {open && <div className="mt-4 space-y-4"><LookPicker /><ThemeSwitch /></div>}
-    </details>
   );
 }

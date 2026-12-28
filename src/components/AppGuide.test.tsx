@@ -8,11 +8,11 @@ it('keeps every guide line to one short sentence', () => {
   for (const [name, what] of GUIDE.flatMap((g) => g.lines)) expect(what.match(/[.!?](\s|$)/g), name).toHaveLength(1);
 });
 
-it('Open closes the window and goes to the page', () => {
+it('each part opens on its own page, with a way to the real one', () => {
   const onOpenPage = vi.fn();
-  render(<ThemeProvider><AppGuide onOpenPage={onOpenPage} /></ThemeProvider>);
-  fireEvent.click(screen.getByRole('button', { name: /How the app works/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Plans', hidden: true }));
+  render(<ThemeProvider><AppGuide onBack={vi.fn()} onOpenPage={onOpenPage} /></ThemeProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Plans' }));
+  expect(screen.getByText('Month at the top')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Plans' }));
   expect(onOpenPage).toHaveBeenCalledWith('events');
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });

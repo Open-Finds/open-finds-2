@@ -593,7 +593,7 @@ function AppInner() {
       {!incomingShare && !openAiSave && (view === 'home' || view === 'friends' || view === 'venues') && <ActivityNotice userId={session.user.id} />}
       <Suspense fallback={null}>{venueWaiting && <PendingVenuePlan onPlan={planFromShare} />}
       {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}</Suspense>
-      {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
+      {/* The planner starts over by itself, to keep what's been typed; Settings has one screen under its pages. */}
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onFind={openFind} onDiscover={openForYou} onEvent={openDashboard}

@@ -314,3 +314,7 @@ button.adventure-card:active { transform:scale(.99); }
 .ux-page:has(> .page-head), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head) { padding-top:0; }
 /* A clipped frame would be what they stick to, and it never scrolls. */
 .app-shell:has(.page-head) { overflow-x:clip; overflow-y:visible; }
+/* The tick that says it worked draws itself (founder, 28 Dec 2026). */
+.drawn-tick path { stroke-dasharray:1; animation:tick-draw .25s ease-out; }
+@keyframes tick-draw { from { stroke-dashoffset:1; } }
+@media(prefers-reduced-motion:reduce) { .drawn-tick path { animation:none; } }
