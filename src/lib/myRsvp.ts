@@ -1,5 +1,5 @@
 /** The answer this phone gave to an event, so the event page can show it and change it (founder, 7 Dec). */
-export type MyRsvp = { id: string; key: string | null; name: string; status: 'in' | 'declined' };
+export type MyRsvp = { id: string; key: string | null; name: string; status: 'in' | 'maybe' | 'declined' };
 
 const storageKey = (planId: string) => `unsaved:my-rsvp:${planId}`;
 const passKey = (planId: string) => `unsaved:plan-key:${planId}`;
@@ -7,7 +7,7 @@ const passKey = (planId: string) => `unsaved:plan-key:${planId}`;
 export function readMyRsvp(planId: string): MyRsvp | null {
   try {
     const v = JSON.parse(localStorage.getItem(storageKey(planId)) ?? 'null');
-    return v && typeof v.id === 'string' && typeof v.name === 'string' && (v.status === 'in' || v.status === 'declined') ? v : null;
+    return v && typeof v.id === 'string' && typeof v.name === 'string' && ['in', 'maybe', 'declined'].includes(v.status) ? v : null;
   } catch { return null; }
 }
 

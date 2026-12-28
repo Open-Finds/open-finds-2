@@ -32,6 +32,8 @@ import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
+import { PlanReminders } from '../components/PlanReminders';
+import { readMyRsvp } from '../lib/myRsvp';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { ShowInDiscover } from '../components/ShowInDiscover';
 import { PrivateEvent } from '../components/PrivateEvent';
@@ -318,6 +320,7 @@ export function DashboardPage({
                       <X size={16} /> Can't make it
                     </span>
                   )}
+                  {r.status === 'maybe' && <span className="text-sm font-medium text-muted-foreground">Maybe</span>}
                   {r.status === 'pending' && (
                     <span className="inline-flex items-center gap-1 text-sm font-medium text-warning">
                       <Clock3 size={16} /> Pending
@@ -339,6 +342,7 @@ export function DashboardPage({
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && !after && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
+          {session && !after && !plan.canceled && !undecided && (canEdit || cameAlong || readMyRsvp(plan.id)?.status === 'in') && <PlanReminders planId={plan.id} timed={!allDay} />}
           {!canEdit && !plan.canceled && !after && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
   );

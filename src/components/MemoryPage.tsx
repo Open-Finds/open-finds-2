@@ -70,7 +70,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const cover = photos.length ? null : memoryPlacePhoto(item);
   const canAdd = item.is_own || !!item.is_member;
   /** The plan it was made from: I was on it too. */
-  const planId = canAdd ? readCached<AlbumFact[]>('albums:facts')?.find((f) => f.post_id === item.item_id)?.plan_id : null;
+  const fact = canAdd ? readCached<AlbumFact[]>('albums:facts')?.find((f) => f.post_id === item.item_id) : undefined, planId = canAdd ? fact?.plan_id : null;
   /** The window over the album. */
   const [open, setOpen] = useState<'options' | 'comments' | 'ranking' | 'places' | 'about' | 'who' | null>(opens);
   /** All photos, a page of its own; and looking for a place to add, in the window with the places. */
@@ -114,7 +114,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const nameless = known ? shots.filter((p) => p.can_remove && !p.place_id) : [];
   const { name: nameShop, notice, fresh, settled } = useNameShops({ onPatch: patch, onNewShop: onChanged });
   const note = useUndoNote(), { say } = note;
-  const taken = shots.flatMap((p) => p.taken_at ?? []), dates = daySpan(taken.length ? taken : [item.happened_at]);
+  const taken = shots.flatMap((p) => p.taken_at ?? []), dates = daySpan(fact?.day_set ? [fact.day_set, fact.day_end ?? fact.day_set].map((d) => `${d}T12:00:00`) : taken.length ? taken : [item.happened_at]);
   /** One change at a time, then the memory as it is now. */
   const change = async (what: string, work: () => Promise<unknown>, otherwise = 'That could not be saved. Check your connection and try again.') => {
     if (busy) return false;
