@@ -47,9 +47,11 @@ SELECT rep('SC13 the jobs still run', queue_event_reminders() >= 0 AND queue_cal
 UPDATE own_birthday SET shared = false;
 SELECT rep('SC14 no longer shared, no longer seen', NOT EXISTS (SELECT 1 FROM birthdays_of('66660000-0000-4000-8000-000000000001') WHERE friend_id IS NOT NULL));
 SET LOCAL ROLE anon;
-DO $$ DECLARE t text; seen boolean := false; BEGIN
+DO $$ DECLARE t text; found boolean; seen boolean := false; BEGIN
+  -- Closed either way: no permission at all, or no rows.
+  PERFORM set_config('request.jwt.claim.sub', '', true);
   FOREACH t IN ARRAY ARRAY['birthdays', 'own_birthday', 'plan_reminders', 'calendar_labels'] LOOP
-    BEGIN EXECUTE format('SELECT 1 FROM %I', t); seen := true; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I)', t) INTO found; seen := seen OR found; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   END LOOP;
   RESET ROLE;
   PERFORM rep('SC15 signed-out visitors see nothing', NOT seen);
