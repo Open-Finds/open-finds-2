@@ -5,6 +5,7 @@ import { pendingVenueAction, rememberVenueAction } from '../lib/pendingVenue';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), details: vi.fn(), mine: vi.fn() }));
 vi.mock('../lib/aiSave', () => ({ readPublicVenue: mocks.read, shareRecommendationOrigin: () => 'https://share.example' }));
+vi.mock('../lib/shareOrigin', () => ({ shareRecommendationOrigin: () => 'https://share.example' }));
 vi.mock('../lib/supabase', () => ({ fetchPublicVenue: mocks.place, fetchSavedVenue: vi.fn(), fetchMySaveOf: mocks.mine, fetchSavedVenues: vi.fn().mockResolvedValue([]) }));
 vi.mock('./Login', () => ({ LoginPage: () => null }));
 vi.mock('../components/VenueDetails', () => ({

@@ -56,9 +56,12 @@ import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { QuokkaLoading } from '../components/Quokka';
-import { EventChecklist } from '../components/EventChecklist';
+import { lazyPage } from '../lib/lazyPage';
 import { fetchChecklist, fetchSharedChecklist, saveChecklist, useChecklistOn, type ChecklistItem, type SharedChecklistItem } from '../lib/eventChecklist';
 import { SharedChecklist } from '../components/SharedChecklist';
+
+// Only for a plan that has one: it brings the dragging with it.
+const EventChecklist = lazyPage(() => import('../components/EventChecklist').then((m) => m.EventChecklist));
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
 
@@ -411,7 +414,7 @@ export function DashboardPage({
           <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
         </section>}
 
-        {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
+        {wantsChecklist && checklistState === 'ready' && <Suspense fallback={null}><EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} /></Suspense>}
         {!editsChecklist && sharedChecklist && <SharedChecklist items={sharedChecklist} />}
         {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 

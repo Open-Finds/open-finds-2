@@ -128,7 +128,7 @@ it('shows collections as tabs and makes a new one from the All collections windo
   await userEvent.click(tabs.getByRole('button', { name: /^All \d/ }));
   expect(order()).toHaveLength(4);
   await userEvent.click(screen.getByRole('button', { name: /All collections/ }));
-  const all = within(await screen.findByRole('dialog', { name: 'Collections' }));
+  const all = within(await screen.findByRole('dialog', { name: 'Collections' }, { timeout: 5000 }));
   await userEvent.click(all.getByRole('button', { name: 'New collection' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'New collection' }));
   await userEvent.type(dialog.getByLabelText('Name'), 'Brunch');

@@ -13,8 +13,9 @@ import { openSharedVenue, supabase, updateSavedVenue, type SavedVenue, type Venu
 import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
 import { attemptIdFor, forgetAttempt } from './attemptId';
-import { placePath, recommendationOrigin, recommendationPath, stagingSupabase } from './publicRecommendation.js';
+import { placePath, recommendationPath, stagingSupabase } from './publicRecommendation.js';
 import { venueNameKey } from './venueNameKey';
+import { shareRecommendationOrigin } from './shareOrigin';
 
 export type PublicVenue = { name: string; address: string; type: VenueType; link: string | null };
 
@@ -612,10 +613,7 @@ async function identifyFromPost(input: string, progress: SharedVenueProgress): P
   }
 }
 
-export function shareRecommendationOrigin(): string | null {
-  return recommendationOrigin(import.meta.env.VITE_SUPABASE_URL === stagingSupabase,
-    import.meta.env.VITE_RECOMMENDATION_ORIGIN, import.meta.env.VITE_STAGING_RECOMMENDATION_ORIGIN);
-}
+export { shareRecommendationOrigin };
 
 const SHARE_PHOTO_WAIT_MS = 6000;
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { captionFromShare, checkAddresses, extractVenuesFromLink, hasSourceAddress, looksLikeSentence, mentionedInSource, NO_CAPTION_MESSAGE, normalizeType, setCreditPrompt, usableAddress, withoutKnownVenues, type ExtractedVenueItem } from './openai';
+import { captionFromShare, checkAddresses, extractVenuesFromLink, hasSourceAddress, looksLikeSentence, mentionedInSource, NO_CAPTION_MESSAGE, normalizeType, usableAddress, withoutKnownVenues, type ExtractedVenueItem } from './openai';
+import { setCreditPrompt } from './aiShared';
 
 // Google lookups for checkAddresses: answers by venue name, so each test says
 // what Google "knows". Unknown names find nothing.

@@ -1,3 +1,4 @@
+import { UserFacingError, creditPrompt, type AIPurpose } from './aiShared';
 import { normalizeTags, supportedExtractionTags, tagsFromText } from './taxonomy';
 import type { VenueType, SavedVenue, PlanHistoryEntry } from './supabase';
 import { areaOf, findVenueAddress, hasStreetNumber, isAustralianAddress, isGoogleMapsLink, resolveGoogleMapsLink } from './apiKeys';
@@ -13,8 +14,8 @@ import { areaFromLocationTag, fillAddressEvidence, isWrittenAddress, profileBio,
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | ChatPart[] };
 
-/** An error whose message is written for the user, so screens show it as-is. */
-export class UserFacingError extends Error {}
+
+export { UserFacingError };
 
 /** A free account used today's AI allowance. */
 export class DailyLimitError extends UserFacingError {
@@ -24,7 +25,7 @@ export class DailyLimitError extends UserFacingError {
   }
 }
 
-export type AIPurpose = 'extract' | 'discover';
+export type { AIPurpose };
 
 /** Rank known records, never turn model-generated venue names into facts. */
 export async function rankExistingVenues(
@@ -48,10 +49,6 @@ export async function rankExistingVenues(
  * Once today's free uses are gone, asks whether to spend a credit on one
  * more. Set by <CreditPrompt />; without it the limit is simply final.
  */
-let askToSpendCredit: ((purpose: AIPurpose) => Promise<boolean>) | null = null;
-export function setCreditPrompt(ask: ((purpose: AIPurpose) => Promise<boolean>) | null) {
-  askToSpendCredit = ask;
-}
 
 export async function callAI(
   messages: ChatMessage[],
@@ -85,9 +82,9 @@ export async function callAI(
   } catch (error) {
     throw typed ? asProviderError(error) : error;
   }
-  if (res.status === 429 && askToSpendCredit) {
+  if (res.status === 429 && creditPrompt.ask) {
     const info = await res.clone().json().catch(() => null) as { code?: string } | null;
-    if (info?.code === 'daily_limit' && await askToSpendCredit(purpose)) {
+    if (info?.code === 'daily_limit' && await creditPrompt.ask(purpose)) {
       res = await send(true);
     }
   }

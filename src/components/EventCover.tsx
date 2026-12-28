@@ -30,7 +30,7 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
   // The photo stays put at the top while the page scrolls under it (founder, 8 Dec).
   return <div className="event-cover sticky top-0 z-20 mb-4">
     <div className="relative h-[calc(env(safe-area-inset-top,0px)+13rem)] overflow-hidden rounded-b-lg border-b border-border bg-muted sm:h-[calc(env(safe-area-inset-top,0px)+15rem)]">
-      {plan.cover_url ? <img src={plan.cover_url} alt="" className="absolute inset-0 size-full object-cover" /> : <FriendsTogether />}
+      {plan.cover_url ? <img loading="lazy" src={plan.cover_url} alt="" className="absolute inset-0 size-full object-cover" /> : <FriendsTogether />}
       <div className="absolute inset-x-3 bottom-3 flex">
         {naming ? <form className="w-full" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
           <label className="sr-only" htmlFor="event-name-input">Event name</label>

@@ -107,3 +107,18 @@ it('someone else needing to confirm does not ask this guest', () => {
   render(<RsvpForm plan={plan} onAnswered={vi.fn()} confirmIds={['r2']} />);
   expect(screen.getByText("You're in, Sam!")).toBeInTheDocument();
 });
+
+it('shows the answer at once, and goes back to the question if it could not be saved (29 Dec)', async () => {
+  let fail: (e: Error) => void = () => {};
+  mocks.insert.mockReturnValue(new Promise((_, no) => { fail = no; }));
+  const answered = vi.fn();
+  render(<RsvpForm plan={plan} signedInName="Sam" onAnswered={answered} />);
+  await userEvent.click(screen.getByRole('button', { name: /I'm in/ }));
+  expect(screen.getByText("You're in, Sam!")).toBeInTheDocument();
+  // Nothing is claimed before it is true.
+  expect(screen.getByText('Saving…')).toBeInTheDocument();
+  expect(answered).not.toHaveBeenCalled();
+  fail(new Error('No connection'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+  expect(screen.getByRole('button', { name: /I'm in/ })).toBeEnabled();
+});

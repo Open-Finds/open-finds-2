@@ -83,22 +83,31 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
   /** Whose profile is on screen. A failed reload for the same person keeps it instead of starting them over. */
   const profileUser = useRef<string | null>(start?.session.user.id ?? null);
 
+  /** Whose profile is wanted now: an answer that comes back for someone who has left is dropped. */
+  const wanted = useRef<string | null>(null);
+  /** Whose profile has really been loaded since the app opened, not only shown from the kept copy. */
+  const opened = useRef<string | null>(null);
+
   const loadProfile = async (userId: string) => {
+    wanted.current = userId;
     try {
-      const profile = await fetchProfile(userId);
+      // Together, not one after the other.
+      const [profile, premium] = await Promise.all([fetchProfile(userId), fetchPremiumUnlocked().catch(() => false)]);
+      if (wanted.current !== userId) return;
       setDisplayName(profile?.display_name || null);
       setUsername(profile?.username || null);
       setDietaryPreferences(profile?.dietary_preferences ?? []);
       setSubscriptionTier(profile?.subscription_tier ?? 'free');
       setSubscriptionStatus(profile?.subscription_status ?? 'active');
       setSubscriptionRenewsAt(profile?.subscription_renews_at ?? null);
-      const premium = await fetchPremiumUnlocked().catch(() => false);
       setPremiumUnlocked(premium);
       setIsVenuePartner(profile?.is_venue_partner ?? false);
       setRole(profile?.role ?? 'user');
       profileUser.current = userId;
+      opened.current = userId;
       if (profile && cacheOwner() === userId) writeCached(PROFILE, { profile, premium } satisfies KeptProfile);
     } catch {
+      if (wanted.current !== userId) return;
       // Coming back to the app, the network is often not ready yet. Treating that as a new account
       // once sent the user back to Home and cleared their plan draft.
       if (profileUser.current === userId) return;
@@ -107,7 +116,7 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       setIsVenuePartner(false);
       setRole('user');
     } finally {
-      setProfileLoaded(true);
+      if (wanted.current === userId) setProfileLoaded(true);
     }
   };
 
@@ -119,15 +128,28 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
   /**
    * Adopt this device's plans and trips into the account.
    *
-   * Runs on every resolved session rather than only on sign-in, so a user who
+   * Runs once each time the app opens rather than only on sign-in, so a user who
    * installed the app anonymously, created plans, and later signed in on the
    * same browser keeps that work. The RPC only touches rows with no owner and
-   * is idempotent, so calling it more than once costs nothing.
+   * is idempotent. One that did not work is tried again at the next sign-in event.
    */
-  const claimForSession = async () => {
+  const claimed = useRef<string | null>(null);
+  const claimForSession = async (userId: string) => {
+    if (claimed.current === userId) return;
     try {
-      await claimDeviceRows();
+      if (await claimDeviceRows()) claimed.current = userId;
     } catch { /* non-fatal — device-scoped access still works */ }
+  };
+
+  /**
+   * Opening the app reports the same sign-in twice (getSession, and the INITIAL_SESSION event): each person is loaded
+   * once. A first load that failed is tried again, and signing out starts over.
+   */
+  const opening = useRef<string | null>(null);
+  const openFor = (userId: string, again: boolean) => {
+    if (opening.current === userId || (!again && opened.current === userId)) return;
+    opening.current = userId;
+    void Promise.all([loadProfile(userId), claimForSession(userId)]).then(() => { if (opening.current === userId) opening.current = null; });
   };
 
   useEffect(() => {
@@ -140,8 +162,7 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       setMonitoringUser(data.session?.user.id ?? null);
       setCacheOwner(data.session?.user.id ?? null);
       if (data.session?.user.id && !compact) {
-        loadProfile(data.session.user.id);
-        claimForSession();
+        openFor(data.session.user.id, false);
       } else {
         setProfileLoaded(true);
       }
@@ -155,6 +176,7 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       if (event === 'SIGNED_OUT') setPasswordRecovery(false);
       setSession(s);
       setMonitoringUser(s?.user.id ?? null);
+      if (!s?.user.id) { wanted.current = null; opening.current = null; opened.current = null; claimed.current = null; }
       // Signing out empties the copy kept on the phone; a new account replaces it.
       if (event === 'SIGNED_OUT') clearCache(); else setCacheOwner(s?.user.id ?? null);
       // The same person again (a refreshed sign-in when coming back to the app) keeps the screen as it is.
@@ -162,20 +184,17 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       if (samePerson && event === 'TOKEN_REFRESHED') return;
       if (!samePerson) setProfileLoaded(false);
       if (!s?.user.id) profileUser.current = null;
-      (async () => {
-        if (s?.user.id && !compact) {
-          await loadProfile(s.user.id);
-          await claimForSession();
-        } else {
-          setDisplayName(null);
-          setUsername(null);
-          setDietaryPreferences([]);
-          setSubscriptionTier('free');
-          setIsVenuePartner(false);
-          setRole('user');
-          setProfileLoaded(true);
-        }
-      })();
+      if (s?.user.id && !compact) {
+        openFor(s.user.id, event !== 'INITIAL_SESSION');
+      } else {
+        setDisplayName(null);
+        setUsername(null);
+        setDietaryPreferences([]);
+        setSubscriptionTier('free');
+        setIsVenuePartner(false);
+        setRole('user');
+        setProfileLoaded(true);
+      }
     });
 
     return () => subscription.unsubscribe();

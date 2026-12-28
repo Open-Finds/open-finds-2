@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { UserPlus } from 'lucide-react';
 import { APP_URL, copyToClipboard } from '../lib/invite';
 import type { useFriends } from '../lib/useFriends';
-import { FriendsList } from './FriendsList';
+import { lazyPage } from '../lib/lazyPage';
+
+const FriendsList = lazyPage(() => import('./FriendsList').then((m) => m.FriendsList));
 
 /** The person with a plus: adding friends and answering requests, on Discover and Memories. The page holds `open`, so its other buttons can open it too. */
 export function FriendsButton({ list, open, onOpen, children }: { list: ReturnType<typeof useFriends>; open: boolean; onOpen: (open: boolean) => void; /** Drawn instead of the round button (Home's Friends row). */ children?: ReactNode }) {
@@ -20,6 +22,6 @@ export function FriendsButton({ list, open, onOpen, children }: { list: ReturnTy
       <UserPlus size={22} aria-hidden />
       {requests > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{requests}</span>}
     </button>}
-    {open && <FriendsList friends={list} notice={status} onInvite={() => void invite()} onClose={() => onOpen(false)} />}
+    {open && <Suspense fallback={null}><FriendsList friends={list} notice={status} onInvite={() => void invite()} onClose={() => onOpen(false)} /></Suspense>}
   </>;
 }

@@ -30,7 +30,7 @@ export type HomePlan = Plan & { isGuest?: boolean };
 /** A picture that fills its tile. One that won't load leaves what is behind it. */
 export function Cover({ url }: { url?: string | null }) {
   const [broken, setBroken] = useState<string | null>(null);
-  return url && broken !== url ? <img src={url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setBroken(url)} /> : null;
+  return url && broken !== url ? <img loading="lazy" src={url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setBroken(url)} /> : null;
 }
 
 type Person = { id: string; name: string; me?: boolean };

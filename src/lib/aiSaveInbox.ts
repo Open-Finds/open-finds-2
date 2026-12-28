@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
-import { UserFacingError } from './openai';
+import { UserFacingError } from './aiShared';
 import type { SharedVenueProgress, SharedVenueResult } from './aiSave';
 import type { VenueRating } from './aiSaveResults';
 import type { SavedVenue } from './supabase';

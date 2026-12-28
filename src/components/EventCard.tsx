@@ -47,7 +47,7 @@ export function EventCard({ badge, tags, title, isPublic, meta, going = [], cove
     <button type="button" className={`reference-panel reference-next flow-box${compact ? ' reference-next-compact' : ''}`} style={{ borderLeft: `4px solid ${tokenColor(token)}` }} onClick={onClick}>
       <span className="reference-event-icon overflow-hidden" style={{ background: tokenColor(token, 0.22) }}>
         {coverUrl && broken !== coverUrl
-          ? <img src={coverUrl} alt="" className="size-full object-cover" onError={() => setBroken(coverUrl)} />
+          ? <img loading="lazy" src={coverUrl} alt="" className="size-full object-cover" onError={() => setBroken(coverUrl)} />
           : <img src={quokkaArt(look.id, 'wave')} alt="" data-quokka className="size-full object-cover object-top pt-0.5" />}
       </span>
       <span className={`min-w-0 ${hasAction ? 'mr-10' : ''}`}>

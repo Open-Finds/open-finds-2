@@ -186,11 +186,15 @@ export function VenueDetails({
     const cleared = venue.rating === value;
     return saveRating({ rating: cleared ? null : value, rating_shared: !cleared });
   };
+  const [visitedNow, setVisitedNow] = useState<boolean | null>(null), visited = visitedNow ?? venue.visited;
   const toggleVisited = async () => {
-    setBusy(true); setError('');
-    try { onSaved(await updateSavedVenue(venue.id, { visited: !venue.visited })); }
+    if (busy) return;
+    // Shown at once; it goes back if it could not be saved.
+    const to = !venue.visited;
+    setBusy(true); setError(''); setVisitedNow(to);
+    try { onSaved(await updateSavedVenue(venue.id, { visited: to })); }
     catch { setError('Visited status could not be saved. Please try again.'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setVisitedNow(null); }
   };
 
   const mainActions = (dock = false) => (
@@ -202,9 +206,9 @@ export function VenueDetails({
         </button>
       )}
       {owned && (
-        <button type="button" className={`${pill} ${venue.visited ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
-          disabled={busy} aria-pressed={venue.visited} onClick={toggleVisited} tabIndex={dock && !showDock ? -1 : undefined}>
-          <Check size={22} strokeWidth={2.4} />{busy ? 'Saving…' : venue.visited ? 'Visited' : 'Mark visited'}
+        <button type="button" className={`${pill} ${visited ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
+          aria-pressed={visited} onClick={toggleVisited} tabIndex={dock && !showDock ? -1 : undefined}>
+          <Check size={22} strokeWidth={2.4} />{visited ? 'Visited' : 'Mark visited'}
         </button>
       )}
       <button type="button" className={`${pill} bg-ai-soft text-ai-soft-foreground hover:bg-ai-soft/80`} onClick={plan} tabIndex={dock && !showDock ? -1 : undefined}>

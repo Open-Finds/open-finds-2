@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Coins } from 'lucide-react';
-import { setCreditPrompt, type AIPurpose } from '../lib/openai';
+import { setCreditPrompt, type AIPurpose } from '../lib/aiShared';
 import { fetchMyCredits } from '../lib/supabase';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';

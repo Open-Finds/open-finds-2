@@ -1,7 +1,7 @@
 import { tagLabel } from '../lib/taxonomy';
 import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
-import { type ReactNode, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { type ReactNode, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { EmptySide, PlacesToCome } from '../components/EmptySide';
 import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
@@ -10,7 +10,7 @@ import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
 import { groupBranches, groupCardVenue, isBranchGroup, keepPair, keptPairs, pairKey, possibleDuplicates, splitChain, splitChains, type BranchGroup } from '../lib/venueBranches';
 import {
-  AllCollectionsDialog, CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
+  CollectionDialog, CollectionTabs, ConfirmDialog, FilterButton, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
   VenueSelectItem,
 } from '../components/SavedVenuesControls';
 import {
@@ -58,6 +58,9 @@ import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
+import { lazyPage } from '../lib/lazyPage';
+/** With the dragging it needs, so only when it is opened. */
+const AllCollectionsDialog = lazyPage(() => import('../components/AllCollectionsDialog').then((m) => m.AllCollectionsDialog));
 import { AddToPlanDialog } from '../components/AddToPlanDialog';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { VenueSavedDialog } from '../components/VenueSavedDialog';
@@ -600,7 +603,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
       <DuplicatesWindow open={showDupes} pairs={duplicates} onClose={() => setShowDupes(false)}
         onOpen={(v) => { setShowDupes(false); setDetail(v); }} onRemove={setRemoveVenue}
         onKeep={(a, b) => setKept(new Set(keepPair(pairKey(a, b))))} />
-      <AllCollectionsDialog
+      <Suspense fallback={null}>{allCollectionsOpen && <AllCollectionsDialog
         open={allCollectionsOpen}
         onOpenChange={setAllCollectionsOpen}
         collections={windowCollections}
@@ -618,7 +621,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         onDelete={handleDeleteCollection}
         onLeave={handleLeaveCollection}
         onReorder={handleReorder}
-      />
+      />}</Suspense>
       <ConfirmDialog
         open={!!leaveTarget}
         onOpenChange={(o) => { if (!o) setLeaveTarget(null); }}

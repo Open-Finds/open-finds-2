@@ -185,8 +185,9 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   useBackToClose(searching || !!detail || !!pick, () => { if (detail) setDetail(null); else if (pick) setPick(null); else { setSearching(false); setTyped(text); box.current?.blur(); } });
 
   const key = (v: { name: string; address: string }) => placeKey(v);
-  const keep = useKeepPlace({ userId, say, onKept: (place, venue) => { setAdded((all) => ({ ...all, [key(place)]: true, [key(venue)]: true })); setSaved((all) => [...all.filter((v) => v.id !== venue.id), venue]); },
-    onUndone: (place, venue) => { setAdded((all) => { const rest = { ...all }; delete rest[key(place)]; delete rest[key(venue)]; return rest; }); setSaved((all) => all.filter((v) => v.id !== venue.id)); say(`${place.name} is not saved any more`); } });
+  const unmark = (...gone: SavedVenue[]) => setAdded((all) => { const rest = { ...all }; gone.forEach((v) => { delete rest[key(v)]; }); return rest; });
+  const keep = useKeepPlace({ userId, say, onStart: (place) => setAdded((all) => ({ ...all, [key(place)]: true })), onFailed: (place) => unmark(place), onKept: (place, venue) => { setAdded((all) => ({ ...all, [key(place)]: true, [key(venue)]: true })); setSaved((all) => [...all.filter((v) => v.id !== venue.id), venue]); },
+    onUndone: (place, venue) => { unmark(place, venue); setSaved((all) => all.filter((v) => v.id !== venue.id)); say(`${place.name} is not saved any more`); } });
   const own = (venue: SavedVenue) => saved.find((v) => v.user_id === userId && ((venue.venue_id && v.venue_id === venue.venue_id) || key(v) === key(venue)));
   const isSaved = (venue: SavedVenue) => !!added[key(venue)] || !!own(venue);
   const openPlace = (venue: SavedVenue) => { const mine = own(venue); const by = list?.rows.find((r) => r.place_id === venue.id && r.photo_by);
