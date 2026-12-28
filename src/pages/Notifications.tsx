@@ -116,7 +116,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
           {notifications.some((n) => !n.read) && (
             <button
               onClick={handleMarkAll}
-              className="flex items-center gap-1.5 text-sm font-medium text-primary-text transition-colors hover:text-foreground"
+              className="flex min-h-11 items-center gap-1.5 text-small font-semibold text-info"
             >
               <CheckCheck size={16} /> Mark all read
             </button>

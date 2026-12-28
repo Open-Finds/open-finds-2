@@ -58,6 +58,7 @@ Home, Discover (For you and Friends, two small words at the top), Plans (calenda
 ## Stack
 - React 18, TypeScript (strict), Vite 5, Tailwind CSS 3, Vitest with Testing Library. Android through Capacitor. Do not upgrade React or Tailwind as part of a feature or visual change.
 - Routing is the app's own `src/lib/router.ts`, not React Router.
+- Pages and windows download when needed (`lazyPage` in `src/lib/lazyPage.tsx`). Only Home and the menu come with the app: import a new page there, never straight into `App.tsx`. The same read asked for twice at once is one request (`src/lib/sharedRequests.ts`); a new database function that only reads can join its list.
 - Supabase: Postgres with RLS, Auth, `supabase/functions/`, `supabase/migrations/`.
 - OpenRouter is called only from `ai-proxy`. Google Places and Maps are called only from edge functions. Never from the client.
 - Stripe: `stripe-*` edge functions and webhooks.

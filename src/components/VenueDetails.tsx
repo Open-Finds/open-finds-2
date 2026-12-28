@@ -327,7 +327,7 @@ export function VenueDetails({
                   <div className="min-w-0">
                     <h2 id="origin" className="text-body font-bold">Originally spotted on {origin.name}</h2>
                     <p className="text-small text-muted-foreground">{origin.video ? 'Check out the original post for more!' : 'See where you found it.'}</p>
-                    <a href={source} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-4 text-small font-semibold hover:bg-muted">
+                    <a href={source} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-border px-4 text-small font-semibold hover:bg-muted">
                       {origin.video ? 'Watch reel' : 'Open link'}<ExternalLink size={15} aria-hidden />
                     </a>
                   </div>
