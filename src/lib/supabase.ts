@@ -1,5 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
+import { isPlacePhoto } from './placePhoto';
 import { normalizeTags } from './taxonomy';
 import { NO_DATE } from './noDate';
 import { existingPlanKey, planKey } from './myRsvp';
@@ -1589,7 +1590,7 @@ export type MemoryPlace = Pick<SavedVenue, 'name' | 'address' | 'type' | 'lat' |
 const placeCopy = (p: MemoryPlace) => ({
   venue_id: p.venue_id ?? null, name: p.name.trim().slice(0, 200), address: p.address.trim().slice(0, 500), type: p.type, lat: p.lat ?? null, lon: p.lon ?? null,
   tags: (p.tags ?? []).filter((tag) => /^(category|cuisine|specialty|attribute):[a-z_]+$/.test(tag)).slice(0, 60),
-  photo_url: /^https:\/\/lh\d\.googleusercontent\.com\//.test(p.photo_url ?? '') ? p.photo_url : null,
+  photo_url: isPlacePhoto(p.photo_url) ? p.photo_url : null,
 });
 const memoryCall = async (name: string, args: Record<string, unknown>) => {
   const { data, error } = await supabase.rpc(name, args);

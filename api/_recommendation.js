@@ -85,14 +85,16 @@ export function eventPhoto(value) {
 }
 
 /**
- * A stored photo is only used when it is on Google's photo server. Owners can edit
+ * A stored photo is only used when it is on Google's photo server, or in our own bucket of pictures an admin picked. Owners can edit
  * their own venue rows, so any other address could point our server (or a visitor)
  * anywhere.
  */
 export function googlePhoto(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && /^lh\d\.googleusercontent\.com$/.test(url.hostname) &&
+    const ours = /^(wfrlkifdlgmlbffumglt|crpkzysdtnoomzimibhe)\.supabase\.co$/.test(url.hostname) &&
+      /^\/storage\/v1\/object\/public\/place-photos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(url.pathname);
+    return url.protocol === 'https:' && (ours || /^lh\d\.googleusercontent\.com$/.test(url.hostname)) &&
       !url.username && !url.password && !url.port ? url.href : null;
   } catch {
     return null;

@@ -36,7 +36,7 @@ function WriteReview({ placeId, name, mine, links, onDone, onCancel }: { placeId
     <div><label className="block text-label" htmlFor={words}>What should people know? <span className="text-small font-normal text-muted-foreground">· optional</span></label>
       <textarea id={words} className="ux-field mt-2 min-h-24 w-full py-3" maxLength={REVIEW_MAX} value={body} disabled={busy} onChange={(e) => setBody(e.target.value)} placeholder="Order the noodles, skip the dessert…" /></div>
     <PhotoFields photos={photos} max={REVIEW_PHOTOS_EACH} disabled={busy} onChange={setPhotos} onBusy={setAdding} onProblem={setError} />
-    <p className="text-small text-muted-foreground">Everyone can see it, with your first name. Photos show once we have checked them.</p>
+    <p className="text-small text-muted-foreground">Everyone can see it, with your first name. Photos show once we have checked them, and we may use one as the picture of this place.</p>
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
     <div className="flex gap-2"><button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
       <button type="submit" className="btn-secondary flex-1" disabled={busy || adding}>{busy && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy ? 'Posting…' : mine ? 'Save changes' : 'Post review'}</button></div>

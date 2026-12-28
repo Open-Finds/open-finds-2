@@ -39,16 +39,42 @@ const QUICK_FIND_DAILY_LIMIT = 150;
 const DAY_SECONDS = 24 * 60 * 60;
 
 /**
- * The Google place a save is linked to (AI Save's confirmed saves), or null.
+ * The Google place a save is linked to (AI Save's confirmed saves), or its own picture if it has one, or neither.
  * Any problem reading it, including a database without the shared venues table,
  * just means the place is searched for by name as before.
  */
-async function linkedPlaceId(db: ReturnType<typeof serviceClient>, savedVenueId: string): Promise<string | null> {
+async function linkedPlace(db: ReturnType<typeof serviceClient>, savedVenueId: string): Promise<{ placeId: string | null; picture: string | null }> {
   try {
     const { data: saved } = await db.from("saved_venues").select("venue_id").eq("id", savedVenueId).maybeSingle();
-    if (!saved?.venue_id) return null;
+    if (!saved?.venue_id) return { placeId: null, picture: null };
+    const picture = await pictureOf(db, saved.venue_id);
+    if (picture) return { placeId: null, picture };
     const { data: place } = await db.from("venues").select("google_place_id").eq("id", saved.venue_id).maybeSingle();
-    return place?.google_place_id ?? null;
+    return { placeId: place?.google_place_id ?? null, picture: null };
+  } catch {
+    return { placeId: null, picture: null };
+  }
+}
+
+/**
+ * The picture an admin picked from someone's review for this shared venue (place_covers, 20270116120000), or null. It comes before
+ * Google's: it costs nothing. Service role justification: the table is closed; only the public address of a public picture is read.
+ */
+async function pictureOf(db: ReturnType<typeof serviceClient>, venueId: string): Promise<string | null> {
+  try {
+    const { data } = await db.from("place_covers").select("url").eq("place_id", venueId).maybeSingle();
+    return typeof data?.url === "string" ? data.url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The same, by the place's Google id. */
+async function pictureOfGooglePlace(googlePlaceId: string): Promise<string | null> {
+  try {
+    const db = serviceClient();
+    const { data } = await db.from("venues").select("id").eq("google_place_id", googlePlaceId).maybeSingle();
+    return data?.id ? await pictureOf(db, data.id) : null;
   } catch {
     return null;
   }
@@ -109,9 +135,10 @@ async function findPhoto(
   return photoUrl(photoName, apiKey);
 }
 
-/** Whether a stored photo address still answers. Google's expire. Only its photo server is asked. */
+/** Whether a stored photo address still answers. Google's expire. Only its photo server is asked, or our own place-photos. */
 async function photoStillLoads(url: string): Promise<boolean> {
-  if (!/^https:\/\/lh\d\.googleusercontent\.com\//.test(url)) return false;
+  const ours = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/place-photos/`;
+  if (!/^https:\/\/lh\d\.googleusercontent\.com\//.test(url) && !(ours.startsWith("https://") && url.startsWith(ours))) return false;
   try {
     return (await fetch(url, { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(3000) })).ok;
   } catch {
@@ -153,7 +180,7 @@ async function sharePhoto(req: Request, userId: string, id: string, venueToken: 
     const place = await verifyVenueToken(venueToken, userId);
     const placeId = place && (same(place.address, snapshot.address) || same(place.name, snapshot.name))
       ? place.google_place_id : null;
-    url = await findPhoto(snapshot, placeId, await photoMapsKey());
+    url = (placeId && await pictureOfGooglePlace(placeId)) || await findPhoto(snapshot, placeId, await photoMapsKey());
   }
   await db.from("venue_recommendations").update({ snapshot: { ...snapshot, photo_url: url } })
     .eq("id", id).eq("publisher_id", userId);
@@ -173,12 +200,15 @@ async function placePhoto(req: Request, userId: string, venueToken: unknown, qui
   const place = await verifyPhotoToken(venueToken, userId);
   if (!place) return json(req, { error: "Not found" }, 404);
   // Asked side by side: a card is waiting for its photo.
-  const [limit, daily, apiKey] = await Promise.all([
+  const [picture, limit, daily, apiKey] = await Promise.all([
+    pictureOfGooglePlace(place.google_place_id),
     consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS),
     // A cost limit, so it fails closed: the card shows its category icon instead.
     quickFind ? consumeRateLimit("quick-find-photo", userId, QUICK_FIND_DAILY_LIMIT, DAY_SECONDS, { failClosed: true }) : null,
     photoMapsKey(),
   ]);
+  // Somebody's own photo of it, picked by an admin. Free, so no limit stops it.
+  if (picture) return json(req, { url: picture });
   // Only once the daily limit is reached, so nobody else waits for this check.
   const refused = !limit.allowed ? limit : daily && !daily.allowed && !(await isAdmin(userId)) ? daily : null;
   if (refused) return json(req, { url: null }, 429, { "Retry-After": String(refused.retryAfter) });
@@ -228,10 +258,15 @@ Deno.serve(async (req: Request) => {
     if (!venue) return json(req, { error: "Not found" }, 404);
     if (venue.photo_checked_at && !refresh) return json(req, { url: venue.photo_url ?? null });
 
+    const { placeId, picture } = await linkedPlace(db, venue.id);
+    if (picture) {
+      await db.from("saved_venues").update({ photo_url: picture, photo_checked_at: new Date().toISOString() }).eq("id", venue.id);
+      return json(req, { url: picture });
+    }
     const limit = await consumeRateLimit("venue-photo", auth.user.id, RATE_LIMIT, RATE_WINDOW_SECONDS);
     if (!limit.allowed) return json(req, { url: null }, 429, { "Retry-After": String(limit.retryAfter) });
 
-    const url = await findPhoto(venue, await linkedPlaceId(db, venue.id), await photoMapsKey());
+    const url = await findPhoto(venue, placeId, await photoMapsKey());
     await db.from("saved_venues").update({ photo_url: url, photo_checked_at: new Date().toISOString() }).eq("id", venue.id);
     return json(req, { url });
   } catch (err) {
