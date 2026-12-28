@@ -129,16 +129,17 @@ html.android-share-window body {
 .ux-calendar button[data-photo] .calendar-day { border-color:transparent; background:none; color:hsl(38 54% 96%); font-weight:700; }
 .ux-calendar button[data-photo][aria-pressed=true]::after, .ux-calendar button[data-photo][data-today]::after { box-shadow:inset 0 0 0 3px hsl(var(--primary)); }
 .ux-calendar button[data-photo] .calendar-more { color:hsl(38 54% 96%); }
-/* The dots overlap like a small stack, each with an edge in the colour behind it, and never leave their square (founder, 28 Dec 2026). */
-.ux-calendar .calendar-dots { --dot-edge:hsl(var(--card)); display:flex; align-items:center; justify-content:center; max-width:calc(100% - 6px); height:12px; margin-bottom:2px; }
-.ux-calendar .calendar-dots > * + :not(.calendar-more) { margin-left:-3px; }
+/* Up to three dots stand apart. More overlap like a small stack beside their number, and never leave the square (founder, 28 Dec 2026). */
+.ux-calendar .calendar-dots { --dot-edge:hsl(var(--card)); display:flex; align-items:center; justify-content:center; gap:3px; max-width:calc(100% - 6px); height:12px; margin-bottom:2px; }
+.ux-calendar .calendar-dots[data-many] { gap:0; }
+.ux-calendar .calendar-dots[data-many] > * + :not(.calendar-more) { margin-left:-3px; }
 .ux-calendar button[data-photo] .calendar-dots { --dot-edge:hsl(38 54% 96%); }
 .ux-calendar .event-dot { flex:none; width:9px; height:9px; border-radius:50%; box-shadow:0 0 0 1.5px var(--dot-edge); }
 .ux-calendar .calendar-cake { flex:none; position:relative; z-index:1; padding:1px; border-radius:4px; background:var(--dot-edge); }
 .chip-row { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); }
 .ux-calendar .event-dot[data-open] { border:2px solid; background:var(--dot-edge); }
 
-.ux-calendar .calendar-more { margin-left:3px; font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
+.ux-calendar .calendar-more { margin-left:2px; font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
 /* A multi-day event's line under its dates, joined from day to day (founder, 20 Dec). */
 .ux-calendar .trip-line { display:block; height:4px; margin-top:3px; pointer-events:none; }
 .ux-calendar .trip-line-start { margin-left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }

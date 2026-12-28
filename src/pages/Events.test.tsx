@@ -133,10 +133,10 @@ it('a plan started with a calendar day selected gets that day, unless it has pas
   const onPlan = vi.fn(); const user = userEvent.setup();
   render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
   await user.click(await screen.findByRole('button', { name: '2099-12-19' }));
-  await user.click(screen.getByRole('button', { name: 'Create event on this day' }));
+  await user.click(screen.getByRole('button', { name: 'Make a plan' }));
   expect(onPlan).toHaveBeenLastCalledWith('2099-12-19');
   await user.click(screen.getByRole('button', { name: '2020-01-01' }));
-  expect(screen.queryByRole('button', { name: 'Create event on this day' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Make a plan' })).toBeNull();
 });
 
 it('an event with no time says All day, not 12:00 AM (founder, 10 Dec)', async () => {
@@ -195,14 +195,14 @@ it('a day with nothing offers to start one, above the next plans (founder, 27 De
   await later();
   await user.click(screen.getByRole('button', { name: '2099-12-19' }));
   expect(screen.getByText('Nothing planned yet.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Create event on this day' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Make a plan' })).toBeInTheDocument();
   const next = within(screen.getByRole('region', { name: 'Next up' }));
   expect(next.getByText('Other month')).toBeInTheDocument(); expect(next.getByText('Same month')).toBeInTheDocument();
   expect(next.queryByText('Some day')).toBeNull();
   // A day that has passed can't be planned.
   await user.click(screen.getByRole('button', { name: '2020-01-01' }));
-  expect(screen.getByText('Nothing was planned.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Create event on this day' })).toBeNull();
+  expect(screen.getByText('This day has passed. Plans start from today.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Make a plan' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Clear day' }));
   expect(screen.getByText('Other month')).toBeInTheDocument();
 });
@@ -316,7 +316,7 @@ it('two events on one day are swiped in the big tile, with their times, and ever
   expect(tile.getByText('1 of 6')).toBeInTheDocument();
   expect(tile.getByText('12:30 PM')).toBeInTheDocument();
   expect(tile.queryByText('Sooner')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Create event on this day' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Make a plan' })).toBeInTheDocument();
 });
 
 it('an invitation without an answer says so, and one I said no to leaves the calendar but can be found (founder, 28 Dec 2026)', async () => {

@@ -111,7 +111,7 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
           {picture && <img src={picture} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="calendar-photo" />}
           <span className="calendar-day">{day.getDate()}</span>
           {/* The photo already says there was one, but not whose birthday it is. */}
-          <span aria-hidden className={`calendar-dots ${date < today && !picture ? 'opacity-50' : ''}`}>{dots.length > (picture && !cakes.length ? 1 : 0) && <>
+          <span aria-hidden data-many={dots.length > MAX_DOTS ? '' : undefined} className={`calendar-dots ${date < today && !picture ? 'opacity-50' : ''}`}>{dots.length > (picture && !cakes.length ? 1 : 0) && <>
             {dots.slice(0, fit).map((mark) => mark.birthday ? <Cake key={mark.id} size={12} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
               : <span key={mark.id} className="event-dot" data-open={mark.open ? '' : undefined} style={mark.open ? { borderColor: tokenColor(mark.token) } : { background: tokenColor(mark.token) }} />)}
             {dots.length > fit && <span className="calendar-more">+{dots.length - fit}</span>}</>}
