@@ -14,8 +14,8 @@ const typed = (b?: BirthDate | null): Typed => ({ day: b ? String(b.day) : '', m
 const dateOf = (t: Typed): BirthDate => ({ day: Number(t.day), month: Number(t.month), year: t.year.trim() ? Number(t.year) : null });
 
 function DateFields({ value, onChange }: { value: Typed; onChange: (next: Typed) => void }) {
-  const id = useId(), field = 'ux-field mt-1.5 w-full min-w-0';
-  return <div className="grid grid-cols-[4rem_minmax(0,1fr)_5.5rem] gap-2">
+  const id = useId(), field = 'ux-field !px-2.5 mt-1.5 h-[50px] w-full min-w-0';
+  return <div className="grid grid-cols-[3.75rem_minmax(0,1fr)_4.75rem] gap-2">
     <div><label className="text-label" htmlFor={`${id}d`}>Day</label><select id={`${id}d`} className={field} value={value.day} onChange={(e) => onChange({ ...value, day: e.target.value })}><option value="" />{Array.from({ length: 31 }, (_, i) => <option key={i}>{i + 1}</option>)}</select></div>
     <div><label className="text-label" htmlFor={`${id}m`}>Month</label><select id={`${id}m`} className={field} value={value.month} onChange={(e) => onChange({ ...value, month: e.target.value })}><option value="" />{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
     <div><label className="text-label" htmlFor={`${id}y`}>Year</label><input id={`${id}y`} className={field} inputMode="numeric" maxLength={4} placeholder="1996" aria-describedby={`${id}o`} value={value.year} onChange={(e) => onChange({ ...value, year: e.target.value.replace(/\D/g, '') })} /></div>
@@ -24,8 +24,8 @@ function DateFields({ value, onChange }: { value: Typed; onChange: (next: Typed)
 }
 
 /** Someone new, or someone I added. */
-function PersonForm({ person, onSaved, onDeleted }: { person?: Birthday; onSaved: () => void; onDeleted?: () => void }) {
-  const id = useId(), [name, setName] = useState(person?.name ?? ''), [date, setDate] = useState(typed(person)), [busy, setBusy] = useState(false), [error, setError] = useState('');
+function PersonForm({ person, on, onSaved, onDeleted }: { person?: Birthday; /** The calendar day it was started from, "2026-12-19": its day and month are filled in, never the year. */ on?: string | null; onSaved: () => void; onDeleted?: () => void }) {
+  const id = useId(), [name, setName] = useState(person?.name ?? ''), [date, setDate] = useState(typed(person ?? (on ? { day: Number(on.slice(8)), month: Number(on.slice(5, 7)), year: null } : null))), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const save = async () => {
     const day = dateOf(date), problem = name.trim() ? birthDateProblem(day) : 'Add their name.';
     if (problem) { setError(problem); return; }
@@ -94,13 +94,13 @@ function OwnForm({ own, onSaved }: { own: OwnBirthday | null; onSaved: (next: Ow
 }
 
 /** Everyone's, soonest first, and mine. */
-export function BirthdaysWindow({ people, today, adding, onOpen, onChanged, onClose }: { people: Birthday[]; today: string; /** Straight to a new one. */ adding?: boolean; onOpen: (person: Birthday) => void; onChanged: () => void; onClose: () => void }) {
+export function BirthdaysWindow({ people, today, on, adding, onOpen, onChanged, onClose }: { people: Birthday[]; today: string; /** The day chosen on the calendar. */ on?: string | null; /** Straight to a new one. */ adding?: boolean; onOpen: (person: Birthday) => void; onChanged: () => void; onClose: () => void }) {
   const [step, setStep] = useState<'list' | 'add' | 'own'>(adding ? 'add' : 'list'), [own, setOwn] = useState<OwnBirthday | null>(), [failed, setFailed] = useState(false);
   useEffect(() => { let live = true; fetchOwnBirthday().then((b) => { if (live) setOwn(b); }, () => { if (live) setFailed(true); }); return () => { live = false; }; }, []);
   const row = 'flex min-h-14 w-full items-center gap-3 border-b border-border text-left last:border-0';
   return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm gap-3">
     <DialogHeader><DialogTitle>{step === 'add' ? 'Add a birthday' : step === 'own' ? 'My birthday' : 'Birthdays'}</DialogTitle><DialogDescription>{step === 'own' ? 'Only friends you accepted can see it, and only if you switch it on.' : 'They come back every year. Only you see the ones you add.'}</DialogDescription></DialogHeader>
-    {step === 'add' ? <PersonForm onSaved={() => { onChanged(); if (adding) onClose(); else setStep('list'); }} /> : step === 'own' ? <OwnForm own={own ?? null} onSaved={(next) => { setOwn(next); setStep('list'); }} /> : <>
+    {step === 'add' ? <PersonForm on={on} onSaved={() => { onChanged(); if (adding) onClose(); else setStep('list'); }} /> : step === 'own' ? <OwnForm own={own ?? null} onSaved={(next) => { setOwn(next); setStep('list'); }} /> : <>
       {people.length > 0 && <ul className="-mx-1 max-h-[40dvh] overflow-y-auto overscroll-contain px-1">{people.map((p) => { const day = nextBirthday(p, today); return <li key={p.id}><button type="button" className={row} onClick={() => onOpen(p)}><Cake size={20} className="shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1 py-2"><span className="block text-label [overflow-wrap:anywhere]">{p.name}</span><span className="block text-small text-muted-foreground">{[day === today ? 'Today' : birthdayDay(day), turning(p, day)].filter(Boolean).join(' · ')}</span></span><ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden /></button></li>; })}</ul>}
       <button type="button" className="btn-primary w-full" onClick={() => setStep('add')}><Plus size={17} aria-hidden />Add a birthday</button>

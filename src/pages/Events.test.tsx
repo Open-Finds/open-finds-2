@@ -332,6 +332,22 @@ it('an invitation without an answer says so, and one I said no to leaves the cal
   expect(screen.getByText('dots:')).toBeInTheDocument();
 });
 
+it('adding a birthday starts with the day chosen on the calendar, without a year (founder, 28 Dec 2026)', async () => {
+  const user = userEvent.setup();
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  await screen.findByRole('region', { name: 'Birthdays' });
+  // A day with nothing on it: straight to the form.
+  await user.click(screen.getByRole('button', { name: '2099-12-19' }));
+  await user.click(screen.getByRole('button', { name: 'Add a birthday' }));
+  const filled = () => [screen.getByLabelText('Day'), screen.getByLabelText('Month'), screen.getByLabelText('Year')].map((f) => (f as HTMLInputElement).value);
+  expect(filled()).toEqual(['19', '12', '']);
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  // And through the list of birthdays.
+  await user.click(within(screen.getByRole('region', { name: 'Birthdays' })).getByRole('button', { name: 'Add' }));
+  await user.click(await screen.findByRole('button', { name: 'Add a birthday' }));
+  expect(filled()).toEqual(['19', '12', '']);
+});
+
 it('a birthday opens its own window, not an event, and can start a plan on the day', async () => {
   birthdays = [{ id: 'b1', friend_id: null, name: 'Mia', day: 17, month: 10, year: null, note: '', remind: ['week'] }];
   const onPlan = vi.fn(), user = userEvent.setup();

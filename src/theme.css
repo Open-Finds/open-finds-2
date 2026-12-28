@@ -119,7 +119,7 @@ html.android-share-window body {
 .ux-calendar .calendar-cell { min-width:0; }
 /* Every date is a square to tap (founder, 28 Dec 2026); a trip's line is under it. */
 .ux-calendar button { width:100%; aspect-ratio:1; border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:1px; }
-.ux-calendar .calendar-day { display:grid; place-items:center; width:30px; height:28px; flex:none; border:2px solid transparent; border-radius:10px; }
+.ux-calendar .calendar-day { display:grid; place-items:center; width:30px; height:26px; flex:none; border:2px solid transparent; border-radius:10px; }
 .ux-calendar button[data-today] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-weight:700; }
 .ux-calendar button[aria-pressed=true] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-weight:700; }
 /* A day out's photo fills its square, with the number on it. */
@@ -129,14 +129,16 @@ html.android-share-window body {
 .ux-calendar button[data-photo] .calendar-day { border-color:transparent; background:none; color:hsl(38 54% 96%); font-weight:700; }
 .ux-calendar button[data-photo][aria-pressed=true]::after, .ux-calendar button[data-photo][data-today]::after { box-shadow:inset 0 0 0 3px hsl(var(--primary)); }
 .ux-calendar button[data-photo] .calendar-more { color:hsl(38 54% 96%); }
-.ux-calendar .calendar-dots { display:flex; align-items:center; justify-content:center; gap:3px; height:10px; }
-.ux-calendar .event-dot { width:7px; height:7px; border-radius:50%; }
+/* The dots overlap like a small stack, each with an edge in the colour behind it, and never leave their square (founder, 28 Dec 2026). */
+.ux-calendar .calendar-dots { --dot-edge:hsl(var(--card)); display:flex; align-items:center; justify-content:center; max-width:calc(100% - 6px); height:12px; margin-bottom:2px; }
+.ux-calendar .calendar-dots > * + :not(.calendar-more) { margin-left:-3px; }
+.ux-calendar button[data-photo] .calendar-dots { --dot-edge:hsl(38 54% 96%); }
+.ux-calendar .event-dot { flex:none; width:9px; height:9px; border-radius:50%; box-shadow:0 0 0 1.5px var(--dot-edge); }
+.ux-calendar .calendar-cake { flex:none; position:relative; z-index:1; padding:1px; border-radius:4px; background:var(--dot-edge); }
 .chip-row { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); }
-.ux-calendar .event-dot[data-open] { width:9px; height:9px; border:2px solid; }
-/* On a photo, a pale edge keeps every colour clear. */
-.ux-calendar button[data-photo] .event-dot { box-shadow:0 0 0 1.5px hsl(38 54% 96%); }
-.ux-calendar button[data-photo] .calendar-cake { padding:1px; border-radius:4px; background:hsl(38 54% 96%); }
-.ux-calendar .calendar-more { font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
+.ux-calendar .event-dot[data-open] { border:2px solid; background:var(--dot-edge); }
+
+.ux-calendar .calendar-more { margin-left:3px; font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
 /* A multi-day event's line under its dates, joined from day to day (founder, 20 Dec). */
 .ux-calendar .trip-line { display:block; height:4px; margin-top:3px; pointer-events:none; }
 .ux-calendar .trip-line-start { margin-left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
