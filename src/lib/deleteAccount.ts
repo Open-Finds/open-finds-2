@@ -1,6 +1,6 @@
 import { edgeAuthHeaders } from './edgeAuth';
 import { clearCache } from './cache';
-import { supabase } from './supabase';
+import { stopBrowserPush, supabase } from './supabase';
 
 /** What has to be settled first: a subscription that renews, a venue they manage, or a place on our team. */
 export type DeletionBlock = 'subscription' | 'venue' | 'team';
@@ -37,6 +37,7 @@ export async function deleteMyAccount(userId: string): Promise<void> {
     throw new Error(problem?.error ?? 'Your account could not be deleted. Please try again.');
   }
   forgetOnThisPhone(userId);
+  await stopBrowserPush();
   // The account no longer exists, so only this phone's sign-in is left to remove.
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }

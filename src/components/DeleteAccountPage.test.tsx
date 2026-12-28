@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const signOut = vi.hoisted(() => vi.fn());
-vi.mock('../lib/supabase', () => ({ supabase: { auth: { signOut } } }));
+vi.mock('../lib/supabase', () => ({ supabase: { auth: { signOut } }, stopBrowserPush: async () => {} }));
 vi.mock('../lib/edgeAuth', () => ({ edgeAuthHeaders: async () => ({ Authorization: 'Bearer me' }) }));
 import { DeleteAccountPage } from './DeleteAccountPage';
 

@@ -201,6 +201,7 @@ export async function signInWithProvider(provider: OAuthProvider) {
 export async function signOut() {
   // This phone stops getting the account's notifications before the session ends.
   try { await (await import('./phonePush')).stopPhonePush(); } catch { /* signing out matters more */ }
+  await stopBrowserPush();
   // Only this device: signing out on the computer must not sign the phone out too (20 Dec 2026).
   const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) throw error;
@@ -2556,6 +2557,20 @@ export async function savePushSubscription(sub: PushSubscription): Promise<void>
  * no such variable, which quietly turned phone notifications off for everyone.
  */
 const VAPID_PUBLIC_KEY = 'BNr1kC9VGCM8xBIV2eIUoFY68mQJa7q8BGZOJ6iRO7z_MUglX56jaDMX9daIRrc7_0uRgUUS2qPqedkx3G87enE';
+
+/**
+ * On sign-out: this browser stops getting the account's notifications (29 Dec 2026). They used to carry on, so whoever
+ * used a shared computer next could read them, and got none of their own. Never holds up signing out for long.
+ */
+export async function stopBrowserPush(): Promise<void> {
+  const stop = async () => {
+    const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+    if (!sub) return;
+    await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+    await sub.unsubscribe();
+  };
+  await Promise.race([stop().catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+}
 
 export async function subscribeToPush(): Promise<PushSubscription | null> {
   const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY;

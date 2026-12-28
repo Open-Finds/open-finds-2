@@ -59,7 +59,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
         `Ask us for a copy of what we have about you, or to correct it: ${CONTACT_EMAIL}.`,
         'If you live in Australia and are not happy with our answer, you can complain to the Office of the Australian Information Commissioner (oaic.gov.au).',
       ] },
-      { heading: 'On your phone', text: ['The app keeps a copy of your own screens on your phone so it opens quickly and works with a weak signal. Signing out empties it. We use this storage only to run the app, not to track you.'] },
+      { heading: 'On your phone', text: ['The app keeps a copy of your own screens on your phone so it opens quickly and works with a weak signal. Signing out empties that copy. A plan you had not finished stays on the phone until you finish or delete it. We use this storage only to run the app, not to track you.'] },
       { heading: 'Children', text: ['The Unsaved is for people aged 16 and over.'] },
       { heading: 'Changes', text: ['If we change something important here, we will tell you in the app before it starts.'] },
     ],
