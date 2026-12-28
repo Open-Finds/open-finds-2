@@ -68,6 +68,25 @@ it('reviews open under the place, not in a window', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('the review button stays the same after reviews, opens and closes them, and keeps what was half written', async () => {
+  const mia = { id: 'r', by_name: 'Mia', is_own: false, stars: 4, body: 'Get the noodles', photos: [], waiting: 0, created_at: '2026-12-20', edited: false };
+  social.fetchPlaceReviews.mockResolvedValue([mia]);
+  api.fetchForYou.mockResolvedValue([place(1, { reviews: 1, stars: 4 }), place(2)]);
+  open(); const one = within(await card('Place 1')), button = one.getByRole('button', { name: 'Reviews of Place 1, 4 stars from 1' });
+  expect(button).toHaveTextContent('Review (1)');
+  expect(within(await card('Place 2')).getByRole('button', { name: 'Reviews of Place 2, none yet' })).toHaveTextContent('Review');
+  expect(one.getByRole('button', { name: /^Open Place 1, 4 stars/ })).toHaveTextContent('★ 4 ·');
+  await userEvent.click(button); await one.findByText('Get the noodles');
+  await userEvent.click(one.getByRole('button', { name: 'Write a review' }));
+  await userEvent.type(one.getByLabelText(/What should people know/), 'Half a thou');
+  await userEvent.click(button);
+  expect(button).toHaveAttribute('aria-expanded', 'false'); expect(one.getByText('Get the noodles')).not.toBeVisible();
+  await userEvent.click(button); expect(one.getByLabelText(/What should people know/)).toHaveValue('Half a thou');
+  await userEvent.click(one.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(one.getByRole('button', { name: 'Hide reviews' }));
+  expect(one.getByText('Get the noodles')).not.toBeVisible(); expect(button).toHaveFocus();
+});
+
 it('Not for me takes it away for good, and Undo brings it back where it was', async () => {
   api.fetchForYou.mockResolvedValue([place(1), place(2)]);
   open(); const one = within(await card('Place 1'));

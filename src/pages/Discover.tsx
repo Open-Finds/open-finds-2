@@ -76,7 +76,7 @@ export function DiscoverPage({ onSide, onPlan, onNewAlbum, onPhotos, onRank, onE
     </>}
     {sharing === 'what' && userId && <ShareWindow userId={userId} onClose={() => setSharing(null)} onWent={() => setSharing('went')} onNewAlbum={() => onNewAlbum()} onPhotos={onPhotos} onRank={onRank} onEvent={onEvent} />}
     {sharing === 'went' && userId && <ReviewForm title="I went somewhere" userId={userId} onBack={() => setSharing(null)} onShared={(placeKept) => { setSharing(null); setShared((n) => n + 1); say(placeKept ? 'Shared with your friends. It is on You too, under Albums' : 'Shared with your friends. The place could not be added to yours'); }} />}
-    {note.node && <div className="fixed inset-x-4 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-xl">{note.node}</div>}
+    {note.floating()}
   </div>;
 }
 

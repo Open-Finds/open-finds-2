@@ -8,6 +8,7 @@ import { LikeButton } from './LikeButton';
 import { PlaceReviews } from './PlaceReviews';
 import { fetchPlaceSocial, type PlaceSocial } from '../lib/placeSocial';
 import { PlanIcon } from './PlanIcon';
+import { useUndoNote } from '../lib/undoNote';
 import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -139,6 +140,7 @@ export function VenueDetails({
     fetchPlaceSocial(sharedId).then((now) => { if (live) setSocial(now); }, () => {});
     return () => { live = false; };
   }, [sharedId]);
+  const note = useUndoNote();
   const socialChanged = (to: Partial<PlaceSocial>) => { setSocial((now) => now && { ...now, ...to }); onSocial?.(to); };
 
   // Back from a suggestion returns to the venue it was opened from. (Opened as a page, the address does that.)
@@ -309,7 +311,8 @@ export function VenueDetails({
               )}
               {!owned && signedIn && <FriendsRatings venueId={venue.id} owned={false} />}
 
-              {social && <PlaceReviews key={social.place_id} placeId={social.place_id} name={venue.name} page signedIn={signedIn} onLogin={() => onLoginRequired?.(null)} onChange={(reviews, stars) => socialChanged({ reviews, stars })} />}
+              {/* Its key is not the bare id: AlsoLike's is the same one for a place that isn't mine, and then both are drawn twice. */}
+              {social && <PlaceReviews key={`reviews:${social.place_id}`} placeId={social.place_id} name={venue.name} page onSay={note.say} signedIn={signedIn} onLogin={() => onLoginRequired?.(null)} onChange={(reviews, stars) => socialChanged({ reviews, stars })} />}
 
               {source && origin && (
                 <section aria-labelledby="origin" className={`${panel} mt-4 flex items-center gap-4 p-3`}>
@@ -385,6 +388,8 @@ export function VenueDetails({
           {planning && <AddToPlanDialog venues={[venue]} onClose={() => setPlanning(false)} onNewPlan={() => { setPlanning(false); onPlan(); }} onViewPlan={onClose} />}
           {saveOpen && <SaveVenueSheet venue={venue} saveVenue={saveVenue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}
+          {/* Above the two buttons at the bottom, which sit above the menu. */}
+          {note.floating('bottom-[calc(11rem+env(safe-area-inset-bottom,0px))]')}
           <div aria-hidden={!showDock}
             className={`venue-dock fixed inset-x-0 bottom-0 border-t border-border bg-background/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 transition-transform duration-200 motion-reduce:transition-none ${showDock ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
             <div className="mx-auto max-w-2xl">{mainActions(true)}</div>
