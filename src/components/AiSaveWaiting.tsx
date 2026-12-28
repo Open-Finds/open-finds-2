@@ -9,7 +9,7 @@ export function AiSaveWaiting({ note, steps }: { note: string; steps: AiSaveStep
     <div className="grid grid-cols-2 gap-2 [&>button]:px-2">
       <Button variant="secondary" disabled>Save Venue</Button>
       <Button variant="secondary" disabled>Quick Share</Button>
-      <Button variant="secondary" disabled className="col-span-2">Create Plan</Button>
+      <Button variant="secondary" disabled className="col-span-2">Create plan</Button>
     </div>
     <p className="text-center text-small text-muted-foreground">{note}</p>
   </div>;

@@ -86,7 +86,7 @@ it('an album is one screen of photos and widgets, and each opens (founder, 26 De
   const about = await tapFor(page, /^About this album/, 'Late night Newtown'); expect(about).toHaveTextContent('Only after ten.'); await shut(about);
   const all = await every(page), list = within(all).getByRole('list', { name: 'Photos' });
   expect(within(list).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(7); expect(within(list).getAllByRole('button', { name: /no shop$/ })).toHaveLength(6);
-  expect(within(list).getByLabelText('Add photos and videos to this memory')).toBeInTheDocument();
+  expect(within(list).getByLabelText('Add photos and videos to this album')).toBeInTheDocument();
   await userEvent.click(within(all).getByRole('button', { name: 'Back' }));
   await userEvent.click(within(await places(page)).getByRole('button', { name: /^Go again/ }));
   expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ramen Lane' }), [expect.objectContaining({ name: 'The Back Room' })]);
@@ -121,7 +121,7 @@ it('asks where new photos were taken, and sends when and where with them', async
   photos.uploadPostPhotos.mockResolvedValue(['me/c.jpg']);
   open();
   const page = await every(await openAlbum());
-  await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), [new File(['x'], 'c.jpg', { type: 'image/jpeg' })]);
+  await userEvent.upload(within(page).getByLabelText('Add photos and videos to this album'), [new File(['x'], 'c.jpg', { type: 'image/jpeg' })]);
   expect(api.addMemoryPhotos).not.toHaveBeenCalled();
   const look = await screen.findByRole('dialog', { name: 'Add photos' });
   await userEvent.click(within(look).getByRole('button', { name: 'The Back Room' }));
@@ -135,7 +135,7 @@ it('a photo can be cropped or left out before it goes in (founder, 25 Dec)', asy
   const small = new Blob(['cropped']); photos.smallerPhoto.mockResolvedValue(small);
   open();
   const page = await every(await openAlbum());
-  await userEvent.upload(within(page).getByLabelText('Add photos and videos to this memory'), ['c.jpg', 'd.jpg'].map((n) => new File(['x'], n, { type: 'image/jpeg' })));
+  await userEvent.upload(within(page).getByLabelText('Add photos and videos to this album'), ['c.jpg', 'd.jpg'].map((n) => new File(['x'], n, { type: 'image/jpeg' })));
   const look = await screen.findByRole('dialog', { name: 'Add photos' });
   await userEvent.click(await within(look).findByRole('button', { name: 'Remove photo 2' }));
   await userEvent.click(within(look).getByRole('button', { name: 'Crop photo 1' }));

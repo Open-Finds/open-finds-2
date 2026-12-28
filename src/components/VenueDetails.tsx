@@ -213,7 +213,7 @@ export function VenueDetails({
         </button>
       )}
       <button type="button" className={`${pill} bg-ai-soft text-ai-soft-foreground hover:bg-ai-soft/80`} onClick={plan} tabIndex={dock && !showDock ? -1 : undefined}>
-        <PlanIcon size={22} strokeWidth={2.2} />Add to plan
+        <PlanIcon size={22} strokeWidth={2.2} />Plan it
       </button>
     </div>
   );
@@ -224,7 +224,7 @@ export function VenueDetails({
         <DialogPrimitive.Content aria-describedby={undefined} data-back={asPage ? 'page' : undefined}
           onOpenAutoFocus={(e) => { e.preventDefault(); scroller.current?.focus(); }}
           onInteractOutside={ignoreMenu}
-          className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
+          className="beside-menu fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
             <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 sm:px-6">
               {/* It stays at the top (founder, 26 Dec 2026). The bell sits in the corner, level with this row; the row leaves it room. */}

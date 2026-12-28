@@ -16,7 +16,7 @@ export function VenueSavedDialog({ venue, onClose, onPlan }: { venue: SharedVenu
       {sharing ? <QuickSharePanel venue={venue} onBack={() => setSharing(false)} /> : <>
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2">
           <Button variant="ai-outline" onClick={() => setSharing(true)}>Quick Share</Button>
-          {onPlan && <Button variant="outline" onClick={() => onPlan(venue)}>Create Plan</Button>}
+          {onPlan && <Button variant="outline" onClick={() => onPlan(venue)}>Create plan</Button>}
         </div>
         <Button onClick={onClose}>Done</Button>
       </>}

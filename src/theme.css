@@ -311,7 +311,7 @@ button.adventure-card:active { transform:scale(.99); }
 /* The sides of a page (PageTabs): as big as a heading, but always in the plain letters, because they are tapped. */
 .page-tab { font-size:1.125rem; line-height:1.625rem; font-weight:700; letter-spacing:-.01em; }
 @media(max-width:360px) { .page-head { --edge:12px; } }
-.ux-page:has(> .page-head), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head) { padding-top:0; }
+.ux-page:has(> .page-head, > .plans-month), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head, > .plans-month) { padding-top:0; }
 /* A clipped frame would be what they stick to, and it never scrolls. */
 .app-shell:has(.page-head) { overflow-x:clip; overflow-y:visible; }
 /* The tick that says it worked draws itself (founder, 28 Dec 2026). */
@@ -322,3 +322,22 @@ button.adventure-card:active { transform:scale(.99); }
 .faces-one { animation:faces-fan .26s cubic-bezier(.2,.8,.2,1); }
 @keyframes faces-fan { from { transform:translateX(var(--faces-from,0)); } }
 @media(prefers-reduced-motion:reduce) { .faces-one { animation:none; } }
+/* Wide screens (founder, 28 Dec 2026). A page to read or fill in keeps a comfortable width; the phone's layout is unchanged. */
+@media(min-width:1024px) {
+  /* A page over the page leaves the menu beside it, and the menu keeps working, as on a phone. */
+  body:has(.ux-sidebar) .beside-menu { left:256px; }
+  body:has(.beside-menu) .ux-sidebar { z-index:65; pointer-events:auto; }
+  .ux-page.ux-narrow { max-width:calc(44rem + 64px); }
+  .ux-page.plans-page { max-width:calc(44rem + 64px); }
+}
+/* On a phone the wrapper isn't there, so the month's name stays at the top while the page scrolls. */
+.plans-month { display:contents; }
+/* Room for the month beside what is on it. */
+@media(min-width:1240px) {
+  .ux-page.plans-page { max-width:1120px; display:grid; grid-template-columns:minmax(0,25rem) minmax(0,1fr); gap:32px; align-items:start; align-content:start; }
+  .plans-page > .plans-month { display:block; position:sticky; top:0; min-width:0; }
+  .plans-page > .plans-month > .page-head { position:static; --edge:0px; padding-right:0; }
+  .plans-page > .plans-month + div { padding-top:76px; }
+}
+/* The white edge of the quokka stickers, for drawings: the same colour, and as wide on screen (founder, 28 Dec 2026). */
+.sticker-edge { fill:hsl(45 40% 98%); stroke:hsl(45 40% 98%); stroke-width:3.5; }

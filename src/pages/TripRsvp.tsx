@@ -166,7 +166,7 @@ export function TripRsvpPage({ tripId }: { tripId: string }) {
       {trip.status === 'canceled' && (
         <div className="mb-6 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-center">
           <p className="font-bold text-destructive-text">
-            This trip has been canceled by the host.
+            This trip has been cancelled by the host.
           </p>
         </div>
       )}

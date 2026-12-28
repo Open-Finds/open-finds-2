@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageHead } from '../components/PageHead';
+import { LeaveDialog } from '../components/LeaveDialog';
 import { SavingButton } from '../components/DrawnTick';
 import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
 import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, updatePlan, type Collection, type SavedVenue } from '../lib/supabase';
@@ -388,7 +389,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     </div>
   </PlanPage>;
 
-  return <main className="ux-page planner-page" data-bar={!!editPlanId}>
+  return <main className="ux-page ux-narrow planner-page" data-bar={!!editPlanId}>
     <PageHead title={editPlanId ? 'Edit stops' : 'Create plan'} onBack={() => hasEarlier ? askSpan() : dirty ? setLeaving(true) : onCancel()} bell={!editPlanId} />
 
     {hasEarlier && <AnswerLine label="How long" answer={multi ? `${days.length} days` : 'Just one day'} icon={multi ? Plane : Sun} onChange={askSpan} />}
@@ -476,17 +477,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {basics.date ? <TextButton onClick={() => setBasics({ ...basics, date: '' })}>Decide the date later</TextButton> : <p className="mt-2 text-small text-muted-foreground">No date yet. You can add one any time.</p>}</div>
       <button type="button" className="btn-primary w-full" disabled={!!basics.date && basics.date < localDate()} onClick={saveBasics}>Save</button>
     </DialogContent>}</Dialog>
-    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
-      <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
-      <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
-      <button className="btn-primary" onClick={() => { finished.current = true; onDirty(false); onCancel(); }}>Leave without saving</button>
-      <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep editing</button>
-    </> : <>
+    <LeaveDialog open={leaving && !!editPlanId} text="Your changes will be lost. The plan stays as it was." onStay={() => setLeaving(false)} onLeave={() => { finished.current = true; onDirty(false); onCancel(); }} />
+    <Dialog open={leaving && !editPlanId} onOpenChange={setLeaving}><DialogContent>
       <DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
       <DialogDescription>Keep it to pick up later, or discard it.</DialogDescription></DialogHeader>
       <button className="btn-primary" onClick={onCancel}>Keep and leave</button>
       <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep planning</button>
       <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
-    </>}</DialogContent></Dialog>
+    </DialogContent></Dialog>
   </main>;
 }

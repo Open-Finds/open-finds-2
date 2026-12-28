@@ -40,7 +40,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
-  /** Create Plan with one venue or several, saved or not. */
+  /** Create plan with one venue or several, saved or not. */
   onPlan: PlanVenues;
   /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
   link?: string;
@@ -312,7 +312,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
               {saving ? 'Saving…' : isSaved(0) ? <><DrawnTick />Saved</> : 'Save Venue'}
             </Button>
             <Button variant="ai-outline" onClick={() => setSharing(0)}>Quick Share</Button>
-            <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create Plan</Button>
+            <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create plan</Button>
             {saved[0] && <AddToCollection venueId={saved[0].id} />}
           </div>
         </>)}
@@ -341,7 +341,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => setSharing(index)}>Quick Share</Button>
-                <Button variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`} onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>
+                <Button variant="outline" size="sm" aria-label={`Create plan with ${row.venue.name}`} onClick={() => onPlan(withLink(row.venue))}>Create plan</Button>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
@@ -352,8 +352,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}
-                  onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>}
+                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create plan with ${row.venue.name}`}
+                  onClick={() => onPlan(withLink(row.venue))}>Create plan</Button>}
                 <Button variant="outline" size="sm" className="text-info" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}

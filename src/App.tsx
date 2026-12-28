@@ -15,7 +15,7 @@ import { MainNavigation, type AppView } from './components/MainNavigation';
 import { PageHead } from './components/PageHead';
 import type { QuickView } from './lib/quickFind';
 import { sendPhotosTo } from './lib/waitingPhotos';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './components/ui/dialog';
+import { LeaveDialog } from './components/LeaveDialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/nativeShare';
 import type { PlanVenues } from './components/PlanVenuesDialog';
@@ -496,19 +496,13 @@ function AppInner() {
       {(quickFind || cards || foundOnce.current) && <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => startPlanner('saved', venue)}
         unreadCount={bellCount} onNotifications={() => setShowNotifications(true)} />}
-      <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
-          <button className="btn-primary" onClick={() => {
-            const then = afterLeaving.current;
-            closePlannerGuard();
-            setPlannerDirty(false);
-            if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
-            else if (pendingView) { applyView(pendingView); then?.(); }
-          }}>Leave planner</button>
-          <button className="btn-outline" onClick={closePlannerGuard}>Keep planning</button>
-        </DialogContent>
-      </Dialog>
+      <LeaveDialog open={pendingView !== null} text={editPlanId ? 'What you changed is not saved yet.' : 'Your new plan is kept on this device. You can carry on with it later.'} onStay={closePlannerGuard} onLeave={() => {
+        const then = afterLeaving.current;
+        closePlannerGuard();
+        setPlannerDirty(false);
+        if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
+        else if (pendingView) { applyView(pendingView); then?.(); }
+      }} />
       {adding && <AddWindow onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner')}
         onNewAlbum={() => startAlbum()} onPhotos={addPhotos} />}
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}

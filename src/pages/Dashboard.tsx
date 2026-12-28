@@ -370,7 +370,7 @@ export function DashboardPage({
   );
 
   return (
-    <div className="ux-page event-summary-page relative">
+    <div className="ux-page ux-narrow event-summary-page relative">
       {onBack && <button
         onClick={onBack}
         aria-label="Back"

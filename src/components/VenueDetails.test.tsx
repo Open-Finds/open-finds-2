@@ -40,7 +40,7 @@ it('asks a signed-out visitor to log in before saving or planning', async () => 
   const onLoginRequired = vi.fn(); const onPlan = vi.fn();
   render(<VenueDetails venue={someoneElses} owned={false} signedIn={false} onLoginRequired={onLoginRequired} onClose={vi.fn()} onPlan={onPlan} onSaved={vi.fn()} />);
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Plan it' }));
   await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
   expect(onLoginRequired.mock.calls).toEqual([['save'], ['plan'], [null]]);
   expect(onPlan).not.toHaveBeenCalled();

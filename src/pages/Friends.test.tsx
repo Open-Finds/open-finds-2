@@ -35,8 +35,8 @@ const item = (over: Partial<FriendActivity> = {}): FriendActivity => ({
 });
 const go = { onPlanDay: vi.fn(), onNewPlan: vi.fn() };
 const open = (onPlan = vi.fn(), friendsFirst = false) => { render(<><ActivityNotice userId="me" /><FriendsPage onPlan={onPlan} friendsFirst={friendsFirst} {...go} /></>); return onPlan; };
-/** My memories: my own albums. */
-const openMine = () => { open(); fireEvent.click(screen.getByRole('radio', { name: 'My memories' })); };
+/** My albums: my own albums. */
+const openMine = () => { open(); fireEvent.click(screen.getByRole('radio', { name: 'My albums' })); };
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -229,7 +229,7 @@ it('makes a memory: photos and videos, who was there, places, and a name of its 
   expect(api.updateSavedVenue).not.toHaveBeenCalled();
   api.fetchMyMemories.mockResolvedValue([outing({ item_id: 'new', is_own: true, user_id: 'me', title: 'Brand new' })]);
   await userEvent.click(save);
-  // It opens on My memories.
+  // It opens on My albums.
   expect(await screen.findByRole('dialog', { name: 'Brand new' })).toBeInTheDocument();
   const sent = api.createMemory.mock.lastCall![0];
   expect(sent).toMatchObject({ body: '', photos: ['me/a.jpg', 'me/b.mp4'], people: ['mia'], shared: false, places: [{ name: 'Tide Pool' }, { name: 'Not yet' }] });
@@ -265,7 +265,7 @@ it('asks before leaving a memory that was started', async () => {
   await userEvent.type(screen.getByLabelText(/Caption/), 'A long story');
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   const ask = await screen.findByRole('dialog', { name: 'Leave without saving?' });
-  await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
   expect(screen.getByLabelText(/Caption/)).toHaveValue('A long story');
   await userEvent.click(screen.getByRole('button', { name: 'Back' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
@@ -297,7 +297,7 @@ it('adds to a memory a friend made: the new photos show even when it is too old 
   document.dispatchEvent(new Event('visibilitychange'));
   await userEvent.click(within(page).getByRole('button', { name: /^All photos/ }));
   const all = await screen.findByRole('dialog', { name: 'All photos' });
-  await userEvent.upload(within(all).getByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
+  await userEvent.upload(within(all).getByLabelText('Add photos and videos to this album'), [file('b.jpg')]);
   await userEvent.click(await screen.findByRole('button', { name: 'Add it to the album' }));
   expect(await within(all).findByRole('button', { name: /^Open photo 2 of 2, added by you/ })).toBeInTheDocument();
   expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/b.jpg']);
@@ -326,7 +326,7 @@ it('photos that can’t be added to a memory don’t stay behind, and it says wh
   api.addMemoryPhotos.mockRejectedValue({ message: 'A memory holds up to 50 photos and videos.' });
   openMine();
   await userEvent.click(await screen.findByRole('button', { name: 'Open Saturday in Newtown' }));
-  await userEvent.upload(await screen.findByLabelText('Add photos and videos to this memory'), [file('b.jpg')]);
+  await userEvent.upload(await screen.findByLabelText('Add photos and videos to this album'), [file('b.jpg')]);
   await userEvent.click(await screen.findByRole('button', { name: 'Add it to the album' }));
   expect(await screen.findByText('A memory holds up to 50 photos and videos.')).toBeInTheDocument();
   expect(photos.removePostPhotos).toHaveBeenCalledWith(['me/b.jpg']);
@@ -560,7 +560,7 @@ it('a friend who is free: say I am keen, taken back when it could not be saved, 
   expect(keen).toHaveAttribute('aria-pressed', 'false');
   await userEvent.click(keen);
   expect(api.setFreeDayKeen).toHaveBeenLastCalledWith('d1', true);
-  await userEvent.click(within(box).getByRole('button', { name: /^Make a plan/ }));
+  await userEvent.click(within(box).getByRole('button', { name: /^Create plan/ }));
   expect(go.onPlanDay).toHaveBeenCalledWith(dayFromToday(1));
 });
 
@@ -601,7 +601,7 @@ it('shares a photo review; its photos do not stay behind when it fails', async (
   expect(api.createReview).toHaveBeenLastCalledWith(expect.objectContaining({ rating: 4, photos: ['me/a.jpg'], place: expect.objectContaining({ name: 'Tide Pool' }) }));
 });
 
-it('an album from the feed is shown to friends; a private one opens on My memories', async () => {
+it('an album from the feed is shown to friends; a private one opens on My albums', async () => {
   api.createMemory.mockResolvedValue('new');
   open();
   for (const isShared of [true, false]) {
@@ -612,7 +612,7 @@ it('an album from the feed is shown to friends; a private one opens on My memori
     await userEvent.click(within(box).getByRole('button', { name: 'Save album' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.createMemory).toHaveBeenLastCalledWith(expect.objectContaining({ shared: isShared }));
-    expect(screen.getByRole('radio', { name: isShared ? 'Discover' : 'My memories' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: isShared ? 'Discover' : 'My albums' })).toBeChecked();
     if (!isShared) break;
     expect(await screen.findByText('Shared with your friends.')).toBeInTheDocument();
   }

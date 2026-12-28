@@ -148,7 +148,7 @@ describe('Shared venue actions', () => {
     mocks.saveSharedVenue.mockResolvedValue(saved);
     await start({ venue, candidates: [{ ...candidate, address: '1 Test Street, Australia' }] });
     expect(screen.queryByText(/Extracted address/)).not.toBeInTheDocument();
-    const plan = screen.getByRole('button', { name: 'Create Plan' });
+    const plan = screen.getByRole('button', { name: 'Create plan' });
     expect(plan.parentElement).toHaveClass('grid', 'grid-cols-2');
     expect(plan).toHaveClass('col-span-2');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
@@ -176,7 +176,7 @@ describe('Shared venue actions', () => {
 
   it('passes the verified venue to planning without publishing or saving', async () => {
     const flow = await start();
-    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
     expect(flow.onPlan).toHaveBeenCalledOnce();
     expect(flow.onPlan).toHaveBeenCalledWith(venue);
     expect(mocks.publishVenue).not.toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe('Shared venue actions', () => {
     mocks.identifySharedVenue.mockResolvedValueOnce({ venue, candidates: [candidate] });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry verification' })));
     expect(mocks.identifySharedVenue.mock.calls[0][1]).toBe(mocks.identifySharedVenue.mock.calls[1][1]);
-    expect(screen.getByRole('button', { name: 'Create Plan' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create plan' })).toBeEnabled();
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
   });
 });
@@ -563,14 +563,14 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(screen.getByLabelText('Address')).toHaveValue('5 My St');
   });
 
-  it('shows the saved venue with Quick Share and Create Plan after a save without verification', async () => {
+  it('shows the saved venue with Quick Share and Create plan after a save without verification', async () => {
     mocks.saveSharedVenue.mockResolvedValue({ ...saved, lat: null, lon: null });
     await start(review);
     expect(screen.queryByRole('button', { name: 'Quick Share' })).not.toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save without verification' })));
     expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Quick Share' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Create Plan' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create plan' })).toBeEnabled();
     expect(screen.getByText('Address not checked on Google. Verify before you go!')).toBeInTheDocument();
   });
 
@@ -643,10 +643,10 @@ describe('Saving and sharing a venue Google has not confirmed', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Opening the link…');
     expect(screen.getByText('Tap me for tips!')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Write a message' })).not.toBeInTheDocument();
-    for (const name of ['Save Venue', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    for (const name of ['Save Venue', 'Quick Share', 'Create plan']) expect(screen.getByRole('button', { name })).toBeDisabled();
     await act(async () => finish({ venue, candidates: [candidate] }));
     expect(screen.queryByRole('list', { name: 'AI Save steps' })).not.toBeInTheDocument();
-    for (const name of ['Save Venue', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeEnabled();
+    for (const name of ['Save Venue', 'Quick Share', 'Create plan']) expect(screen.getByRole('button', { name })).toBeEnabled();
   });
 
   it('ticks each step only when it has really passed, without animation frames, and says each new one once (founder, 28 Dec 2026)', async () => {
@@ -820,12 +820,12 @@ describe('A post that names several venues', () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     const { onPlan } = await startRows();
     // Beta is not confirmed on Google yet, so it can't go into a plan: Alpha goes straight on.
-    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
     expect(onPlan).toHaveBeenLastCalledWith(alpha.venue);
     fireEvent.click(box('Beta'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (2)' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan (2)' }));
     expect(onPlan).toHaveBeenLastCalledWith(alpha.venue, [beta.venue]);
   });
 
@@ -927,16 +927,16 @@ describe('A post that names several venues', () => {
     expect(screen.getByRole('button', { name: 'Save selected (2)' })).toBeEnabled();
   });
 
-  // Founder, 17 Dec 2026: a list had no Create Plan, and Edit only where there was no address.
-  it('offers Create Plan on each venue in the list, saved or not', async () => {
+  // Founder, 17 Dec 2026: a list had no Create plan, and Edit only where there was no address.
+  it('offers Create plan on each venue in the list, saved or not', async () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, beta], candidates: [] });
     const onPlan = vi.fn();
     await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={onPlan} />));
-    fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Beta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan with Beta' }));
     expect(onPlan).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Beta' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Alpha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan with Alpha' }));
     expect(onPlan).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Alpha' }));
   });
 

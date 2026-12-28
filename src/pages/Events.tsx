@@ -40,6 +40,7 @@ import { readMyRsvp } from '../lib/myRsvp';
 import { useAlbumRecord, type Outing } from '../lib/albumRecord';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { EventCard, eventDay } from '../components/EventCard';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EventMenu } from '../components/EventMenu';
 import { CalendarExportDialog } from '../components/AddToCalendar';
 import { planToCalendarEvent, type CalendarEvent } from '../lib/calendar';
@@ -49,7 +50,7 @@ import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
 import { addDays, coversDay, datesOf, isUpcoming } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
-import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Palette, Plus, X } from 'lucide-react';
+import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Palette, Plus } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -126,7 +127,6 @@ export function EventsPage({
   const labelEdits = useRef(0);
   const readBirthdays = useCallback(() => { fetchBirthdays().then(setBirthdays, () => {}); }, [setBirthdays]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [canceling, setCanceling] = useState(false);
 
   /*
     Start times and RSVPs for every event in two requests, not two per event
@@ -249,22 +249,13 @@ export function EventsPage({
   useRefreshOnReturn(() => { void load(); });
   const online = useOnline();
 
+  /** The window stays open and says so when it could not be cancelled. */
   const handleCancel = async () => {
-    if (!confirmId) return;
-    setCanceling(true);
-    try {
-      await markPlanCanceled(confirmId);
-      const canceledPlan = upcoming.find((p) => p.id === confirmId);
-      setUpcoming((prev) => prev.filter((p) => p.id !== confirmId));
-      if (canceledPlan) {
-        setCanceled((prev) => [{ ...canceledPlan, canceled: true }, ...prev]);
-      }
-      setConfirmId(null);
-    } catch {
-      /* ignore */
-    } finally {
-      setCanceling(false);
-    }
+    const plan = upcoming.find((p) => p.id === confirmId);
+    if (!plan) return;
+    await markPlanCanceled(plan.id);
+    setUpcoming((prev) => prev.filter((p) => p.id !== plan.id));
+    setCanceled((prev) => [{ ...plan, canceled: true }, ...prev]);
   };
 
   // Canceled before a date was decided: after the dated ones.
@@ -486,16 +477,16 @@ export function EventsPage({
     <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
     {dayNote && <p className="mb-2 text-small text-muted-foreground">{dayNote}</p>}
     <div className="flex gap-2">
-      {canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Make a plan</button>}
+      {canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Create plan</button>}
       {signedIn && <button type="button" className="btn-ai-soft min-w-0 flex-1 px-3" aria-label="Add a birthday" onClick={() => setWindowOpen('add-birthday')}><Cake size={17} className="shrink-0" aria-hidden />{canPlanDay ? 'Birthday' : 'Add a birthday'}</button>}
     </div>
   </section>;
 
   return (
-    <div className="ux-page">
-      {/* Its month is the top of the page. */}
-      <EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
-      {dayBar}
+    <div className="ux-page plans-page">
+      {/* Its month is the top of the page; on a wide screen it stays beside the list. */}
+      <div className="plans-month"><EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
+      {dayBar}</div>
       <div className="mx-auto w-full">
         {/* The last one fades out under the edge, so it is clear there are more; the colours stay beside them (founder, 28 Dec 2026). */}
         {(codes.length > 1 || signedIn) && <div className="mb-4 flex items-center gap-1">
@@ -529,7 +520,7 @@ export function EventsPage({
                 <p className="text-sm text-muted-foreground">
                   Your next good night starts here.
                 </p>
-                {onPlan && <button type="button" className="btn-primary mt-4" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create a plan</button>}
+                {onPlan && <button type="button" className="btn-primary mt-4" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}
                 {signedIn && <div className="mt-6 text-left">{birthdaySection}</div>}
               </div>
             ) : (
@@ -546,7 +537,7 @@ export function EventsPage({
 
                 {shownUpcoming.length === 0 && shownTrips.length === 0 && active !== birthdayCode.key && !(emptyDay && canPlanDay) && (
                   <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p>
-                    {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create a plan</button>}</div>
+                    {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}</div>
                 )}
 
                 {shownTrips.some(inList) && (
@@ -570,10 +561,10 @@ export function EventsPage({
 
                 {/* Folded away until asked for (founder, 10 Dec). */}
                 {shownCanceled.length > 0 && (
-                  <section aria-label="Canceled">
+                  <section aria-label="Cancelled">
                     <h2><button type="button" aria-expanded={pastOpen} onClick={() => setPastOpen((o) => !o)}
                       className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Canceled ({shownCanceled.length})
+                      Cancelled ({shownCanceled.length})
                       <ChevronDown size={16} aria-hidden className={`transition-transform ${pastOpen ? 'rotate-180' : ''}`} />
                     </button></h2>
                     {pastOpen && <div className="listing-grid mt-2 opacity-60">{shownCanceled.map((p) => renderPlanCard(p))}</div>}
@@ -601,46 +592,8 @@ export function EventsPage({
         onCancel={() => { setMenuId(null); setConfirmId(menuPlan.id); }} onClose={() => setMenuId(null)} />}
       {Array.isArray(exporting) && <CalendarExportDialog open events={exporting} name="The Unsaved events" onClose={() => setExporting(null)} />}
 
-      {/* Confirmation modal */}
-      {confirmPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 px-6" onClick={() => !canceling && setConfirmId(null)}>
-          <div
-            className="w-full max-w-sm rounded-lg border border-border bg-card p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-heading text-foreground">Cancel this event?</h2>
-              <button
-                onClick={() => setConfirmId(null)}
-                disabled={canceling}
-                aria-label="Close"
-                className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <p className="mb-6 text-sm text-muted-foreground">
-              "{confirmPlan.title}" will be marked as canceled. Attendees with the share link will see a cancellation notice, but the itinerary stays visible.
-            </p>
-            <div className="listing-grid">
-              <button
-                onClick={handleCancel}
-                disabled={canceling}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground transition-all active:scale-[0.98] disabled:opacity-50"
-              >
-                {canceling ? 'Canceling...' : 'Yes, Cancel'}
-              </button>
-              <button
-                onClick={() => setConfirmId(null)}
-                disabled={canceling}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-md border border-border bg-background px-4 py-3 text-sm font-medium text-muted-foreground transition-all active:scale-[0.98] disabled:opacity-50"
-              >
-                Never mind
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog open={!!confirmPlan} onOpenChange={(open) => { if (!open) setConfirmId(null); }} title="Cancel this event?" confirm="Cancel event" keep="Keep event"
+        body={`“${confirmPlan?.title ?? ''}” will show as cancelled. Anyone with the link sees that it is off, and the places stay on it.`} onConfirm={handleCancel} />
     </div>
   );
 }

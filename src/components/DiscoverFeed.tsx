@@ -52,7 +52,7 @@ function Comments({ item, change }: { item: FriendActivity; change: (id: string,
   const id = item.item_id;
   const count = useCallback((comment_count: number) => change(id, (i) => ({ ...i, comment_count })), [change, id]);
   return <PostComments postId={id} onCount={count}
-    seenBy={item.shared === false ? 'Only the people in this memory see comments.' : `${item.is_own ? 'Your' : `${item.display_name}'s`} friends can see comments.`} />;
+    seenBy={item.shared === false ? 'Only the people in this album see comments.' : `${item.is_own ? 'Your' : `${item.display_name}'s`} friends can see comments.`} />;
 }
 
 /** The buttons over the feed (founder, 25 Dec 2026). */
@@ -401,7 +401,7 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
       {!mine && !layout && <div role="group" aria-label="What to show" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{SHOW.map(({ value, label }) => <button key={value} type="button" aria-pressed={show === value} onClick={() => choose(value)}
         className={`min-h-11 shrink-0 rounded-full border px-4 text-small font-semibold ${show === value ? 'border-primary bg-card ring-2 ring-inset ring-primary text-primary-text' : 'border-border bg-card'}`}>{label}</button>)}</div>}
       {waiting && <button type="button" className="btn-ai-soft btn-sm fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-40 -translate-x-1/2 shadow-2" onClick={() => { setItems(waiting); setMore(waiting.length === ACTIVITY_PAGE); setWaiting(null); choose('all'); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden />New from friends</button>}
-      {loading && nothing ? (mine && !layout ? <QuokkaLoading label="Loading your memories…" /> : <FeedSkeleton />)
+      {loading && nothing ? (mine && !layout ? <QuokkaLoading label="Loading your albums…" /> : <FeedSkeleton />)
         : failed && nothing && items.length === 0 ? <LoadError className="mt-6" onRetry={() => { setLoading(true); void load(); }} />
         : layout ? layout(items, { open: openIt, hold, openEvent: setEventOpen, save: setSaving, report: setReporting, openAlbum, more })
         : nothing && looking && lookedBack.current < LOOK_BACK ? <FeedSkeleton />

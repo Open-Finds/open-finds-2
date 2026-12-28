@@ -60,9 +60,9 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
   const plan = premiumUnlocked && subscriptionTier === 'free' ? 'Premium (free while testing)' : SUBSCRIPTION_PLANS[subscriptionTier].label;
   const mode = fixedMode(look) ? '' : theme === 'light' || theme === 'dark' ? theme : 'automatic';
 
-  return <div className="ux-page">
+  return <div className="ux-page ux-narrow">
     <PageHead title="Settings" onBack={onBack} />
-    <div className="mx-auto w-full max-w-2xl">
+    <div>
       <button type="button" onClick={() => setPage('profile')} aria-label="Edit profile" className="mt-3 flex min-h-20 w-full items-center gap-4 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ProfilePicture className="size-16 text-title" />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="look-heading block text-heading">{displayName?.trim() || 'Your profile'}</span>{username && <span className="block text-small text-muted-foreground">@{username}</span>}</span>

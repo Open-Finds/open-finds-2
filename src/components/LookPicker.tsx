@@ -17,12 +17,12 @@ export function LookPicker() {
     if (row.current && chosen) row.current.scrollLeft = chosen.offsetLeft - (row.current.clientWidth - chosen.offsetWidth) / 2;
   }, []);
   return (
-    <div ref={row} role="radiogroup" aria-label="Theme" className="relative -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-1">
+    <div ref={row} role="radiogroup" aria-label="Theme" className="relative -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0">
       {LOOKS.map(({ id, name, hint, preview }) => {
         const on = id === look.id;
         return (
           <button key={id} type="button" role="radio" aria-checked={on} onClick={() => setLook(id)}
-            className={cn('flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-md border-2 bg-background text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            className={cn('flex w-36 shrink-0 snap-start sm:w-auto flex-col overflow-hidden rounded-md border-2 bg-background text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               on ? 'border-primary' : 'border-border')}>
             <span className="relative block aspect-[8/5] w-full shrink-0 overflow-hidden bg-muted" aria-hidden>
               {preview

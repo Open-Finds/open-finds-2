@@ -108,7 +108,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
   };
 
   return (
-    <div className="ux-page">
+    <div className="ux-page ux-narrow">
       <PageHead title="Notifications" onBack={onBack} />
 
       <div className="mx-auto w-full">

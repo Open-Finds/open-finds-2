@@ -630,7 +630,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       onSaved?.();
       // From the details form: a Google place picked by searching, or typed by hand. Otherwise what AI Save found.
       logResult(editing ? (position ? 'searched' : 'manual') : (isVerified(details) ? 'confirmed' : 'unconfirmed'), { savedId: row.id, name: row.name, address: row.address });
-      // Every save, verified or not, shows the saved venue with Save, Quick Share and Create Plan.
+      // Every save, verified or not, shows the saved venue with Save, Quick Share and Create plan.
       setVenue(details);
       setEditing(false);
       setIssue(undefined);
@@ -837,7 +837,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
       <div>
         {compact && <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />}
         <div className="pr-10">
-        <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
+        <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create plan' : 'Venue from link'}</DialogTitle>
         <DialogDescription aria-live="polite">{busy ? 'This usually takes 10 to 30 seconds.'
           : sharing ? 'Recommend this venue to a friend.'
           : rows ? (listedRows ? `We found ${listedRows} ${listedRows === 1 ? 'venue' : 'venues'}. Tick the ones to save.` : "We're unsure of the venues in this post.")
@@ -868,7 +868,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             // The whole card is the tap target: the button's `after` layer covers it, and the card's other actions sit above that layer.
             const warning = venueWarning(row.venue, row.mentioned);
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
-            // The overlay stays fast: an unchecked address can be saved as it is. Edit and Create Plan are on every venue
+            // The overlay stays fast: an unchecked address can be saved as it is. Edit and Create plan are on every venue
             // (founder, 17 Dec 2026); a plan needs an address.
             // Venues with no address are not listed one by one: one line under the list offers to search for them, and the
             // search opens there, under the cards (founder, 3 Dec 2026).
@@ -893,7 +893,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => startSharing(index)}>Quick Share</Button>
-                <Button variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`} onClick={() => onPlan(row.venue)}>Create Plan</Button>
+                <Button variant="outline" size="sm" aria-label={`Create plan with ${row.venue.name}`} onClick={() => onPlan(row.venue)}>Create plan</Button>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
@@ -904,8 +904,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}
-                  onClick={() => onPlan(row.venue)}>Create Plan</Button>}
+                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create plan with ${row.venue.name}`}
+                  onClick={() => onPlan(row.venue)}>Create plan</Button>}
                 <Button variant="outline" size="sm" className="text-info" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}
@@ -1027,13 +1027,13 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
             {singleWarning && <WarningNote text={singleWarning} />}
           </AiSaveFeedback>
         </div>
-        {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
+        {/* Two by two, all the same size. Before saving there are three: Create plan takes the second row. */}
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
           <Button disabled={saving || detailsMatchSaved} onClick={() => void save(venue)}>
             {saving ? 'Saving…' : detailsMatchSaved ? <><DrawnTick />Saved</> : 'Save Venue'}
           </Button>
           <Button variant="ai-outline" onClick={() => startSharing()}>Quick Share</Button>
-          <Button variant="outline" className={saved ? undefined : 'col-span-2'} onClick={() => onPlan(venue)}>Create Plan</Button>
+          <Button variant="outline" className={saved ? undefined : 'col-span-2'} onClick={() => onPlan(venue)}>Create plan</Button>
           {saved && <AddToCollection venueId={saved.id} />}
         </div>
       </>}

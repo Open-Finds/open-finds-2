@@ -16,7 +16,7 @@ it('saves a place or makes a plan in one tap', async () => {
   const on = does();
   render(<AddWindow {...on} />);
   await userEvent.click(screen.getByRole('button', { name: /^Save a place/ }));
-  await userEvent.click(screen.getByRole('button', { name: /^Make a plan/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Create plan/ }));
   expect(on.onSave).toHaveBeenCalledOnce();
   expect(on.onPlan).toHaveBeenCalledOnce();
 });

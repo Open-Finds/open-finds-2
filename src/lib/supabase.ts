@@ -1572,7 +1572,7 @@ export async function fetchMemory({ item_id, happened_at }: FriendActivity): Pro
   const { data, error } = await supabase.rpc('my_memories', { p_before: happened_at, p_before_item: LAST_ID, p_limit: 3 });
   if (error) throw error;
   const found = ((data ?? []) as FriendActivity[]).find((m) => m.item_id === item_id);
-  if (!found) throw new Error('That memory is no longer there');
+  if (!found) throw new Error('That album is no longer there');
   return found;
 }
 
