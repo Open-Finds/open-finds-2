@@ -3,10 +3,13 @@ import { Loader2 } from 'lucide-react';
 import { fetchCommentReports, fetchPostReports, resolveCommentReport, resolvePostReport, type CommentReport, type PostReport } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
 import { LoadError } from './LoadError';
-import { clearPicture, fetchPlacePictures, fetchReviewsToCheck, settleReviewPhoto, settleReviewReport, usePicture as makePicture, type PlacePicture, type ReviewToCheck } from '../lib/placeSocial';
+import { clearPicture, fetchPlacePictures, fetchPlacesToCheck, fetchReviewsToCheck, settlePlace, settleReviewPhoto, settleReviewReport, usePicture as makePicture, type PlacePicture, type PlaceProblem, type PlaceToCheck, type ReviewToCheck } from '../lib/placeSocial';
+import { CATEGORIES, CATEGORY_LABELS, type Category } from '../lib/taxonomy';
 import { REVIEW_PHOTOS } from '../lib/postPhotos';
 import { PostPhotos } from './PostPhotos';
 import { QuokkaLoading } from './Quokka';
+
+const SAID: Record<PlaceProblem, string> = { kind: 'the wrong kind of place', closed: 'closed', details: 'a wrong name, address or photo', not_a_place: 'not somewhere to go out' };
 
 /** Admins: posts, comments and reviews that somebody reported, to keep or remove for everyone, and review photos nobody else sees until they are passed here.
  * Under them, each place's picture: one of those photos, in place of Google's (founder, 27 Dec 2026). */
@@ -15,12 +18,13 @@ export function PostReportsPanel() {
   const [comments, setComments] = useState<CommentReport[]>([]);
   const [reviews, setReviews] = useState<ReviewToCheck[]>([]);
   const [pictures, setPictures] = useState<PlacePicture[]>([]);
+  const [wrong, setWrong] = useState<PlaceToCheck[]>([]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setFailed(false);
-    Promise.all([fetchPostReports(), fetchCommentReports(), fetchReviewsToCheck(), fetchPlacePictures()]).then(([p, c, r, x]) => { setReports(p); setComments(c); setReviews(r); setPictures(x); }, () => setFailed(true));
+    Promise.all([fetchPostReports(), fetchCommentReports(), fetchReviewsToCheck(), fetchPlacePictures(), fetchPlacesToCheck()]).then(([p, c, r, x, w]) => { setWrong(w); setReports(p); setComments(c); setReviews(r); setPictures(x); }, () => setFailed(true));
   }, []);
   useEffect(load, [load]);
   const resolve = async (postId: string, remove: boolean) => {
@@ -38,6 +42,11 @@ export function PostReportsPanel() {
     try { await act(); void fetchPlacePictures().then(setPictures, () => {}); setReviews((now) => now.flatMap((r) => { if (r.id !== review.id) return [r]; const next = { ...r, ...after }; return after && (next.reports || next.waiting.length) ? [next] : []; })); }
     catch { setError('That could not be saved. Try again.'); } finally { setBusy(''); }
   };
+  const place = async (p: PlaceToCheck, keep: boolean, kind?: Category) => {
+    setBusy(p.place_id); setError('');
+    try { await settlePlace(p.place_id, keep, kind); setWrong((now) => now.filter((x) => x.place_id !== p.place_id)); }
+    catch { setError('That could not be saved. Try again.'); } finally { setBusy(''); }
+  };
   const picture = async (key: string, act: () => Promise<void>) => {
     setBusy(key); setError('');
     try { await act(); setPictures(await fetchPlacePictures()); }
@@ -51,7 +60,18 @@ export function PostReportsPanel() {
   const places = [...new Map(pictures.map((p) => [p.place_id, p.place]))];
   return <section className="grid gap-3" aria-label="Reports and review photos">
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-    {!posts.length && !reportedComments.length && !reviews.length && <p className="rounded-lg border border-border bg-card p-6 text-center text-small text-muted-foreground">Nothing to check.</p>}
+    {!posts.length && !reportedComments.length && !reviews.length && !wrong.length && <p className="rounded-lg border border-border bg-card p-6 text-center text-small text-muted-foreground">Nothing to check.</p>}
+    {wrong.map((p) => <article key={p.place_id} aria-label={`${p.name}, reported`} className="rounded-lg border border-border bg-card p-4 [overflow-wrap:anywhere]">
+      <h2 className="text-label">{p.name}</h2><p className="text-small text-muted-foreground">{CATEGORY_LABELS[p.category]} · {p.address}</p>
+      <p className="mt-2">Reported as {p.reasons.map((r) => SAID[r]).join(', and ')}.</p>
+      <p className="mt-1 text-small text-muted-foreground">Reported by {p.reports} · saved by {p.savers}. Taking it out of Discover removes nobody’s save.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-destructive btn-sm" disabled={!!busy} aria-label={`Take ${p.name} out of Discover`} onClick={() => void place(p, false)}>Take out of Discover</button>
+        <button type="button" className="btn-outline btn-sm" disabled={!!busy} aria-label={`Keep ${p.name} as it is`} onClick={() => void place(p, true)}>Keep it</button>
+        <label className="flex items-center gap-2 text-small">Change kind to<select className="min-h-11 rounded-md border border-input bg-card px-3" aria-label={`Kind of ${p.name}`} disabled={!!busy} value="" onChange={(e) => void place(p, true, e.target.value as Category)}>
+          <option value="" disabled>Choose</option>{CATEGORIES.filter((c) => c !== p.category).map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}</select></label>
+      </div>
+    </article>)}
     {reviews.map((r) => { const others = r.photos.filter((p) => !r.waiting.includes(p)); return <article key={r.id} aria-label={`Review of ${r.place} by ${r.by_name}`} className="rounded-lg border border-border bg-card p-4 [overflow-wrap:anywhere]">
       <p className="text-small text-muted-foreground">Review of {r.place} · {r.by_name} · {r.stars} stars · {activityDay(r.created_at).toLowerCase()}{r.reports > 0 && ` · reported by ${r.reports}`}</p>
       {r.body && <p className="mt-2 whitespace-pre-line">{r.body}</p>}

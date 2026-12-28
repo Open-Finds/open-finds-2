@@ -37,6 +37,9 @@ const RATE_WINDOW_SECONDS = 60 * 60;
 /** Quick Find photos per person per day (24 Dec 2026): 60 at first, which one short session of swiping used up. */
 const QUICK_FIND_DAILY_LIMIT = 150;
 const DAY_SECONDS = 24 * 60 * 60;
+/** Places looked up for For you in a day, for everyone together. Each is looked up once, so this is only a safety net on the cost. */
+const PLACE_PHOTO_DAILY_LIMIT = 200;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * The Google place a save is linked to (AI Save's confirmed saves), or its own picture if it has one, or neither.
@@ -225,6 +228,61 @@ async function placePhoto(req: Request, userId: string, venueToken: unknown, qui
   return json(req, { url, ...(credit ? { credit } : {}) });
 }
 
+/**
+ * For you: Google's photo of a shared venue, with its photographer's name, kept in place_photos so it is paid for once, whoever asks and
+ * however often (founder, 28 Dec 2026: some places had no photo). It is only looked for again when the kept one has stopped working.
+ *
+ * Service role justification: place_photos is closed and written only here. The caller's session is verified, the place must be one that
+ * For you shows (confirmed, and saved by somebody who does not hide it), and nothing about who saved it is read or returned.
+ */
+async function sharedPlacePhoto(req: Request, userId: string, id: string): Promise<Response> {
+  const db = serviceClient();
+  const { data: venue } = await db.from("venues").select("id, google_place_id, verification, not_for_discover").eq("id", id).maybeSingle();
+  if (!venue || venue.verification !== "google_verified" || venue.not_for_discover) return json(req, { error: "Not found" }, 404);
+  const { data: shown } = await db.from("saved_venues").select("id").eq("venue_id", id).eq("activity_hidden", false).limit(1).maybeSingle();
+  if (!shown) return json(req, { error: "Not found" }, 404);
+  const picture = await pictureOf(db, id);
+  if (picture) return json(req, { url: picture });
+
+  const answer = (row: { url: string | null; by_name: string | null; by_link: string | null }) =>
+    json(req, { url: row.url, ...(row.url && row.by_name ? { credit: { name: row.by_name, uri: row.by_link } } : {}) });
+  const { data: kept } = await db.from("place_photos").select("url, by_name, by_link, checked_at").eq("place_id", id).maybeSingle();
+  if (kept && (!kept.url || await photoStillLoads(kept.url))) return answer(kept);
+
+  // Cost limits, so they fail closed: the card keeps its icon.
+  const limits = [await consumeRateLimit("venue-photo", userId, RATE_LIMIT, RATE_WINDOW_SECONDS, { failClosed: true })];
+  if (limits[0].allowed) limits.push(await consumeRateLimit("place-photo", "everyone", PLACE_PHOTO_DAILY_LIMIT, DAY_SECONDS, { failClosed: true }));
+  const refused = limits.find((limit) => !limit.allowed);
+  if (refused) return json(req, { url: null }, 429, { "Retry-After": String(refused.retryAfter) });
+
+  // Only the first of two people asking at once pays: the other's claim changes nothing.
+  const checked_at = new Date().toISOString();
+  const { data: claimed } = kept
+    ? await db.from("place_photos").update({ checked_at }).eq("place_id", id).eq("checked_at", kept.checked_at).select("place_id")
+    : await db.from("place_photos").upsert({ place_id: id, checked_at }, { onConflict: "place_id", ignoreDuplicates: true }).select("place_id");
+  if (!claimed?.length) return json(req, { url: null });
+
+  let failed = true;
+  try {
+    const apiKey = await photoMapsKey();
+    const photo = await photoForPlace(venue.google_place_id, apiKey);
+    const url = photo ? await photoUrl(photo.name, apiKey) : null;
+    // Null: Google has none. Anything else without an address is a slip, and may be tried again.
+    failed = photo === undefined || (!!photo && !url);
+    if (!failed) {
+      const credit = url && photo ? photoCredit(photo) : null;
+      const row = { url, by_name: credit?.name ?? null, by_link: credit?.uri ?? null };
+      const { error } = await db.from("place_photos").update(row).eq("place_id", id);
+      if (error) console.error("[venue-photo] place photo not kept", error.code);
+      return answer(row);
+    }
+  } finally {
+    // The kept address that stopped working goes too: a place without a photo is honest.
+    if (failed) await db.from("place_photos").delete().eq("place_id", id);
+  }
+  return json(req, { url: null }, 502);
+}
+
 /** A photo's temporary address on Google's photo server, or null. The key goes in a header, never the URL. */
 async function photoUrl(photoName: string, apiKey: string): Promise<string | null> {
   const media = await fetch(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=800&skipHttpRedirect=true`, {
@@ -243,9 +301,12 @@ Deno.serve(async (req: Request) => {
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { venue_id, refresh, recommendation_id, venue_token, quick_find } = await req.json().catch(() => ({}));
+    const { venue_id, refresh, recommendation_id, venue_token, quick_find, place_id } = await req.json().catch(() => ({}));
     if (typeof recommendation_id === "string") return await sharePhoto(req, auth.user.id, recommendation_id, venue_token);
     if (typeof venue_id !== "string" && typeof venue_token === "string") return await placePhoto(req, auth.user.id, venue_token, quick_find === true);
+    if (typeof venue_id !== "string" && typeof place_id === "string") {
+      return UUID.test(place_id) ? await sharedPlacePhoto(req, auth.user.id, place_id) : json(req, { error: "Not found" }, 404);
+    }
     if (typeof venue_id !== "string") return json(req, { error: "venue_id is required" }, 400);
 
     const db = serviceClient();

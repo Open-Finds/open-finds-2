@@ -90,6 +90,6 @@ function Mates({ items, news, me, does, isSaved, onAlbum, end }: { items: Friend
     asked.current = events;
     fetchFriendEventPhotos(events.split(',')).then(setPhotos, () => {});
   }, [events, setPhotos]);
-  if (!cards.length) return does.more ? null : <div className="mt-6 text-center"><p className="text-label">Quiet week</p><p className="mt-1 text-small text-muted-foreground">Been somewhere good? Your friends will see it here.</p></div>;
+  if (!cards.length) return does.more ? null : <div className="mt-6 text-center"><p className="text-label">Nothing from your friends yet</p><p className="mt-1 text-small text-muted-foreground">Their albums, rankings, comments and visits show here once they share them.</p></div>;
   return <><MatesFeed news={cards} me={me} does={does} eventPhotos={photos} isSaved={isSaved} onAlbum={onAlbum} />{!does.more && end}</>;
 }

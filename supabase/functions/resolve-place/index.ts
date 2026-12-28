@@ -4,7 +4,7 @@ import { requireUser } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { isAdmin } from "../_shared/admin.ts";
 import { stageLog } from "../_shared/stagelog.ts";
-import { categoryFromGoogle, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
+import { categoryFromGoogle, notAnOuting, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
 import { type Coord, geocodeAU, getGoogleMapsApiKey, logGoogleError } from "../_shared/maps.ts";
 import {
   configureStagingProviders, isStagingProviderTarget, providerFetch, RESOLVE_PLACE, withStagingProviderControls,
@@ -248,6 +248,8 @@ type Place = {
   outdoor: boolean;
   suburb: string | null;
   category: VenueCategory | null;
+  /** Not somewhere people go out to. */
+  not_for_discover?: true;
   /** Only when the search asked for photos. */
   photo?: StampedPhoto | null;
 };
@@ -321,6 +323,7 @@ async function searchPage(
     outdoor: [p.primaryType, ...(Array.isArray(p.types) ? p.types : [])].some((type) => OUTDOOR_TYPES.includes(type)),
     suburb: suburbFromGoogle(p.addressComponents),
     category: categoryFromGoogle([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
+    ...(notAnOuting([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]) ? { not_for_discover: true as const } : {}),
     ...(withPhotos ? { photo: firstPhoto(p.photos) } : {}),
   })) };
 }
@@ -478,7 +481,7 @@ type VerifyDiagnostics = {
 export type Candidate = {
   name: string; address: string; lat: number; lon: number; type: VenueType | null; placeId?: string;
   /** Kept server-side for the venue stamp; never sent to the app. */
-  suburb?: string | null; category?: VenueCategory | null; photo?: StampedPhoto | null;
+  suburb?: string | null; category?: VenueCategory | null; not_for_discover?: true; photo?: StampedPhoto | null;
 };
 /** Why a name+address check did not verify, and the Google places the user can choose from instead. */
 export type VerifyOutcome = { reason?: "ambiguous" | "no_match"; candidates?: Candidate[]; weak?: boolean };
@@ -533,7 +536,7 @@ function toCandidates(places: Place[], limit = 3): Candidate[] {
   return places.filter(validCoords).slice(0, limit)
     .map((place) => ({
       name: place.name, address: place.address, lat: place.lat, lon: place.lon, type: place.type,
-      ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category,
+      ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category, not_for_discover: place.not_for_discover,
       ...(place.photo !== undefined ? { photo: place.photo } : {}),
     }));
 }
@@ -667,7 +670,7 @@ async function verifyPlace(
   const [place] = matches;
   return {
     name: place.name, address: place.address, lat: place.lat, lon: place.lon, type: place.type, verified: true,
-    ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category,
+    ...(place.id ? { placeId: place.id } : {}), suburb: place.suburb, category: place.category, not_for_discover: place.not_for_discover,
   };
 }
 
@@ -786,12 +789,12 @@ async function resolve(url: string, apiKey: string): Promise<PlaceResult> {
  * shared venue with Google's own details (save-verified-venue). No stamp when the place has no Google id or no key is set.
  */
 async function stamped<T extends { name?: string | null; address?: string | null; lat?: number | null; lon?: number | null;
-  placeId?: string; suburb?: string | null; category?: VenueCategory | null; photo?: StampedPhoto | null }>(place: T, userId: string): Promise<Omit<T, "suburb" | "category" | "photo"> & { venueToken?: string }> {
-  const { suburb, category, photo, ...rest } = place;
+  placeId?: string; suburb?: string | null; category?: VenueCategory | null; not_for_discover?: true; photo?: StampedPhoto | null }>(place: T, userId: string): Promise<Omit<T, "suburb" | "category" | "not_for_discover" | "photo"> & { venueToken?: string }> {
+  const { suburb, category, not_for_discover, photo, ...rest } = place;
   if (!place.placeId || !place.name || !place.address || place.lat == null || place.lon == null) return rest;
   const venueToken = await signVenueToken({
     google_place_id: place.placeId, name: place.name, address: place.address, suburb: suburb ?? null,
-    lat: place.lat, lon: place.lon, category: category ?? null, ...(photo !== undefined ? { photo } : {}),
+    lat: place.lat, lon: place.lon, category: category ?? null, ...(photo !== undefined ? { photo } : {}), ...(not_for_discover ? { not_for_discover } : {}),
   }, userId);
   return venueToken ? { ...rest, venueToken } : rest;
 }

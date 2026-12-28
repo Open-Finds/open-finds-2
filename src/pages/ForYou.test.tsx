@@ -1,17 +1,18 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ForYouPlace } from '../lib/supabase';
 import { resetCacheForTests } from '../lib/cache';
 
 const api = vi.hoisted(() => ({ fetchForYou: vi.fn(), fetchSavedVenues: vi.fn(), copyVenueToLibrary: vi.fn(), deleteSavedVenue: vi.fn(), fetchDiscoverFeed: vi.fn(), fetchAlbumNews: vi.fn(), fetchFriendsRatings: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn() }));
-const social = vi.hoisted(() => ({ fetchAvoid: vi.fn(), saveAvoid: vi.fn(), setPlaceHidden: vi.fn(), setPlaceLiked: vi.fn(), fetchPlaceReviews: vi.fn() }));
+const social = vi.hoisted(() => ({ fetchAvoid: vi.fn(), saveAvoid: vi.fn(), setPlaceHidden: vi.fn(), setPlaceLiked: vi.fn(), reportPlace: vi.fn(), fetchPlaceReviews: vi.fn() }));
 const me = vi.hoisted(() => ({ needs: [] as string[] }));
 const google = vi.hoisted(() => vi.fn());
+const photo = vi.hoisted(() => vi.fn());
 const picks = vi.hoisted(() => ({ popUps: [], picks: [] as unknown[] }));
 vi.mock('../lib/supabase', async (real) => ({ ...await real<object>(), ...api }));
 vi.mock('../lib/placeSocial', async (real) => ({ ...await real<object>(), ...social }));
-vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: google }));
+vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: google, fetchSharedPhoto: photo }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: async () => 'a', forgetAttempt: vi.fn() }));
 vi.mock('../lib/geolocation', () => ({ locateUser: vi.fn(), quietLocation: async () => null }));
 vi.mock('../lib/picks', async (real) => ({ ...await real<object>(), usePicks: () => picks }));
@@ -27,25 +28,83 @@ const asked = () => api.fetchForYou.mock.calls.slice(-1)[0][1];
 const card = (name: string) => screen.findByRole('article', { name });
 
 beforeEach(() => {
-  visit++; localStorage.clear(); resetCacheForTests(); google.mockReset(); picks.picks = [];
+  visit++; localStorage.clear(); resetCacheForTests(); google.mockReset(); photo.mockReset().mockResolvedValue(null); picks.picks = [];
   Object.values(api).forEach((f) => f.mockReset().mockResolvedValue([])); Object.values(does).forEach((f) => f.mockReset());
   Object.values(social).forEach((f) => f.mockReset().mockResolvedValue([])); me.needs = [];
   api.fetchForYou.mockResolvedValue([place(1)]);
 });
 
-it('says what each place was chosen for, and never who saved it', async () => {
-  api.fetchForYou.mockResolvedValue([place(1, { because: 'cuisine:japanese' }), place(2, { savers: 0 }), place(3)]);
+it('says something over a place only when there is something to say, and never who saved it', async () => {
+  api.fetchForYou.mockResolvedValue([place(1, { because: 'cuisine:japanese', savers: 5 }), place(2, { savers: 0 })]);
   open();
-  expect(await card('Place 1')).toHaveTextContent('Because you like Japanese food3 people saved this');
-  expect(await card('Place 2')).toHaveTextContent('From The UnsavedSomewhere new for you');
-  expect(await card('Place 3')).toHaveTextContent('Popular on The Unsaved');
+  expect(await card('Place 1')).toHaveTextContent('5 people saved this'); expect(await card('Place 1')).not.toHaveTextContent(/Because|The Unsaved/);
+  expect((await card('Place 2')).querySelector('.venue-label')).toBeNull(); expect(await card('Place 2')).toHaveTextContent('Food · Newtown');
   expect(google).not.toHaveBeenCalled();
 });
 
 it('says a place suits my diet only because someone marked it', async () => {
   me.needs = ['vegan'];
-  api.fetchForYou.mockResolvedValue([place(1, { diets: ['vegan', 'halal'] })]);
-  open(); expect(await card('Place 1')).toHaveTextContent('Marked vegan by someone who saved it');
+  api.fetchForYou.mockResolvedValue([place(1, { diets: ['vegan', 'halal'] }), place(2, { diets: ['halal'], savers: 0 })]);
+  open(); expect(await card('Place 1')).toHaveTextContent('Marked vegan'); expect((await card('Place 2')).querySelector('.venue-label')).toBeNull();
+});
+
+describe('something new each time', () => {
+  type Seen = { cb: IntersectionObserverCallback; el?: Element; margin?: string };
+  let watched: Seen[] = [];
+  const see = (el: Element, margin?: string) => act(() => watched.filter((w) => w.el === el && w.margin === margin).forEach((w) => w.cb([{ isIntersecting: true, target: el } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)));
+  beforeEach(() => {
+    watched = [];
+    vi.stubGlobal('IntersectionObserver', class { me: Seen; constructor(cb: IntersectionObserverCallback, o?: { rootMargin?: string }) { this.me = { cb, margin: o?.rootMargin }; watched.push(this.me); } observe(el: Element) { this.me.el = el; } disconnect() { this.me.el = undefined; } });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it('what I looked at goes to the end next time, not while I scroll', async () => {
+    api.fetchForYou.mockResolvedValue([place(1), place(2)]);
+    const first = open(), one = await card('Place 1');
+    vi.useFakeTimers(); see(one.firstElementChild!); act(() => { vi.advanceTimersByTime(1000); }); vi.useRealTimers();
+    expect(asked().seen).toEqual([]);
+    // To Friends and back: the same list, not asked for again.
+    first.unmount(); const again = open(); await card('Place 1'); expect(api.fetchForYou).toHaveBeenCalledTimes(1);
+    again.unmount(); visit++; open(); await waitFor(() => expect(asked().seen).toEqual(['p1']));
+  });
+
+  it('asks for a missing photo once it is near, and names who took it', async () => {
+    photo.mockResolvedValue({ url: 'https://lh3.googleusercontent.com/x', credit: { name: 'Sam Lee', uri: null } });
+    api.fetchForYou.mockResolvedValue([place(1, { photo_checked: false }), place(2, { photo_checked: false }), place(3, { photo_checked: true })]);
+    open(); const one = await card('Place 1');
+    expect(photo).not.toHaveBeenCalled();
+    see(one.firstElementChild!, '400px'); see((await card('Place 3')).firstElementChild!, '400px');
+    expect(await within(one).findByText(/Sam Lee/)).toBeInTheDocument();
+    expect(photo.mock.calls).toEqual([['p1']]);
+  });
+});
+
+it('says when everything new was seen, and goes on with the rest', async () => {
+  api.fetchForYou.mockResolvedValue([place(1), place(2, { seen: true }), place(3, { seen: true })]);
+  open(); await card('Place 1');
+  const items = [...screen.getByRole('list', { name: 'Places for you' }).children].map((li) => li.textContent);
+  expect(items).toHaveLength(4); expect(items[1]).toContain('You’ve seen everything near Sydney');
+});
+
+it('a wrong place can be reported, and leaves the feed at once', async () => {
+  api.fetchForYou.mockResolvedValue([place(1), place(2)]);
+  open(); await userEvent.click(within(await card('Place 1')).getByRole('button', { name: 'More for Place 1' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Something’s wrong here/ }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'What’s wrong here?' })).getByRole('button', { name: /^Wrong kind of place/ }));
+  await waitFor(() => expect(social.reportPlace).toHaveBeenCalledWith('p1', 'kind'));
+  expect(screen.queryByRole('article', { name: 'Place 1' })).toBeNull();
+  social.reportPlace.mockRejectedValue(new Error('offline'));
+  await userEvent.click(within(await card('Place 2')).getByRole('button', { name: 'More for Place 2' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Something’s wrong here/ })); await userEvent.click(await screen.findByRole('button', { name: /^It has closed/ }));
+  expect(await screen.findByText(/That didn’t work/)).toBeInTheDocument(); expect(await card('Place 2')).toBeInTheDocument();
+});
+
+it('Plan is one tap, and the search stays at the top while Quick Find scrolls away', async () => {
+  open(); await userEvent.click(within(await card('Place 1')).getByRole('button', { name: 'Plan Place 1' }));
+  expect(does.onPlan).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('search').parentElement).toHaveClass('sticky');
+  const quick = screen.getAllByRole('button', { name: 'Quick Find' })[0]; expect(quick.closest('.sticky')).toBeNull();
+  await userEvent.click(quick); expect(does.onQuickFind).toHaveBeenCalled();
 });
 
 it('a like shows at once, and goes back if it could not be saved', async () => {
@@ -75,7 +134,7 @@ it('the review button stays the same after reviews, opens and closes them, and k
   open(); const one = within(await card('Place 1')), button = one.getByRole('button', { name: 'Reviews of Place 1, 4 stars from 1' });
   expect(button).toHaveTextContent('Review (1)');
   expect(within(await card('Place 2')).getByRole('button', { name: 'Reviews of Place 2, none yet' })).toHaveTextContent('Review');
-  expect(one.getByRole('button', { name: /^Open Place 1, 4 stars/ })).toHaveTextContent('★ 4 ·');
+  expect(one.getByRole('button', { name: /^Open Place 1, 3 people saved this, 4 stars/ })).toHaveTextContent('★ 4 ·');
   await userEvent.click(button); await one.findByText('Get the noodles');
   await userEvent.click(one.getByRole('button', { name: 'Write a review' }));
   await userEvent.type(one.getByLabelText(/What should people know/), 'Half a thou');
@@ -187,7 +246,8 @@ it('with nothing like that, it leads to Quick Find for the same thing', async ()
   open(); await card('Place 1');
   api.fetchForYou.mockResolvedValue([]);
   await userEvent.type(screen.getByRole('textbox'), 'pho{Enter}');
-  await userEvent.click(await screen.findByRole('button', { name: 'Find new places in Quick Find' }));
+  await screen.findByText('Nothing like that yet');
+  await userEvent.click(screen.getAllByRole('button', { name: 'Quick Find' })[1]);
   expect(does.onQuickFind).toHaveBeenCalledWith({ kind: 'tag', tag: 'specialty:pho' });
 });
 

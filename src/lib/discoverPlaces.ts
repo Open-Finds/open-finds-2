@@ -8,7 +8,7 @@ import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, displayTags
 
 /**
  * Discover's For you: places chosen for this person from what everyone saves, to scroll through, search and filter (founder, 27 Dec
- * 2026). What comes first, and why, is worked out in the database (for_you_places).
+ * 2026). What comes first is worked out in the database (for_you_places): new to them, and every third place a kind they don't usually save.
  */
 export type Choices = { categories: Category[]; /** Only places marked with all of these. */ diets: string[]; /** Null: any distance. */ km: number | null };
 export const NO_CHOICES: Choices = { categories: [], diets: [], km: null };
@@ -48,24 +48,24 @@ export const placeVenue = (p: ForYouPlace): SavedVenue => ({
   tags: p.tags, photo_url: p.photo_url, photo_checked_at: 'public', collection: null, visited: false, personal_note: null, rating: null,
 });
 
-const KINDS: Record<Category, string> = { food: 'food spots', dessert: 'desserts', cafe: 'cafes', bar: 'bars', nightlife: 'nights out', activity: 'things to do', outdoors: 'nature' };
-/** "Japanese food", "matcha", "date night places", "cafes". */
-function liking(tag: string): string {
-  const [family, name] = tag.split(':'), label = tagLabel(tag);
-  if (family === 'category') return KINDS[name as Category] ?? label;
-  if (family === 'cuisine') return `${label} food`;
-  const plain = label.toLowerCase().replace('korean bbq', 'Korean BBQ').replace(/^bbq/, 'BBQ');
-  return family === 'attribute' ? `${plain} places` : plain;
-}
-/** Why this place is here. About them, never about who saved it. */
-export function why({ because, savers, diets, is_mine }: ForYouPlace, needs: string[]): { title: string; line: string } {
+/** The few words on the photo, only when they say something (founder, 28 Dec 2026: "because you like" on every place was too much). Never who saved it. */
+export function labelOf({ savers, diets }: ForYouPlace, needs: string[]): string | undefined {
   const suits = diets.filter((d) => needs.includes(d)).map((d) => dietLabel(d).toLowerCase());
-  const line = is_mine ? 'In your places' : suits.length ? `Marked ${suits.join(', ')} by someone who saved it` : savers ? `${savers} people saved this` : '';
-  if (because) return { title: `Because you like ${liking(because)}`, line: line || 'From The Unsaved' };
-  return savers ? { title: 'Popular on The Unsaved', line } : { title: 'From The Unsaved', line: line || 'Somewhere new for you' };
+  return suits.length ? `Marked ${suits.join(', ')}` : savers >= 3 ? `${savers} people saved this` : undefined;
 }
 
-/** "Matcha · Newtown · 1.2 km". No distance when we don't know where they are. */
+/** Places looked at in For you, on this phone, longest ago first, so opening it again shows something new. */
+const SEEN_PLACES = 400, seenAt = (userId?: string) => `unsaved:for-you:seen:${userId ?? ''}`;
+export function placesSeen(userId?: string): string[] {
+  try { const ids: unknown = JSON.parse(localStorage.getItem(seenAt(userId)) ?? '[]'); return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []; } catch { return []; }
+}
+export function markPlaceSeen(userId: string | undefined, id: string): void {
+  try { localStorage.setItem(seenAt(userId), JSON.stringify([...placesSeen(userId).filter((x) => x !== id), id].slice(-SEEN_PLACES))); } catch { /* no storage: nothing is remembered */ }
+}
+
+/** "Cafe · Newtown", on every card of a venue. */
+export const kindAndPlace = (venue: { type: string; tags?: string[] | null; name?: string; address: string }) => [CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address)].filter(Boolean).join(' · ');
+/** The same in For you, with the food itself when we know it, and how far: "Matcha · Newtown · 1.2 km". No distance when we don't know where they are. */
 export function about(venue: SavedVenue, from: Coord | null, asked?: string[] | null): string {
   const tags = displayTags(venue.tags ?? []).filter((t) => /^(specialty|cuisine):/.test(t)).sort((a, b) => Number(!!asked?.includes(b)) - Number(!!asked?.includes(a)) || Number(b.startsWith('s')) - Number(a.startsWith('s')));
   return [tags[0] ? tagLabel(tags[0]) : CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address), distanceLabel(kmFrom(from, venue))].filter(Boolean).join(' · ');

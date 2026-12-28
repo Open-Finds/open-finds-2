@@ -22,9 +22,9 @@ const picturesOf = (item: FriendActivity, n: number) => { const all = item.album
 const FEW = 4;
 
 /** Who did what and when, over the thing itself. */
-function Who({ id, name, did, at, more }: { id?: string; name: string; did: ReactNode; at: string; more?: ReactNode }) {
+function Who({ id, name, did, at, more }: { id?: string; name: string; did: ReactNode; /** Null: a while ago. */ at: string | null; more?: ReactNode }) {
   return <div className="mb-2 flex items-center gap-2.5" data-person={id}><Face name={name} />
-    <p className="min-w-0 flex-1 text-small [overflow-wrap:anywhere]"><strong>{name === 'You' ? 'You' : first(name)}</strong> {did}<span className="block text-muted-foreground">{activityDay(at)}</span></p>{more}</div>;
+    <p className="min-w-0 flex-1 text-small [overflow-wrap:anywhere]"><strong>{name === 'You' ? 'You' : first(name)}</strong> {did}<span className="block text-muted-foreground">{at ? activityDay(at) : 'A while ago'}</span></p>{more}</div>;
 }
 
 function Album({ item, me, link, onOpen }: { item: FriendActivity; me: string; link: (photo: string) => string | null | undefined; onOpen: () => void }) {
@@ -75,7 +75,7 @@ export function MatesFeed({ news, me, does, eventPhotos, isSaved, onAlbum }: {
     if (n.kind === 'album') { const { item } = n;
       return <><Who name={item.display_name} did={item.is_member ? 'added you to an album' : 'shared a new album'} at={n.at} more={report(item)} /><Album item={item} me={me} link={link} onOpen={() => does.open(item)} /></>; }
     if (n.kind === 'visits') { const all = whole.includes(n.id) || n.items.length <= FEW, shown = all ? n.items : n.items.slice(0, FEW), [one] = n.items, only = n.items.length === 1;
-      return <><Who name={one.display_name} did={only ? `went to ${one.name}` : `went to ${n.items.length} places`} at={n.at} more={only && one.kind === 'post' && report(one)} />
+      return <><Who name={one.display_name} did={`${n.undated ? 'has been to' : 'went to'} ${only ? one.name : `${n.items.length} places`}`} at={n.undated ? null : n.at} more={only && one.kind === 'post' && report(one)} />
         <ul className="grid grid-cols-2 gap-2 [&>li:last-child:nth-child(odd)]:col-span-2">{shown.map((item) => { const photo = picturesOf(item, 1)[0];
           return <Visit key={item.item_id} item={item} saved={item.is_mine || isSaved(item)} url={(photo && !isVideo(photo) && link(photo)) || item.photo_url} onOpen={() => does.open(item)} onSave={() => does.save(activityVenue(item))} />; })}</ul>
         {only && one.body && <p className="mt-2 line-clamp-3 whitespace-pre-line text-small [overflow-wrap:anywhere]">{one.body}</p>}
