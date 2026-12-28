@@ -33,6 +33,10 @@ import { EventCalendar, type DayPicture } from '../components/EventCalendar';
 import { Cover, PhotoTile } from '../components/HomeTiles';
 import { SwipeTile } from '../components/SwipeTile';
 import { Media } from '../components/Media';
+import { BirthdaysWindow, BirthdayWindow } from '../components/Birthdays';
+import { CalendarColours } from '../components/CalendarColours';
+import { birthdayDay, birthdayIn, fetchBirthdays, fetchLabels, fetchMyAnswers, nextBirthday, NO_LABELS, outingDays, possessive, turning, type Answer, type Birthday, type Labels } from '../lib/sharedCalendar';
+import { readMyRsvp } from '../lib/myRsvp';
 import { useAlbumRecord, type Outing } from '../lib/albumRecord';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { EventCard, eventDay } from '../components/EventCard';
@@ -45,7 +49,7 @@ import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
 import { addDays, coversDay, datesOf, isUpcoming } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
-import { CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Plus, X } from 'lucide-react';
+import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Palette, Plus, X } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -56,6 +60,8 @@ type PlanWithMeta = Plan & {
   isGuest: boolean;
   /** Someone else's event the user co-hosts: they can edit it, not cancel it. */
   isCohost?: boolean;
+  /** Someone invited me in the app. */
+  invited?: boolean;
 };
 
 type TripWithMeta = Trip & {
@@ -64,7 +70,6 @@ type TripWithMeta = Trip & {
 };
 
 const tripEnd = (t: Trip) => addDays(t.start_date, t.num_days - 1);
-const TRIP = codeFor('trip');
 
 /** Outings on show before Show all. */
 const FEW_DONE = 4;
@@ -77,6 +82,8 @@ function OutingPicture({ photo, url }: { photo?: string; url?: string | null }) 
   return photo ? links?.[0] ? <Media name={photo} url={links[0]} className="absolute inset-0 size-full object-cover" /> : null : <Cover url={url} />;
 }
 
+/** The years birthdays are drawn in, from this one. */
+const YEARS = [-3, -2, -1, 0, 1, 2, 3, 4, 5];
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function EventsPage({
@@ -109,6 +116,15 @@ export function EventsPage({
   const rememberPlaces = useGlide(listRef);
   // A colour picked while the list loads must not be undone by the older answer.
   const colorEdits = useRef(0);
+  /** What I answered, by plan. null: not known, so nothing says "waiting". */
+  const [answers, setAnswers] = useCachedState<Record<string, Answer> | null>('events:answers', null);
+  const [labels, setLabels] = useCachedState<Labels>('events:labels', NO_LABELS);
+  const [birthdays, setBirthdays] = useCachedState<Birthday[]>('events:birthdays', []);
+  /** A birthday's id, everyone's, a new one, or the colours. */
+  const [windowOpen, setWindowOpen] = useState<{ person: string } | 'birthdays' | 'add-birthday' | 'colours' | null>(null);
+  const [notGoingOpen, setNotGoingOpen] = useState(false);
+  const labelEdits = useRef(0);
+  const readBirthdays = useCallback(() => { fetchBirthdays().then(setBirthdays, () => {}); }, [setBirthdays]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
@@ -155,6 +171,10 @@ export function EventsPage({
         const edits = colorEdits.current;
         // Not worth holding up the list, or failing it.
         void fetchEventColors().then((mine) => { if (mine && edits === colorEdits.current) setColors(mine); }, () => {});
+        const names = labelEdits.current;
+        fetchLabels().then((mine) => { if (names === labelEdits.current) setLabels(mine); }, () => {});
+        fetchMyAnswers().then(setAnswers, () => {});
+        readBirthdays();
       }
       const [hostedActive, hostedCanceled, invitedIds, savedIds, confirmedIds] = await Promise.all([
         fetchAllPlans(),
@@ -190,7 +210,8 @@ export function EventsPage({
       const enrichedUpcoming = enriched.slice(0, upcomingPlans.length);
       const enrichedCanceled = enriched.slice(upcomingPlans.length);
       const uid = session?.user.id;
-      const markCohost = (p: PlanWithMeta) => ({ ...p, isCohost: !!uid && !!p.owner_id && p.owner_id !== uid && hostedIds.has(p.id) });
+      const asked = new Set(invitedIds);
+      const markCohost = (p: PlanWithMeta) => ({ ...p, invited: asked.has(p.id), isCohost: !!uid && !!p.owner_id && p.owner_id !== uid && hostedIds.has(p.id) });
       enrichedUpcoming.splice(0, enrichedUpcoming.length, ...enrichedUpcoming.map(markCohost));
       enrichedCanceled.splice(0, enrichedCanceled.length, ...enrichedCanceled.map(markCohost));
 
@@ -219,7 +240,7 @@ export function EventsPage({
       setFailed(true);
       setLoading(false);
     }
-  }, [setUpcoming, setCanceled, setTrips, setColors]);
+  }, [setUpcoming, setCanceled, setTrips, setColors, setLabels, setAnswers, readBirthdays]);
 
   useEffect(() => {
     void load();
@@ -258,16 +279,26 @@ export function EventsPage({
   };
 
   // Every event's colour, and the filter: the kinds and own colours in use (founder, 23 Dec).
-  const codeOf = (p: PlanWithMeta) => codeFor(eventKind(p), colors[p.id]);
-  const everyPlan = [...upcoming, ...canceled];
-  const codes = [...new Map([...everyPlan.map(codeOf), ...(trips.length ? [TRIP] : [])].map((c) => [c.key, c])).values()];
-  const kindsFirst = ['host', 'guest', 'trip'];
+  const codeOf = (p: PlanWithMeta) => codeFor(eventKind(p), colors[p.id], labels);
+  // What I said to somebody else's plan. This phone's own answer is newer than a list read before it.
+  const answerOf = (p: PlanWithMeta) => !p.isGuest ? undefined : readMyRsvp(p.id)?.status ?? answers?.[p.id];
+  /** Invited, and nothing said yet; and one I might come to. Both wear a ring. */
+  const isWaiting = (p: PlanWithMeta) => !!p.invited && p.isGuest && !!answers && !p.canceled && isUpcoming(p, localDate()) && !['in', 'maybe', 'declined'].includes(answerOf(p) ?? '');
+  const isOpen = (p: PlanWithMeta) => isWaiting(p) || (answerOf(p) === 'maybe' && isUpcoming(p, localDate()));
+  const isOut = (p: PlanWithMeta) => answerOf(p) === 'declined';
+  const everyPlan = [...upcoming, ...canceled], today = localDate(), birthdayCode = codeFor('birthday', null, labels);
+  const trip = codeFor('trip', null, labels);
+  const codes = [...new Map([...everyPlan.filter((p) => !isOut(p)).map(codeOf), ...(trips.length ? [trip] : []), ...(birthdays.length ? [birthdayCode] : [])].map((c) => [c.key, c])).values()];
+  const kindsFirst = ['host', 'guest', 'trip', 'birthday'];
   const rank = (c: Coded) => (kindsFirst.includes(c.key) ? kindsFirst.indexOf(c.key) : kindsFirst.length);
   codes.sort((a, b) => rank(a) - rank(b));
   // The last event of the chosen colour may just have changed colour: show everything again.
   const active = codes.some((c) => c.key === filter) ? filter : null;
-  const matches = (p: PlanWithMeta) => !active || codeOf(p).key === active;
-  const shownTrips = !active || active === TRIP.key ? trips : [];
+  const matches = (p: PlanWithMeta) => !isOut(p) && (!active || codeOf(p).key === active);
+  const shownBirthdays = !active || active === birthdayCode.key ? birthdays : [];
+  /** Said no to: off the calendar, but still to be found. */
+  const notGoing = active ? [] : upcoming.filter(isOut);
+  const shownTrips = !active || active === trip.key ? trips : [];
   const shownUpcoming = upcoming.filter(matches);
   const shownPast = past.filter((p) => !p.canceled && matches(p)), shownCanceled = past.filter((p) => p.canceled && matches(p));
   // Been and done: plans that are over, each with its album's photo, and albums that never had a plan (founder, 26 Dec 2026).
@@ -281,22 +312,25 @@ export function EventsPage({
   const tripOnDay = (t: TripWithMeta, day: string) => t.start_date <= day && day <= tripEnd(t);
   const chosen = selectedDate ? [...shownUpcoming, ...shownPast].filter((p) => onDay(p, selectedDate)) : [];
   const chosenTrips = selectedDate ? shownTrips.filter((t) => tripOnDay(t, selectedDate)) : [];
-  const chosenAlbums = selectedDate ? loose.filter((o) => o.day === selectedDate) : [];
-  const chosenIds = new Set([...chosen, ...chosenTrips, ...chosenAlbums].map((p) => p.id));
+  const chosenAlbums = selectedDate ? loose.filter((o) => o.day <= selectedDate && selectedDate <= (o.dayEnd ?? o.day)) : [];
+  const chosenBirthdays = selectedDate ? shownBirthdays.filter((b) => birthdayIn(b, Number(selectedDate.slice(0, 4))) === selectedDate) : [];
+  const chosenIds = new Set([...chosen, ...chosenTrips, ...chosenAlbums, ...chosenBirthdays].map((p) => p.id));
 
   // Nothing on that day: offer to start one, above the next five.
   const emptyDay = !loading && !!selectedDate && chosenIds.size === 0;
-  const hiddenByFilter = emptyDay && (everyPlan.some((p) => onDay(p, selectedDate)) || trips.some((t) => tripOnDay(t, selectedDate)));
+  const hiddenByFilter = emptyDay && (everyPlan.some((p) => !isOut(p) && onDay(p, selectedDate)) || trips.some((t) => tripOnDay(t, selectedDate)) || birthdays.some((b) => birthdayIn(b, Number(selectedDate.slice(0, 4))) === selectedDate));
 
   const marks = [
-    ...[...shownUpcoming, ...shownPast].filter((p) => !isUndecided(p) && !p.canceled).map((p) => ({ id: p.id, dates: datesOf(p), token: codeOf(p).token })),
-    ...loose.filter((o) => o.day <= localDate()).map((o) => ({ id: o.id, dates: [o.day], token: '--ai' })),
-    ...shownTrips.map((t) => ({ id: t.id, dates: Array.from({ length: t.num_days }, (_, i) => addDays(t.start_date, i)), token: TRIP.token })),
+    ...[...shownUpcoming, ...shownPast].filter((p) => !isUndecided(p) && !p.canceled).map((p) => ({ id: p.id, dates: datesOf(p), token: codeOf(p).token, open: isOpen(p) })),
+    // Every year: some behind, and as far ahead as anyone turns the pages.
+    ...shownBirthdays.map((b) => ({ id: b.id, dates: YEARS.map((n) => birthdayIn(b, Number(today.slice(0, 4)) + n)), token: birthdayCode.token, birthday: true })),
+    ...loose.filter((o) => o.day <= localDate()).map((o) => ({ id: o.id, dates: outingDays(o), token: outingDays(o).length > 1 ? trip.token : '--ai' })),
+    ...shownTrips.map((t) => ({ id: t.id, dates: Array.from({ length: t.num_days }, (_, i) => addDays(t.start_date, i)), token: trip.token })),
   ].sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
 
   // A day that has been shows a photo. Over several days, each shows another one of the album's.
   const pictures = new Map<string, DayPicture>(), done = localDate();
-  for (const o of loose) if (o.day <= done && !pictures.has(o.day) && (o.photos[0] || o.placePhoto)) pictures.set(o.day, { photo: o.photos[0], url: o.placePhoto });
+  for (const o of loose) outingDays(o).forEach((day, i) => { const photo = o.photos[i], url = i ? null : o.placePhoto; if (day <= done && !pictures.has(day) && (photo || url)) pictures.set(day, { photo, url }); });
   for (const p of [...shownPast, ...shownUpcoming]) if (!isUndecided(p)) datesOf(p).forEach((day, i) => {
     const album = albumOf.get(p.id), photo = album?.photos[i], url = i ? null : album?.placePhoto ?? p.cover_url;
     if (day <= done && (photo || (url && day < done))) pictures.set(day, { photo, url });
@@ -335,13 +369,13 @@ export function EventsPage({
     }
   };
 
+  const openPerson = windowOpen && typeof windowOpen === 'object' ? birthdays.find((b) => b.id === windowOpen.person) : undefined;
   const menuPlan = everyPlan.find((p) => p.id === menuId);
 
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
 
   // Only the soonest event says "Next up".
-  const today = localDate();
   const nextId = upcoming.find((p) => p.date >= today && !isUndecided(p))?.id;
   const tag = (label: string) => (
     <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-primary-soft-foreground">{label}</span>
@@ -359,8 +393,8 @@ export function EventsPage({
         // calendar); the dashboard is the host's.
         onClick={() => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id))}
         // Under Today, and under Date to be decided, the date goes without saying.
-        badge={p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
-        tags={p.isGuest ? tag('Guest') : p.isCohost ? tag('Co-host') : null}
+        badge={isWaiting(p) ? `Answer · ${eventDay(p.date)}` : p.id === nextId ? (p.date === today ? 'Next up' : `Next up · ${eventDay(p.date)}`) : (p.date === today || isUndecided(p)) && !p.canceled ? undefined : eventDay(p.date)}
+        tags={p.isGuest ? tag(isWaiting(p) ? 'Invited' : answerOf(p) === 'maybe' ? 'Maybe' : 'Guest') : p.isCohost ? tag('Co-host') : null}
         title={p.title}
         isPublic={p.guests_can_invite !== false}
         meta={[p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? !isUndecided(p) && 'All day' : formatTime(p.startTime)), p.location].filter(Boolean).join(' · ') || 'Meet-up details inside'}
@@ -387,8 +421,8 @@ export function EventsPage({
     // Short, so the label stays clear of the round buttons: no year on the first, only the day on the others.
     const day = p.date <= today ? 'Today' : eventDay(p.date), when = i || ofDay ? day : `Next up · ${day.replace(/ \d{4}$/, '')}`, isPublic = p.guests_can_invite !== false, Privacy = isPublic ? Globe : Lock;
     const time = p.startTime && (isAllDay(p, [{ time: p.startTime }]) ? 'All day' : formatTime(p.startTime)), going = p.going?.length ? `${p.going.length} going` : '';
-    return <div key={p.id} data-glide={i ? undefined : p.id} data-date={p.date}><PhotoTile {...tall(many)} plain={!p.cover_url} tag={(ofDay && time) || when} name={p.title} label={[p.title, when, time, p.location, going].filter(Boolean).join(', ')}
-      lines={[[!ofDay && time, p.location].filter(Boolean).join(' · ') || 'Meet-up details inside', [p.isGuest ? 'Guest' : p.isCohost ? 'Co-host' : '', going].filter(Boolean).join(' · ')]}
+    return <div key={p.id} data-glide={i ? undefined : p.id} data-date={p.date}><PhotoTile {...tall(many)} plain={!p.cover_url} tag={isWaiting(p) ? 'Are you in?' : (ofDay && time) || when} name={p.title} label={[p.title, isWaiting(p) && 'waiting for your answer', when, time, p.location, going].filter(Boolean).join(', ')}
+      lines={[[isWaiting(p) && day, (!ofDay || isWaiting(p)) && time, p.location].filter(Boolean).join(' · ') || 'Meet-up details inside', [p.isGuest ? answerOf(p) === 'maybe' ? 'Maybe' : isWaiting(p) ? 'Invited' : 'Guest' : p.isCohost ? 'Co-host' : '', going].filter(Boolean).join(' · ')]}
       icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => open(p)}
       action={<span className="absolute left-2.5 top-2.5 flex gap-2">{more(p)}<span className="photo-round photo-chip"><Privacy size={18} role="img" aria-label={isPublic ? 'Public event' : 'Private event'} /></span></span>}><Cover url={p.cover_url} /></PhotoTile></div>;
   };
@@ -407,7 +441,7 @@ export function EventsPage({
   const renderTripCard = (t: TripWithMeta) => (
     <div key={t.id} data-glide={t.id}><EventCard
       compact
-      token={TRIP.token}
+      token={trip.token}
       onClick={() => navigate(`/trip/${t.id}`)}
       badge={tripDates(t)}
       tags={tag('Trip')}
@@ -420,8 +454,11 @@ export function EventsPage({
   const dayTiles: { id: string; card: (many: boolean, first: boolean) => ReactNode }[] = [
     ...chosen.map((p) => ({ id: p.id, card: (many: boolean, first: boolean) => isUpcoming(p, today) ? renderNext(p, first ? 0 : 1, many, true) : renderDone({ day: selectedDate!, plan: p, album: albumOf.get(p.id) }, { many, first }) })),
     ...chosenTrips.map((t) => ({ id: t.id, card: (many: boolean, first: boolean) => <div key={t.id} data-glide={first ? t.id : undefined}><PhotoTile {...tall(many)} plain tag="Trip" name={t.name} label={`Trip, ${t.name}, ${tripDates(t)}`} lines={[tripDates(t), tripAbout(t)]} icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => navigate(`/trip/${t.id}`)} /></div> })),
+    ...chosenBirthdays.map((b) => ({ id: b.id, card: (many: boolean) => <PhotoTile key={b.id} {...tall(many)} plain tag="Birthday" name={`${possessive(b.name)} birthday`} label={[`${possessive(b.name)} birthday`, turning(b, selectedDate!)].filter(Boolean).join(', ')}
+      lines={[turning(b, selectedDate!), b.note].filter(Boolean)} icon={<Cake size={48} strokeWidth={1.5} />} onClick={() => setWindowOpen({ person: b.id })} /> })),
     ...chosenAlbums.map((o) => ({ id: o.id, card: (many: boolean, first: boolean) => renderDone({ day: o.day, album: o }, { many, first }) })),
   ];
+  const nextBirthdays = [...shownBirthdays].sort((a, b) => nextBirthday(a, today).localeCompare(nextBirthday(b, today)));
   const soon = shownUpcoming.filter((p) => p.date >= today && !isUndecided(p)).slice(0, NEXT_FEW);
   const nextTiles: typeof dayTiles = soon.map((p, i) => ({ id: p.id, card: (many) => renderNext(p, i, many) }));
   const tiles = dayTiles.length ? dayTiles : nextTiles;
@@ -430,11 +467,21 @@ export function EventsPage({
   const inList = (p: { id: string }) => p.id !== tiles[0]?.id;
   const doneList: Done[] = [...shownPast.filter(inList).map((p) => ({ day: p.date, plan: p, album: albumOf.get(p.id) })), ...loose.filter((o) => o.day <= today && inList(o)).map((o) => ({ day: o.day, album: o }))]
     .sort((a, b) => b.day.localeCompare(a.day));
+  /** The next three, and the way to everyone's. */
+  const birthdaySection = <section aria-label="Birthdays">
+    <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>Birthdays</h2>
+      <button type="button" className="min-h-11 px-1 text-small text-info" onClick={() => setWindowOpen('birthdays')}>{birthdays.length ? 'See all' : 'Add'}</button></div>
+    {nextBirthdays.length ? <ul className="divide-y divide-border rounded-lg border border-border bg-card px-3">{nextBirthdays.slice(0, 3).map((b) => { const day = nextBirthday(b, today); return <li key={b.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 text-left" onClick={() => setWindowOpen({ person: b.id })}>
+      <Cake size={20} className="shrink-0" style={{ color: tokenColor(birthdayCode.token) }} aria-hidden /><span className="min-w-0 flex-1 truncate text-label">{b.name}</span><span className="shrink-0 text-small text-muted-foreground">{[day === today ? 'Today' : birthdayDay(day), turning(b, day)].filter(Boolean).join(' · ')}</span></button></li>; })}</ul>
+      : <p className="text-small text-muted-foreground">Add your family and friends, and never miss one.</p>}
+  </section>;
   const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
   const dayName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
   /** Under a chosen day, planned or not. Any other plan starts from Add. */
   const canPlanDay = !!onPlan && !!selectedDate && selectedDate >= today;
+  /** People are often on the day already when they think of it. */
+  const birthdayHere = signedIn && !!selectedDate && !chosenBirthdays.length && <button type="button" className="btn-ghost btn-sm mt-1 w-full text-info" onClick={() => setWindowOpen('add-birthday')}><Cake size={16} aria-hidden />Add a birthday</button>;
   const planHere = canPlanDay && <button type="button" className="btn-ai-soft mt-3 w-full" onClick={() => onPlan?.(selectedDate!)}><Plus size={17} aria-hidden />Create event on this day</button>;
 
   return (
@@ -442,14 +489,18 @@ export function EventsPage({
       {/* Its month is the top of the page. */}
       <EventCalendar marks={marks} pictures={pictures} selected={selectedDate} onSelect={chooseDay} />
       <div className="mx-auto w-full">
-        {codes.length > 1 && <div role="group" aria-label="Show events by colour" className="-mx-[18px] mb-4 flex gap-2 overflow-x-auto px-[18px] py-0.5 [scrollbar-width:none]">
-          {[null, ...codes].map((c) => {
+        {/* The last one fades out under the edge, so it is clear there are more; the colours stay beside them (founder, 28 Dec 2026). */}
+        {(codes.length > 1 || signedIn) && <div className="mb-4 flex items-center gap-1">
+          <div role="group" aria-label="Show events by colour" className="chip-row -ml-[18px] flex min-w-0 flex-1 gap-2 overflow-x-auto py-0.5 pl-[18px] pr-10 [scrollbar-width:none]">
+          {codes.length > 1 && [null, ...codes].map((c) => {
             const on = active === (c?.key ?? null);
             return <button key={c?.key ?? 'all'} type="button" aria-pressed={on} onClick={() => chooseFilter(c?.key ?? null)}
               className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-small font-semibold transition-colors ${on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
               {c && <span aria-hidden className="size-2.5 rounded-full" style={{ background: tokenColor(c.token) }} />}{c?.label ?? 'All'}
             </button>;
           })}
+          </div>
+          {signedIn && <button type="button" className="page-round shrink-0" aria-label="Colours" onClick={() => setWindowOpen('colours')}><Palette size={20} aria-hidden /></button>}
         </div>}
         {colorError && <p role="alert" className="mb-4 text-small text-destructive-text">{colorError}</p>}
 
@@ -457,7 +508,7 @@ export function EventsPage({
         {chosenIds.size > 0 && <section aria-label="Events on the chosen day" className="mb-6">
           <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
           {bigTile}
-          {planHere}
+          {planHere}{birthdayHere}
         </section>}
         {/* Two lines, so the next five stay in view under it. */}
         {emptyDay && <section data-glide="empty-day" aria-label="The chosen day" className="mb-4">
@@ -479,6 +530,7 @@ export function EventsPage({
                   Your next good night starts here.
                 </p>
                 {onPlan && <button type="button" className="btn-primary mt-4" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create a plan</button>}
+                {signedIn && <div className="mt-6 text-left">{birthdaySection}</div>}
               </div>
             ) : (
               <div className="space-y-6">
@@ -490,7 +542,9 @@ export function EventsPage({
                   </section>
                 ))}
 
-                {shownUpcoming.length === 0 && shownTrips.length === 0 && !(emptyDay && canPlanDay) && (
+                {signedIn && (!active || active === birthdayCode.key) && birthdaySection}
+
+                {shownUpcoming.length === 0 && shownTrips.length === 0 && active !== birthdayCode.key && !(emptyDay && canPlanDay) && (
                   <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p>
                     {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create a plan</button>}</div>
                 )}
@@ -506,6 +560,12 @@ export function EventsPage({
                   <h2 className={`mb-2 ${heading}`}>Been and done</h2>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(allDone ? doneList : doneList.slice(0, FEW_DONE)).map((d) => renderDone(d))}</div>
                   {doneList.length > FEW_DONE && !allDone && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => setAllDone(true)}>Show all {doneList.length}</button>}
+                </section>}
+
+                {notGoing.length > 0 && <section aria-label="Not going">
+                  <h2><button type="button" aria-expanded={notGoingOpen} onClick={() => setNotGoingOpen((o) => !o)} className="flex min-h-11 items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    Not going ({notGoing.length})<ChevronDown size={16} aria-hidden className={`transition-transform ${notGoingOpen ? 'rotate-180' : ''}`} /></button></h2>
+                  {notGoingOpen && <div className="listing-grid mt-2 opacity-60">{notGoing.map((p) => renderPlanCard(p))}</div>}
                 </section>}
 
                 {/* Folded away until asked for (founder, 10 Dec). */}
@@ -532,7 +592,10 @@ export function EventsPage({
         </div>
       </div>
 
-      {menuPlan && <EventMenu key={menuPlan.id} plan={menuPlan} kind={eventKind(menuPlan)} signedIn={signedIn} canCancel={canCancel(menuPlan)}
+      {windowOpen === 'colours' && <CalendarColours labels={labels} onChange={(next) => { labelEdits.current++; setLabels(next); }} onClose={() => setWindowOpen(null)} />}
+      {(windowOpen === 'birthdays' || windowOpen === 'add-birthday') && <BirthdaysWindow adding={windowOpen === 'add-birthday'} people={nextBirthdays} today={today} onOpen={(b) => setWindowOpen({ person: b.id })} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
+      {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
+      {menuPlan && <EventMenu key={menuPlan.id} plan={menuPlan} labels={labels} onColours={() => { setMenuId(null); setWindowOpen('colours'); }} kind={eventKind(menuPlan)} signedIn={signedIn} canCancel={canCancel(menuPlan)}
         color={isEventColor(colors[menuPlan.id]) ? colors[menuPlan.id] as EventColor : undefined}
         onColor={(color) => void changeColor(menuPlan.id, color)}
         onCancel={() => { setMenuId(null); setConfirmId(menuPlan.id); }} onClose={() => setMenuId(null)} />}

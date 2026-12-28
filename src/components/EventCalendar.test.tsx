@@ -42,7 +42,7 @@ it('a multi-day event has a thin line under its dates, joined across the week an
   // Fri 18 to Tue 22 Dec 2026: over a weekend, so the row ends on Sunday and starts again on Monday.
   const trip = ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'];
   render(<EventCalendar marks={[mark('t', trip, '--info')]} selected={null} onSelect={vi.fn()} />);
-  const line = (day: number) => screen.getByRole('button', { name: new RegExp(`^${day}/12/2026`) }).querySelector('[data-trip-line]');
+  const line = (day: number) => screen.getByRole('button', { name: new RegExp(`^${day}/12/2026`) }).parentElement!.querySelector('[data-trip-line]');
   expect(line(17)).toBeNull();
   expect(line(18)).toHaveClass('trip-line-start');
   expect(line(18)).not.toHaveClass('trip-line-end');
@@ -58,7 +58,7 @@ it('a multi-day event has a thin line under its dates, joined across the week an
 it('shows two lines at most on one day', () => {
   const a = ['2026-12-14', '2026-12-15'], b = ['2026-12-15', '2026-12-16'], c = ['2026-12-15', '2026-12-17'];
   render(<EventCalendar marks={[mark('a', a), mark('b', b), mark('c', c)]} selected={null} onSelect={vi.fn()} />);
-  expect(screen.getByRole('button', { name: /^15\/12\/2026/ }).querySelectorAll('[data-trip-line]')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: /^15\/12\/2026/ }).parentElement!.querySelectorAll('[data-trip-line]')).toHaveLength(2);
 });
 
 it('each event is a dot in its own colour, three at most and then how many more (founder, 23 Dec)', () => {
@@ -80,7 +80,7 @@ it('only today and the chosen day stand out, not every day with an event (founde
 it("a second multi-day event's line stays on its row when the first one ends (regression, 24 Dec)", () => {
   render(<EventCalendar marks={[mark('a', ['2026-12-14', '2026-12-15']), mark('b', ['2026-12-15', '2026-12-16'], '--ai')]} selected={null} onSelect={vi.fn()} />);
   const rowOfB = (date: string) => {
-    const spans = [...screen.getByRole('button', { name: new RegExp(`^${date}/12/2026`) }).querySelectorAll('span')].slice(1);
+    const spans = [...screen.getByRole('button', { name: new RegExp(`^${date}/12/2026`) }).parentElement!.querySelectorAll(':scope > span')];
     return spans.findIndex((span) => span.getAttribute('style')?.includes('--ai'));
   };
   expect([rowOfB('15'), rowOfB('16')]).toEqual([1, 1]);
@@ -93,4 +93,14 @@ it('a day that has been shows its photo in place of its dot (founder, 26 Dec)', 
   expect(day.querySelector('.event-dot')).toBeNull();
   // Two on one day: the dots still say so.
   expect(screen.getByRole('button', { name: /^0?6\/12\/2026/ }).querySelectorAll('.event-dot')).toHaveLength(2);
+});
+
+it('birthdays are a cake, invitations without an answer a ring, and lines are never inside the square (founder, 28 Dec 2026)', () => {
+  const day = ['2026-12-24'];
+  render(<EventCalendar marks={[{ ...mark('b', ['2025-12-24', '2026-12-24'], '--event-pink'), birthday: true }, { ...mark('i', day, '--ai'), open: true }, mark('t', ['2026-12-23', '2026-12-24'], '--info')]} selected={null} onSelect={vi.fn()} />);
+  const cell = screen.getByRole('button', { name: /^24\/12\/2026, 2 events planned, 1 birthday, part of a multi-day event/ });
+  expect(cell.querySelector('.calendar-cake')).not.toBeNull();
+  expect(cell.querySelector('.event-dot')).toHaveAttribute('data-open');
+  expect(cell.querySelector('[data-trip-line]')).toBeNull();
+  expect(cell.parentElement!.querySelectorAll('[data-trip-line]')).toHaveLength(1);
 });

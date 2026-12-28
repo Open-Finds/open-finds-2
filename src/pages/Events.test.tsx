@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
   fetchStopCounts: vi.fn(), fetchFirstStopTimes: vi.fn(), sortStops: vi.fn((stops) => stops), fetchRsvpsForPlans: vi.fn(),
   fetchMyMemories: vi.fn(), fetchAlbumFacts: vi.fn(), ACTIVITY_PAGE: 30,
   fetchEventColors: vi.fn(), saveEventColor: vi.fn(), fetchStopsForPlans: vi.fn(),
-  supabase: { auth: { getSession: vi.fn() } },
+  supabase: { auth: { getSession: vi.fn() }, rpc: vi.fn(), from: vi.fn(() => ({ select: async () => ({ data: [], error: null }) })) },
 }));
 vi.mock('../lib/supabase', () => api);
 vi.mock('../lib/postPhotos', () => ({ isVideo: () => false, postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
@@ -22,11 +22,14 @@ vi.mock('../components/EventCalendar', () => ({ EventCalendar: ({ marks, onSelec
 const later = async () => within(await screen.findByRole('region', { name: 'Later' }));
 const plan = (id: string, title: string) => ({ id, title, date: '2099-10-17', canceled: false, owner_id: 'me' });
 
+let answers: { plan_id: string; status: string }[] = [], birthdays: unknown[] = [];
 beforeEach(() => {
   vi.clearAllMocks();
   resetCacheForTests();
   localStorage.clear();
   api.supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'me' } } } });
+  api.supabase.rpc.mockImplementation(async (name: string) => ({ data: name === 'my_plan_answers' ? answers : birthdays, error: null }));
+  answers = [{ plan_id: 'g1', status: 'in' }]; birthdays = [];
   api.fetchAllPlans.mockResolvedValue([plan('h1', 'Hosted dinner'), plan('h2', 'Hosted drinks')]);
   api.fetchCanceledPlans.mockResolvedValue([]);
   api.fetchInvitedPlanIds.mockResolvedValue(['g1']);
@@ -314,4 +317,27 @@ it('two events on one day are swiped in the big tile, with their times, and ever
   expect(tile.getByText('12:30 PM')).toBeInTheDocument();
   expect(tile.queryByText('Sooner')).toBeNull();
   expect(screen.getByRole('button', { name: 'Create event on this day' })).toBeInTheDocument();
+});
+
+it('an invitation without an answer says so, and one I said no to leaves the calendar but can be found (founder, 28 Dec 2026)', async () => {
+  api.fetchAllPlans.mockResolvedValue([]); answers = [];
+  const { unmount } = render(<EventsPage onOpenPlan={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: /Invited lunch, waiting for your answer/ })).toBeInTheDocument();
+  expect(screen.getByText('dots: 2099-10-17')).toBeInTheDocument();
+  unmount(); resetCacheForTests(); localStorage.clear();
+  answers = [{ plan_id: 'g1', status: 'declined' }];
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  await userEvent.click(await screen.findByRole('button', { name: /Not going \(1\)/ }));
+  expect(screen.getByText('Invited lunch')).toBeInTheDocument();
+  expect(screen.getByText('dots:')).toBeInTheDocument();
+});
+
+it('a birthday opens its own window, not an event, and can start a plan on the day', async () => {
+  birthdays = [{ id: 'b1', friend_id: null, name: 'Mia', day: 17, month: 10, year: null, note: '', remind: ['week'] }];
+  const onPlan = vi.fn(), user = userEvent.setup();
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
+  await user.click(within(await screen.findByRole('region', { name: 'Birthdays' })).getByRole('button', { name: /Mia/ }));
+  expect(await screen.findByRole('dialog', { name: "Mia's birthday" })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Plan something' }));
+  expect(onPlan).toHaveBeenCalledWith(expect.stringMatching(/-10-17$/));
 });

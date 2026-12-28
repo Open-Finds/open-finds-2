@@ -475,7 +475,7 @@ export type Stop = {
   photo_url?: string | null;
 };
 
-export type RsvpStatus = 'pending' | 'in' | 'declined';
+export type RsvpStatus = 'pending' | 'in' | 'maybe' | 'declined';
 
 export type Rsvp = {
   id: string;
@@ -777,7 +777,7 @@ export class GuestRemovedError extends Error {
   constructor() { super('The host removed you from this event.'); this.name = 'GuestRemovedError'; }
 }
 
-export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'declined', declineReason?: string): Promise<Rsvp> {
+export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'maybe' | 'declined', declineReason?: string): Promise<Rsvp> {
   const { data, error } = await supabase.rpc('change_plan_rsvp', {
     p_rsvp_id: rsvpId, p_guest_key: guestKey, p_status: status, p_decline_reason: declineReason ?? null,
   });
@@ -1665,7 +1665,7 @@ export const ALBUM_PLACES_MAX = 50;
 export const fetchAlbumPhotos = async (postId: string | null, skip = 0) =>
   (await memoryCall('album_photos', { p_post_id: postId, p_skip: skip, p_limit: ALBUM_PHOTOS_PAGE }) ?? []) as AlbumPhoto[];
 /** The day each of my albums is from, by its photos, and the plan it was made from. */
-export type AlbumFact = { post_id: string; day: string; plan_id: string | null };
+export type AlbumFact = { post_id: string; day: string; plan_id: string | null; /** Its last day, and the first, when whoever made it chose them. */ day_end?: string | null; day_set?: string | null; /** Its photos know when they were taken. */ dated?: boolean };
 export const fetchAlbumFacts = async () => (await memoryCall('album_facts', {}) ?? []) as AlbumFact[];
 /** When, and where, photos I just added were taken. */
 export const describeAlbumPhotos = (files: string[], taken: (string | null)[], placeId: string | null = null) =>

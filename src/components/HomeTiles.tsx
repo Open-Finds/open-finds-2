@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight, Trophy, UserPlus } from 'lucide-react';
 import { shortDay } from '../lib/albums';
-import { useCachedState } from '../lib/cache';
+import { readCached, useCachedState } from '../lib/cache';
+import type { Labels } from '../lib/sharedCalendar';
 import { codeFor, eventKind, tokenColor } from '../lib/eventColors';
 import { memoryPlacePhoto } from '../lib/friendActivity';
 import type { Size } from '../lib/homeLayout';
@@ -118,7 +119,7 @@ export function WeekTile({ plans, today, onOpen }: { plans: HomePlan[]; today: s
     <span aria-hidden className="mt-1 grid grid-cols-7">{days.map(({ day, on }, i) => <span key={day} className="grid justify-items-center gap-0.5">
       <span className="text-caption text-muted-foreground">{new Date(`${day}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short' }).charAt(0)}</span>
       <span className={`grid aspect-square w-full max-w-[26px] place-items-center rounded-full text-small font-bold ${i ? '' : 'bg-primary text-primary-foreground'}`}>{Number(day.slice(8))}</span>
-      <span className="flex h-1.5 gap-0.5">{on.slice(0, 3).map((plan) => <span key={plan.id} className="size-1.5 rounded-full" style={{ background: tokenColor(codeFor(eventKind(plan), colors[plan.id]).token) }} />)}</span>
+      <span className="flex h-1.5 gap-0.5">{on.slice(0, 3).map((plan) => <span key={plan.id} className="size-1.5 rounded-full" style={{ background: tokenColor(codeFor(eventKind(plan), colors[plan.id], readCached<Labels>('events:labels')).token) }} />)}</span>
     </span>)}</span>
   </button>;
 }
