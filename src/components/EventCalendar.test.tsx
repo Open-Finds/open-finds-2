@@ -61,13 +61,13 @@ it('shows two lines at most on one day', () => {
   expect(screen.getByRole('button', { name: /^15\/12\/2026/ }).parentElement!.querySelectorAll('[data-trip-line]')).toHaveLength(2);
 });
 
-it('each event is a dot in its own colour, three at most and then how many more (founder, 23 Dec)', () => {
+it('each event is a dot in its own colour, three at most, or two and how many more (founder, 23 and 28 Dec)', () => {
   const day = ['2026-12-24'];
   render(<EventCalendar marks={[mark('a', day), mark('b', day, '--ai'), mark('c', day, '--event-pink'), mark('d', day), mark('e', day)]} selected={null} onSelect={vi.fn()} />);
   const cell = screen.getByRole('button', { name: /^24\/12\/2026, 5 events planned/ });
   expect([...cell.querySelectorAll<HTMLElement>('.event-dot')].map((d) => d.getAttribute('style'))).toEqual(
-    ['--primary', '--ai', '--event-pink'].map((token) => expect.stringContaining(token)));
-  expect(cell).toHaveTextContent('24+2');
+    ['--primary', '--ai'].map((token) => expect.stringContaining(token)));
+  expect(cell).toHaveTextContent('24+3');
 });
 
 it('only today and the chosen day stand out, not every day with an event (founder, 23 Dec)', () => {

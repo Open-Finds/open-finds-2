@@ -515,6 +515,7 @@ export function EventsPage({
             <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
             <div className="flex min-h-11 items-center justify-between gap-3"><p className="min-w-0 text-small text-muted-foreground">{hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate >= today ? 'Nothing planned yet.' : 'Nothing was planned.'}</p>
             {canPlanDay && <button type="button" className="btn-ai-soft btn-sm shrink-0" aria-label="Create event on this day" onClick={() => onPlan?.(selectedDate)}><Plus size={16} aria-hidden />Create event</button>}</div>
+            {birthdayHere}
           </section>}
 
         {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
@@ -593,7 +594,7 @@ export function EventsPage({
       </div>
 
       {windowOpen === 'colours' && <CalendarColours labels={labels} onChange={(next) => { labelEdits.current++; setLabels(next); }} onClose={() => setWindowOpen(null)} />}
-      {(windowOpen === 'birthdays' || windowOpen === 'add-birthday') && <BirthdaysWindow adding={windowOpen === 'add-birthday'} people={nextBirthdays} today={today} onOpen={(b) => setWindowOpen({ person: b.id })} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
+      {(windowOpen === 'birthdays' || windowOpen === 'add-birthday') && <BirthdaysWindow adding={windowOpen === 'add-birthday'} on={selectedDate} people={nextBirthdays} today={today} onOpen={(b) => setWindowOpen({ person: b.id })} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
       {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
       {menuPlan && <EventMenu key={menuPlan.id} plan={menuPlan} labels={labels} onColours={() => { setMenuId(null); setWindowOpen('colours'); }} kind={eventKind(menuPlan)} signedIn={signedIn} canCancel={canCancel(menuPlan)}
         color={isEventColor(colors[menuPlan.id]) ? colors[menuPlan.id] as EventColor : undefined}

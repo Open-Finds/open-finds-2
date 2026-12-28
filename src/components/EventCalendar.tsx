@@ -31,7 +31,7 @@ function lineRows(marks: CalendarMark[]): Map<string, number> {
 /**
  * The top of Plans, and the whole month under it. The month stands where the page's name would, as the menu already says
  * where they are, and stays there while the plans scroll (founder, 27 Dec 2026). The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps the month open; tapping
- * the month folds it to one week. Each event is a dot in its colour, up to three and then "+2"; one over several days is a
+ * the month folds it to one week. Each event is a dot in its colour, up to three, or two and then "+2"; one over several days is a
  * line under its dates, joined across each week, two at most on one day (founder, 20 and 23 Dec). Each date is a square to tap, and
  * the line runs clear under the squares, never over a photo (founder, 28 Dec 2026). A day that has been
  * shows its photo, so the month fills up with what was done (founder, 26 Dec 2026).
@@ -104,15 +104,15 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
         const picture = pictureOf(date);
         const cakes = single.filter((mark) => mark.birthday), dots = [...cakes, ...single.filter((mark) => !mark.birthday)];
         const events = here.length - cakes.length;
-        // A cake is wider than a dot, so one fewer fits beside the number.
-        const fit = cakes.length && dots.length > MAX_DOTS ? MAX_DOTS - 1 : MAX_DOTS;
+        // Two and a number when there are more, so "+12" stays inside the square too.
+        const fit = dots.length > MAX_DOTS ? MAX_DOTS - 1 : MAX_DOTS;
         return <div key={date} className="calendar-cell"><button type="button" data-photo={picture ? '' : undefined} onClick={() => choose(day)} aria-pressed={selected === date} data-today={date === today ? '' : undefined}
           aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${events ? `, ${events} ${events === 1 ? 'event' : 'events'} planned` : ''}${cakes.length ? `, ${cakes.length} ${cakes.length === 1 ? 'birthday' : 'birthdays'}` : ''}${lines.length ? ', part of a multi-day event' : ''}`}>
           {picture && <img src={picture} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="calendar-photo" />}
           <span className="calendar-day">{day.getDate()}</span>
           {/* The photo already says there was one, but not whose birthday it is. */}
           <span aria-hidden className={`calendar-dots ${date < today && !picture ? 'opacity-50' : ''}`}>{dots.length > (picture && !cakes.length ? 1 : 0) && <>
-            {dots.slice(0, fit).map((mark) => mark.birthday ? <Cake key={mark.id} size={11} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
+            {dots.slice(0, fit).map((mark) => mark.birthday ? <Cake key={mark.id} size={12} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
               : <span key={mark.id} className="event-dot" data-open={mark.open ? '' : undefined} style={mark.open ? { borderColor: tokenColor(mark.token) } : { background: tokenColor(mark.token) }} />)}
             {dots.length > fit && <span className="calendar-more">+{dots.length - fit}</span>}</>}
           </span>
