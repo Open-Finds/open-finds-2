@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { json, preflight } from "../_shared/cors.ts";
-import { requireUser } from "../_shared/auth.ts";
+import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { isAdmin } from "../_shared/admin.ts";
 import { stageLog } from "../_shared/stagelog.ts";
@@ -830,6 +830,39 @@ async function countDiscover(userId: string, first: unknown): Promise<{ allowed:
   return { allowed: daily.allowed || !!opening?.allowed || await isAdmin(userId), left: daily.remaining, retryAfter: daily.retryAfter };
 }
 
+/** For you's top-up searches, a different one each time. The words are ours: nobody can search for something else past Quick Find's limit. */
+const FEED_SEARCHES = ["popular restaurants, cafes and things to do", "best things to do", "best restaurants", "scenic walks and lookouts", "best cafes", "best dessert", "best bars"];
+/** For everyone together, in a day. A search and ten photos are about US$0.10 at Google's list price, so this is about US$10 (founder, 28 Dec 2026). */
+const FEED_DAILY_LIMIT = 100;
+
+/**
+ * Google places for a For you that has run short of new ones: someone who saved nearly everything, or somewhere nobody has saved in.
+ *
+ * Service role justification: venues has shared places the caller can't list. The caller's session is verified, and it only answers
+ * "is this place known already", to leave those out: For you shows them itself, or leaves them out on purpose. Nothing read is returned.
+ */
+async function feedPlaces(req: Request, userId: string, near: unknown, turn: unknown, started: number): Promise<Response> {
+  const hint = nearHint(near);
+  if (!hint) return json(req, { error: "A position is required" }, 400);
+  const used = (retryAfter: number) => json(req, { error: "No more today", code: "feed_used" }, 429, { "Retry-After": String(retryAfter) });
+  // Cost limits, so they fail closed. An admin can look again, inside the limit for everyone.
+  const own = await consumeRateLimit("feed-search", userId, 1, DAY_SECONDS, { failClosed: true });
+  if (!own.allowed && !await isAdmin(userId)) return used(own.retryAfter);
+  const all = await consumeRateLimit("feed-search", "everyone", FEED_DAILY_LIMIT, DAY_SECONDS, { failClosed: true });
+  if (!all.allowed) return used(all.retryAfter);
+  const words = FEED_SEARCHES[Number.isInteger(turn) && (turn as number) >= 0 ? (turn as number) % FEED_SEARCHES.length : 0];
+  const found = await searchPage(words, hint, await resolverMapsKey(), 20, null, 50_000, true, true);
+  const outings = toCandidates(found.places, 20).filter((c) => c.category && !c.not_for_discover);
+  const ids = outings.flatMap((c) => c.placeId ? [c.placeId] : []);
+  const { data: known, error } = ids.length ? await serviceClient().from("venues").select("google_place_id").in("google_place_id", ids) : { data: [], error: null };
+  if (error) throw new Error("Known places could not be read");
+  const skip = new Set((known ?? []).map((v: { google_place_id: string }) => v.google_place_id));
+  const fresh = outings.filter((c) => !c.placeId || !skip.has(c.placeId));
+  stageLog("resolve-place", "feed", started, fresh.length ? "found" : "none", { count: fresh.length });
+  const stampedPlaces = await stampAll(fresh, userId);
+  return json(req, { candidates: stampedPlaces.map((c, i) => ({ ...c, category: fresh[i].category })) }, 200, { "Cache-Control": "no-store" });
+}
+
 Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => {
   const pre = preflight(req);
   if (pre) return pre;
@@ -845,7 +878,7 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page } = await req.json();
+    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page, feed, turn } = await req.json();
     // Verification and search gate what gets saved, so if the limit cannot be checked they fail closed.
     const gated = verify === true || search === true;
     const limit = await consumeRateLimit(
@@ -865,6 +898,8 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     // exactly one place matches. Anything else is the empty result: a no-match,
     // not an error. Failures to run the check are real errors (non-200).
     // search: one Text Search for what the user typed, for "Change location". Google places only; nothing is saved here.
+    if (search === true && feed === true) return await feedPlaces(req, auth.user.id, near, turn, started);
+
     if (search === true) {
       if (typeof query !== "string" || !query.trim() || query.length > 200) {
         return json(req, { error: "A place search of 1–200 characters is required" }, 400);

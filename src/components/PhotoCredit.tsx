@@ -1,10 +1,16 @@
-/** The photographer's name, which Google asks for wherever one of its photos is shown. */
-export function PhotoCredit({ credit, className = '' }: { credit: { name: string; uri: string | null }; className?: string }) {
+/** Google's own photos, not ones people added. */
+export const fromGoogle = (url?: string | null) => /^https:\/\/lh\d+\.googleusercontent\.com\//.test(url ?? '');
+
+/**
+ * Who took a photo, and that the place comes from Google Maps. Google asks for both wherever its places show without its map, in small
+ * words beside them; "Google Maps" is never translated. No label on the photo (founder, 28 Dec 2026).
+ */
+export function PhotoCredit({ credit, className = '' }: { credit: { name: string; uri: string | null } | null; className?: string }) {
   return (
     <p className={`truncate text-xs text-muted-foreground ${className}`.trim()}>
-      Photo: {credit.uri
+      {credit && <>Photo: {credit.uri
         ? <a href={credit.uri} target="_blank" rel="noopener noreferrer" draggable={false} className="underline" onClick={(e) => e.stopPropagation()}>{credit.name}</a>
-        : credit.name}
+        : credit.name} · </>}<span translate="no" className="whitespace-nowrap">Google Maps</span>
     </p>
   );
 }

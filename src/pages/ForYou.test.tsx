@@ -4,21 +4,25 @@ import userEvent from '@testing-library/user-event';
 import type { ForYouPlace } from '../lib/supabase';
 import { resetCacheForTests } from '../lib/cache';
 
-const api = vi.hoisted(() => ({ fetchForYou: vi.fn(), fetchSavedVenues: vi.fn(), copyVenueToLibrary: vi.fn(), deleteSavedVenue: vi.fn(), fetchDiscoverFeed: vi.fn(), fetchAlbumNews: vi.fn(), fetchFriendsRatings: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchForYou: vi.fn(), countForYou: vi.fn(), fetchSavedVenues: vi.fn(), copyVenueToLibrary: vi.fn(), deleteSavedVenue: vi.fn(), fetchDiscoverFeed: vi.fn(), fetchAlbumNews: vi.fn(), fetchFriendsRatings: vi.fn(), fetchSuggestedVenues: vi.fn(), fetchVenueBranches: vi.fn() }));
 const social = vi.hoisted(() => ({ fetchAvoid: vi.fn(), saveAvoid: vi.fn(), setPlaceHidden: vi.fn(), setPlaceLiked: vi.fn(), reportPlace: vi.fn(), fetchPlaceReviews: vi.fn() }));
 const me = vi.hoisted(() => ({ needs: [] as string[] }));
 const google = vi.hoisted(() => vi.fn());
 const photo = vi.hoisted(() => vi.fn());
+const feed = vi.hoisted(() => ({ fetchFeedPlaces: vi.fn(), fetchQuickFindPhoto: vi.fn() }));
+const saveGoogle = vi.hoisted(() => vi.fn());
+vi.mock('../lib/aiSave', async (real) => ({ ...await real<object>(), saveSharedVenue: saveGoogle }));
 const picks = vi.hoisted(() => ({ popUps: [], picks: [] as unknown[] }));
 vi.mock('../lib/supabase', async (real) => ({ ...await real<object>(), ...api }));
 vi.mock('../lib/placeSocial', async (real) => ({ ...await real<object>(), ...social }));
-vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: google, fetchSharedPhoto: photo }));
+vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: google, fetchSharedPhoto: photo, ...feed }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: async () => 'a', forgetAttempt: vi.fn() }));
 vi.mock('../lib/geolocation', () => ({ locateUser: vi.fn(), quietLocation: async () => null }));
 vi.mock('../lib/picks', async (real) => ({ ...await real<object>(), usePicks: () => picks }));
 vi.mock('../components/VenueDetails', () => ({ VenueDetails: ({ venue, owned, onClose }: { venue: { name: string }; owned: boolean; onClose: () => void }) => <div role="dialog" aria-label={`Venue page ${venue.name}`} data-owned={owned}><button onClick={onClose}>Close page</button></div> }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me', user_metadata: {} } }, displayName: 'Robin', dietaryPreferences: me.needs }) }));
 import { ForYouPage } from './ForYou';
+import { resetTopUpsForTests } from '../lib/feedTopUp';
 
 const place = (n: number, over: Partial<ForYouPlace> = {}): ForYouPlace => ({ place_id: `p${n}`, name: `Place ${n}`, address: `${n} King St, Newtown NSW 2042`, type: 'food', category: 'food', lat: -33.9, lon: 151.18, tags: ['category:food'], photo_url: null, diets: [], savers: 3, likes: 0, liked: false, reviews: 0, stars: null, because: null, is_mine: false, total: 1, ...over });
 const does = { onSide: vi.fn(), onPlan: vi.fn(), onQuickFind: vi.fn() };
@@ -31,7 +35,8 @@ beforeEach(() => {
   visit++; localStorage.clear(); resetCacheForTests(); google.mockReset(); photo.mockReset().mockResolvedValue(null); picks.picks = [];
   Object.values(api).forEach((f) => f.mockReset().mockResolvedValue([])); Object.values(does).forEach((f) => f.mockReset());
   Object.values(social).forEach((f) => f.mockReset().mockResolvedValue([])); me.needs = [];
-  api.fetchForYou.mockResolvedValue([place(1)]);
+  api.fetchForYou.mockResolvedValue([place(1)]); api.countForYou.mockResolvedValue(23); resetTopUpsForTests(); saveGoogle.mockReset();
+  feed.fetchFeedPlaces.mockReset().mockResolvedValue([]); feed.fetchQuickFindPhoto.mockReset().mockResolvedValue(null);
 });
 
 it('says something over a place only when there is something to say, and never who saved it', async () => {
@@ -66,6 +71,53 @@ describe('something new each time', () => {
     // To Friends and back: the same list, not asked for again.
     first.unmount(); const again = open(); await card('Place 1'); expect(api.fetchForYou).toHaveBeenCalledTimes(1);
     again.unmount(); visit++; open(); await waitFor(() => expect(asked().seen).toEqual(['p1']));
+  });
+
+  describe('never runs dry', () => {
+    const found = (n: number, over = {}) => ({ name: `Google ${n}`, address: `${n} Crown St, Surry Hills NSW 2010`, lat: -33.88, lon: 151.21, category: 'cafe', venueToken: `t${n}`, ...over });
+    const mine = (id: string, over = {}) => ({ id, user_id: 'me', name: `Mine ${id}`, address: `${id} High St, Newtown NSW 2042`, type: 'food', lat: -33.9, lon: 151.18, tags: [], visited: false, photo_url: null, created_at: '2026-01-01', ...over });
+    const nearEnd = async () => { await waitFor(() => expect(watched.some((w) => w.margin === '1200px' && w.el)).toBe(true)); await act(async () => { watched.filter((w) => w.el && w.margin === '1200px').forEach((w) => w.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)); }); };
+    const names = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'));
+
+    it('asks Google once, only near the end of what is new, then shows my own places, then seen ones', async () => {
+      api.fetchForYou.mockResolvedValue([place(1), place(2, { seen: true })]); feed.fetchFeedPlaces.mockResolvedValue([found(1), found(2)]);
+      api.fetchSavedVenues.mockResolvedValue([mine('a'), mine('b', { visited: true }), mine('c', { lat: -37.8, lon: 144.9 })]);
+      const first = open(); await card('Place 1'); expect(feed.fetchFeedPlaces).not.toHaveBeenCalled();
+      await nearEnd(); await card('Google 1');
+      expect(names()).toEqual(['Place 1', 'Google 1', 'Google 2', 'Mine a', 'Place 2']);
+      expect(screen.getByRole('heading', { name: 'More near Sydney' })).toBeInTheDocument(); expect(screen.getByRole('heading', { name: 'Saved, not visited yet' })).toBeInTheDocument();
+      first.unmount(); visit++; open(); await card('Google 1'); expect(feed.fetchFeedPlaces).toHaveBeenCalledTimes(1);
+    });
+
+    it('says Google Maps on a Google place even without a photo, with Plan and Save only, and pays for a photo once', async () => {
+      api.fetchForYou.mockResolvedValue([]); feed.fetchFeedPlaces.mockResolvedValue([found(1)]);
+      const first = open(); await nearEnd(); const one = await card('Google 1');
+      expect(screen.getByRole('heading', { name: 'Popular near Sydney' })).toBeInTheDocument();
+      expect(within(one).getByText('Google Maps')).toHaveAttribute('translate', 'no');
+      expect(within(one).queryByRole('button', { name: /Like|Reviews/ })).toBeNull(); expect(within(one).getByRole('button', { name: 'Plan Google 1' })).toBeInTheDocument();
+      feed.fetchQuickFindPhoto.mockResolvedValue({ url: 'https://lh3.googleusercontent.com/x', credit: { name: 'Sam Lee', uri: null } });
+      see(one.firstElementChild!, '400px'); await waitFor(() => expect(one).toHaveTextContent('Photo: Sam Lee · Google Maps'));
+      first.unmount(); open(); see((await card('Google 1')).firstElementChild!, '400px'); await waitFor(() => expect(screen.getByText(/Sam Lee/)).toBeInTheDocument());
+      expect(feed.fetchQuickFindPhoto).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves a Google place where it is, and it stays there', async () => {
+      feed.fetchFeedPlaces.mockResolvedValue([found(1)]); saveGoogle.mockResolvedValue(mine('new', { name: 'Google 1', address: '1 Crown St, Surry Hills NSW 2010', created_at: new Date().toISOString() }));
+      open(); await nearEnd(); await userEvent.click(await screen.findByRole('button', { name: 'Save Google 1' }));
+      await waitFor(() => expect(within(screen.getByRole('article', { name: 'Google 1' })).getByText('Saved')).toBeInTheDocument());
+      expect(saveGoogle.mock.calls[0][0]).toMatchObject({ venueToken: 't1' }); expect(names()).toEqual(['Place 1', 'Google 1']);
+    });
+
+    it('goes on without Google when there is no more today, and leaves out what I never want', async () => {
+      social.fetchAvoid.mockResolvedValue(['category:bar']); feed.fetchFeedPlaces.mockResolvedValue([found(1, { category: 'bar' })]);
+      api.fetchForYou.mockResolvedValue([]);
+      open(); await nearEnd(); expect(await screen.findByText('Nothing saved near Sydney yet')).toBeInTheDocument(); expect(screen.getAllByRole('button', { name: /Quick Find/ })).toHaveLength(2);
+    });
+
+    it('does not ask when something was searched for', async () => {
+      open(); await card('Place 1'); await userEvent.type(screen.getByRole('textbox'), 'pho{Enter}'); await card('Place 1');
+      await waitFor(() => expect(watched.some((w) => w.margin === '1200px' && w.el)).toBe(false)); expect(feed.fetchFeedPlaces).not.toHaveBeenCalled();
+    });
   });
 
   it('asks for a missing photo once it is near, and names who took it', async () => {
@@ -163,8 +215,9 @@ it('what I never want is saved before the list is asked for again', async () => 
   open(); await card('Place 1');
   await userEvent.click(screen.getByRole('button', { name: 'Filter' }));
   const box = within(await screen.findByRole('dialog', { name: 'Filter' }));
-  await userEvent.click(box.getByRole('button', { name: /^Never show me/ })); await userEvent.click(box.getByRole('button', { name: 'Seafood' }));
-  await userEvent.click(box.getByRole('button', { name: 'Vegan' }));
+  await userEvent.click(box.getByRole('button', { name: /^Never show me/ })); await userEvent.click(box.getByRole('checkbox', { name: 'Seafood' })); await userEvent.click(box.getByRole('button', { name: 'Done' }));
+  await userEvent.click(box.getByRole('button', { name: /^Dietary needs/ })); await userEvent.click(box.getByRole('checkbox', { name: 'Vegan' })); await userEvent.click(box.getByRole('button', { name: 'Back to the filter' }));
+  expect(box.getByRole('button', { name: /^Dietary needs/ })).toHaveTextContent('Vegan'); expect(box.getByRole('button', { name: /^Never show me/ })).toHaveTextContent('Seafood');
   await userEvent.click(box.getByRole('button', { name: 'Show places' }));
   await waitFor(() => expect(asked().diets).toEqual(['vegan']));
   expect(social.saveAvoid).toHaveBeenCalledWith('me', ['cuisine:thai', 'specialty:seafood']);
@@ -197,9 +250,11 @@ it('one Filter button: kinds and distance, all at once', async () => {
   open(); await card('Place 1');
   await userEvent.click(screen.getByRole('button', { name: 'Filter' }));
   const box = within(await screen.findByRole('dialog', { name: 'Filter' }));
-  await userEvent.click(box.getByRole('button', { name: 'Cafe' })); await userEvent.click(box.getByRole('button', { name: 'Bar' })); await userEvent.click(box.getByRole('button', { name: '5 km' }));
+  await userEvent.click(box.getByRole('button', { name: 'Cafe' })); await userEvent.click(box.getByRole('button', { name: 'Bar' })); await userEvent.click(box.getByRole('radio', { name: '5 km' }));
   expect(api.fetchForYou).toHaveBeenCalledTimes(1);
-  await userEvent.click(box.getByRole('button', { name: 'Show places' }));
+  // Counted as they choose, and an earlier answer never replaces a later one.
+  await userEvent.click(await box.findByRole('button', { name: 'Show 23 places' }));
+  expect(api.countForYou.mock.calls.slice(-1)[0][1]).toMatchObject({ categories: ['cafe', 'bar'], km: 5 });
   await waitFor(() => expect(asked()).toMatchObject({ categories: ['cafe', 'bar'], km: 5 }));
   expect(screen.getByRole('button', { name: 'Filter, 3 on' })).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Take off Cafe' }));

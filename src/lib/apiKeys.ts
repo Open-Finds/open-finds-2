@@ -2,6 +2,7 @@ import { inAttempt } from './inAttempt';
 import { edgeAuthHeaders } from './edgeAuth';
 import { ProviderUnavailableError, asProviderError, providerFailure } from './providerErrors';
 import type { VenueType } from './supabase';
+import { CATEGORIES, type Category } from './taxonomy';
 
 /** The starting point typed in couldn't be found. The message is for the user. */
 export class LocationNotFoundError extends Error {
@@ -494,6 +495,19 @@ export async function fetchQuickFindPhoto(venueToken: string): Promise<PlacePhot
 }
 async function placePhoto(what: { venue_token: string }): Promise<PlacePhoto | null> {
   try { return await askPlacePhoto(what); } catch { return null; }
+}
+/**
+ * Up to 20 Google places for a feed that has run short of new ones (founder, 28 Dec 2026). Once a day for each person, and only so many
+ * for everyone together: past that it is refused, and the feed goes on without. `turn`: another kind of place each time.
+ */
+export async function fetchFeedPlaces(near: { lat: number; lon: number }, turn: number): Promise<(GooglePlaceChoice & { category: Category })[]> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
+    method: 'POST', headers: await edgeAuthHeaders(), body: JSON.stringify({ search: true, feed: true, near, turn }), signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 429) return [];
+  if (!res.ok) throw new Error(`Feed places returned ${res.status}`);
+  const data = await res.json();
+  return (Array.isArray(data?.candidates) ? data.candidates as (GooglePlaceChoice & { category: Category })[] : []).filter((c) => validChoice(c) && CATEGORIES.includes(c.category)).map((c) => ({ ...c, address: tidyAddress(c.address) }));
 }
 /** Google's photo of a place in For you that has none yet. The server looks once for each place, whoever asks. Null: none, or not now. */
 export async function fetchSharedPhoto(placeId: string): Promise<PlacePhoto | null> {

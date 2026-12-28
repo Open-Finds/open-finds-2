@@ -1,11 +1,10 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { SegmentedControl } from './ui/segmented-control';
-import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, ListChecks, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, ChevronRight, Folder, Folders, Grid3x3, GripVertical, LayoutGrid, LayoutList, Leaf, ListChecks, Pencil, Plus, RectangleVertical, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import type { Collection, SavedVenue } from '../lib/supabase';
-import { CATEGORIES, CATEGORY_LABELS, categoryOf, type Category } from '../lib/taxonomy';
+import { categoryOf, type Category } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
-import { DIETARY_ICONS } from '../lib/dietaryIcons';
 import { DIETARY_OPTIONS } from '../lib/dietary';
 import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, SORTS, SORT_LABELS, VIEWS, VIEW_LABELS, type CollectionSort, type VenueSort, type VenueView } from '../lib/venueSort';
 import { AppSelect } from './ui/select';
@@ -14,6 +13,7 @@ import { VenueThumb } from './VenueThumb';
 import { VenueMenu, VenuePhotoCard } from './VenuePhotoCard';
 import { kindAndPlace } from '../lib/discoverPlaces';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FilterEnd, KindTiles, OptionLine, TickList } from './FilterParts';
 export { ConfirmDialog };
 import { cn } from '../lib/utils';
 
@@ -42,7 +42,7 @@ export function ViewSwitch({ value, onChange }: { value: VenueView; onChange: (v
         const on = v === value;
         return (
           <button key={v} type="button" aria-pressed={on} aria-label={`${VIEW_LABELS[v]} view`} title={VIEW_LABELS[v]} onClick={() => onChange(v)}
-            className={cn('flex size-10 items-center justify-center rounded-sm transition-colors',
+            className={cn('flex size-11 items-center justify-center rounded-sm transition-colors',
               on ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'text-muted-foreground hover:bg-muted')}>
             <Icon size={18} aria-hidden />
           </button>
@@ -62,20 +62,17 @@ export function FilterButton({ count, onClick }: { count: number; onClick: () =>
   );
 }
 
-/* ── Filter window: type and dietary, with the same blue outline icons ── */
+/* ── Filter window: the same parts as For you's, with the order and the look of the list (founder, 28 Dec 2026) ── */
 
-const chip = (on: boolean) => cn('inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-small transition-colors',
-  on ? 'border-primary bg-card ring-2 ring-inset ring-primary' : 'border-border bg-card text-foreground hover:bg-muted');
-
-export function VenueFilterDialog({ open, onOpenChange, sort, onSort, view, onView, onSelect, category, onCategory, dietary, onDietary, availableDietary, resultCount }: {
+export function VenueFilterDialog({ open, onOpenChange, sort, onSort, view, onView, onSelect, categories, onCategories, dietary, onDietary, availableDietary, resultCount }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sort: VenueSort; onSort: (sort: VenueSort) => void;
   view: VenueView; onView: (view: VenueView) => void;
   /** Choose several venues for one plan. */
   onSelect?: () => void;
-  category: Category | 'all';
-  onCategory: (c: Category | 'all') => void;
+  categories: Category[];
+  onCategories: (c: Category[]) => void;
   dietary: string[];
   onDietary: (keys: string[]) => void;
   /** Needs some venue is tagged with; chosen ones stay listed even if none match now. */
@@ -83,58 +80,31 @@ export function VenueFilterDialog({ open, onOpenChange, sort, onSort, view, onVi
   resultCount: number;
 }) {
   const shown = DIETARY_OPTIONS.filter((o) => availableDietary.includes(o.key) || dietary.includes(o.key));
-  const toggleDietary = (key: string) => onDietary(dietary.includes(key) ? dietary.filter((k) => k !== key) : [...dietary, key]);
+  const [ticking, setTicking] = useState(false);
+  const close = (next: boolean) => { setTicking(false); onOpenChange(next); };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Sort and filter</DialogTitle>
-          <DialogDescription className="sr-only">Choose the order, how places look, a type and dietary needs.</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <section><h3 className="mb-2 text-label text-muted-foreground">Sort by</h3><SortSelect value={sort} onChange={onSort} /></section>
-          <section><h3 className="mb-2 text-label text-muted-foreground">Show as</h3><ViewSwitch value={view} onChange={onView} /></section>
-        </div>
-        <section>
-          <h3 className="mb-2 text-label text-muted-foreground">Type</h3>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Type">
-            {CATEGORIES.map((c) => {
-              const Icon = CATEGORY_ICONS[c];
-              const on = category === c;
-              return (
-                <button key={c} type="button" aria-pressed={on} className={chip(on)} onClick={() => onCategory(on ? 'all' : c)}>
-                  <Icon size={16} className="text-info" aria-hidden />{CATEGORY_LABELS[c]}
-                </button>
-              );
-            })}
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="max-w-sm" onEscapeKeyDown={(e) => { if (ticking) { e.preventDefault(); setTicking(false); } }}>
+        {ticking ? <TickList title="Dietary needs" about={shown.length ? 'Only tags used on your places show here.' : 'None of your places have dietary tags yet. Add tags such as vegan or halal when you edit a place.'}
+          groups={[{ items: shown.map((o) => ({ key: o.key, label: o.label })) }]} value={dietary} onChange={onDietary} onBack={() => setTicking(false)} />
+        : <div className="grid min-w-0 gap-4">
+          <DialogHeader>
+            <DialogTitle>Filter</DialogTitle>
+            <DialogDescription className="sr-only">Choose which places show, their order and how they look.</DialogDescription>
+          </DialogHeader>
+          <KindTiles value={categories} onChange={onCategories} />
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-3"><h3 className="text-label">Sort by</h3><SortSelect value={sort} onChange={onSort} /></div>
+            <div className="flex items-center justify-between gap-3"><h3 className="text-label">Show as</h3><ViewSwitch value={view} onChange={onView} /></div>
           </div>
-        </section>
-        <section>
-          <h3 className="mb-2 text-label text-muted-foreground">Dietary</h3>
-          {shown.length === 0 ? (
-            <p className="text-small text-muted-foreground">None of your venues have dietary tags yet. Add tags such as vegan or halal when you edit a venue.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Dietary">
-              {shown.map((o) => {
-                const Icon = DIETARY_ICONS[o.key];
-                const on = dietary.includes(o.key);
-                return (
-                  <button key={o.key} type="button" aria-pressed={on} className={chip(on)} onClick={() => toggleDietary(o.key)}>
-                    {Icon && <Icon size={16} className="text-info" aria-hidden />}{o.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {shown.length > 0 && <p className="mt-2 text-small text-muted-foreground">Only tags used on your venues show here.</p>}
-        </section>
-        {onSelect && <button type="button" className="btn-ai-soft w-full" onClick={onSelect}><ListChecks size={18} aria-hidden />Choose several for a plan</button>}
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-          <button type="button" className="btn-ghost btn-sm text-info" onClick={() => { onCategory('all'); onDietary([]); }}>Clear filters</button>
-          <button type="button" className="btn-primary" onClick={() => onOpenChange(false)}>
-            Show {resultCount} venue{resultCount === 1 ? '' : 's'}
-          </button>
-        </div>
+          <div>
+            <OptionLine icon={Leaf} title="Dietary needs" value={DIETARY_OPTIONS.filter((o) => dietary.includes(o.key)).map((o) => o.label).join(', ') || 'Any'} set={dietary.length > 0} onClick={() => setTicking(true)} />
+            {onSelect && <OptionLine icon={ListChecks} title="Choose several for a plan" value="Tick places in the list" onClick={onSelect} />}
+          </div>
+          <FilterEnd clearable={categories.length + dietary.length > 0} onClear={() => { onCategories([]); onDietary([]); }} onShow={() => close(false)}>
+            Show {resultCount} {resultCount === 1 ? 'place' : 'places'}
+          </FilterEnd>
+        </div>}
       </DialogContent>
     </Dialog>
   );
