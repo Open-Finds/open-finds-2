@@ -513,6 +513,19 @@ export async function fetchFeedPlaces(near: { lat: number; lon: number }, turn: 
 export async function fetchSharedPhoto(placeId: string): Promise<PlacePhoto | null> {
   try { return await askPlacePhoto({ place_id: placeId }); } catch { return null; }
 }
+/**
+ * A new photo for a place whose kept one no longer loads: Google's addresses stop working after about a month (29 Dec 2026). `own`: one of
+ * the caller's saves, else a shared place. Asked once for each place while the app is open; a miss may be asked again.
+ */
+const renewed = new Map<string, Promise<PlacePhoto | null>>();
+export function renewPhoto(id: string, own: boolean): Promise<PlacePhoto | null> {
+  const asked = renewed.get(id);
+  if (asked) return asked;
+  const asking = own ? fetchVenuePhoto(id, true).then((url) => url ? { url, credit: null } : null) : fetchSharedPhoto(id);
+  renewed.set(id, asking);
+  void asking.then((photo) => { if (!photo) renewed.delete(id); });
+  return asking;
+}
 async function askPlacePhoto(what: { venue_token: string; quick_find?: true } | { place_id: string }): Promise<PlacePhoto | null> {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
     method: 'POST',

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bookmark, CalendarPlus, Check, EyeOff, Flag, HelpCircle, MapPinOff, MessageCircle, Send, Shapes, Store } from 'lucide-react';
-import { fetchSharedPhoto, type PlacePhoto } from '../lib/apiKeys';
+import { fetchSharedPhoto, renewPhoto, type PlacePhoto } from '../lib/apiKeys';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import type { PlaceProblem } from '../lib/placeSocial';
 import { categoryOf } from '../lib/taxonomy';
@@ -38,7 +38,9 @@ export function PlacePost({ venue, label, about, credit, photoWanted, loadPhoto,
   /** It was saved already when it came on screen: no tick has to draw itself. */
   const [savedBefore] = useState(saved);
   const Icon = CATEGORY_ICONS[categoryOf(venue)], quiet = 'btn-ghost shrink-0 gap-1 px-2 text-small font-semibold min-[400px]:gap-1.5 min-[400px]:px-2.5', [reading, setReading] = useState(false), [opened, setOpened] = useState(false), [held, setHeld] = useState(false), [asking, setAsking] = useState(false), row = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null), whole = useRef<HTMLElement>(null);
-  const [found, setFound] = useState<{ url: string; credit: { name: string; uri: string | null } | null } | null>(null), url = venue.photo_url ?? found?.url, by = venue.photo_url ? credit : found?.credit;
+  const [found, setFound] = useState<{ url: string; credit: { name: string; uri: string | null } | null } | null>(null), [dead, setDead] = useState(false), kept = dead ? null : venue.photo_url, url = kept ?? found?.url, by = kept ? credit : found?.credit;
+  /** The kept photo no longer loads: the new one, whose photographer may be somebody else. */
+  const broken = () => { if (!kept) return; setDead(true); if (!google) void renewPhoto(venue.id, !!planFirst).then((photo) => { if (photo) setFound(photo); }); };
   /** From the end of the reviews: back to the place they belong to, not wherever the page ends up without them. */
   const hide = () => { setReading(false); toggle.current?.focus({ preventScroll: true }); row.current?.scrollIntoView?.({ block: 'center', behavior: 'instant' }); };
   const seen = useRef(onSeen), getPhoto = useRef(loadPhoto); seen.current = onSeen; getPhoto.current = loadPhoto;
@@ -65,7 +67,7 @@ export function PlacePost({ venue, label, about, credit, photoWanted, loadPhoto,
     ...(onProblem ? [{ label: 'Something’s wrong here', hint: 'Wrong kind, closed, or not a real place', icon: Flag, onChoose: () => setAsking(true) }] : [])];
   return <article ref={whole} aria-label={venue.name} className="min-w-0">
     <PhotoTile className="h-[min(84vw,348px)]" large plain={!url} sticker={label} icon={<Icon size={56} strokeWidth={1.5} />} name={venue.name} lines={[rated]} label={`Open ${[venue.name, label, social?.stars && `${social.stars} stars`, about].filter(Boolean).join(', ')}`} onClick={onOpen} onHold={actions.length ? () => setHeld(true) : undefined}
-      action={<MoreMenu label={`More for ${venue.name}`} title={venue.name} actions={actions} className="photo-round photo-chip absolute right-2 top-2 size-10 after:absolute after:-inset-0.5 after:content-['']" />}><Cover url={url} /></PhotoTile>
+      action={<MoreMenu label={`More for ${venue.name}`} title={venue.name} actions={actions} className="photo-round photo-chip absolute right-2 top-2 size-10 after:absolute after:-inset-0.5 after:content-['']" />}><Cover url={url} onBroken={broken} /></PhotoTile>
     {(by || google || fromGoogle(url)) && <PhotoCredit credit={by ?? null} className="mt-1 px-1" />}
     <div ref={row} className="mt-1.5 flex items-center">
       {social && <><LikeButton placeId={social.id} name={venue.name} value={social} className={`${quiet} -ml-2`} onChange={(v) => onSocial?.(v)} onProblem={(text) => onSay?.(text)} />

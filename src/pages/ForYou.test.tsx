@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ForYouPlace } from '../lib/supabase';
 import { resetCacheForTests } from '../lib/cache';
@@ -9,13 +9,14 @@ const social = vi.hoisted(() => ({ fetchAvoid: vi.fn(), saveAvoid: vi.fn(), setP
 const me = vi.hoisted(() => ({ needs: [] as string[] }));
 const google = vi.hoisted(() => vi.fn());
 const photo = vi.hoisted(() => vi.fn());
+const renew = vi.hoisted(() => vi.fn());
 const feed = vi.hoisted(() => ({ fetchFeedPlaces: vi.fn(), fetchQuickFindPhoto: vi.fn() }));
 const saveGoogle = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', async (real) => ({ ...await real<object>(), saveSharedVenue: saveGoogle }));
 const picks = vi.hoisted(() => ({ popUps: [], picks: [] as unknown[] }));
 vi.mock('../lib/supabase', async (real) => ({ ...await real<object>(), ...api }));
 vi.mock('../lib/placeSocial', async (real) => ({ ...await real<object>(), ...social }));
-vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: google, fetchSharedPhoto: photo, ...feed }));
+vi.mock('../lib/apiKeys', async (real) => ({ ...await real<object>(), searchGooglePlaces: google, fetchSharedPhoto: photo, renewPhoto: renew, ...feed }));
 vi.mock('../lib/attemptId', () => ({ attemptIdFor: async () => 'a', forgetAttempt: vi.fn() }));
 vi.mock('../lib/geolocation', () => ({ locateUser: vi.fn(), quietLocation: async () => null }));
 vi.mock('../lib/picks', async (real) => ({ ...await real<object>(), usePicks: () => picks }));
@@ -51,6 +52,17 @@ it('says a place suits my diet only because someone marked it', async () => {
   me.needs = ['vegan'];
   api.fetchForYou.mockResolvedValue([place(1, { diets: ['vegan', 'halal'] }), place(2, { diets: ['halal'], savers: 0 })]);
   open(); expect(await card('Place 1')).toHaveTextContent('Marked vegan'); expect((await card('Place 2')).querySelector('.venue-label')).toBeNull();
+});
+
+it('a photo that no longer loads is replaced by a new one, with its own photographer (29 Dec)', async () => {
+  renew.mockResolvedValue({ url: 'https://lh3.googleusercontent.com/new', credit: { name: 'Sam Lee', uri: null } });
+  api.fetchForYou.mockResolvedValue([place(1, { photo_url: 'https://lh3.googleusercontent.com/old', photo_by: 'Old Name', photo_checked: true })]);
+  open(); const one = await card('Place 1');
+  expect(one).toHaveTextContent('Old Name');
+  await act(async () => { fireEvent.error(one.querySelector('img')!); });
+  expect(renew).toHaveBeenCalledWith('p1', false);
+  expect(one.querySelector('img')).toHaveAttribute('src', 'https://lh3.googleusercontent.com/new');
+  expect(one).toHaveTextContent('Sam Lee'); expect(one).not.toHaveTextContent('Old Name');
 });
 
 describe('something new each time', () => {

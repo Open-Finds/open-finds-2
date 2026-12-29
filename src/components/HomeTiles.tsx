@@ -27,10 +27,10 @@ import { VenueWords } from './VenueWords';
 /** `isGuest`: someone else's plan, which decides its colour. */
 export type HomePlan = Plan & { isGuest?: boolean };
 
-/** A picture that fills its tile. One that won't load leaves what is behind it. */
-export function Cover({ url }: { url?: string | null }) {
+/** A picture that fills its tile. One that won't load leaves what is behind it, and says so with `onBroken`. */
+export function Cover({ url, onBroken }: { url?: string | null; onBroken?: () => void }) {
   const [broken, setBroken] = useState<string | null>(null);
-  return url && broken !== url ? <img loading="lazy" src={url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setBroken(url)} /> : null;
+  return url && broken !== url ? <img loading="lazy" src={url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => { setBroken(url); onBroken?.(); }} /> : null;
 }
 
 type Person = { id: string; name: string; me?: boolean };
