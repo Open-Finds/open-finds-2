@@ -32,8 +32,8 @@ function lineRows(marks: CalendarMark[]): Map<string, number> {
  * The top of Plans, and the whole month under it. The month stands where the page's name would, as the menu already says
  * where they are, and stays there while the plans scroll (founder, 27 Dec 2026). The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps the month open; tapping
  * the month folds it to one week. Each event is a dot in its colour, up to three, or two and then "+2"; one over several days is a
- * line under its dates, joined across each week, two at most on one day (founder, 20 and 23 Dec). Each date is a square to tap, and
- * the line runs clear under the squares, never over a photo (founder, 28 Dec 2026). A day that has been
+ * line under its dates, joined across each week, two at most on one day (founder, 20 and 23 Dec). Each date is a square to tap, every
+ * row is the same height, and the line runs along the bottom edge of the squares, photos too (founder, 29 Dec 2026). A day that has been
  * shows its photo, so the month fills up with what was done (founder, 26 Dec 2026).
  */
 export function EventCalendar({ marks, pictures, selected, onSelect }: {
@@ -97,7 +97,6 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
         const date = localDate(day);
         const here = marks.filter((mark) => mark.dates.includes(date));
         const lines = here.filter((mark) => rows.has(mark.id));
-        const lowest = Math.max(-1, ...lines.map((mark) => rows.get(mark.id)!));
         const single = here.filter((mark) => !lines.includes(mark));
         // Monday starts a row and Sunday ends one, so the line stops at the calendar's edge.
         const weekday = (day.getDay() + 6) % 7;
@@ -112,12 +111,12 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
           <span className="calendar-day">{day.getDate()}</span>
           {/* The photo already says there was one, but not whose birthday it is. */}
           <span aria-hidden data-many={dots.length > MAX_DOTS ? '' : undefined} className={`calendar-dots ${date < today && !picture ? 'opacity-50' : ''}`}>{dots.length > (picture && !cakes.length ? 1 : 0) && <>
-            {dots.slice(0, fit).map((mark) => mark.birthday ? <Cake key={mark.id} size={12} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
+            {dots.slice(0, fit).map((mark) => mark.birthday ? <Cake key={mark.id} size={11} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
               : <span key={mark.id} className="event-dot" data-open={mark.open ? '' : undefined} style={mark.open ? { borderColor: tokenColor(mark.token) } : { background: tokenColor(mark.token) }} />)}
             {dots.length > fit && <span className="calendar-more">+{dots.length - fit}</span>}</>}
           </span>
         </button>
-          {Array.from({ length: lowest + 1 }, (_, row) => lines.find((mark) => rows.get(mark.id) === row)).map((mark, row) => !mark ? <span key={row} aria-hidden className="mt-[3px] block h-1" /> : <span key={row} aria-hidden data-trip-line style={{ background: mark.open ? `repeating-linear-gradient(90deg, ${tokenColor(mark.token)} 0 6px, transparent 6px 10px)` : tokenColor(mark.token) }}
+          {lines.map((mark) => <span key={mark.id} aria-hidden data-trip-line={rows.get(mark.id)} style={{ background: mark.open ? `repeating-linear-gradient(90deg, ${tokenColor(mark.token)} 0 6px, transparent 6px 10px)` : tokenColor(mark.token) }}
             className={`trip-line${mark.dates[0] === date || weekday === 0 ? ' trip-line-start' : ''}${mark.dates[mark.dates.length - 1] === date || weekday === 6 ? ' trip-line-end' : ''}`} />)}
         </div>;
       })}

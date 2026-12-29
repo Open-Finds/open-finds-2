@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventCalendar } from './EventCalendar';
@@ -79,11 +80,9 @@ it('only today and the chosen day stand out, not every day with an event (founde
 
 it("a second multi-day event's line stays on its row when the first one ends (regression, 24 Dec)", () => {
   render(<EventCalendar marks={[mark('a', ['2026-12-14', '2026-12-15']), mark('b', ['2026-12-15', '2026-12-16'], '--ai')]} selected={null} onSelect={vi.fn()} />);
-  const rowOfB = (date: string) => {
-    const spans = [...screen.getByRole('button', { name: new RegExp(`^${date}/12/2026`) }).parentElement!.querySelectorAll(':scope > span')];
-    return spans.findIndex((span) => span.getAttribute('style')?.includes('--ai'));
-  };
-  expect([rowOfB('15'), rowOfB('16')]).toEqual([1, 1]);
+  const rowOfB = (date: string) => [...screen.getByRole('button', { name: new RegExp(`^${date}/12/2026`) }).parentElement!.querySelectorAll('[data-trip-line]')]
+    .find((line) => line.getAttribute('style')?.includes('--ai'))?.getAttribute('data-trip-line');
+  expect([rowOfB('15'), rowOfB('16')]).toEqual(['1', '1']);
 });
 
 it('a day that has been shows its photo in place of its dot (founder, 26 Dec)', async () => {
@@ -103,4 +102,14 @@ it('birthdays are a cake, invitations without an answer a ring, and lines are ne
   expect(cell.querySelector('.event-dot')).toHaveAttribute('data-open');
   expect(cell.querySelector('[data-trip-line]')).toBeNull();
   expect(cell.parentElement!.querySelectorAll('[data-trip-line]')).toHaveLength(1);
+});
+
+it('a trip adds nothing that could make its week taller: the date holds only its square and its lines (founder, 29 Dec 2026)', () => {
+  render(<EventCalendar marks={[mark('b', ['2026-12-15', '2026-12-16'])]} selected={null} onSelect={vi.fn()} />);
+  const inCell = (day: number) => [...screen.getByRole('button', { name: new RegExp(`^${day}/12/2026`) }).parentElement!.children].slice(1);
+  expect(inCell(14)).toHaveLength(0);
+  expect(inCell(15).map((el) => el.classList.contains('trip-line'))).toEqual([true]);
+  const css = readFileSync('src/theme.css', 'utf8');
+  expect(css).toMatch(/\.ux-calendar \.trip-line \{ position:absolute;/);
+  expect(css).toMatch(/\.ux-calendar \.calendar-day \{ position:absolute; inset:0;/);
 });
