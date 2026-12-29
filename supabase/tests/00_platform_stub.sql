@@ -34,6 +34,8 @@ GRANT SELECT ON auth.users TO anon, authenticated, service_role;
 -- not close a function to signed-out callers. Without this line the stub hid
 -- exactly that gap (sales_summary_for / partner_billing, Stage 1 task S1-04).
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+-- And every new table, the same as Supabase: an update that takes access away has the last word.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
 
 -- Supabase Storage exists on every real project; event and stop photo
 -- migrations (20261207130000) add a bucket and policies on storage.objects.

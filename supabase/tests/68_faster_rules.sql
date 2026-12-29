@@ -42,7 +42,7 @@ SELECT rep('FR1 every rule asks once', NOT EXISTS (SELECT 1 FROM pg_policies WHE
 -- Back to the wording from before, asked again.
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT tablename, policyname, regexp_replace(qual, '\( SELECT ((auth\.)?\w+\(\)) AS \w+\)', '\1', 'g') u, regexp_replace(with_check, '\( SELECT ((auth\.)?\w+\(\)) AS \w+\)', '\1', 'g') c FROM pg_policies WHERE schemaname = 'public' LOOP
-    EXECUTE format('ALTER POLICY %I ON public.%I', r.policyname, r.tablename) || COALESCE(format(' USING (%s)', r.u), '') || COALESCE(format(' WITH CHECK (%s)', r.c), '');
+    EXECUTE format('ALTER POLICY %I ON public.%I', r.policyname, r.tablename) || COALESCE(' USING (' || r.u || ')', '') || COALESCE(' WITH CHECK (' || r.c || ')', '');
   END LOOP; END $$;
 INSERT INTO seen SELECT 0, pg_temp.answers();
 SELECT rep('FR2 the same answers as before', (SELECT count(DISTINCT answer) = 1 AND min(length(answer)) > 1000 FROM seen));

@@ -98,10 +98,11 @@ BEGIN
   DELETE FROM public.saved_venue_links l WHERE l.user_id = p_user::text;
   DELETE FROM public.rsvps r WHERE r.auth_uid = p_user;
   DELETE FROM public.stop_rsvps r WHERE r.auth_uid = p_user;
-  DELETE FROM public.deleted_plans d WHERE d.owner_id = p_user;
   DELETE FROM public.notifications n WHERE n.data ->> 'from_user_id' = p_user::text;
   DELETE FROM public.edge_rate_limits e WHERE e.key LIKE '%' || p_user::text || '%';
   UPDATE public.venue_events e SET auth_uid = NULL, user_id = NULL WHERE e.auth_uid = p_user;
+  -- A table from before the updates were written down: no update makes it, so it may not be there.
+  IF to_regclass('public.deleted_plans') IS NOT NULL THEN EXECUTE 'DELETE FROM public.deleted_plans WHERE owner_id = $1' USING p_user; END IF;
   -- Staging counts paid lookups in tables the live database does not have.
   FOREACH v_table IN ARRAY ARRAY['staging_provider_requests', 'staging_provider_daily'] LOOP
     IF to_regclass('public.' || v_table) IS NOT NULL THEN EXECUTE format('DELETE FROM public.%I WHERE user_id = $1', v_table) USING p_user; END IF;
