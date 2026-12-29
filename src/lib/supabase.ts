@@ -1,5 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
+import { shareRequests } from './sharedRequests';
 import { isPlacePhoto } from './placePhoto';
 import { normalizeTags } from './taxonomy';
 import { NO_DATE } from './noDate';
@@ -119,7 +120,8 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: true,
     flowType: 'implicit',
   },
-  global: { fetch: fetchWithTimeout },
+  // The same thing asked for twice at the same moment is one request.
+  global: { fetch: shareRequests(fetchWithTimeout) },
 });
 
 
@@ -205,6 +207,7 @@ export async function signInWithProvider(provider: OAuthProvider) {
 export async function signOut() {
   // This phone stops getting the account's notifications before the session ends.
   try { await (await import('./phonePush')).stopPhonePush(); } catch { /* signing out matters more */ }
+  await stopBrowserPush();
   // Only this device: signing out on the computer must not sign the phone out too (20 Dec 2026).
   const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) throw error;
@@ -481,7 +484,7 @@ export type Stop = {
   photo_url?: string | null;
 };
 
-export type RsvpStatus = 'pending' | 'in' | 'declined';
+export type RsvpStatus = 'pending' | 'in' | 'maybe' | 'declined';
 
 export type Rsvp = {
   id: string;
@@ -783,7 +786,7 @@ export class GuestRemovedError extends Error {
   constructor() { super('The host removed you from this event.'); this.name = 'GuestRemovedError'; }
 }
 
-export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'declined', declineReason?: string): Promise<Rsvp> {
+export async function changeRsvp(rsvpId: string, guestKey: string | null, status: 'in' | 'maybe' | 'declined', declineReason?: string): Promise<Rsvp> {
   const { data, error } = await supabase.rpc('change_plan_rsvp', {
     p_rsvp_id: rsvpId, p_guest_key: guestKey, p_status: status, p_decline_reason: declineReason ?? null,
   });
@@ -1367,18 +1370,22 @@ export type ForYouPlace = {
   /** Dietary needs someone marked it with (DIETARY_OPTIONS). */ diets: string[]; /** 0: fewer than three. */ savers: number; likes: number; liked: boolean; reviews: number; stars: number | null;
   /** The tag of theirs it was chosen for, such as cuisine:japanese. */ because: string | null;
   /** I have it too. */ is_mine: boolean; /** Of the whole answer, not only this page. */ total: number;
+  /** It was in `seen`. */ seen?: boolean; /** Who took Google's photo: Google asks for it wherever the photo is. */ photo_by?: string | null; photo_by_link?: string | null;
+  /** Its photo was looked for already, found or not. */ photo_checked?: boolean;
 };
 export const PLACES_PAGE = 20;
-export type ForYouAsk = { categories: string[]; tags: string[] | null; words: string | null; diets: string[]; km: number | null; mine: boolean; /** Already on screen. */ shown: string[] };
+export type ForYouAsk = { categories: string[]; tags: string[] | null; words: string | null; diets: string[]; km: number | null; mine: boolean; /** Already on screen. */ shown: string[]; /** Looked at on other days, longest ago first: these come last. */ seen?: string[] };
 /** Places near a point, the ones they are most likely to want first, a page at a time. Free: nothing is asked of Google. */
-export async function fetchForYou(near: { lat: number; lon: number }, ask: ForYouAsk): Promise<ForYouPlace[]> {
+export async function fetchForYou(near: { lat: number; lon: number }, ask: ForYouAsk, limit = PLACES_PAGE): Promise<ForYouPlace[]> {
   const { data, error } = await supabase.rpc('for_you_places', {
     p_lat: near.lat, p_lon: near.lon, p_categories: ask.categories.length ? ask.categories : null, p_tags: ask.tags, p_words: ask.words,
-    p_diets: ask.diets.length ? ask.diets : null, p_mine: ask.mine, p_km: ask.km, p_shown: ask.shown.length ? ask.shown : null, p_limit: PLACES_PAGE,
+    p_diets: ask.diets.length ? ask.diets : null, p_mine: ask.mine, p_km: ask.km, p_shown: ask.shown.length ? ask.shown : null, p_limit: limit, ...(ask.seen?.length ? { p_seen: ask.seen } : {}),
   });
   if (error) throw error;
   return (data ?? []) as ForYouPlace[];
 }
+/** How many there are, for the filter's button. */
+export const countForYou = async (near: { lat: number; lon: number }, ask: ForYouAsk) => (await fetchForYou(near, ask, 1))[0]?.total ?? 0;
 
 /**
  * Saves someone else's venue into my library (and a collection, if one is
@@ -1571,7 +1578,7 @@ export async function fetchMemory({ item_id, happened_at }: FriendActivity): Pro
   const { data, error } = await supabase.rpc('my_memories', { p_before: happened_at, p_before_item: LAST_ID, p_limit: 3 });
   if (error) throw error;
   const found = ((data ?? []) as FriendActivity[]).find((m) => m.item_id === item_id);
-  if (!found) throw new Error('That memory is no longer there');
+  if (!found) throw new Error('That album is no longer there');
   return found;
 }
 
@@ -1667,7 +1674,7 @@ export const ALBUM_PLACES_MAX = 50;
 export const fetchAlbumPhotos = async (postId: string | null, skip = 0) =>
   (await memoryCall('album_photos', { p_post_id: postId, p_skip: skip, p_limit: ALBUM_PHOTOS_PAGE }) ?? []) as AlbumPhoto[];
 /** The day each of my albums is from, by its photos, and the plan it was made from. */
-export type AlbumFact = { post_id: string; day: string; plan_id: string | null };
+export type AlbumFact = { post_id: string; day: string; plan_id: string | null; /** Its last day, and the first, when whoever made it chose them. */ day_end?: string | null; day_set?: string | null; /** Its photos know when they were taken. */ dated?: boolean };
 export const fetchAlbumFacts = async () => (await memoryCall('album_facts', {}) ?? []) as AlbumFact[];
 /** When, and where, photos I just added were taken. */
 export const describeAlbumPhotos = (files: string[], taken: (string | null)[], placeId: string | null = null) =>
@@ -2034,7 +2041,11 @@ export async function fetchConfirmedPlanIds(guestName: string): Promise<string[]
   return (data ?? []).map((r) => r.plan_id as string);
 }
 
-export async function fetchPlansByIds(ids: string[]): Promise<Plan[]> {
+/** The stops and answers that came along with plans shared with me, so they are not asked for again. */
+export type SharedDetails = Map<string, { stops: Stop[]; rsvps: Rsvp[] }>;
+
+/** `details` is filled for the plans that had to be read through their link. */
+export async function fetchPlansByIds(ids: string[], details?: SharedDetails): Promise<Plan[]> {
   if (ids.length === 0) return [];
   const { data, error } = await supabase
     .from('plans')
@@ -2052,7 +2063,7 @@ export async function fetchPlansByIds(ids: string[]): Promise<Plan[]> {
   const shared = await Promise.all(
     ids
       .filter((id) => !seen.has(id))
-      .map((id) => fetchSharedPlanPayload(id).then((s) => s?.plan ?? null).catch(() => null))
+      .map((id) => fetchSharedPlanPayload(id).then((s) => { if (s) details?.set(id, { stops: s.stops ?? [], rsvps: s.rsvps ?? [] }); return s?.plan ?? null; }).catch(() => null))
   );
   const invited = shared.filter((p): p is Plan => p !== null && !p.canceled);
   return [...found, ...invited].sort((a, b) => a.date.localeCompare(b.date));
@@ -2443,26 +2454,21 @@ export async function fetchInvitedPlanIds(): Promise<string[]> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return [];
   const uid = session.user.id;
-  const { data: memberships } = await supabase
-    .from('friend_group_members')
-    .select('group_id')
-    .eq('user_id', uid);
-  // PostgREST `in.()` with an empty list can hang or error — always pass a sentinel.
-  const groupIds = (memberships ?? []).map((m) => m.group_id as string);
-  const groupFilter = groupIds.length > 0 ? groupIds : ['00000000-0000-0000-0000-000000000000'];
-
+  // My own invitations don't wait for my groups, and with no group there is nothing more to ask.
+  const inGroups = async (): Promise<{ plan_id: string }[]> => {
+    const { data: memberships } = await supabase.from('friend_group_members').select('group_id').eq('user_id', uid);
+    const groupIds = (memberships ?? []).map((m) => m.group_id as string);
+    if (!groupIds.length) return [];
+    return ((await supabase.from('plan_invites').select('plan_id, group_id').in('group_id', groupIds)).data ?? []) as { plan_id: string }[];
+  };
   const [userInvites, groupInvites] = await Promise.all([
     supabase.from('plan_invites').select('plan_id').eq('invited_user_id', uid),
-    supabase
-      .from('plan_invites')
-      .select('plan_id, group_id')
-      .not('group_id', 'is', null)
-      .in('group_id', groupFilter),
+    inGroups(),
   ]);
 
   const ids = new Set<string>();
   for (const r of userInvites.data ?? []) ids.add(r.plan_id);
-  for (const r of (groupInvites.data as { plan_id: string }[]) ?? []) ids.add(r.plan_id);
+  for (const r of groupInvites) ids.add(r.plan_id);
   return Array.from(ids);
 }
 
@@ -2557,6 +2563,20 @@ export async function savePushSubscription(sub: PushSubscription): Promise<void>
  * no such variable, which quietly turned phone notifications off for everyone.
  */
 const VAPID_PUBLIC_KEY = 'BNr1kC9VGCM8xBIV2eIUoFY68mQJa7q8BGZOJ6iRO7z_MUglX56jaDMX9daIRrc7_0uRgUUS2qPqedkx3G87enE';
+
+/**
+ * On sign-out: this browser stops getting the account's notifications (29 Dec 2026). They used to carry on, so whoever
+ * used a shared computer next could read them, and got none of their own. Never holds up signing out for long.
+ */
+export async function stopBrowserPush(): Promise<void> {
+  const stop = async () => {
+    const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+    if (!sub) return;
+    await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+    await sub.unsubscribe();
+  };
+  await Promise.race([stop().catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+}
 
 export async function subscribeToPush(): Promise<PushSubscription | null> {
   const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY;
@@ -3302,36 +3322,42 @@ export function getPlanLimits(tier: SubscriptionTier) {
   return SUBSCRIPTION_PLANS[tier] ?? SUBSCRIPTION_PLANS.free;
 }
 
+/**
+ * The app's switches (app_settings), read together in one request instead of one each.
+ *
+ * What the planner may do rarely changes, so an answer is reused for a few minutes and asked again when the app is
+ * reopened. Whether Premium is open to everyone is never answered from a kept copy: `fresh` asks each time, and the
+ * database checks it for itself anyway.
+ */
+const SETTINGS = ['premium_unlocked', 'planner_six_stops', 'planner_days', 'planner_event_timing'] as const;
+type SettingKey = typeof SETTINGS[number];
+const SETTINGS_KEPT_MS = 5 * 60_000;
+let settings: { at: number; on: Set<string> } | null = null;
+/** Forgets them: the app was reopened. */
+export const forgetSettings = () => { settings = null; };
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') forgetSettings(); });
+
+async function settingOn(key: SettingKey, fresh = false): Promise<boolean> {
+  if (!fresh && settings && Date.now() - settings.at < SETTINGS_KEPT_MS) return settings.on.has(key);
+  const { data, error } = await supabase.from('app_settings').select('key, value').in('key', [...SETTINGS]);
+  if (error || !data?.length) return false;
+  const on = new Set((data as { key: string; value: unknown }[]).filter((row) => row.value === true).map((row) => row.key));
+  settings = { at: Date.now(), on };
+  return on.has(key);
+}
+
 /** Read-only capability published by the forward six-stop migration. */
-export async function fetchPlannerSixStopSupport(): Promise<boolean> {
-  const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'planner_six_stops').maybeSingle();
-  return !error && data?.value === true;
-}
-
+export const fetchPlannerSixStopSupport = () => settingOn('planner_six_stops');
 /** Plans over several days (founder, 17 Dec). Off on a database without them yet. */
-export async function fetchPlannerDaysSupport(): Promise<boolean> {
-  const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'planner_days').maybeSingle();
-  return !error && data?.value === true;
-}
-
-export async function fetchPlannerTimingSupport(): Promise<boolean> {
-  const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'planner_event_timing').maybeSingle();
-  return !error && data?.value === true;
-}
+export const fetchPlannerDaysSupport = () => settingOn('planner_days');
+export const fetchPlannerTimingSupport = () => settingOn('planner_event_timing');
 
 /**
  * Open testing: while app_settings.premium_unlocked is on, everyone gets
  * Premium limits without paying. The database enforces the same switch;
  * this only keeps the app's own checks and prompts in step with it.
  */
-export async function fetchPremiumUnlocked(): Promise<boolean> {
-  const { data } = await supabase
-    .from('app_settings')
-    .select('value')
-    .eq('key', 'premium_unlocked')
-    .maybeSingle();
-  return data?.value === true;
-}
+export const fetchPremiumUnlocked = () => settingOn('premium_unlocked', true);
 
 /** The tier whose limits apply to this account right now. */
 async function limitsTier(ownerId: string): Promise<SubscriptionTier> {

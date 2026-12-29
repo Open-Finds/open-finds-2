@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
   fetchStopCounts: vi.fn(), fetchFirstStopTimes: vi.fn(), sortStops: vi.fn((stops) => stops), fetchRsvpsForPlans: vi.fn(),
   fetchMyMemories: vi.fn(), fetchAlbumFacts: vi.fn(), ACTIVITY_PAGE: 30,
   fetchEventColors: vi.fn(), saveEventColor: vi.fn(), fetchStopsForPlans: vi.fn(),
-  supabase: { auth: { getSession: vi.fn() } },
+  supabase: { auth: { getSession: vi.fn() }, rpc: vi.fn(), from: vi.fn(() => ({ select: async () => ({ data: [], error: null }) })) },
 }));
 vi.mock('../lib/supabase', () => api);
 vi.mock('../lib/postPhotos', () => ({ isVideo: () => false, postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
@@ -22,11 +22,14 @@ vi.mock('../components/EventCalendar', () => ({ EventCalendar: ({ marks, onSelec
 const later = async () => within(await screen.findByRole('region', { name: 'Later' }));
 const plan = (id: string, title: string) => ({ id, title, date: '2099-10-17', canceled: false, owner_id: 'me' });
 
+let answers: { plan_id: string; status: string }[] = [], birthdays: unknown[] = [];
 beforeEach(() => {
   vi.clearAllMocks();
   resetCacheForTests();
   localStorage.clear();
   api.supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'me' } } } });
+  api.supabase.rpc.mockImplementation(async (name: string) => ({ data: name === 'my_plan_answers' ? answers : birthdays, error: null }));
+  answers = [{ plan_id: 'g1', status: 'in' }]; birthdays = [];
   api.fetchAllPlans.mockResolvedValue([plan('h1', 'Hosted dinner'), plan('h2', 'Hosted drinks')]);
   api.fetchCanceledPlans.mockResolvedValue([]);
   api.fetchInvitedPlanIds.mockResolvedValue(['g1']);
@@ -106,7 +109,7 @@ it('canceled events are folded away until tapped (founder, 10 Dec)', async () =>
   await screen.findByText('Hosted dinner');
   expect(within(screen.getByRole('region', { name: 'Later' })).getByText('Hosted drinks')).toBeInTheDocument();
   expect(screen.queryByText('Called off')).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: /^Canceled \(1\)/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Cancelled \(1\)/ }));
   expect(screen.getByText('Called off')).toBeInTheDocument();
   // Only upcoming hosted events can be canceled: on a past one it did nothing.
   await userEvent.click(screen.getByRole('button', { name: 'Options for Called off' }));
@@ -121,7 +124,7 @@ it('with nothing planned there is one way to start, and no New button beside the
   api.fetchAllPlans.mockResolvedValue([]); api.fetchInvitedPlanIds.mockResolvedValue([]); api.fetchPlansByIds.mockResolvedValue([]);
   const onPlan = vi.fn();
   render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Create a plan' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Create plan' }));
   expect(onPlan).toHaveBeenCalledWith();
   expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
 });
@@ -130,10 +133,10 @@ it('a plan started with a calendar day selected gets that day, unless it has pas
   const onPlan = vi.fn(); const user = userEvent.setup();
   render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
   await user.click(await screen.findByRole('button', { name: '2099-12-19' }));
-  await user.click(screen.getByRole('button', { name: 'Create event on this day' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
   expect(onPlan).toHaveBeenLastCalledWith('2099-12-19');
   await user.click(screen.getByRole('button', { name: '2020-01-01' }));
-  expect(screen.queryByRole('button', { name: 'Create event on this day' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
 });
 
 it('an event with no time says All day, not 12:00 AM (founder, 10 Dec)', async () => {
@@ -178,7 +181,7 @@ it('one canceled before a date was decided leaves the list 30 days after it was 
   const made = (id: string, title: string, days: number) => ({ ...plan(id, title), date: '2099-12-31', canceled: true, created_at: new Date(Date.now() - days * 86400000).toISOString() });
   api.fetchCanceledPlans.mockResolvedValue([made('c1', 'Old idea', 40), made('c2', 'New idea', 2)]);
   render(<EventsPage onOpenPlan={vi.fn()} />);
-  await userEvent.click(await screen.findByRole('button', { name: /^Canceled \(1\)/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Cancelled \(1\)/ }));
   expect(screen.getByText('New idea')).toBeInTheDocument();
   expect(screen.queryByText('Old idea')).toBeNull();
 });
@@ -210,14 +213,14 @@ it('a day with nothing offers to start one, above the next plans (founder, 27 De
   await later();
   await user.click(screen.getByRole('button', { name: '2099-12-19' }));
   expect(screen.getByText('Nothing planned yet.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Create event on this day' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Create plan' })).toBeInTheDocument();
   const next = within(screen.getByRole('region', { name: 'Next up' }));
   expect(next.getByText('Other month')).toBeInTheDocument(); expect(next.getByText('Same month')).toBeInTheDocument();
   expect(next.queryByText('Some day')).toBeNull();
   // A day that has passed can't be planned.
   await user.click(screen.getByRole('button', { name: '2020-01-01' }));
-  expect(screen.getByText('Nothing was planned.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Create event on this day' })).toBeNull();
+  expect(screen.getByText('This day has passed. Plans start from today.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Clear day' }));
   expect(screen.getByText('Other month')).toBeInTheDocument();
 });
@@ -331,5 +334,44 @@ it('two events on one day are swiped in the big tile, with their times, and ever
   expect(tile.getByText('1 of 6')).toBeInTheDocument();
   expect(tile.getByText('12:30 PM')).toBeInTheDocument();
   expect(tile.queryByText('Sooner')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Create event on this day' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Create plan' })).toBeInTheDocument();
+});
+
+it('an invitation without an answer says so, and one I said no to leaves the calendar but can be found (founder, 28 Dec 2026)', async () => {
+  api.fetchAllPlans.mockResolvedValue([]); answers = [];
+  const { unmount } = render(<EventsPage onOpenPlan={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: /Invited lunch, waiting for your answer/ })).toBeInTheDocument();
+  expect(screen.getByText('dots: 2099-10-17')).toBeInTheDocument();
+  unmount(); resetCacheForTests(); localStorage.clear();
+  answers = [{ plan_id: 'g1', status: 'declined' }];
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  await userEvent.click(await screen.findByRole('button', { name: /Not going \(1\)/ }));
+  expect(screen.getByText('Invited lunch')).toBeInTheDocument();
+  expect(screen.getByText('dots:')).toBeInTheDocument();
+});
+
+it('adding a birthday starts with the day chosen on the calendar, without a year (founder, 28 Dec 2026)', async () => {
+  const user = userEvent.setup();
+  render(<EventsPage onOpenPlan={vi.fn()} />);
+  await screen.findByRole('region', { name: 'Birthdays' });
+  // A day with nothing on it: straight to the form.
+  await user.click(screen.getByRole('button', { name: '2099-12-19' }));
+  await user.click(screen.getByRole('button', { name: 'Add a birthday' }));
+  const filled = () => [screen.getByLabelText('Day'), screen.getByLabelText('Month'), screen.getByLabelText('Year')].map((f) => (f as HTMLInputElement).value);
+  expect(filled()).toEqual(['19', '12', '']);
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  // And through the list of birthdays.
+  await user.click(within(screen.getByRole('region', { name: 'Birthdays' })).getByRole('button', { name: 'Add' }));
+  await user.click(await screen.findByRole('button', { name: 'Add a birthday' }));
+  expect(filled()).toEqual(['19', '12', '']);
+});
+
+it('a birthday opens its own window, not an event, and can start a plan on the day', async () => {
+  birthdays = [{ id: 'b1', friend_id: null, name: 'Mia', day: 17, month: 10, year: null, note: '', remind: ['week'] }];
+  const onPlan = vi.fn(), user = userEvent.setup();
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
+  await user.click(within(await screen.findByRole('region', { name: 'Birthdays' })).getByRole('button', { name: /Mia/ }));
+  expect(await screen.findByRole('dialog', { name: "Mia's birthday" })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Plan something' }));
+  expect(onPlan).toHaveBeenCalledWith(expect.stringMatching(/-10-17$/));
 });

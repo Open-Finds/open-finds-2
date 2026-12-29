@@ -2,6 +2,8 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 import { useStartOver } from '../lib/useStartOver';
 import { PageHead } from '../components/PageHead';
+import { LeaveDialog } from '../components/LeaveDialog';
+import { SavingButton } from '../components/DrawnTick';
 import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun } from 'lucide-react';
 import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, updatePlan, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -21,7 +23,9 @@ import { MoveDayDialog } from '../components/TripDays';
 import { AnswerLine, ChoiceTile, TILES, tileLook, TileWords } from '../components/PlanFlow';
 import { Dock, PlanPage, TextButton } from '../components/planner/Calm';
 import { MapsPage, type MapsPick } from '../components/planner/MapsPage';
-import { PlanDays, StopMenu, TimeWindow, type Way } from '../components/planner/PlanDays';
+import { OrderWindow, PlanDays, StopWindow, type Way } from '../components/planner/PlanDays';
+import { isMyCopy } from '../lib/keptPages';
+import { readCached, writeCached } from '../lib/cache';
 import { SavedPage } from '../components/planner/SavedPage';
 import { SurprisePage, type SurpriseResult } from '../components/planner/SurprisePage';
 import { useToast } from '../components/planner/useToast';
@@ -38,6 +42,10 @@ import { cn } from '../lib/utils';
 import { formatTime } from '../lib/time';
 import { MdDistanceBar, type DistanceFrom } from '../components/MdDistanceBar';
 import type { PlanPrivacy } from '../lib/mdSettings';
+import { moved } from '../lib/useDragOrder';
+
+/** Long enough to see that the plan is made (DrawnTick). */
+const TICK_MS = 320;
 
 /**
  * Create plan (made calmer 22 Dec 2026: "the buttons are too big"; see components/planner/Calm.tsx).
@@ -108,23 +116,32 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [askingPrivacy, setAskingPrivacy] = useState(false);
   const [distanceFrom, setDistanceFrom] = useState<DistanceFrom | null>(null);
   const [measure, setMeasure] = useState<'start' | 'previous'>('start');
-  const [infoSupported, setInfoSupported] = useState(false);
-  useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) setInfoSupported(ok); }, () => {}); return () => { live = false; }; }, []);
-  const [saved, setSaved] = useState<SavedVenue[]>([]);
-  const [loading, setLoading] = useState(true);
+  // What the phone kept from last time shows straight away; the fresh copy takes its place. A plan being edited always waits
+  // for the fresh one, so nothing newer is saved over.
+  const [kept] = useState(() => { const mine = isMyCopy(session?.user.id), read = <T,>(key: string) => (mine ? readCached<T>(key) : undefined);
+    return { venues: read<SavedVenue[]>('venues'), collections: read<Collection[]>('venues:collections'), members: read<Record<string, string[]>>('venues:memberships'), days: read<true>('planner:days'), info: read<true>('planner:info') }; });
+  const keep = (key: string, value: unknown) => { if (isMyCopy(session?.user.id)) writeCached(key, value); };
+  const [infoSupported, setInfoSupported] = useState(!!kept.info);
+  useEffect(() => { let live = true; void fetchEventInfoSupport().then((ok) => { if (live) { setInfoSupported(ok); if (ok) keep('planner:info', true); } }, () => {}); return () => { live = false; };
+  // Once: `keep` only writes the phone's copy.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [saved, setSaved] = useState<SavedVenue[]>(kept.venues ?? []);
+  const [loading, setLoading] = useState(!kept.venues);
   const [loadingPlan, setLoadingPlan] = useState(!!editPlanId);
   // Which collections each venue is in; null until it's known.
-  const [members, setMembers] = useState<Record<string, string[]> | null>(null);
-  const [collections, setCollections] = useState<Collection[]>([]);
+  const [members, setMembers] = useState<Record<string, string[]> | null>(kept.members ?? null);
+  const [collections, setCollections] = useState<Collection[]>(kept.collections ?? []);
   const [from, setFrom] = useState(collectionId);
   // Null until the server answers; only a server that can't store days skips "a day, or a few?".
-  const [daysSupported, setDaysSupported] = useState<boolean | null>(null);
+  const [daysSupported, setDaysSupported] = useState<boolean | null>(kept.days ?? null);
   useEffect(() => {
     let live = true;
-    void fetchPlannerDaysSupport().then((ok) => { if (live) setDaysSupported(ok); }, () => { if (live) setDaysSupported(false); });
-    fetchCollections().then((rows) => { if (live) setCollections(rows); }, () => {});
-    fetchAllCollectionMemberships().then((map) => { if (live) setMembers(map); }, () => { if (live) { setMembers({}); setFrom(''); setCollections([]); } });
+    void fetchPlannerDaysSupport().then((ok) => { if (live) { setDaysSupported(ok); if (ok) keep('planner:days', true); } }, () => { if (live && !kept.days) setDaysSupported(false); });
+    fetchCollections().then((rows) => { if (live) { setCollections(rows); keep('venues:collections', rows); } }, () => {});
+    fetchAllCollectionMemberships().then((map) => { if (live) { setMembers(map); keep('venues:memberships', map); } }, () => { if (live && !kept.members) { setMembers({}); setFrom(''); setCollections([]); } });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [fewerDays, setFewerDays] = useState<number | null>(null);
   const [moving, setMoving] = useState<DraftStop | null>(null);
@@ -133,7 +150,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // The page to open once the first questions are answered, when the plan was started from it.
   const [next, setNext] = useState<Way | null>(() => (editPlanId || seed.length ? null : collectionId ? 'saved' : stopTotal(allDays(draft)) ? null : mode === 'random' || mode === 'saved' ? mode : null));
   const [mapsQuery, setMapsQuery] = useState('');
-  const [timing, setTiming] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [toast, showToast] = useToast();
   // Where the phone is, kept in memory only. Read without asking; "Use my location" is what asks.
@@ -209,7 +226,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   useEffect(() => {
     let live = true;
     const savedRequest = fetchSavedVenues();
-    savedRequest.then((v) => { if (live) setSaved(v); }, () => { if (live) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
+    savedRequest.then((v) => { if (live) { setSaved(v); keep('venues', v); } }, () => { if (live && !kept.venues) setError('Your saved venues could not be loaded. Close and reopen Create plan to try again.'); })
       .finally(() => { if (live) setLoading(false); });
     if (editPlanId) Promise.all([fetchPlan(editPlanId), fetchStops(editPlanId), savedRequest.catch(() => [] as SavedVenue[])]).then(async ([p, rows, venues]) => {
       if (!live) return;
@@ -228,6 +245,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       setDetails({ name: p.title, date: p.date, endDate, startTime: start, endTime: p.end_time?.slice(0, 5) ?? '' });
     }, () => { if (live) setError('This plan could not be loaded. Close and try again.'); }).finally(() => { if (live) setLoadingPlan(false); });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editPlanId, owner]);
 
   const candidates = useMemo(() => saved.map(savedCandidate), [saved]);
@@ -250,7 +268,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const withTimes = (list: DraftStop[], start: string) => list.map((s) => (s.timeSet && s.time ? { ...s, timeSet: true } : { ...s, time: start, timeSet: false }));
 
   useStartOver(startOver, () => {
-    setLeaving(false); setOpened(null); setFew(false); setPage(null); setNext(null); setBasics(null); setMenu(null); setTiming(null); showToast(null);
+    setLeaving(false); setOpened(null); setFew(false); setPage(null); setNext(null); setBasics(null); setMenu(null); setOrdering(null); showToast(null);
     dispatch({ type: 'reset', draft: { ...draft, flow: { ...flow, span: false, when: false } } });
     // The date is asked again, so it starts blank (a calendar day stays).
     if (!date) setDetails((now) => ({ ...now, date: '', endDate: '' }));
@@ -294,6 +312,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     commit({ ...draft, flow: { ...flow, ways } }, `Place left open${dayName(day) ? ` for ${dayName(day)}` : ''}`); closePage();
   };
 
+  const [made, setMade] = useState(false);
   /** Tracker 26, Ask me: the answer comes just before the plan is made. */
   const create = () => { if (startPrivacy === 'ask' && publicChoice === null) setAskingPrivacy(true); else void finalise(); };
   const choosePrivacy = (open: boolean) => { setPublicChoice(open); setAskingPrivacy(false); void finalise(details, open); };
@@ -335,7 +354,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       keepEarlierPlaces(owner, list);
       finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false);
       const open = forMates && (visibility ?? isPublic) && !editPlanId;
-      if (open && !await updatePlan(id, { show_to_friends: true, open_to_friends: true }).then(() => true, () => false)) onDone(id, true); else onDone(id);
+      const hidden = open && !await updatePlan(id, { show_to_friends: true, open_to_friends: true }).then(() => true, () => false);
+      const go = () => { if (hidden) onDone(id, true); else onDone(id); };
+      // The tick draws itself, then the plan opens.
+      if (editPlanId) go(); else { setMade(true); window.setTimeout(go, TICK_MS); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create this plan. Your venues are kept.'); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }
     finally { setBusy(false); }
   };
@@ -346,18 +368,25 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const whenText = dateChosen ? span(details.date, days.length) : 'Decide later';
   const quokka = asking === 'span' ? 'Hi! Out for a day, or a few?' : multi ? 'When does the trip start?' : 'When are you heading out?';
   const menuAt = stops.findIndex((s) => venueKey(s) === menu);
-  const timeAt = stops.findIndex((s) => venueKey(s) === timing);
+  const orderAt = stops.findIndex((s) => venueKey(s) === ordering);
   // Times stay in order down the day: a stop can't be earlier than the one above it (founder, 20 Dec).
   const setTime = (i: number, time: string): string => {
     if (time) {
       const before = stops.slice(0, i).reverse().find((x) => x.timeSet);
       const after = stops.slice(i + 1).find((x) => x.timeSet);
-      if (before && nightKey(time) < nightKey(before.time)) return `${stops[i].name} comes after ${before.name} (${formatTime(before.time)}). Pick a later time, or move it earlier first.`;
-      if (after && nightKey(time) > nightKey(after.time)) return `${stops[i].name} comes before ${after.name} (${formatTime(after.time)}). Pick an earlier time, or move it later first.`;
+      if (before && nightKey(time) < nightKey(before.time)) return `${stops[i].name} comes after ${before.name} (${formatTime(before.time)}). Pick a later time, or move it up first.`;
+      if (after && nightKey(time) > nightKey(after.time)) return `${stops[i].name} comes before ${after.name} (${formatTime(after.time)}). Pick an earlier time, or move it down first.`;
     }
     showToast(null);
     dispatch({ type: 'time', key: venueKey(stops[i]), time });
     return '';
+  };
+  /** Slid away, or from its window: the same change, and both can be undone. */
+  const remove = (stop: DraftStop) => commit(plannerReducer(draft, { type: 'remove', key: venueKey(stop) }), `Removed ${stop.name}`);
+  /** Dragged, or moved from its dots: the same change, and both can be undone. */
+  const reorder = (at: number, to: number) => {
+    const stop = stops[at];
+    if (stop && stops[to]) commit(plannerReducer(draft, { type: 'reorder', keys: moved(stops.map(venueKey), at, to) }), `${stop.name} is number ${to + 1}`);
   };
   const moveStop = (stop: DraftStop, to: number) => {
     let d = moveToDay(draft, venueKey(stop), to);
@@ -385,7 +414,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     here={here} onLocate={locate} emptyDays={emptyDays.map(dayName)} only={from ? collections.find((c) => c.id === from)?.name ?? 'this collection' : null} onAllSaves={() => setFrom('')} onBack={closePage} onAdd={addSurprise} />;
   if (page === 'own') return <MapsPage owner={owner} startQuery={mapsQuery} near={nearGoogle} room={room} day={note} taken={(v) => has(stops, v)} onBack={closePage} onAdd={addFromMaps} onLater={!editPlanId && !total ? decideLater : undefined} />;
   if (page === 'finish') return <PlanPage title="Last step" onBack={closePage} toast={toast}
-    dock={<button type="button" className="btn-primary w-full shadow-2" disabled={busy} onClick={create}><Check size={17} aria-hidden />{busy ? 'Creating…' : 'Create plan'}</button>}>
+    dock={<SavingButton className="btn-primary w-full shadow-2" busy={busy} done={made} doneWords="Plan created" onClick={create}>{busy ? 'Creating…' : <><Check size={17} aria-hidden />Create plan</>}</SavingButton>}>
     {problem}
     <p className="mb-4 text-muted-foreground">{whenText}, {total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'place to be confirmed'}</p>
     <label className="block text-label" htmlFor="plan-name">Name your plan <span className="text-small font-normal text-muted-foreground">· optional</span></label>
@@ -403,7 +432,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     </DialogContent></Dialog>
   </PlanPage>;
 
-  return <main className="ux-page planner-page" data-bar={!!editPlanId}>
+  return <main className="ux-page ux-narrow planner-page" data-bar={!!editPlanId}>
     <PageHead title={editPlanId ? 'Edit stops' : 'Create plan'} onBack={() => hasEarlier ? askSpan() : dirty ? setLeaving(true) : onCancel()} bell={!editPlanId} />
 
     {hasEarlier && <AnswerLine label="How long" answer={multi ? `${days.length} days` : 'Just one day'} icon={multi ? Plane : Sun} onChange={askSpan} />}
@@ -456,7 +485,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {daysSupported && days.length < MAX_DAYS && <TextButton className="shrink-0" onClick={() => { showToast(null); applyDays(days.length + 1, days.length); }}>Add a day</TextButton>}
       </div>}
       {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : <PlanDays days={days} open={day} date={tripDate} rawOf={(s) => rawById.get(s.id)}
-        onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onTime={(s) => setTiming(venueKey(s))} onMenu={(s) => setMenu(venueKey(s))} />}
+        onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onStop={(s) => setMenu(venueKey(s))} onOrder={(s) => setOrdering(venueKey(s))} onMove={reorder} onRemove={remove} />}
     </>}
     <Dock toast={toast}>{ready && !editPlanId && (total > 0 || placeLater) && <button type="button" className="btn-primary w-full shadow-2" onClick={() => openPage('finish')}>Continue</button>}</Dock>
 
@@ -470,12 +499,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       onConfirm={async () => { if (fewerDays) applyDays(fewerDays); }} />
     {moving && <MoveDayDialog name={moving.name} days={days} open={day} date={tripDate} has={(i) => has(days[i].stops, moving)} onClose={() => setMoving(null)}
       onMove={(to) => { moveStop(moving, to); setMoving(null); }} />}
-    {menuAt >= 0 && <StopMenu stop={stops[menuAt]} index={menuAt} total={stops.length} days={days.map((x, i) => ({ day: i, label: dayName(i), full: x.stops.length >= MAX_STOPS })).filter((x) => x.day !== day)}
-      onClose={() => setMenu(null)} onTime={() => { setTiming(menu); setMenu(null); }}
-      onShift={(delta) => { showToast(null); dispatch({ type: 'move', index: menuAt, delta }); setMenu(null); }}
+    {menuAt >= 0 && <StopWindow key={menu} stop={stops[menuAt]} days={days.map((x, i) => ({ day: i, label: dayName(i), full: x.stops.length >= MAX_STOPS })).filter((x) => x.day !== day)}
+      onClose={() => setMenu(null)} onSave={(time) => setTime(menuAt, time)}
       onMove={(to) => { moveStop(stops[menuAt], to); setMenu(null); }} onMoveOther={() => { setMoving(stops[menuAt]); setMenu(null); }}
-      onRemove={() => { commit(plannerReducer(draft, { type: 'remove', key: menu! }), `Removed ${stops[menuAt].name}`); setMenu(null); }} />}
-    {timeAt >= 0 && <TimeWindow key={timing} stop={stops[timeAt]} onClose={() => setTiming(null)} onSave={(time) => setTime(timeAt, time)} />}
+      onRemove={() => { remove(stops[menuAt]); setMenu(null); }} />}
+    {orderAt >= 0 && <OrderWindow stop={stops[orderAt]} index={orderAt} total={stops.length} onClose={() => setOrdering(null)} onMove={(to) => reorder(orderAt, to)} />}
     <Dialog open={!!basics} onOpenChange={(o) => { if (!o) setBasics(null); }}>{basics && <DialogContent className="max-w-sm">
       <DialogHeader><DialogTitle className="plain-title">Days and date</DialogTitle><DialogDescription className="sr-only">Change how long the plan is and when it starts.</DialogDescription></DialogHeader>
       {daysSupported !== false && <div className="flex items-center justify-between gap-3">
@@ -491,17 +519,13 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {basics.date ? <TextButton onClick={() => setBasics({ ...basics, date: '' })}>Decide the date later</TextButton> : <p className="mt-2 text-small text-muted-foreground">No date yet. You can add one any time.</p>}</div>
       <button type="button" className="btn-primary w-full" disabled={!!basics.date && basics.date < localDate()} onClick={saveBasics}>Save</button>
     </DialogContent>}</Dialog>
-    <Dialog open={leaving} onOpenChange={setLeaving}><DialogContent>{editPlanId ? <>
-      <DialogHeader><DialogTitle>Leave without saving?</DialogTitle>
-      <DialogDescription>Your changes will be lost. The plan stays as it was.</DialogDescription></DialogHeader>
-      <button className="btn-primary" onClick={() => { finished.current = true; onDirty(false); onCancel(); }}>Leave without saving</button>
-      <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep editing</button>
-    </> : <>
+    <LeaveDialog open={leaving && !!editPlanId} text="Your changes will be lost. The plan stays as it was." onStay={() => setLeaving(false)} onLeave={() => { finished.current = true; onDirty(false); onCancel(); }} />
+    <Dialog open={leaving && !editPlanId} onOpenChange={setLeaving}><DialogContent>
       <DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
       <DialogDescription>Keep it to pick up later, or discard it.</DialogDescription></DialogHeader>
       <button className="btn-primary" onClick={onCancel}>Keep and leave</button>
       <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep planning</button>
       <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
-    </>}</DialogContent></Dialog>
+    </DialogContent></Dialog>
   </main>;
 }

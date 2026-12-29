@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronRight, Code2, Download, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Code2, Download, Plus, Trash2, Upload } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Switch } from './ui/switch';
@@ -8,7 +8,7 @@ import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 import { ChecklistPreview } from './MdChecklist';
-import { setChecklistOn, useChecklistOn } from '../lib/eventChecklist';
+import { SettingsGroup, SettingsRow } from './SettingsRows';
 import { useAuth } from '../context/AuthContext';
 import { sendRecommendationMessage } from '../lib/aiSave';
 import {
@@ -20,7 +20,7 @@ import {
 const sample = { message: 'anyone want to go?', name: 'Sydney Camera Market', address: '200 Stanmore Rd, Stanmore NSW 2048', link: 'https://www.instagram.com/p/example/' };
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()));
 
-/** Settings → Advanced settings → Developer options → MD's Settings (michael-apk only). */
+/** Settings → Developer options → MD's Settings (michael-apk only). */
 export function AdvancedSettings({ goTo, onWent }: {
   /** From Search settings (tracker 23): opens MD's Settings at this control. */
   goTo?: string | null; onWent?: () => void;
@@ -37,16 +37,8 @@ export function AdvancedSettings({ goTo, onWent }: {
     }, 300);
     return () => window.clearTimeout(timer);
   }, [goTo, onWent]);
-  return <section className="mb-6 rounded-lg border border-border bg-card p-5">
-    <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground"><Code2 size={13} /> Advanced settings</h2>
-    <ChecklistSwitch />
-    <details>
-      <summary className="min-h-11 cursor-pointer py-2 text-label"><span className="look-heading">Developer options</span></summary>
-      <button type="button" onClick={() => setOpen(true)}
-        className="mt-2 flex min-h-11 w-full items-center justify-between rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground hover:bg-muted">
-        <span>MD's Settings</span><ChevronRight size={18} aria-hidden="true" />
-      </button>
-    </details>
+  return <>
+    <SettingsGroup title="Developer options"><SettingsRow icon={Code2} name="MD's Settings" onClick={() => setOpen(true)} /></SettingsGroup>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogTitle>MD's Settings</DialogTitle>
@@ -54,7 +46,7 @@ export function AdvancedSettings({ goTo, onWent }: {
         <MdSettingsPanel />
       </DialogContent>
     </Dialog>
-  </section>;
+  </>;
 }
 
 export function MdSettingsPanel() {
@@ -322,18 +314,6 @@ function MessagesEditor({ messages, onChange }: { messages: string[]; onChange: 
     <label htmlFor="md-new-message" className="text-label">New message</label>
     <Textarea id="md-new-message" rows={2} maxLength={MESSAGE_MAX} value={text} onChange={event => setText(event.target.value)} />
     <Button variant="outline" size="sm" disabled={!text.trim() || messages.length >= MESSAGES_MAX || messages.includes(text.trim())} onClick={add}><Plus aria-hidden="true" />Add message</Button>
-  </div>;
-}
-
-/** The main app's Event checklist switch (founder, 20 Dec), here inside Michael's Advanced settings so there is one section. */
-function ChecklistSwitch() {
-  const on = useChecklistOn();
-  return <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-    <div className="min-w-0">
-      <label htmlFor="setting-checklist" className="text-label">Event checklist</label>
-      <p id="setting-checklist-help" className="text-small text-muted-foreground">Hosts can add a checklist to an event. Invited guests can see it. Saved on this phone. MD's own checklist switch, with its pop-up choice, wins when it's on.</p>
-    </div>
-    <Switch id="setting-checklist" aria-describedby="setting-checklist-help" className="shrink-0" checked={on} onCheckedChange={setChecklistOn} />
   </div>;
 }
 

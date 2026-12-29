@@ -10,7 +10,7 @@ import { nativeShare, sourceUrl, type AndroidShare, type SharedVenue, type Share
 import { linkFromShare } from '../lib/shareTarget';
 import { dropPendingShare, isOn, keepPendingShare, readCached } from '../lib/mdSettings';
 
-const title = 'AI Save or Create Plan';
+const title = 'AI Save or Create plan';
 
 function parseShareLink(text: string | undefined) {
   try {

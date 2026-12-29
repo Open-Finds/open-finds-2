@@ -1,5 +1,7 @@
-import { QuokkaProgress } from './Quokka';
-import { linkProgress } from '../lib/progressRing';
+import { TalkingQuokka } from './Quokka';
+import { DrawnTick } from './DrawnTick';
+import { linkSteps, type AiSaveStep } from '../lib/aiSaveSteps';
+import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ImagePlus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
@@ -210,8 +212,6 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   const searchStarted = useRef<number>();
   /** The person saved from screenshots in this attempt. */
   const usedShots = useRef(false);
-  /** The progress bar: how far the search has got (read from `progress` while busy). */
-  const [ringStep, setRingStep] = useState(() => linkProgress(progress.current));
   /** MD's Settings (michael-apk): Michael's features, each off unless switched on. */
   const { session } = useAuth();
   const { settings: md } = useMdSettings(session?.user.id);
@@ -232,10 +232,17 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
   const [showLayouts, setShowLayouts] = useState(false);
   /** Venues MD's Settings saved without a tap (background save or a collection picked while reading). */
   const autoSaved = useRef(0);
+  /** What it is doing, read from `progress` on a timer: the share window over another app may never get animation frames. */
+  const stepsNow = (stopped = false) => linkSteps(progress.current, { mapsLink: isGoogleMapsLink(link), stopped });
+  const [steps, setSteps] = useState(stepsNow);
+  /** Where it stopped, when nothing came of it. */
+  const [stoppedAt, setStoppedAt] = useState<AiSaveStep[] | null>(null);
   useEffect(() => {
     if (!busy) return;
-    const timer = setInterval(() => setRingStep(linkProgress(progress.current)), 250);
+    setStoppedAt(null); setSteps(stepsNow());
+    const timer = setInterval(() => setSteps((was) => { const now = stepsNow(); return JSON.stringify(now) === JSON.stringify(was) ? was : now; }), 200);
     return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
   useEffect(() => {
@@ -369,6 +376,10 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
         })).catch(() => undefined);
         searchStarted.current = undefined;
       }
+      // The list stays, with the step it stopped at, when there is nothing to choose from.
+      const nothing = !found.current && !areaOnly && !result.choices?.length;
+      const ended = nothing ? stepsNow(true) : null;
+      setStoppedAt(ended?.some((step) => step.state === 'stopped') ? ended : null);
       // The screenshot offer says what happened, in its own words.
       if (offer) { setError(''); return; }
       if (!result.issue) return;
@@ -660,7 +671,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
       onSaved?.();
       // From the details form: a Google place picked by searching, or typed by hand. Otherwise what AI Save found.
       logResult(editing ? (position ? 'searched' : 'manual') : (isVerified(details) ? 'confirmed' : 'unconfirmed'), { savedId: row.id, name: row.name, address: row.address });
-      // Every save, verified or not, shows the saved venue with Save, Quick Share and Create Plan.
+      // Every save, verified or not, shows the saved venue with Save, Quick Share and Create plan.
       setVenue(details);
       setEditing(false);
       setIssue(undefined);
@@ -927,8 +938,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
       <div>
         {compact && <img className="mb-4 size-8 rounded-lg" src={fallbackImage} alt="The Unsaved" />}
         <div className="pr-10">
-        <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create Plan' : 'Venue from link'}</DialogTitle>
-        <DialogDescription aria-live="polite">{busy ? (issue?.stage === 'verify' ? 'Verifying venue…' : 'Finding the venue…')
+        <DialogTitle>{sharing ? 'Quick Share' : rows ? 'Venues from this link' : choosing && issue?.areaOnly ? 'Where the walk starts' : choosing ? 'Confirm the venue' : compact ? 'AI Save or Create plan' : 'Venue from link'}</DialogTitle>
+        <DialogDescription aria-live="polite">{busy ? 'This usually takes 10 to 30 seconds.'
           : sharing ? 'Recommend this venue to a friend.'
           : rows ? (listedRows ? `We found ${listedRows} ${listedRows === 1 ? 'venue' : 'venues'}. Tick the ones to save.` : "We're unsure of the venues in this post.")
           : choosing && issue?.areaOnly ? `This post doesn't name the place, only the area (${issue.areaOnly.area}). It says where the walk starts, so you can save that instead.`
@@ -937,15 +948,16 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
           : editing ? 'Check the venue details.' : 'Choose what to do with this venue.'}</DialogDescription>
         </div>
       </div>
-      {busy && <QuokkaProgress key={attempt} value={ringStep} tips />}
+      {busy && <TalkingQuokka key={attempt} />}
       <input ref={shotInput} type="file" accept="image/*" multiple hidden data-testid="screenshot-input" onChange={event => pickShots(event.target)} />
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {unfinished && <p className="text-sm text-muted-foreground">Not finished? You can close this. It waits under Notifications.</p>}
       {allSaved && <p className="text-sm text-muted-foreground">All saved. This list stays under Notifications for a day.</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {stoppedAt && !busy && !venue && !rows && !saved && !choosing && <div className="rounded-lg border border-border p-3"><AiSaveSteps steps={stoppedAt} /></div>}
+      {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
       {error && errorCode === 'SIGNED-OUT' && <Button variant="outline" onClick={() => { void signOut().catch(() => undefined); }}>Sign in again</Button>}
       {busy ? <>
-        <AiSaveWaiting note={isOn(md, 'backgroundSave') ? 'You can close this. The venue will be added to the queue and saved in the background.' : 'You can close this. AI Save keeps working, and the result waits under Notifications.'} />
+        <AiSaveWaiting steps={steps} note={isOn(md, 'backgroundSave') ? 'You can close this. The venue will be added to the queue and saved in the background.' : 'You can close this. AI Save keeps working, and the result waits under Notifications.'} />
         {isOn(md, 'advancedQuickShare') && <>
           <AdvancedQuickShareButton open={showLayouts} onToggle={() => setShowLayouts(open => !open)} />
           {showLayouts && <LayoutPicker settings={md} value={layoutId} onChange={setLayoutId} />}
@@ -969,7 +981,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             // The whole card is the tap target: the button's `after` layer covers it, and the card's other actions sit above that layer.
             const warning = venueWarning(row.venue, row.mentioned);
             const suggestion = !done && !row.verified ? row.suggestion : undefined;
-            // The overlay stays fast: an unchecked address can be saved as it is. Edit and Create Plan are on every venue
+            // The overlay stays fast: an unchecked address can be saved as it is. Edit and Create plan are on every venue
             // (founder, 17 Dec 2026); a plan needs an address.
             // Venues with no address are not listed one by one: one line under the list offers to search for them, and the
             // search opens there, under the cards (founder, 3 Dec 2026).
@@ -994,7 +1006,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => startSharing(index)}>Quick Share</Button>
-                <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>
+                <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" aria-label={`Create plan with ${row.venue.name}`}>Create plan</MdPlanButton>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {hasAddress && isOn(md, 'addToPlan') && <MdAddToPlan className="relative mt-3" venue={{ ...row.venue, link }} onNewPlan={() => onPlan(row.venue)} />}
@@ -1006,7 +1018,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                {hasAddress && <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}>Create Plan</MdPlanButton>}
+                {hasAddress && <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={row.venue} onPlan={onPlan} variant="outline" size="sm" disabled={saving} aria-label={`Create plan with ${row.venue.name}`}>Create plan</MdPlanButton>}
                 <Button variant="outline" size="sm" className="text-info" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}
@@ -1128,13 +1140,13 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, onOpenPlan, co
             {singleWarning && <WarningNote text={singleWarning} />}
           </AiSaveFeedback>
         </div>
-        {/* Two by two, all the same size. Before saving there are three: Create Plan takes the second row. */}
+        {/* Two by two, all the same size. Before saving there are three: Create plan takes the second row. */}
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
           <Button disabled={saving || detailsMatchSaved} onClick={() => void save(venue)}>
-            {saving ? 'Saving…' : detailsMatchSaved ? 'Saved' : 'Save Venue'}
+            {saving ? 'Saving…' : detailsMatchSaved ? <><DrawnTick />Saved</> : 'Save Venue'}
           </Button>
           <Button variant="ai-outline" onClick={() => startSharing()}>Quick Share</Button>
-          <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={venue} onPlan={onPlan} variant="outline" className={saved ? undefined : 'col-span-2'}>Create Plan</MdPlanButton>
+          <MdPlanButton existing={isOn(md, 'planAfterSave')} onViewPlan={onClose} onOpenPlan={onOpenPlan} venue={venue} onPlan={onPlan} variant="outline" className={saved ? undefined : 'col-span-2'}>Create plan</MdPlanButton>
           {saved && <AddToCollection venueId={saved.id} />}
         </div>
         {isOn(md, 'addToPlan') && <MdAddToPlan venue={{ ...venue, link: venue.link ?? link }} onNewPlan={() => onPlan(venue)} />}

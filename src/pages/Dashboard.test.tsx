@@ -18,7 +18,8 @@ vi.mock('../lib/supabase', async (original) => { const real = await original<typ
   fetchJoinRequests: async () => mocks.requests, answerJoinRequest: mocks.answer, removePlanGuest: mocks.removeGuest, fetchRemovedGuests: async () => mocks.removed, letGuestBackIn: mocks.letIn, getPlanPassword: async () => 'tacos', setPlanPassword: mocks.setPassword,
   updatePlan: mocks.updatePlan, updateStop: mocks.updateStop, reorderStops: mocks.reorder, deleteStop: vi.fn() }; });
 import { DashboardPage } from './Dashboard';
-import { resetCacheForTests } from '../lib/cache';
+import { resetCacheForTests, setCacheOwner } from '../lib/cache';
+import { keepPage, readPage } from '../lib/keptPages';
 const albums = vi.hoisted(() => ({ mine: [] as unknown[], facts: [] as unknown[] }));
 vi.mock('../lib/postPhotos', async (real) => ({ ...await real<object>(), postPhotoLinks: async (names: string[]) => names.map((n) => `https://x.example/${n}`) }));
 
@@ -355,6 +356,7 @@ it('a stop with a name but no address is still on the Maps route (regression, 22
   mocks.stops = [stop('Wentworth park', '', 0), stop('23 Mitchell St', '23 Mitchell St, Glebe NSW 2037', 1)];
   render(<DashboardPage id="p1" onEditPlan={editPlan} />);
   const params = new URL((await screen.findByRole('link', { name: /Open in Maps/ })).getAttribute('href')!).searchParams;
+  expect(params.get('origin')).toBeNull();
   expect(params.get('waypoints')).toBe('Wentworth park');
   expect(params.get('destination')).toBe('23 Mitchell St, Glebe NSW 2037');
 });
@@ -393,4 +395,30 @@ it('after the day: the album made from it comes first, and opens (founder, 26 De
   expect(onAlbum).toHaveBeenCalledWith('a1');
   expect(screen.getByLabelText('Add photos to Pho night')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Start the album' })).toBeNull();
+});
+
+const keptEvent = { plan: { id: 'p1', owner_id: 'host', host_name: 'Robert', title: 'Last copy', date: '2026-12-07', location: 'Melbourne' }, stops: [], rsvps: [], cohosts: [] };
+
+// Founder, 29 Dec 2026: opening an event again shows what it had straight away.
+it('shows the last copy of an event straight away, to read only, then the fresh one', async () => {
+  setCacheOwner('host'); keepPage('event', 'p1', 'host', keptEvent);
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(screen.getByRole('heading', { level: 1, name: /Last copy/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit date and time' })).toBeNull();
+  expect(await screen.findByRole('heading', { level: 1, name: /Out with Pho Vien/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Edit date and time' })).toBeInTheDocument();
+  await waitFor(() => expect(readPage<typeof keptEvent>('event', 'p1', 'host')?.plan.title).toBe('Out with Pho Vien'));
+});
+
+it('an event that has since been locked is hidden, and its copy is dropped', async () => {
+  mocks.user = 'guest'; setCacheOwner('guest'); keepPage('event', 'p1', 'guest', keptEvent); mocks.privateEvent = true;
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: /Last copy/ })).toBeNull());
+  expect(readPage('event', 'p1', 'guest')).toBeUndefined();
+});
+
+it('never shows one person the copy kept for another', () => {
+  setCacheOwner('host'); keepPage('event', 'p1', 'host', keptEvent); mocks.user = 'guest';
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  expect(screen.queryByText(/Last copy/)).toBeNull();
 });

@@ -32,6 +32,8 @@ export type StampedPlace = {
    * leaves it out, because saves write what that returns; verifyPhotoToken is for showing the photo.
    */
   photo?: StampedPhoto | null;
+  /** Google calls it something nobody goes out to, such as a school or a clinic. It can be saved, but never comes up in Discover. */
+  not_for_discover?: true;
 };
 export type StampedPhoto = { name: string; by: string | null; uri: string | null };
 
@@ -99,6 +101,7 @@ export async function signVenueToken(place: StampedPlace, userId: string, now = 
     v: 1, uid: userId, exp: Math.floor(now / 1000) + VENUE_TOKEN_TTL_SECONDS,
     google_place_id: place.google_place_id, name: place.name, address: place.address, suburb: place.suburb,
     lat: place.lat, lon: place.lon, category: place.category, ...(photo !== undefined ? { photo } : {}),
+    ...(place.not_for_discover ? { not_for_discover: true as const } : {}),
   };
   const body = toBase64Url(encoder.encode(JSON.stringify(payload)));
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(body)));
@@ -135,13 +138,35 @@ export async function verifyPhotoToken(token: unknown, userId: string, now = Dat
   const place: Partial<StampedPlace> = {
     google_place_id: payload.google_place_id, name: payload.name, address: payload.address, suburb: payload.suburb ?? null,
     lat: payload.lat, lon: payload.lon, category: payload.category ?? null,
-    ...(photo !== undefined ? { photo } : {}),
+    ...(photo !== undefined ? { photo } : {}), ...(payload.not_for_discover === true ? { not_for_discover: true as const } : {}),
   };
   return validPlace(place) ? place : null;
 }
 
-/** Google place types onto the app's seven categories, most specific first; null when nothing fits. */
+/** Google's words for places nobody goes out to. */
+const NOT_AN_OUTING = new Set(["school", "primary_school", "secondary_school", "preschool", "child_care_agency", "hospital", "doctor", "dentist", "dental_clinic",
+  "medical_clinic", "medical_center", "medical_lab", "pharmacy", "drugstore", "physiotherapist", "chiropractor", "skin_care_clinic", "veterinary_care", "bank", "atm",
+  "accounting", "finance", "insurance_agency", "lawyer", "real_estate_agency", "corporate_office", "consultant", "employment_agency", "funeral_home", "cemetery",
+  "police", "fire_station", "post_office", "courthouse", "local_government_office", "government_office", "embassy", "gas_station", "parking", "car_repair",
+  "car_dealer", "car_wash", "car_rental", "storage", "moving_company", "plumber", "electrician", "roofing_contractor", "painter", "locksmith", "laundry",
+  "apartment_building", "apartment_complex", "condominium_complex", "housing_complex", "mobile_home_park", "street_address", "premise", "subpremise"]);
+/** `types` starts with Google's main type, or null when it named none: then only a place with no kind of ours counts. */
+export function notAnOuting(types: (string | null | undefined)[]): boolean {
+  if (types[0]) return NOT_AN_OUTING.has(types[0]);
+  return categoryFromGoogle(types) === null && types.some((type) => !!type && NOT_AN_OUTING.has(type));
+}
+
+/** Too wide to say what a place is by themselves. */
+const VAGUE = ["point_of_interest", "establishment", "food", "store", "tourist_attraction", "event_venue"];
+/**
+ * Google place types onto the app's seven categories; null when nothing fits. The first one is Google's main type, and it decides when it
+ * is clear: a restaurant with a bar is food (founder, 28 Dec 2026). Otherwise the most specific of them all.
+ */
 export function categoryFromGoogle(types: (string | null | undefined)[]): VenueCategory | null {
+  const [main] = types;
+  return (main && !VAGUE.includes(main) ? categoryOfTypes([main]) : null) ?? categoryOfTypes(types);
+}
+function categoryOfTypes(types: (string | null | undefined)[]): VenueCategory | null {
   const list = types.filter((type): type is string => typeof type === "string");
   const has = (...wanted: string[]) => list.some((type) => wanted.includes(type));
   if (has("night_club", "live_music_venue", "concert_hall", "dance_hall")) return "nightlife";
@@ -149,7 +174,8 @@ export function categoryFromGoogle(types: (string | null | undefined)[]): VenueC
   if (list.some((type) => /dessert|ice_cream|gelato/.test(type)) ||
     has("bakery", "confectionery", "chocolate_shop", "cake_shop", "donut_shop", "candy_store", "pastry_shop")) return "dessert";
   if (has("cafe", "coffee_shop", "tea_house", "cat_cafe", "dog_cafe", "internet_cafe")) return "cafe";
-  if (has("park", "national_park", "hiking_area", "beach", "campground", "botanical_garden", "garden", "state_park")) return "outdoors";
+  if (has("park", "national_park", "hiking_area", "beach", "campground", "botanical_garden", "garden", "state_park",
+    "nature_preserve", "scenic_spot", "lake", "river", "island", "woods", "mountain_peak", "picnic_ground")) return "outdoors";
   if (list.some((type) => type.endsWith("_restaurant")) ||
     has("restaurant", "food", "meal_takeaway", "meal_delivery", "sandwich_shop", "diner", "bar_and_grill", "food_court")) return "food";
   if (has("amusement_center", "amusement_park", "bowling_alley", "escape_room", "video_arcade", "karaoke", "miniature_golf_course",

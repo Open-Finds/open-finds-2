@@ -19,7 +19,7 @@ it('a place from Discover has its reviews once, also after one is posted', async
   await userEvent.click(screen.getByRole('radio', { name: '4 out of 5' }));
   social.fetchPlaceReviews.mockResolvedValue([{ id: 'r', by_name: 'Robin', is_own: true, stars: 4, body: 'Lively', photos: [], waiting: 0, created_at: '2026-12-28T00:00:00Z', edited: false }]);
   await userEvent.click(screen.getByRole('button', { name: 'Post review' }));
-  expect(await screen.findByText('Thanks, your review is up.')).toBeInTheDocument();
+  expect(await screen.findByText('Thanks, your review is up')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByText('Lively')).toBeInTheDocument());
   expect(screen.getAllByRole('heading', { name: 'Reviews' })).toHaveLength(1);
   expect(screen.queryByText('Posting…')).toBeNull();

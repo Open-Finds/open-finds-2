@@ -76,6 +76,6 @@ export function PhotoViewer({ photos, start, about, onClose, onRemove, comments 
     </div>
     {comments && <div className="mt-2"><h2 className="text-subheading">Comments on this {what}</h2>
       <PostComments key={photo.id} postId={comments.postId} photoId={photo.id} label={`Comments on this ${what}`} seenBy={comments.seenBy} onCount={ignore} /></div>}
-    <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Remove this ${what}?`} body="It disappears from this memory for everyone." confirm={`Remove ${what}`} onConfirm={async () => { await onRemove?.(photo.id); }} />
+    <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Remove this ${what}?`} body="It disappears from this album for everyone." confirm={`Remove ${what}`} onConfirm={async () => { await onRemove?.(photo.id); }} />
   </FullPage>;
 }

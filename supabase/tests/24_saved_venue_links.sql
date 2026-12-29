@@ -140,7 +140,7 @@ END $$;
 -- Signed out: nothing.
 RESET ROLE;
 SET LOCAL ROLE anon;
-SELECT rep('L21 signed-out visitors see no links', (SELECT count(*) FROM saved_venue_links) = 0);
+SELECT rep('L21 signed-out visitors see no links', NOT has_table_privilege('anon', 'saved_venue_links', 'SELECT'));
 RESET ROLE;
 SELECT rep('L22 signed-out visitors cannot add links',
   NOT has_function_privilege('anon', 'public.record_saved_venue_link(uuid, text)', 'EXECUTE'));

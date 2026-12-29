@@ -46,7 +46,7 @@ vi.mock('./AiSaveDialog', () => ({
     <p>{link}</p><p>{initialProgress?.verified?.name}</p><p data-testid="shared-text">{'shared: ' + (sharedText ?? '')}</p>
     <button onClick={() => onProgress({ verified: sharedVenue })}>Finish verification</button>
     <button onClick={() => onProgress({ candidates: [{ ...sharedVenue, order: 1, tags: [] }], identification: { structuredAddress: true } })}>Pause verification</button>
-    <button onClick={() => onPlan(sharedVenue)}>Create Plan</button>
+    <button onClick={() => onPlan(sharedVenue)}>Create plan</button>
     <button onClick={onClose}>Dismiss</button>
   </>,
 }));
@@ -72,7 +72,7 @@ beforeEach(() => {
 it('keeps the shared link through sign-in and dismisses through the Android activity', async () => {
   const initialShare = { id: 'first', text: 'Shared from Instagram ' + link };
   const view = render(<AndroidShareSheet initialShare={initialShare} />);
-  expect(screen.getByRole('heading', { name: 'AI Save or Create Plan' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'AI Save or Create plan' })).toBeInTheDocument();
   expect(screen.getByText('Email sign-in')).toBeInTheDocument();
 
   mocks.owner = 'owner';
@@ -94,7 +94,7 @@ it('restores completed verification for the same account and switches to the lat
   expect(screen.getByText('Test Cafe')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Finish verification' }));
   expect(mocks.remember).toHaveBeenCalledWith({ id: 'first', value: initialShare.checkpoint });
-  fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
   expect(mocks.openPlan).toHaveBeenCalledWith({ id: 'first', value: JSON.stringify({ owner: 'owner', venue: sharedVenue }) });
 
   const next = 'https://www.tiktok.com/@test/video/123';

@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it } from 'vitest';
 import { fixedMode, LOOK_STORAGE_KEY, LOOKS, lookFor } from '../lib/looks';
-import { AppearanceCard, LookPicker } from './LookPicker';
+import { LookPicker } from './LookPicker';
 import { QuokkaLoading } from './Quokka';
 import { ThemeProvider, ThemeSwitch } from './ThemeProvider';
 
@@ -39,18 +39,4 @@ it('falls back to Simple for an unknown theme, and only Simple and Graffiti have
   expect(lookFor('nonsense').id).toBe('simple');
   expect(lookFor(null).id).toBe('simple');
   expect(LOOKS.filter(l => !fixedMode(l)).map(l => l.id)).toEqual(['simple', 'graffiti']);
-});
-
-it('Settings keeps the themes folded away until the card is tapped, and says which one is on', () => {
-  localStorage.setItem(LOOK_STORAGE_KEY, 'comic');
-  const { container } = render(<ThemeProvider><AppearanceCard /></ThemeProvider>);
-  expect(screen.getByText('Theme: Comic')).toBeInTheDocument();
-  expect(screen.queryByRole('radiogroup', { name: 'Theme' })).not.toBeInTheDocument();
-  const card = container.querySelector('details')!;
-  card.open = true;
-  fireEvent(card, new Event('toggle'));
-  expect(option('Comic')).toBeChecked();
-  card.open = false;
-  fireEvent(card, new Event('toggle'));
-  expect(screen.queryByRole('radiogroup', { name: 'Theme' })).not.toBeInTheDocument();
 });

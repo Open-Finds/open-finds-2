@@ -7,12 +7,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  * A window that asks before something can't be undone: removing a venue, deleting or leaving a
  * collection. The same window everywhere, no "tap twice" (founder, 14 Dec).
  */
-export function ConfirmDialog({ open, onOpenChange, title, body, confirm, onConfirm }: {
+export function ConfirmDialog({ open, onOpenChange, title, body, confirm, keep = 'Cancel', onConfirm }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   body: string;
   confirm: string;
+  /** The way out, where "Cancel" could be read as the thing itself ("Keep event"). */
+  keep?: string;
   onConfirm: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,7 @@ export function ConfirmDialog({ open, onOpenChange, title, body, confirm, onConf
           }}>
           {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{confirm}
         </button>
-        <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</button>
+        <button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => onOpenChange(false)}>{keep}</button>
       </DialogContent>
     </Dialog>
   );

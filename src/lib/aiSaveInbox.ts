@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
-import { UserFacingError } from './openai';
+import { UserFacingError } from './aiShared';
 import type { SharedVenueProgress, SharedVenueResult } from './aiSave';
 import type { VenueRating } from './aiSaveResults';
 import type { SavedVenue } from './supabase';
@@ -69,6 +69,7 @@ function lighter(progress: SharedVenueProgress): SharedVenueProgress {
   // An attempt id expires after 30 minutes, and "already saved" is looked up again.
   delete kept.attemptId;
   delete kept.checkedSaved;
+  delete kept.finding;
   const metadata = kept.identification?.metadata;
   if (metadata) kept.identification = { ...kept.identification, metadata: { ...metadata, rawText: null, jsonLd: null, oembedHtml: null } };
   return kept;

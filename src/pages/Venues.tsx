@@ -1,7 +1,7 @@
 import { tagLabel } from '../lib/taxonomy';
 import { PlanIcon } from '../components/PlanIcon';
 import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
-import { type ReactNode, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { type ReactNode, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { EmptySide, PlacesToCome } from '../components/EmptySide';
 import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
@@ -14,7 +14,7 @@ import { askCollection } from '../lib/askCollection';
 import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
 import { groupBranches, groupCardVenue, isBranchGroup, keepPair, keptPairs, pairKey, possibleDuplicates, splitChain, splitChains, type BranchGroup } from '../lib/venueBranches';
 import {
-  AllCollectionsDialog, CollectionDialog, ChooseSeveral, CollectionTabs, ConfirmDialog, FilterButton, SortAndView, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
+  CollectionDialog, ChooseSeveral, CollectionTabs, ConfirmDialog, FilterButton, SortAndView, VenueFilterDialog, VenuePhoto, VenueRow, VenueTile,
   VenueSelectItem,
 } from '../components/SavedVenuesControls';
 import {
@@ -62,6 +62,11 @@ import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
+import { lazyPage } from '../lib/lazyPage';
+/** A list on a wide screen: two rows side by side. */
+const TWO_COLUMNS = 'min-[1240px]:grid min-[1240px]:grid-cols-2 min-[1240px]:divide-y-0 min-[1240px]:[&>*]:border-b min-[1240px]:[&>*]:border-border';
+/** With the dragging it needs, so only when it is opened. */
+const AllCollectionsDialog = lazyPage(() => import('../components/AllCollectionsDialog').then((m) => m.AllCollectionsDialog));
 import { AddToPlanDialog } from '../components/AddToPlanDialog';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { VenueSavedDialog } from '../components/VenueSavedDialog';
@@ -84,7 +89,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
   sharedLink?: string | null; onSaveLink: (link: string) => void; saveVersion: number; onPlan?: (venue: SavedVenue) => void;
-  /** Create Plan for something just saved here. */
+  /** Create plan for something just saved here. */
   onPlanSaved: PlanVenues;
   /** Several venues at once, for one new plan. */
   onPlanMany?: (venues: SavedVenue[]) => void; onPlanCollection?: (id: string) => void;
@@ -128,7 +133,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   const [planningSelected, setPlanningSelected] = useState(false);
   // MD's Settings, tracker 30.
   const [moreSelected, setMoreSelected] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<Category[]>([]);
   const sharedHandled = useRef(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
@@ -295,7 +300,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
       result = result.filter((v) => matchesVenueSearch(v, q, collectionNames(v)));
     }
     if (multiFilter) return result.filter((v) => matchesMulti(v, multi, memberships));
-    return result.filter((v) => categoryFilter === 'all' || categoriesOf(v).includes(categoryFilter));
+    return result.filter((v) => !categoryFilter.length || categoriesOf(v).some((c) => categoryFilter.includes(c)));
   }, [venues, search, dietaryFilter, openCollectionId, memberships, sharedVenues, myId, categoryFilter, collections, multiFilter, multi]);
 
   const resetForm = () => {
@@ -447,12 +452,12 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
     }
   };
 
-  const filterCount = multiFilter ? filterSize(multi) : (categoryFilter === 'all' ? 0 : 1) + dietaryFilter.length;
+  const filterCount = multiFilter ? filterSize(multi) : categoryFilter.length + dietaryFilter.length;
   const hasFilters = search.trim() !== '' || filterCount > 0;
   const clearFilters = () => {
     setSearch('');
     setDietaryFilter([]);
-    setCategoryFilter('all');
+    setCategoryFilter([]);
     setMulti(NO_FILTER);
   };
 
@@ -511,7 +516,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   const renderVenues = (list: SavedVenue[]) => {
     // Choosing keeps the view they were in (founder, 17 Dec).
     if (selected) return <ul aria-label="Choose venues" className={{
-      list: 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-card',
+      list: `divide-y divide-border overflow-hidden rounded-lg border border-border bg-card ${TWO_COLUMNS}`,
       grid: 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4', photo: 'grid grid-cols-3 gap-1 sm:grid-cols-4 lg:grid-cols-6', large: 'listing-grid',
     }[prefs.view]}>{list.map((v) =>
       <VenueSelectItem key={v.id} view={prefs.view} venue={v} distance={distanceOf(v)} canFetch={v.user_id === myId} selected={selected.includes(v.id)} onToggle={() => toggleSelected(v.id)} />)}</ul>;
@@ -526,7 +531,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
     const key = (item: SavedVenue | BranchGroup<SavedVenue>) => (isBranchGroup(item) ? `chain:${item.key}` : item.id);
     switch (prefs.view) {
       case 'list':
-        return <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">{items.map((v) => <VenueRow key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</ul>;
+        return <ul className={`divide-y divide-border overflow-hidden rounded-lg border border-border bg-card ${TWO_COLUMNS}`}>{items.map((v) => <VenueRow key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</ul>;
       case 'grid':
         return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{items.map((v) => <VenueTile key={key(v)} {...(isBranchGroup(v) ? group(v) : tile(v))} />)}</div>;
       case 'photo':
@@ -605,7 +610,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         sorting={<SortAndView sort={prefs.sort} onSort={(sort) => setPrefs((p) => ({ ...p, sort }))} view={prefs.view} onView={(view) => setPrefs((p) => ({ ...p, view }))} />}
         choosing={onPlanMany && venues.length > 0 ? <ChooseSeveral onSelect={() => { setFilterOpen(false); setSelected(selected ?? []); }} /> : undefined} /> : <VenueFilterDialog
         open={filterOpen} onOpenChange={setFilterOpen}
-        category={categoryFilter} onCategory={setCategoryFilter}
+        categories={categoryFilter} onCategories={setCategoryFilter}
         dietary={dietaryFilter} onDietary={setDietaryFilter}
         availableDietary={availableDietary}
         sort={prefs.sort} onSort={(sort) => setPrefs((p) => ({ ...p, sort }))}
@@ -630,7 +635,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
       <DuplicatesWindow open={showDupes} pairs={duplicates} onClose={() => setShowDupes(false)}
         onOpen={(v) => { setShowDupes(false); setDetail(v); }} onRemove={setRemoveVenue}
         onKeep={(a, b) => setKept(new Set(keepPair(pairKey(a, b))))} />
-      <AllCollectionsDialog
+      <Suspense fallback={null}>{allCollectionsOpen && <AllCollectionsDialog
         open={allCollectionsOpen}
         onOpenChange={setAllCollectionsOpen}
         collections={windowCollections}
@@ -648,7 +653,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         onDelete={handleDeleteCollection}
         onLeave={handleLeaveCollection}
         onReorder={handleReorder}
-      />
+      />}</Suspense>
       <ConfirmDialog
         open={!!leaveTarget}
         onOpenChange={(o) => { if (!o) setLeaveTarget(null); }}

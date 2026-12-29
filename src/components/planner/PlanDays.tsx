@@ -1,11 +1,14 @@
+import { CloseUpList } from '../CloseUpList';
+import { SwipeRow } from '../SwipeRow';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, Clock, MoreHorizontal, MapPin, Route, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, GripVertical, Route, Search, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
 import { mapsDirectionsUrl, mapsPlace } from '../../lib/maps';
 import { NO_PLACE, venueKey, type DraftStop } from '../../lib/planner';
 import { dayHeading } from '../../lib/planDays';
 import { suburbOf } from '../../lib/suburbs';
 import type { SavedVenue } from '../../lib/supabase';
 import { formatTime } from '../../lib/time';
+import { useDragOrder } from '../../lib/useDragOrder';
 import { DAY_STOPS, type DayPlan } from '../../lib/trip';
 import { cn } from '../../lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -15,23 +18,27 @@ export type Way = 'random' | 'saved' | 'own';
 const WAYS: { way: Way; Icon: LucideIcon; title: string; hint: string; short: string }[] = [
   { way: 'random', Icon: Shuffle, title: 'Surprise me', hint: 'We pick from your saved places', short: 'Surprise me' },
   { way: 'saved', Icon: Bookmark, title: 'My saved places', hint: 'Search or browse your saves', short: 'Saved' },
-  { way: 'own', Icon: MapPin, title: 'Search on Maps', hint: 'Any place or home address', short: 'Maps' },
+  { way: 'own', Icon: Search, title: 'Search on Maps', hint: 'Any place or home address', short: 'Search' },
 ];
 const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
 
-/** The plan's days side by side: tap a day on top, or swipe (founder, 22 Dec). Only as tall as the day in view. */
-export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMenu }: {
+/**
+ * The plan's days side by side: tap a day on top. A sideways swipe belongs to the places, where it shows Remove, so it no
+ * longer changes the day (founder, 29 Dec 2026). Only as tall as the day in view.
+ */
+export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onStop, onOrder, onMove, onRemove }: {
   days: DayPlan[]; open: number; date: string | null; rawOf: (s: DraftStop) => SavedVenue | undefined;
-  onOpen: (day: number) => void; onWay: (way: Way) => void; onTime: (stop: DraftStop) => void; onMenu: (stop: DraftStop) => void;
+  onOpen: (day: number) => void; onWay: (way: Way) => void; onStop: (stop: DraftStop) => void;
+  /** The dots were tapped: up and down, for who can't drag. */
+  onOrder: (stop: DraftStop) => void; onRemove: (stop: DraftStop) => void;
+  /** A stop of the open day, held and dragged to another place in it. */
+  onMove: (from: number, to: number) => void;
 }) {
+  const drag = useDragOrder(onMove, (i) => { const stop = days[open]?.stops[i]; if (stop) onStop(stop); });
+  const [slid, setSlid] = useState<string | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
-  // The day a tapped tab is scrolling to: the days passed on the way must not open.
-  const heading = useRef<{ day: number; timer: number } | null>(null);
-  const settle = () => { if (heading.current) { window.clearTimeout(heading.current.timer); heading.current = null; } };
-  useEffect(() => settle, []);
-  const inView = () => { const el = row.current; return el?.clientWidth ? Math.min(days.length - 1, Math.max(0, Math.round(el.scrollLeft / (el.scrollWidth / days.length)))) : null; };
   const first = useRef(true);
   useEffect(() => {
     const tab = tabs.current?.children[open] as HTMLElement | undefined;
@@ -39,11 +46,8 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
     const el = row.current; const page = el?.children[open] as HTMLElement | undefined;
     const calm = first.current || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     first.current = false;
-    if (!el || !page || inView() === open) return;
-    settle();
-    heading.current = { day: open, timer: window.setTimeout(settle, 900) };
+    if (!el || !page || el.scrollLeft === page.offsetLeft) return;
     el.scrollTo?.({ left: page.offsetLeft, behavior: calm ? 'auto' : 'smooth' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the open day or the number of days changes
   }, [open, days.length]);
   useEffect(() => {
     const page = row.current?.children[open] as HTMLElement | undefined;
@@ -55,21 +59,22 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
     watch.observe(page);
     return () => watch.disconnect();
   }, [open, days.length]);
-  const onScroll = () => {
-    const now = inView();
-    if (now === null) return;
-    if (heading.current) { if (now === heading.current.day) settle(); return; }
-    if (now !== open) onOpen(now);
-  };
-
-  const stopRow = (s: DraftStop) => {
+  const stopRow = (s: DraftStop, i: number, all: DraftStop[]) => {
+    const key = venueKey(s);
     const where = s.name === NO_PLACE ? '' : suburbOf(s.address) ?? (s.address !== s.name ? s.address : '');
-    return <li key={venueKey(s)} className="flex min-h-[68px] items-center gap-3 border-b border-border py-2">
-      <PlaceThumb category={s.category} raw={rawOf(s)} />
-      <button type="button" className="min-h-[52px] min-w-0 flex-1 text-left" onClick={() => onTime(s)}>
-        <span className="block truncate text-label">{s.name}</span> <span className="block truncate text-small text-muted-foreground"><span className="font-semibold tabular-nums text-info">{s.timeSet && s.time ? formatTime(s.time) : 'Add time'}</span>{where && ` · ${where}`}</span>
-      </button>
-      <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center" aria-label={`More for ${s.name}`} onClick={() => onMenu(s)}><MoreHorizontal size={22} aria-hidden /></button>
+    return <li key={key} {...drag.row(i)} className={cn('relative select-none border-b border-border [-webkit-touch-callout:none]', drag.held === i && 'z-10 rounded-md border-transparent bg-muted shadow-2')}>
+      <SwipeRow open={slid === key} onOpen={(on) => setSlid((now) => (on ? key : now === key ? null : now))} label={`Remove ${s.name}`} hint={i === 0 && all === days[open]?.stops} still={drag.held !== null}
+        onRemove={() => { setSlid(null); onRemove(s); }} className="flex min-h-[68px] items-center gap-3 py-2">
+        <PlaceThumb category={s.category} raw={rawOf(s)} />
+        <button type="button" className="min-h-[52px] min-w-0 flex-1 text-left" onClick={() => onStop(s)}>
+          <span className="block truncate text-label">{s.name}</span> <span className="block truncate text-small text-muted-foreground"><span className="font-semibold tabular-nums text-info">{s.timeSet && s.time ? formatTime(s.time) : 'Add time'}</span>{where && ` · ${where}`}</span>
+        </button>
+        {all.length > 1 && <button type="button" data-grip className="-mr-2 grid size-11 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground active:cursor-grabbing" aria-label={`Move ${s.name}, number ${i + 1} of ${all.length}`}
+          onClick={() => onOrder(s)} onKeyDown={(e) => {
+            const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1;
+            if (to >= 0 && to < all.length) { e.preventDefault(); onMove(i, to); }
+          }}><GripVertical size={22} aria-hidden /></button>}
+      </SwipeRow>
     </li>;
   };
   const page = (stops: DraftStop[]) => {
@@ -84,7 +89,7 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
     return <>
       <div className="flex min-h-11 items-center justify-between gap-3 text-small text-muted-foreground"><span className="tabular-nums">{stops.length} of {DAY_STOPS} places</span>
         {route && <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-label text-info"><Route size={18} aria-hidden />Directions</a>}</div>
-      <ol aria-label="Itinerary stops">{stops.map(stopRow)}</ol>
+      <CloseUpList ordered label="Itinerary stops">{stops.map(stopRow)}</CloseUpList>
       {stops.length < DAY_STOPS ? <><SectionTitle>Add more</SectionTitle>
         <div className="flex flex-wrap justify-between gap-x-3">{WAYS.map(({ way, Icon, short }) => <TextButton key={way} icon={<Icon size={18} aria-hidden />} onClick={() => onWay(way)}>{short}</TextButton>)}</div></>
         : <p className="pt-3 text-muted-foreground">This day is full.</p>}
@@ -100,46 +105,52 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
         <span className="block whitespace-nowrap text-xs tabular-nums text-muted-foreground">{d.stops.length ? places(d.stops.length) : 'Empty'}</span>
       </button>;
     })}</div>
-    <div ref={row} onScroll={onScroll} onTouchStart={settle} style={{ height }}
-      className="relative flex snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain transition-[height] duration-200 [scrollbar-width:none] motion-reduce:transition-none [&::-webkit-scrollbar]:hidden">
-      {days.map((d, i) => <section key={i} aria-label={dayHeading(date, i + 1)} className="w-full shrink-0 snap-center snap-always px-0.5 pb-1" {...(i === open ? {} : { inert: '', 'aria-hidden': true })}>{page(d.stops)}</section>)}
+    <div ref={row} style={{ height }}
+      className="relative flex items-start overflow-hidden transition-[height] duration-200 motion-reduce:transition-none">
+      {days.map((d, i) => <section key={i} aria-label={dayHeading(date, i + 1)} className="w-full shrink-0 px-0.5 pb-1" {...(i === open ? {} : { inert: '', 'aria-hidden': true })}>{page(d.stops)}</section>)}
     </div>
   </>;
 }
 
-const optionRow = 'flex min-h-[50px] w-full items-center gap-3 border-b border-border text-left last:border-b-0';
+const optionRow = 'flex min-h-[50px] w-full items-center gap-3 border-b border-border text-left last:border-b-0 disabled:opacity-50';
 
-/** What the dots on a stop open: its time, its place in the day, another day, or taking it out. */
-export function StopMenu({ stop, index, total, days, onClose, onTime, onShift, onMove, onMoveOther, onRemove }: {
-  stop: DraftStop; index: number; total: number;
+/**
+ * What a tap on a stop opens: its time, another day, or taking it out. The order is not here: it is on the card (founder,
+ * 29 Dec 2026). `onSave` gives back what's wrong, if anything: times stay in order down the day (founder, 20 Dec).
+ */
+export function StopWindow({ stop, days, onClose, onSave, onMove, onMoveOther, onRemove }: {
+  stop: DraftStop;
   /** The other days it can go to. A long trip has one line that opens the list instead. */
   days: { day: number; label: string; full: boolean }[];
-  onClose: () => void; onTime: () => void; onShift: (delta: number) => void; onMove: (day: number) => void; onMoveOther: () => void; onRemove: () => void;
+  onClose: () => void; onSave: (time: string) => string; onMove: (day: number) => void; onMoveOther: () => void; onRemove: () => void;
 }) {
+  const [time, setTime] = useState(stop.timeSet ? stop.time : '');
+  const [problem, setProblem] = useState('');
+  const save = (value: string) => { const wrong = onSave(value); if (wrong) setProblem(wrong); else onClose(); };
   const option = (Icon: LucideIcon, label: string, act: () => void, disabled = false) => <button key={label} type="button" className={optionRow} disabled={disabled} onClick={act}><Icon size={20} className="shrink-0 text-info" aria-hidden />{label}</button>;
   return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
     <DialogHeader><DialogTitle className="plain-title [overflow-wrap:anywhere]">{stop.name}</DialogTitle><DialogDescription className={stop.address && stop.address !== stop.name ? '' : 'sr-only'}>{stop.address || 'Change this stop.'}</DialogDescription></DialogHeader>
     <div>
-      {option(Clock, stop.timeSet ? `Change time (${formatTime(stop.time)})` : 'Add time', onTime)}
-      {index > 0 && option(ArrowUp, 'Move earlier', () => onShift(-1))}
-      {index < total - 1 && option(ArrowDown, 'Move later', () => onShift(1))}
+      <div className="flex min-h-11 items-center justify-between gap-3"><span className="text-label" aria-hidden>Time</span>{stop.timeSet && <TextButton onClick={() => save('')}>Remove time</TextButton>}</div>
+      <input type="time" aria-label={`Time for ${stop.name}`} className="ux-field w-full" value={time} onChange={(e) => { setTime(e.target.value); setProblem(''); }}
+        onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the phone opens its own */ } }} />
+      {problem && <p role="alert" className="pt-2 text-small text-destructive-text">{problem}</p>}
+    </div>
+    <div>
       {days.length <= 3 ? days.map((d) => option(CalendarDays, d.full ? `${d.label} is full` : `Move to ${d.label}`, () => onMove(d.day), d.full)) : option(CalendarDays, 'Move to another day', onMoveOther)}
       <button type="button" className={cn(optionRow, 'text-destructive-text')} onClick={onRemove}><Trash2 size={20} className="shrink-0" aria-hidden />Remove</button>
     </div>
+    <button type="button" className="btn-primary w-full" onClick={() => (time ? save(time) : setProblem('Pick a time first.'))}>Save time</button>
   </DialogContent></Dialog>;
 }
 
-/** A stop's time. `onSave` gives back what's wrong, if anything: times stay in order down the day (founder, 20 Dec). */
-export function TimeWindow({ stop, onClose, onSave }: { stop: DraftStop; onClose: () => void; onSave: (time: string) => string }) {
-  const [time, setTime] = useState(stop.timeSet ? stop.time : '');
-  const [problem, setProblem] = useState('');
-  const save = (value: string) => { const wrong = onSave(value); if (wrong) setProblem(wrong); else onClose(); };
+/** What a tap on the dots opens: up and down, for who can't drag. It stays open, so a stop can go up twice. */
+export function OrderWindow({ stop, index, total, onClose, onMove }: { stop: DraftStop; index: number; total: number; onClose: () => void; onMove: (to: number) => void }) {
   return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
-    <DialogHeader><DialogTitle className="plain-title">{stop.timeSet ? 'Change time' : 'Add time'}</DialogTitle><DialogDescription className="[overflow-wrap:anywhere]">{stop.name}</DialogDescription></DialogHeader>
-    <input type="time" aria-label={`Time for ${stop.name}`} className="ux-field w-full" value={time} onChange={(e) => { setTime(e.target.value); setProblem(''); }}
-      onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the phone opens its own */ } }} />
-    {problem && <p role="alert" className="text-small text-destructive-text">{problem}</p>}
-    <button type="button" className="btn-primary w-full" onClick={() => (time ? save(time) : setProblem('Pick a time first.'))}>Save time</button>
-    {stop.timeSet && <TextButton className="justify-center" onClick={() => save('')}>Remove time</TextButton>}
+    <DialogHeader><DialogTitle className="plain-title [overflow-wrap:anywhere]">{stop.name}</DialogTitle><DialogDescription aria-live="polite">{`Number ${index + 1} of ${total}. You can also drag the dots.`}</DialogDescription></DialogHeader>
+    <div>
+      <button type="button" className={optionRow} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={20} className="shrink-0 text-info" aria-hidden />Move up</button>
+      <button type="button" className={optionRow} disabled={index === total - 1} onClick={() => onMove(index + 1)}><ArrowDown size={20} className="shrink-0 text-info" aria-hidden />Move down</button>
+    </div>
   </DialogContent></Dialog>;
 }

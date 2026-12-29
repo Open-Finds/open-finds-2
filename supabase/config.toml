@@ -59,3 +59,7 @@ verify_jwt = false
 # checks app_secrets.CRON_SECRET itself, like review-reminders.
 [functions.notification-dispatch]
 verify_jwt = false
+
+# Deletes the signed-in person's own account. It checks who is asking itself as well.
+[functions.delete-account]
+verify_jwt = true

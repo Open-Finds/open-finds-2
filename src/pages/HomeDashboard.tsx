@@ -1,18 +1,17 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Plus, Shuffle, Zap } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { HomeEdit } from '../components/HomeEdit';
 import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
 import { LoadError } from '../components/LoadError';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka, QuokkaLoading } from '../components/Quokka';
 import { SwipeTile } from '../components/SwipeTile';
 import { UnsavedTile } from '../components/UnsavedTile';
-import { VenueDetails } from '../components/VenueDetails';
+import { lazyPage } from '../lib/lazyPage';
 import { VenueThumb } from '../components/VenueThumb';
 import { useAuth } from '../context/AuthContext';
 import { shortDay } from '../lib/albums';
-import { placeVenue } from '../lib/discoverPlaces';
+import { placeVenue, placesSeen } from '../lib/discoverPlaces';
 import { eventStart, isAllDay } from '../lib/allDay';
 import { hasCached, useCachedState, useOnline, useRefreshOnReturn } from '../lib/cache';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
@@ -22,16 +21,20 @@ import { readMyRsvp } from '../lib/myRsvp';
 import { isUndecided } from '../lib/noDate';
 import { addDays, isUpcoming } from '../lib/planDays';
 import { localDate, type PlannerMode } from '../lib/planner';
-import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, roughOrigin, freshFirst, homeFind, recentlySeen, hintDue } from '../lib/quickFind';
+import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, roughOrigin, freshFirst, homeFind, recentlySeen } from '../lib/quickFind';
 import { suburbOf } from '../lib/shortPlace';
 import {
   fetchAlbumHighlights, fetchAllPlans, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchForYou, saveSeenTips,
-  sortStops, type AlbumHighlight, type FriendActivity, type Plan, type Rsvp, type SavedVenue,
+  sortStops, type AlbumHighlight, type FriendActivity, type Plan, type Rsvp, type SavedVenue, type SharedDetails,
 } from '../lib/supabase';
 import { categoryOf } from '../lib/taxonomy';
 import { formatTime } from '../lib/time';
 import { keepSeenTips, seenTips, TAPPED_QUOKKA, TIPS_OFF } from '../lib/tips';
 import { useHold } from '../lib/useHold';
+
+// Opened from Home, not part of what it shows first.
+const VenueDetails = lazyPage(() => import('../components/VenueDetails').then((m) => m.VenueDetails));
+const HomeEdit = lazyPage(() => import('../components/HomeEdit').then((m) => m.HomeEdit));
 
 /** What a plan's card needs from its stops and answers. */
 type Extra = { time: string; going: Rsvp[] | null; photo?: string | null };
@@ -88,16 +91,22 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   const [state, setState] = useState<'loading' | 'ready' | 'error'>(() => kept() ? 'ready' : 'loading');
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  /** Rises when what is on screen first has come: then the rest is fetched. */
+  const [later, setLater] = useState(0);
   const [another, setAnother] = useState(0);
   const online = useOnline();
   const { tiles, change } = useHomeLayout(user), [editing, setEditing] = useState<'edit' | 'add' | null>(startEditing ? 'edit' : null);
   // One thing moves at a time: first The Unsaved tile shows how to swipe it, then the quokka asks to be tapped.
-  const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') && hintDue() ? 7000 : 900);
+  const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') ? 7000 : 900);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
   const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
   const [showing, setShowing] = useState(() => homeFind.now?.userId === userId ? homeFind.now?.venue : undefined);
   const hold = useHold(() => {}, () => setEditing('edit'));
   /** Not in a window that a tile opened: React sends those here too. */
+  /** The stops and answers that came with plans shared with me, so they are not asked for again. */
+  const shared = useRef<SharedDetails>(new Map());
+  /** Rises each time the plans have come: a plan shared with me brings its stops and answers with it, so those wait for that. */
+  const [answered, setAnswered] = useState(0), asking = useRef('');
   const inPage = (e: SyntheticEvent) => e.currentTarget.contains(e.target as Node);
 
   useEffect(() => {
@@ -107,20 +116,23 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     const plansDone = (async () => {
       const [own, invitedIds, savedIds] = await Promise.all([fetchAllPlans(), fetchInvitedPlanIds(), fetchSavedPlanIds()]);
       const mine = new Set(own.map((plan) => plan.id)), asked = new Set(invitedIds.filter((id) => !mine.has(id)));
-      const others = (await fetchPlansByIds([...new Set([...invitedIds, ...savedIds])].filter((id) => !mine.has(id)))).filter((plan) => isUpcoming(plan, localDate()));
+      const details: SharedDetails = new Map();
+      const others = (await fetchPlansByIds([...new Set([...invitedIds, ...savedIds])].filter((id) => !mine.has(id)), details)).filter((plan) => isUpcoming(plan, localDate()));
       const invited = others.filter((plan) => asked.has(plan.id));
       // An answer that can't be read counts as given: better quiet than asking someone twice.
-      const known = await fetchRsvpsForPlans(invited.map((plan) => plan.id)).catch(() => null);
+      const unread = invited.filter((plan) => !details.get(plan.id)?.rsvps.length).map((plan) => plan.id), known = unread.length ? await fetchRsvpsForPlans(unread).catch(() => null) : null;
       const answers = new Map(await Promise.all(invited.map(async (plan) => {
-        const rsvps = known?.get(plan.id) ?? await fetchRsvps(plan.id).catch(() => null);
+        const rsvps = details.get(plan.id)?.rsvps ?? known?.get(plan.id) ?? await fetchRsvps(plan.id).catch(() => null);
         return [plan.id, rsvps ? myAnswer(plan.id, rsvps, userId, displayName) ?? 'waiting' : 'in'] as const;
       })));
       if (!live) return;
+      shared.current = details;
+      setAnswered((count) => count + 1);
       setPlans(unique([...own, ...others.filter((plan) => !asked.has(plan.id) || answers.get(plan.id) === 'in').map((plan) => ({ ...plan, isGuest: true }))]).filter((plan) => !plan.canceled && isUpcoming(plan, localDate())).sort(byDate));
       setInvites(invited.filter((plan) => answers.get(plan.id) === 'waiting' && !plan.canceled).sort(byDate));
     })();
-    // Extra: Home shows without it.
-    fetchMyMemories().then((all) => { if (live) { const named = all.filter((item) => item.title); setAlbumNames(Object.fromEntries(named.map((item) => [item.item_id, item.title!]))); setMemory(named.find((item) => !item.is_own || !!item.people?.length) ?? named[0] ?? null); } }, () => {});
+    // Extra: Home shows without it, so it waits until plans and places have come.
+    void Promise.allSettled([venuesDone, plansDone]).then(() => live ? fetchMyMemories() : []).then((all) => { if (live) { const named = all.filter((item) => item.title); setAlbumNames(Object.fromEntries(named.map((item) => [item.item_id, item.title!]))); setMemory(named.find((item) => !item.is_own || !!item.people?.length) ?? named[0] ?? null); } }, () => {}).then(() => { if (live) setLater(retry + 1); });
     // Both, or someone with saved places could see "Save your first place" for a moment.
     Promise.all([venuesDone, plansDone]).then(() => { if (live) setState('ready'); }, () => {
       if (!live) return;
@@ -132,27 +144,31 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   // Only for someone who has it on Home. The newest album first.
   const wantsRanks = uses('ranks');
   useEffect(() => {
-    if (!wantsRanks) return;
+    if (!wantsRanks || !later) return;
     let live = true;
     fetchAlbumHighlights().then((all) => { if (live) setRanking(all.find((album) => album.best?.length) ?? null); }, () => {});
     return () => { live = false; };
-  }, [wantsRanks, retry, setRanking]);
+  }, [wantsRanks, later, setRanking]);
   // Quietly up to date when the signal comes back or the app is reopened.
   useRefreshOnReturn(() => { homeFind.now = null; setShowing(undefined); setRetry((count) => count + 1); });
 
   // The copy may be from yesterday: past plans drop off straight away.
   const today = localDate(), next = plans.find((plan) => isUpcoming(plan, today)), waiting = invites.filter((plan) => isUpcoming(plan, today));
   // The next five, one swipe each. When each is, who is going and its photo come after; the last copy shows until then.
-  const soon = plans.filter((plan) => isUpcoming(plan, today)), shownPlans = soon.slice(0, SWIPES), shownKey = JSON.stringify(shownPlans.map(({ id, start_time, end_time }) => ({ id, start_time, end_time })));
+  const soon = plans.filter((plan) => isUpcoming(plan, today)), shownPlans = soon.slice(0, SWIPES), shownKey = JSON.stringify(shownPlans.map(({ id, start_time, end_time, isGuest }) => ({ id, start_time, end_time, isGuest })));
   useEffect(() => {
-    const asked = JSON.parse(shownKey) as Pick<Plan, 'id' | 'start_time' | 'end_time'>[], ids = asked.map((plan) => plan.id);
-    if (!ids.length) return;
-    let live = true;
-    void Promise.all([fetchStopsForPlans(ids).catch(() => null), fetchRsvpsForPlans(ids).catch(() => null)]).then(([allStops, allRsvps]) => asked.forEach(async (plan) => {
-      // None can mean they are hidden from a guest: asked again on its own, which can see a shared plan.
-      const some = <T,>(all: Map<string, T[]> | null, one: (id: string) => Promise<T[]>) => { const rows = all?.get(plan.id); return rows?.length ? rows : one(plan.id).catch(() => undefined); };
-      const [stops, people] = await Promise.all([some(allStops, fetchStops), some(allRsvps, fetchRsvps)]);
-      if (!live) return;
+    const all = JSON.parse(shownKey) as Pick<HomePlan, 'id' | 'start_time' | 'end_time' | 'isGuest'>[], ids = all.map((plan) => plan.id), key = `${shownKey}${retry}`, mineAsked = asking.current === key;
+    const asked = all.filter((plan) => plan.isGuest ? answered > 0 : !mineAsked);
+    asking.current = key;
+    if (!asked.length) return;
+    const ask = asked.map((plan) => plan.id).filter((id) => !shared.current.has(id));
+    void Promise.all([ask.length ? fetchStopsForPlans(ask).catch(() => null) : null, ask.length ? fetchRsvpsForPlans(ask).catch(() => null) : null]).then(([allStops, allRsvps]) => asked.forEach(async (plan) => {
+      // None can mean they are hidden from a guest: asked again on its own, which can see a shared plan. All at the same time.
+      const came = shared.current.get(plan.id);
+      const some = <T,>(all: Map<string, T[]> | null, one: (id: string) => Promise<T[]>) => { const rows = all?.get(plan.id); return rows?.length || (all && !plan.isGuest) ? rows ?? [] : one(plan.id).catch(() => undefined); };
+      const [stops, people] = came ? [came.stops, came.rsvps] : await Promise.all([some(allStops, fetchStops), some(allRsvps, fetchRsvps)]);
+      // Something newer has been asked for since.
+      if (asking.current !== key) return;
       const sorted = stops && sortStops(stops), start = sorted && !isAllDay(plan, sorted) ? eventStart(plan, sorted) : '';
       setExtras((prev) => {
         const old = prev[plan.id];
@@ -160,8 +176,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
         return { ...Object.fromEntries(Object.entries(prev).filter(([id]) => ids.includes(id))), [plan.id]: now };
       });
     }));
-    return () => { live = false; };
-  }, [shownKey, retry, setExtras]);
+  }, [shownKey, retry, answered, setExtras]);
   const photoOf = (plan: Plan) => plan.cover_url || extras[plan.id]?.photo;
 
   // One place a day, the same all day, from those not visited yet. One with a photo first, and never the photo the next plan already shows.
@@ -196,7 +211,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     void (async () => {
       const all = new Map<string, SavedVenue>();
       for (const at of JSON.parse(areas) as { lat: number; lon: number }[]) {
-        const rows = await fetchForYou(at, { categories: [], tags: null, words: null, diets: [], km: null, mine: false, shown: [] });
+        const rows = await fetchForYou(at, { categories: [], tags: null, words: null, diets: [], km: null, mine: false, shown: [], seen: placesSeen(userId) });
         if (!live) return;
         for (const row of rows) if (row.photo_url && !all.has(row.place_id)) all.set(row.place_id, placeVenue(row));
         if (all.size) setFound([...all.values()]);
@@ -204,10 +219,12 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
       }
     })().catch(() => {});
     return () => { live = false; };
-  }, [state, wantsFind, areas, retry, setFound]);
-  const fresh = found.filter((venue) => !mine.has(placeKey(venue)));
-  const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
-  const held = showing && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;
+  }, [state, wantsFind, areas, retry, setFound, userId]);
+  // One whose photo is gone, with no new one to be had, makes room for another. Three at most: with no signal none of them load.
+  const [bare, setBare] = useState<string[]>([]);
+  const fresh = found.filter((venue) => !mine.has(placeKey(venue)) && !bare.includes(venue.id));
+  const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && !bare.includes(venue.id) && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
+  const held = showing && !bare.includes(showing.id) && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;
   // Somewhere not shown yet, here or in Quick Find, then whatever was shown longest ago.
   const find = held ?? freshFirst([...fresh, ...own], recentlySeen(userId))[0], isOwn = !!find && find.user_id === userId;
   useEffect(() => {
@@ -251,7 +268,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     if (id === 'find') {
       if (!find) return <SoftTile tone="ai" icon={<Compass size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="The Unsaved" line="Discover somewhere new" onClick={onDiscover} />;
       const see = () => setDetail(isOwn ? venues.find((venue) => venue.id === find.id) ?? find : find);
-      return <UnsavedTile venue={find} line={isOwn ? 'From your saves' : away ? `${away} away` : suburbOf(find.address) || 'Somewhere new'} still={!!editing} onVenue={see} onDiscover={onDiscover} />;
+      return <UnsavedTile venue={find} own={isOwn} onNoPhoto={() => setBare((ids) => ids.length < 3 && navigator.onLine && fresh.length + own.length > 1 ? [...ids, find.id] : ids)} line={isOwn ? 'From your saves' : away ? `${away} away` : suburbOf(find.address) || 'Somewhere new'} still={!!editing} play={retry} onVenue={see} onDiscover={onDiscover} />;
     }
     if (next) {
       const cards = small ? shownPlans.slice(0, 1) : shownPlans, all = !small && soon.length > 1;
@@ -269,13 +286,13 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
 
   return (
     <main className="ux-page reference-home">
-      {detail && <VenueDetails venue={detail} owned={detail.user_id === userId}
+      <Suspense fallback={null}>{detail && <VenueDetails venue={detail} owned={detail.user_id === userId}
         checkAddress
         onClose={() => setDetail(null)} onPlan={() => { onPlan('saved', detail); setDetail(null); }}
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
-      {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}
+      {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}</Suspense>
 
       {/* The bell beside it is drawn by the app around the page (App.tsx). */}
       <header className="home-top"><BrandWordmark className="home-wordmark" />

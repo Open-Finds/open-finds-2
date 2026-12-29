@@ -67,8 +67,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   SET LOCAL ROLE authenticated;
 
-  SELECT count(*) INTO n FROM stripe_events;
-  PERFORM rep('B5 signed-in user cannot read stripe_events', n = 0);
+  PERFORM rep('B5 signed-in user cannot read stripe_events', NOT has_table_privilege('authenticated', 'stripe_events', 'SELECT'));
 
   BEGIN
     INSERT INTO stripe_events (id, type) VALUES ('evt_forged', 'forged');

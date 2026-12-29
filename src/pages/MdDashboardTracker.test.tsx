@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Plan, Stop } from '../lib/supabase';
+import { dropPage } from '../lib/keptPages';
 
 const mocks = vi.hoisted(() => ({ plan: vi.fn(), stops: vi.fn(), password: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'host' } }, displayName: 'Sam' }) }));
@@ -31,14 +32,22 @@ it("MD's Settings tracker 29: a plan opened before opens from the phone with no 
   unmount(); flushCache();
   mocks.plan.mockRejectedValue(new Error('Failed to fetch'));
   render(<DashboardPage id="p1" offlineCopy />);
+  // The app's own last copy (29 Dec) comes first, and says it is one.
+  expect(await screen.findByText(/This is your last copy/)).toBeInTheDocument();
+  expect(screen.getByText('Sushi Bar')).toBeInTheDocument();
+});
+
+it("tracker 29: when the app's own last copy is gone, the plan still opens from Michael's", async () => {
+  const { unmount } = render(<DashboardPage id="p1" offlineCopy />);
+  expect(await screen.findByText('Sushi Bar')).toBeInTheDocument();
+  unmount(); dropPage('event', 'p1'); flushCache();
+  mocks.plan.mockRejectedValue(new Error('Failed to fetch'));
+  render(<DashboardPage id="p1" offlineCopy />);
   expect(await screen.findByText(/Couldn't refresh/)).toBeInTheDocument();
   expect(screen.getByText('Sushi Bar')).toBeInTheDocument();
 });
 
-it('without tracker 29 a plan that cannot load says so, and nothing is kept', async () => {
-  const { unmount } = render(<DashboardPage id="p1" />);
-  expect(await screen.findByText('Sushi Bar')).toBeInTheDocument();
-  unmount(); flushCache();
+it('without a copy, a plan that cannot load says so', async () => {
   mocks.plan.mockRejectedValue(new Error('Failed to fetch'));
   render(<DashboardPage id="p1" />);
   expect(await screen.findByText('Could not load this event.')).toBeInTheDocument();

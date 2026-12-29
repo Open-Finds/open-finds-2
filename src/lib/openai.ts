@@ -1,3 +1,4 @@
+import { UserFacingError, creditPrompt, type AIPurpose } from './aiShared';
 import { normalizeTags, supportedExtractionTags, tagsFromText } from './taxonomy';
 import type { VenueType, SavedVenue, PlanHistoryEntry } from './supabase';
 import { areaOf, findVenueAddress, hasStreetNumber, isAustralianAddress, isGoogleMapsLink, resolveGoogleMapsLink } from './apiKeys';
@@ -13,8 +14,8 @@ import { areaFromLocationTag, fillAddressEvidence, isWrittenAddress, profileBio,
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | ChatPart[] };
 
-/** An error whose message is written for the user, so screens show it as-is. */
-export class UserFacingError extends Error {}
+
+export { UserFacingError };
 
 /** A free account used today's AI allowance. */
 export class DailyLimitError extends UserFacingError {
@@ -24,7 +25,7 @@ export class DailyLimitError extends UserFacingError {
   }
 }
 
-export type AIPurpose = 'extract' | 'discover';
+export type { AIPurpose };
 
 /** Rank known records, never turn model-generated venue names into facts. */
 export async function rankExistingVenues(
@@ -48,10 +49,6 @@ export async function rankExistingVenues(
  * Once today's free uses are gone, asks whether to spend a credit on one
  * more. Set by <CreditPrompt />; without it the limit is simply final.
  */
-let askToSpendCredit: ((purpose: AIPurpose) => Promise<boolean>) | null = null;
-export function setCreditPrompt(ask: ((purpose: AIPurpose) => Promise<boolean>) | null) {
-  askToSpendCredit = ask;
-}
 
 export async function callAI(
   messages: ChatMessage[],
@@ -85,9 +82,9 @@ export async function callAI(
   } catch (error) {
     throw typed ? asProviderError(error) : error;
   }
-  if (res.status === 429 && askToSpendCredit) {
+  if (res.status === 429 && creditPrompt.ask) {
     const info = await res.clone().json().catch(() => null) as { code?: string } | null;
-    if (info?.code === 'daily_limit' && await askToSpendCredit(purpose)) {
+    if (info?.code === 'daily_limit' && await creditPrompt.ask(purpose)) {
       res = await send(true);
     }
   }
@@ -532,13 +529,20 @@ function reconcileCaption(caption: CaptionEvidence, name: string, items: Extract
  * address: it would be searched on Google as one. It counts as no address, so the next step (a search or the web AI) runs.
  */
 const NOT_AN_ADDRESS = /\b(?:not (?:explicitly |specifically )?(?:provided|specified|available|stated|given|mentioned|known)|externally known|no address|if known)\b/i;
+/** What "I" is followed by when a person is talking ("I Tried The Best Pizza"), also in a headline's capitals. */
+const I_SAID = /^I\s+(?:am|was|will|would|can|could|did|do|have|had|ate|tried|try|found|find|went|go|got|get|visited|love|loved|like|liked|think|thought|know|knew|need|needed|want|wanted|made|make|spent|paid|waited|asked|saw|took|drove|flew|just|never|always|finally|really|recently|still|also)\b/i;
+/** "I" is also Italian for "the": "I Gladiatori Osteria Romana" is a restaurant, and was dropped as a person talking (29 Dec 2026). */
+const withoutItalianI = (name: string) => /^I\s+\p{Lu}/u.test(name) && !I_SAID.test(name) ? name.replace(/^I\s+/, '') : name;
+/** The post puts this name right after a 📍: the creator says it is the place, however it reads ("📍 My Mother's Cupboard Cafe"). */
+const pinned = (name: string, caption: string) => caption.split('\u{1F4CD}').slice(1).some(after => captionKey(after).startsWith(captionKey(name)));
+
 /**
  * Text that reads like a sentence or a headline, not a venue's name ("ONE OF THE BEST PIZZAS I'VE HAD IN SYDNEY?!"). A post's
  * title is not the place it is about; keeping it as the name fills the form with something that has to be deleted, and sends
  * Google off to find unrelated places. Real names with a "!" or "?" ("Which Wich?") are short, so a long phrase is needed.
  */
 export function looksLikeSentence(name: string): boolean {
-  const text = name.trim();
+  const text = withoutItalianI(name.trim());
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length >= 9 || text.length > 80) return true;
   if (words.length >= 4 && /[?!]/.test(text)) return true;
@@ -740,7 +744,7 @@ export async function extractVenuesFromLink(
     const name = typeof obj.name === 'string' ? obj.name.trim() : '';
     const address = usableAddress(typeof obj.address === 'string' ? obj.address.trim() : '');
     if (!name || (!address && !options?.verifySeparately)) continue;
-    if (looksLikeSentence(name)) continue;
+    if (looksLikeSentence(name) && !pinned(name, captionPlainText(meta))) continue;
     const type = normalizeType(obj.type);
     if (!type) continue;
     const order = typeof obj.order === 'number' ? obj.order : items.length + 1;

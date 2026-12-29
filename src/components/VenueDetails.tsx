@@ -13,7 +13,7 @@ import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, ArrowLeftRight, Bookmark, BookmarkCheck, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
+  AlertTriangle, ArrowLeftRight, Bookmark, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
 } from 'lucide-react';
 import { fetchVenueBranches, updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { RemoveVenueDialog } from './ConfirmDialog';
@@ -27,8 +27,9 @@ import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
 import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
-import { PhotoCredit } from './PhotoCredit';
+import { PhotoCredit, fromGoogle } from './PhotoCredit';
 import { SaveVenueSheet } from './SaveVenueSheet';
+import { DrawnTick } from './DrawnTick';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import { MdVenueShare } from './MdVenueShare';
 import { useAuth } from '../context/AuthContext';
@@ -202,11 +203,15 @@ export function VenueDetails({
     const cleared = venue.rating === value;
     return saveRating({ rating: cleared ? null : value, rating_shared: !cleared });
   };
+  const [visitedNow, setVisitedNow] = useState<boolean | null>(null), visited = visitedNow ?? venue.visited;
   const toggleVisited = async () => {
-    setBusy(true); setError('');
-    try { onSaved(await updateSavedVenue(venue.id, { visited: !venue.visited })); }
+    if (busy) return;
+    // Shown at once; it goes back if it could not be saved.
+    const to = !venue.visited;
+    setBusy(true); setError(''); setVisitedNow(to);
+    try { onSaved(await updateSavedVenue(venue.id, { visited: to })); }
     catch { setError('Visited status could not be saved. Please try again.'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setVisitedNow(null); }
   };
 
   const mainActions = (dock = false) => (
@@ -214,17 +219,17 @@ export function VenueDetails({
       {!owned && (
         <button type="button" className={`${pill} ${copied ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
           disabled={!!copied} aria-pressed={copied ? true : undefined} onClick={startSave} tabIndex={dock && !showDock ? -1 : undefined}>
-          {copied ? <BookmarkCheck size={22} strokeWidth={2.2} /> : <Bookmark size={22} strokeWidth={2.2} />}{copied ? 'Saved' : 'Save'}
+          {copied ? <DrawnTick size={22} /> : <Bookmark size={22} strokeWidth={2.2} />}{copied ? 'Saved' : 'Save'}
         </button>
       )}
       {owned && (
-        <button type="button" className={`${pill} ${venue.visited ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
-          disabled={busy} aria-pressed={venue.visited} onClick={toggleVisited} tabIndex={dock && !showDock ? -1 : undefined}>
-          <Check size={22} strokeWidth={2.4} />{busy ? 'Saving…' : venue.visited ? 'Visited' : 'Mark visited'}
+        <button type="button" className={`${pill} ${visited ? 'bg-card text-foreground ring-2 ring-inset ring-primary' : 'bg-primary-gradient text-primary-foreground hover:bg-primary-gradient-hover'}`}
+          aria-pressed={visited} onClick={toggleVisited} tabIndex={dock && !showDock ? -1 : undefined}>
+          <Check size={22} strokeWidth={2.4} />{visited ? 'Visited' : 'Mark visited'}
         </button>
       )}
       <button type="button" className={`${pill} bg-ai-soft text-ai-soft-foreground hover:bg-ai-soft/80`} onClick={plan} tabIndex={dock && !showDock ? -1 : undefined}>
-        <PlanIcon size={22} strokeWidth={2.2} />Add to plan
+        <PlanIcon size={22} strokeWidth={2.2} />Plan it
       </button>
     </div>
   );
@@ -235,7 +240,7 @@ export function VenueDetails({
         <DialogPrimitive.Content aria-describedby={undefined} data-back={asPage ? 'page' : undefined}
           onOpenAutoFocus={(e) => { e.preventDefault(); scroller.current?.focus(); }}
           onInteractOutside={ignoreMenu}
-          className="fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
+          className="beside-menu fixed inset-0 z-50 bg-background text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
           <div ref={scroller} tabIndex={-1} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain outline-none">
             <div className="venue-room mx-auto w-full max-w-2xl px-4 pb-32 sm:px-6">
               {/* It stays at the top (founder, 26 Dec 2026). The bell sits in the corner, level with this row; the row leaves it room. */}
@@ -254,7 +259,7 @@ export function VenueDetails({
                 <VenueThumb venueId={venue.id} type={venue.type} photoUrl={venue.photo_url} checked={!!venue.photo_checked_at}
                   canFetch={owned} className="absolute inset-0 size-full rounded-none" />
               </div>
-              {photoCredit && <PhotoCredit credit={photoCredit} className="mt-1 px-1" />}
+              {(photoCredit || venue.id.startsWith('quickfind:') || fromGoogle(venue.photo_url)) && <PhotoCredit credit={photoCredit ?? null} className="mt-1 px-1" />}
 
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
                 {venue.name}
@@ -338,7 +343,7 @@ export function VenueDetails({
                   <div className="min-w-0">
                     <h2 id="origin" className="text-body font-bold">Originally spotted on {origin.name}</h2>
                     <p className="text-small text-muted-foreground">{origin.video ? 'Check out the original post for more!' : 'See where you found it.'}</p>
-                    <a href={source} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-4 text-small font-semibold hover:bg-muted">
+                    <a href={source} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-border px-4 text-small font-semibold hover:bg-muted">
                       {origin.video ? 'Watch reel' : 'Open link'}<ExternalLink size={15} aria-hidden />
                     </a>
                   </div>

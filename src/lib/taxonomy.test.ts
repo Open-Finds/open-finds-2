@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, CATEGORY_LABELS, categoryOf, categoryStorage, classifyVenue, displayTags, matchesTaxonomy, matchesVibes, normalizeTags, supportedExtractionTags, tagLabel, tagsFromText } from './taxonomy';
+import { CATEGORIES, CATEGORY_LABELS, categoriesOf, categoryOf, categoryStorage, classifyVenue, displayTags, matchesTaxonomy, matchesVibes, normalizeTags, supportedExtractionTags, tagLabel, tagsFromText } from './taxonomy';
 describe('compatible six-category taxonomy', () => {
   it('keeps legacy Activity distinct from Outdoors and outdoor seating', () => {
     expect(CATEGORIES).toHaveLength(7);
@@ -54,3 +54,8 @@ describe('compatible six-category taxonomy', () => {
 });
 
 it('writes BBQ as people do', () => expect(tagLabel('specialty:korean_bbq')).toBe('Korean BBQ'));
+
+it('a place is a bar and nightlife only when its details say both', () => {
+  expect(categoriesOf({ type: 'bar', tags: [] })).toEqual(['bar']);
+  expect(categoriesOf({ type: 'bar', tags: ['category:bar', 'category:nightlife'] })).toEqual(['bar', 'nightlife']);
+});

@@ -17,7 +17,7 @@ export const NOTIFICATION_DEFAULTS: NotificationSettings = {
 
 export const NOTIFICATION_GROUPS: { key: NotificationGroup; label: string; hint: string }[] = [
   { key: 'plans', label: 'Plans', hint: 'Invites, a date set or moved, cancellations, replies to your plans' },
-  { key: 'reminders', label: 'Reminders', hint: 'The day before, 2 hours before, and how it went' },
+  { key: 'reminders', label: 'Reminders', hint: 'Before your plans, birthdays, and how it went. Choose when on each plan' },
   { key: 'friends', label: 'Friends', hint: 'Friend requests, comments and new photos in your albums' },
   { key: 'ai_save', label: 'AI Save', hint: 'When your venue is ready' },
   { key: 'suggestions', label: 'Suggestions', hint: 'A Friday nudge about your saved spots. At most once a week' },

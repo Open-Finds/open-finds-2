@@ -32,7 +32,7 @@ export function FullPage({ title, onBack, cover, fit, action, mode, bar, note, f
     <DialogPrimitive.Portal>
       <DialogPrimitive.Content aria-describedby={undefined} onInteractOutside={ignoreMenu}
         onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true }); }}
-        className="fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
+        className="beside-menu fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {fit ? <div className="album-room mx-auto flex min-h-full w-full max-w-2xl flex-col">{fit(
             <DialogPrimitive.Close className="photo-chip photo-round" aria-label="Back"><ChevronLeft size={24} aria-hidden /></DialogPrimitive.Close>,

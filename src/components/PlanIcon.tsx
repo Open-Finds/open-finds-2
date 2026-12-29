@@ -1,7 +1,7 @@
 import type { SVGProps } from 'react';
 
 /**
- * "Create a plan": two people side by side, touching (founder, 5 Dec). Replaces the + there,
+ * "Create plan": two people side by side, touching (founder, 5 Dec). Replaces the + there,
  * because + now means save. Drawn like the lucide icons it sits beside.
  */
 export function PlanIcon({ size = 24, strokeWidth = 2, className, ...props }: SVGProps<SVGSVGElement> & { size?: number | string }) {

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Bookmark, BookmarkCheck, ChevronRight, Info, MapPin, Pencil, Trash2 } from 'lucide-react';
 import type { MemoryStop } from '../lib/supabase';
 import { suburbOf } from '../lib/venuePage';
+import { CloseUpList } from './CloseUpList';
 import { MoreMenu } from './MoreMenu';
 import { ShopPicture } from './ShopPicture';
 import { VenueLabel } from './VenuePhotoCard';
@@ -29,7 +30,7 @@ export function AlbumPlaces({ stops, facts, idle, disabled, onOpen, onPlace, onS
   };
   const extra = stops.filter((s) => idle(s.id)), main = stops.filter((s) => !idle(s.id));
   return <>
-    {main.length > 0 && <ul aria-label="Places">{main.map(row)}</ul>}
+    {main.length > 0 && <CloseUpList label="Places">{main.map(row)}</CloseUpList>}
     {extra.length > 0 && <section aria-label="No photos here yet" className="mt-3"><h2 className="look-heading text-subheading">No photos here yet</h2>
       <p className="text-small text-muted-foreground">{extra.some((s) => s.can_remove) ? 'They stay out of the ranking. Added one by mistake? Remove it.' : 'Nobody has added a photo from these.'}</p>
       <ul className="mt-1">{extra.map(row)}</ul></section>}

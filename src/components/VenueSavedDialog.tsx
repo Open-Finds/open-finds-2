@@ -25,7 +25,7 @@ export function VenueSavedDialog({ venue, onClose, onPlan, children }: { venue: 
         {children}
         <div className="grid grid-cols-2 gap-2 [&>button]:px-2">
           <Button variant="ai-outline" onClick={() => setSharing(true)}>Quick Share</Button>
-          {onPlan && <MdPlanButton existing={existing} venue={venue} onPlan={onPlan} variant="outline" onViewPlan={onClose}>Create Plan</MdPlanButton>}
+          {onPlan && <MdPlanButton existing={existing} venue={venue} onPlan={onPlan} variant="outline" onViewPlan={onClose}>Create plan</MdPlanButton>}
         </div>
         <Button onClick={onClose}>Done</Button>
       </>}

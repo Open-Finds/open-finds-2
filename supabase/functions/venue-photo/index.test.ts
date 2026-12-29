@@ -313,3 +313,53 @@ describe('venue-photo for a place with somebody’s own photo as its picture (fo
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('venue-photo for a place in For you (founder, 28 Dec 2026)', () => {
+  const id = '65650000-0000-4000-8000-000000000101', url = 'https://lh3.googleusercontent.com/new';
+  type Row = { url: string | null; by_name: string | null; by_link: string | null; checked_at: string } | null;
+  let kept: Row, claim: boolean, wrote: unknown[], venue: Record<string, unknown> | null, shown: boolean;
+  const shared = () => ({ from: (table: string) => {
+    let act = 'read', body: unknown;
+    const done = () => {
+      if (act === 'claim') return { data: claim ? [{ place_id: id }] : [] };
+      if (act === 'update' || act === 'delete') { wrote.push(act === 'delete' ? 'deleted' : body); return { error: null }; }
+      return { data: table === 'venues' ? venue : table === 'saved_venues' ? (shown ? { id: 's' } : null) : table === 'place_photos' ? kept : null };
+    };
+    const q: Record<string, unknown> = { eq: () => q, limit: () => q, maybeSingle: async () => done(), then: (ok: (v: unknown) => unknown) => Promise.resolve(done()).then(ok),
+      select: () => { if (act !== 'read') act = 'claim'; return q; }, update: (b: unknown) => { act = 'update'; body = b; return q; }, upsert: () => { act = 'upsert'; return q; }, delete: () => { act = 'delete'; return q; } };
+    return q;
+  } });
+  const google = (photos: unknown, media: Response = Response.json({ photoUri: url })) => vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ photos })).mockResolvedValueOnce(media));
+  beforeEach(() => { kept = null; claim = true; wrote = []; shown = true; venue = { id, google_place_id: 'ChIJ_x', verification: 'google_verified', not_for_discover: false }; mocks.db.mockImplementation(shared); vi.stubGlobal('fetch', vi.fn()); });
+
+  it('looks once, keeps the photo with its photographer, and names them', async () => {
+    google([{ name: 'places/x/photos/y', authorAttributions: [{ displayName: 'Sam Lee', uri: '//maps.google.com/maps/contrib/1' }] }]);
+    expect(await (await request({ place_id: id })).json()).toEqual({ url, credit: { name: 'Sam Lee', uri: 'https://maps.google.com/maps/contrib/1' } });
+    expect(wrote).toEqual([{ url, by_name: 'Sam Lee', by_link: 'https://maps.google.com/maps/contrib/1' }]);
+  });
+
+  it('pays Google nothing for one that is kept, or that has none', async () => {
+    kept = { url: null, by_name: null, by_link: null, checked_at: 'x' };
+    expect(await (await request({ place_id: id })).json()).toEqual({ url: null }); expect(fetch).not.toHaveBeenCalled();
+    kept = { url, by_name: 'Sam Lee', by_link: null, checked_at: 'x' }; vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null)));
+    expect(await (await request({ place_id: id })).json()).toEqual({ url, credit: { name: 'Sam Lee', uri: null } });
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => init?.method)).toEqual(['HEAD']);
+  });
+
+  it('two people at once pay once', async () => {
+    claim = false; expect(await (await request({ place_id: id })).json()).toEqual({ url: null }); expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('a slip at Google is not taken for "no photo"', async () => {
+    google([{ name: 'places/x/photos/y' }], new Response(null, { status: 500 }));
+    expect((await request({ place_id: id })).status).toBe(502); expect(wrote).toEqual(['deleted']);
+  });
+
+  it('nothing for a place nobody shares, one taken out, or a made-up id, and stops at the limit', async () => {
+    shown = false; expect((await request({ place_id: id })).status).toBe(404);
+    shown = true; venue = { ...venue, not_for_discover: true }; expect((await request({ place_id: id })).status).toBe(404);
+    expect((await request({ place_id: "x' or 1=1" })).status).toBe(404);
+    venue = { ...venue, not_for_discover: false }; mocks.limit.mockResolvedValue({ allowed: false, retryAfter: 60 });
+    expect((await request({ place_id: id })).status).toBe(429); expect(fetch).not.toHaveBeenCalled();
+  });
+});

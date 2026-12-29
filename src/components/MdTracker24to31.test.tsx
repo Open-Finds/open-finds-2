@@ -98,5 +98,5 @@ it('tracker 24: after a one-tap save, plan it with a new plan or one you have', 
   act(() => askCollection(venue('2')));
   expect(await screen.findByRole('dialog', { name: 'Saved to My Venues' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Quick Share' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Create Plan|Add to plan/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Create plan|Add to plan/ })).toBeInTheDocument();
 });

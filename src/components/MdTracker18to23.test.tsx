@@ -134,15 +134,15 @@ it('tracker 22: distances from the place entered, then from the previous stop', 
 it('tracker 23: finds a setting on the page or in MD\'s Settings, and goes to it', async () => {
   const user = userEvent.setup(); const onMd = vi.fn();
   const Page = () => { const page = useRef<HTMLDivElement>(null); return <div ref={page}><MdSettingsSearch page={page} onMd={onMd} />
-    <details data-testid="account"><summary>Profile</summary><h2>Change Password</h2></details></div>; };
+    <details data-testid="account"><summary>Profile</summary><h2>Login and security</h2></details></div>; };
   render(<Page />);
   await user.click(screen.getByRole('button', { name: 'Search settings' }));
   const window = within(screen.getByRole('dialog'));
   expect(window.queryByText('Subscription')).not.toBeInTheDocument();
   await user.type(window.getByLabelText('Search settings'), 'security');
-  await user.click(window.getByRole('button', { name: /Change password/ }));
+  await user.click(window.getByRole('button', { name: /Email and password/ }));
   await waitFor(() => expect(screen.getByTestId('account')).toHaveAttribute('open'));
-  await waitFor(() => expect(screen.getByText('Change Password')).toHaveFocus());
+  await waitFor(() => expect(screen.getByText('Login and security')).toHaveFocus());
   await user.click(screen.getByRole('button', { name: 'Search settings' }));
   await user.type(within(screen.getByRole('dialog')).getByLabelText('Search settings'), 'event checklist');
   await user.click(screen.getByRole('button', { name: /Event checklist/ }));

@@ -103,9 +103,7 @@ BEGIN
   UPDATE ai_save_results SET rating = 'like' WHERE attempt_id = a1;
   GET DIAGNOSTICS n = ROW_COUNT;
   PERFORM rep('R10 another person cannot update those rows', n = 0);
-  DELETE FROM ai_save_results WHERE attempt_id = a1;
-  GET DIAGNOSTICS n = ROW_COUNT;
-  PERFORM rep('R11 nobody can delete a result from the app', n = 0);
+  PERFORM rep('R11 nobody can delete a result from the app', NOT has_table_privilege('authenticated', 'ai_save_results', 'DELETE'));
 
   -- The admin reads every row.
   PERFORM set_config('request.jwt.claim.sub', ada::text, true);

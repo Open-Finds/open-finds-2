@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ScreenshotSaveDialog } from './ScreenshotSaveDialog';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), search: vi.fn(), insert: vi.fn(), update: vi.fn(), plan: vi.fn(), record: vi.fn() }));
-vi.mock('../lib/aiSaveScreenshots', () => ({ findFromScreenshots: mocks.read, MAX_SCREENSHOTS: 6, READ: 0.6 }));
+vi.mock('../lib/aiSaveScreenshots', () => ({ findFromScreenshots: mocks.read, MAX_SCREENSHOTS: 6 }));
 vi.mock('../lib/apiKeys', () => ({ searchGooglePlaces: mocks.search, fetchPlacePhoto: async () => null, fetchVenuePhoto: async () => null }));
 vi.mock('../lib/geolocation', () => ({ quietLocation: async () => null }));
 vi.mock('../lib/supabase', () => ({ insertSavedVenue: mocks.insert, updateSavedVenue: mocks.update }));
@@ -26,7 +26,7 @@ it('gives one venue the same four actions as a link save, and saves it without a
   await open();
   expect(mocks.read).toHaveBeenCalledWith(images, expect.any(String), expect.any(Function));
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-  for (const name of ['Edit', 'Quick Share', 'Create Plan']) expect(screen.getByRole('button', { name })).toBeEnabled();
+  for (const name of ['Edit', 'Quick Share', 'Create plan']) expect(screen.getByRole('button', { name })).toBeEnabled();
   expect(screen.getByLabelText('Search Google Maps')).toBeInTheDocument();
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
   expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ name: 'Boulangerie de Saigon', link: null, lat: 1, lon: 2 }));
@@ -80,6 +80,7 @@ it('falls back to searching by name when nothing can be read', async () => {
 it('says so (and keeps the search) when the pictures cannot be opened or read', async () => {
   await act(async () => { render(<ScreenshotSaveDialog onPlan={mocks.plan} count={2} loadImages={async () => []} onClose={vi.fn()} />); });
   expect(screen.getByRole('alert')).toHaveTextContent("couldn't open these pictures");
+  expect(screen.getByText('It stopped at “Reading your screenshots”.')).toBeInTheDocument();
   expect(mocks.read).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Search Google Maps')).toBeInTheDocument();
 });
@@ -88,7 +89,9 @@ it('waits like the link sheet while reading, then shares a saved venue with no m
   let finish: (rows: unknown[]) => void = () => {};
   mocks.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   await open();
-  expect(screen.getByText('Looking…')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Reading your screenshots…');
+  act(() => mocks.read.mock.calls[0][2](2));
+  expect(screen.getByRole('status')).toHaveTextContent('Confirming on Google Maps…');
   expect(screen.getByRole('button', { name: 'Save Venue' })).toBeDisabled();
   await act(async () => finish([row('Eagle Rock', "Royal Nat'l Park NSW 2232", true)]));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
@@ -130,7 +133,7 @@ it('hides while reading where there is no phone share screen, and comes back whe
 it('creates a plan from one venue before it is saved', async () => {
   mocks.read.mockResolvedValue([row('Alpha', 'Sydney NSW', true)]);
   await open();
-  fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
   expect(mocks.plan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Alpha', address: 'Sydney NSW', lat: 1, lon: 2, link: null }));
   expect(mocks.insert).not.toHaveBeenCalled();
 });
@@ -160,21 +163,21 @@ it('unticks the only venue found when the right one is searched for instead', as
   expect(screen.getByRole('checkbox', { name: 'Save Right Cafe' })).toHaveAttribute('aria-checked', 'true');
 });
 
-it('offers Create Plan on each venue in a list, before and after saving, when it has an address', async () => {
+it('offers Create plan on each venue in a list, before and after saving, when it has an address', async () => {
   mocks.read.mockResolvedValue([row('Alpha', 'Sydney NSW', true), row('Beta', '', false)]);
   await open();
-  expect(screen.queryByRole('button', { name: 'Create Plan with Beta' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Alpha' }));
+  expect(screen.queryByRole('button', { name: 'Create plan with Beta' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Create plan with Alpha' }));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
-  fireEvent.click(screen.getByRole('button', { name: 'Create Plan with Alpha' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create plan with Alpha' }));
   expect(mocks.plan).toHaveBeenCalledTimes(2);
 });
 
-it('offers Create Plan for the confirmed venues, like quick save from a link (founder, 17 Dec)', async () => {
+it('offers Create plan for the confirmed venues, like quick save from a link (founder, 17 Dec)', async () => {
   mocks.read.mockResolvedValue([row('Alpha', '1 King St', true), row('Beta', '2 King St', true), row('Gamma', '', false)]);
   const onPlan = vi.fn();
   await act(async () => { render(<ScreenshotSaveDialog count={1} loadImages={async () => images} onClose={vi.fn()} onPlan={onPlan} />); });
-  fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create plan (2)' }));
   expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Alpha' }), [expect.objectContaining({ name: 'Beta' })]);
 });

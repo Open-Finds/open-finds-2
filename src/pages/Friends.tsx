@@ -43,7 +43,7 @@ export function FriendsPage({ memory = null, friendsFirst = false, onPlan, onPla
       <FriendsButton list={list} open={friendsOpen} onOpen={setFriendsOpen} />
     </div>
     <SegmentedControl ariaLabel="What to show" tone="brand" className="mt-5 w-full auto-cols-fr" value={tab} onChange={(next) => { setTab(next); setOpenId(null); setStatus(''); }}
-      options={[{ value: 'friends', label: 'Discover' }, { value: 'mine', label: 'My memories' }]} />
+      options={[{ value: 'friends', label: 'Discover' }, { value: 'mine', label: 'My albums' }]} />
     {tab === 'friends' && userId && <DiscoverSection userId={userId} name={displayName?.trim().split(/\s+/)[0] || 'there'} friends={accepted} onFriends={() => setFriendsOpen(true)}
       onPlanDay={onPlanDay} onNewPlan={onNewPlan} onPlan={onPlan} onMemory={go} unreadCount={unreadCount} onNotifications={onNotifications} />}
     {tab === 'mine' && <><button type="button" className="mt-5 flex w-full items-center gap-4 rounded-lg bg-primary-gradient p-4 text-left text-primary-foreground shadow-1 hover:bg-primary-gradient-hover" onClick={() => { setStatus(''); setMaking(true); }}>

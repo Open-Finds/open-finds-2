@@ -70,7 +70,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const cover = photos.length ? null : memoryPlacePhoto(item);
   const canAdd = item.is_own || !!item.is_member;
   /** The plan it was made from: I was on it too. */
-  const planId = canAdd ? readCached<AlbumFact[]>('albums:facts')?.find((f) => f.post_id === item.item_id)?.plan_id : null;
+  const fact = canAdd ? readCached<AlbumFact[]>('albums:facts')?.find((f) => f.post_id === item.item_id) : undefined, planId = canAdd ? fact?.plan_id : null;
   /** The window over the album. */
   const [open, setOpen] = useState<'options' | 'comments' | 'ranking' | 'places' | 'about' | 'who' | null>(opens);
   /** All photos, a page of its own; and looking for a place to add, in the window with the places. */
@@ -114,7 +114,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const nameless = known ? shots.filter((p) => p.can_remove && !p.place_id) : [];
   const { name: nameShop, notice, fresh, settled } = useNameShops({ onPatch: patch, onNewShop: onChanged });
   const note = useUndoNote(), { say } = note;
-  const taken = shots.flatMap((p) => p.taken_at ?? []), dates = daySpan(taken.length ? taken : [item.happened_at]);
+  const taken = shots.flatMap((p) => p.taken_at ?? []), dates = daySpan(fact?.day_set ? [fact.day_set, fact.day_end ?? fact.day_set].map((d) => `${d}T12:00:00`) : taken.length ? taken : [item.happened_at]);
   /** One change at a time, then the memory as it is now. */
   const change = async (what: string, work: () => Promise<unknown>, otherwise = 'That could not be saved. Check your connection and try again.') => {
     if (busy) return false;
@@ -218,7 +218,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
         await describeAlbumPhotos(names, chosen.map((p) => p.taken), place?.id ?? null).catch(() => {});
       } catch (problem) { why = memoryProblem(problem, 'They could not be added. Check your connection and try again.'); throw problem; }
     });
-    if (done) { setWaiting(null); setAllPhotos(true); setStatus('Added.'); } else setError('');
+    if (done) { setWaiting(null); setAllPhotos(true); say(chosen.length === 1 ? 'Photo added' : `${chosen.length} photos added`, undefined, true); } else setError('');
     return done ? null : why ?? 'Something else is still being saved. Try again in a moment.';
   };
   const addPlace = async (place: MemoryPlace) => {
@@ -237,7 +237,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const withWhom = nameList((item.people ?? []).map((p) => ({ name: p.id === userId ? 'you' : p.name })).sort((x, y) => Number(x.name === 'you') - Number(y.name === 'you')));
   const addPhotosButton = (className: string) => canAdd && photos.length < MEMORY_PHOTOS_MAX && <label className={`${className} cursor-pointer focus-within:ring-2 focus-within:ring-ring ${busy ? 'pointer-events-none opacity-60' : ''}`}>
     {busy === 'photos' ? <Loader2 size={22} className="animate-spin" aria-hidden /> : <ImagePlus size={22} aria-hidden />}{busy === 'photos' ? 'Adding…' : 'Add photos'}
-    <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos to this memory" disabled={!!busy} onChange={choosePhotos} /></label>;
+    <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos to this album" disabled={!!busy} onChange={choosePhotos} /></label>;
   const message = <>{error && <p role="alert" className="text-small text-destructive-text">{error}</p>}{status && <p role="status" className="text-small text-muted-foreground">{status}</p>}</>;
   // My order, or that of whoever is on show; the rest after it.
   const listed = who === 'all' ? mine : rankers.find((r) => r.id === who)!.list, spotOf = (id: string) => { const at = listed.findIndex((r) => r.id === id); return at < 0 ? listed.length : at; };

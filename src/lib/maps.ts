@@ -3,8 +3,10 @@ import { NO_PLACE } from './planner';
 /**
  * Google Maps directions for a whole itinerary.
  *
- * One destination and the earlier stops as waypoints, in order. Origin is
- * omitted so Maps uses the phone's location when the link opens. Encoding
+ * No start is ever named, so Maps goes from where the phone is: people want to
+ * know how far it is from them (founder, 29 Dec 2026). The last stop is the
+ * destination and the ones before it are waypoints, in order.
+ * Encoding
  * goes through URLSearchParams once — encoding each address and then the
  * whole string turns a suburb into garbage and drops stops.
  */
@@ -20,9 +22,7 @@ export function mapsDirectionsUrl(addresses: string[], fallback?: string | null)
   }
 
   params.set('destination', stops[stops.length - 1]);
-  if (stops.length > 1) {
-    params.set('waypoints', stops.slice(0, -1).join('|'));
-  }
+  if (stops.length > 1) params.set('waypoints', stops.slice(0, -1).join('|'));
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 

@@ -115,23 +115,33 @@ html.android-share-window body {
 .ux-sidebar { display:none; }
 .ux-step { display:flex; align-items:center; gap:6px; border-radius:99px; padding:7px 10px; font-size:12px; }
 /* No box round every day with an event (founder, 23 Dec): only today and the chosen day stand out, and events are coloured dots and lines. */
-.ux-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px 0; }
-.ux-calendar button { min-height:50px; border-radius:12px; display:flex; flex-direction:column; justify-content:flex-start; align-items:center; gap:2px; padding-top:1px; }
-.ux-calendar .calendar-day { display:grid; place-items:center; width:32px; height:30px; margin-bottom:1px; border:2px solid transparent; border-radius:10px; }
+.ux-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px 0; max-width:30rem; margin:0 auto; }
+.ux-calendar .calendar-cell { min-width:0; }
+/* Every date is a square to tap (founder, 28 Dec 2026); a trip's line is under it. */
+.ux-calendar button { width:100%; aspect-ratio:1; border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:1px; }
+.ux-calendar .calendar-day { display:grid; place-items:center; width:30px; height:26px; flex:none; border:2px solid transparent; border-radius:10px; }
 .ux-calendar button[data-today] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary-soft)); color:hsl(var(--primary-text)); font-weight:700; }
 .ux-calendar button[aria-pressed=true] .calendar-day { border-color:hsl(var(--primary)); background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-weight:700; }
 /* A day out's photo fills its square, with the number on it. */
 .ux-calendar button[data-photo] { position:relative; isolation:isolate; }
-.ux-calendar button[data-photo]::after { content:''; position:absolute; z-index:-1; inset:1px 2px; border-radius:10px; background:linear-gradient(hsl(20 30% 6% / .55), hsl(20 30% 6% / .1) 60%, hsl(20 30% 6% / .45)); }
-.ux-calendar .calendar-photo { position:absolute; z-index:-2; inset:1px 2px; width:calc(100% - 4px); height:calc(100% - 2px); border-radius:10px; object-fit:cover; }
+.ux-calendar button[data-photo]::after { content:''; position:absolute; z-index:-1; inset:2px; border-radius:10px; background:linear-gradient(hsl(20 30% 6% / .55), hsl(20 30% 6% / .1) 60%, hsl(20 30% 6% / .45)); }
+.ux-calendar .calendar-photo { position:absolute; z-index:-2; inset:2px; width:calc(100% - 4px); height:calc(100% - 4px); border-radius:10px; object-fit:cover; }
 .ux-calendar button[data-photo] .calendar-day { border-color:transparent; background:none; color:hsl(38 54% 96%); font-weight:700; }
 .ux-calendar button[data-photo][aria-pressed=true]::after, .ux-calendar button[data-photo][data-today]::after { box-shadow:inset 0 0 0 3px hsl(var(--primary)); }
 .ux-calendar button[data-photo] .calendar-more { color:hsl(38 54% 96%); }
-.ux-calendar .calendar-dots { display:flex; align-items:center; justify-content:center; gap:3px; height:10px; }
-.ux-calendar .event-dot { width:7px; height:7px; border-radius:50%; }
-.ux-calendar .calendar-more { font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
+/* Up to three dots stand apart. More overlap like a small stack beside their number, and never leave the square (founder, 28 Dec 2026). */
+.ux-calendar .calendar-dots { --dot-edge:hsl(var(--card)); display:flex; align-items:center; justify-content:center; gap:3px; max-width:calc(100% - 6px); height:12px; margin-bottom:2px; }
+.ux-calendar .calendar-dots[data-many] { gap:0; }
+.ux-calendar .calendar-dots[data-many] > * + :not(.calendar-more) { margin-left:-3px; }
+.ux-calendar button[data-photo] .calendar-dots { --dot-edge:hsl(38 54% 96%); }
+.ux-calendar .event-dot { flex:none; width:9px; height:9px; border-radius:50%; box-shadow:0 0 0 1.5px var(--dot-edge); }
+.ux-calendar .calendar-cake { flex:none; position:relative; z-index:1; padding:1px; border-radius:4px; background:var(--dot-edge); }
+.chip-row { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); }
+.ux-calendar .event-dot[data-open] { border:2px solid; background:var(--dot-edge); }
+
+.ux-calendar .calendar-more { margin-left:2px; font-size:12px; font-weight:700; line-height:10px; color:hsl(var(--muted-foreground)); }
 /* A multi-day event's line under its dates, joined from day to day (founder, 20 Dec). */
-.ux-calendar .trip-line { align-self:stretch; height:4px; pointer-events:none; }
+.ux-calendar .trip-line { display:block; height:4px; margin-top:3px; pointer-events:none; }
 .ux-calendar .trip-line-start { margin-left:8px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
 .ux-calendar .trip-line-end { margin-right:8px; border-top-right-radius:999px; border-bottom-right-radius:999px; }
 .ux-sheet { position:fixed; bottom:0; left:0; right:0; width:100%; max-height:85dvh; overflow:auto; padding:24px 20px max(24px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; }
@@ -142,7 +152,7 @@ html.android-share-window body {
 .adventure-display { font-size:clamp(1.8rem,5.5vw,2.55rem); line-height:1.22; letter-spacing:0; text-wrap:balance; }
 .adventure-intro { position:relative; overflow:hidden; padding:24px 20px; border:1px solid hsl(var(--border)); border-radius:20px; background:hsl(var(--card)); }
 .adventure-intro::before { content:''; position:absolute; inset:0 0 auto; height:4px; background:var(--adventure-gradient); }
-.adventure-kicker { font-size:11px; line-height:1.4; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:hsl(var(--muted-foreground)); }
+.adventure-kicker { font-size:12px; line-height:1.4; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:hsl(var(--muted-foreground)); }
 .adventure-card { transition:transform 160ms ease,border-color 160ms ease,box-shadow 160ms ease; }
 .adventure-card:focus-within { border-color:hsl(var(--input)); }
 @media(hover:hover) { button.adventure-card:hover,.adventure-card:has(button):hover { transform:translateY(-2px); border-color:hsl(var(--input)); box-shadow:var(--shadow-2); } }
@@ -151,7 +161,7 @@ button.adventure-card:active { transform:scale(.99); }
 .home-venue-preview .discovery-card:nth-child(3) { display:none; }
 @media(min-width:1024px) { .home-venue-preview .discovery-card:nth-child(3) { display:block; } }
 .ux-bottom { padding-bottom:max(env(safe-area-inset-bottom),10px); }
-.ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:11px; font-weight:600; border-bottom:2px solid transparent; }
+.ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:12px; font-weight:600; border-bottom:2px solid transparent; }
 .ux-tab[aria-current=page] >span:last-child { border-bottom-color:currentColor; }
 .ux-tab[aria-current=page] >span:first-child:not(.ux-plan-button) { border-radius:12px; background:hsl(var(--primary-soft)); min-width:42px; }
 .ux-icon,.ux-tab,.ux-sidebar button { transition:background-color 150ms ease,color 150ms ease,transform 150ms ease; }
@@ -256,7 +266,7 @@ button.adventure-card:active { transform:scale(.99); }
 .photo-card-thumb { background:hsl(var(--ai-soft)); }
 /* The dark fade behind the words, only over a real photo. */
 .photo-card-thumb:has(img)::after { content:''; position:absolute; inset:30% 0 0; background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .92) 78%); }
-.photo-card:not(:has(.photo-card-thumb img)) { color:hsl(var(--ai-soft-foreground)); }
+.photo-card:not(:has(.photo-card-thumb img)) { color:hsl(var(--foreground)); }
 .photo-chip { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
 .venue-label { display:block; width:fit-content; max-width:100%; padding:2px 8px 3px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:13px; line-height:19px; overflow-wrap:anywhere; }
 .venue-label-small { padding:2px 7px 3px; font-size:12.5px; line-height:16px; }
@@ -301,6 +311,33 @@ button.adventure-card:active { transform:scale(.99); }
 /* The sides of a page (PageTabs): as big as a heading, but always in the plain letters, because they are tapped. */
 .page-tab { font-size:1.125rem; line-height:1.625rem; font-weight:700; letter-spacing:-.01em; }
 @media(max-width:360px) { .page-head { --edge:12px; } }
-.ux-page:has(> .page-head), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head) { padding-top:0; }
+.ux-page:has(> .page-head, > .plans-month), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head, > .plans-month) { padding-top:0; }
 /* A clipped frame would be what they stick to, and it never scrolls. */
 .app-shell:has(.page-head) { overflow-x:clip; overflow-y:visible; }
+/* The tick that says it worked draws itself (founder, 28 Dec 2026). */
+.drawn-tick path { stroke-dasharray:1; animation:tick-draw .25s ease-out; }
+@keyframes tick-draw { from { stroke-dashoffset:1; } }
+@media(prefers-reduced-motion:reduce) { .drawn-tick path { animation:none; } }
+/* Faces fan out once, from behind the first (founder, 28 Dec 2026). */
+.faces-one { animation:faces-fan .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes faces-fan { from { transform:translateX(var(--faces-from,0)); } }
+@media(prefers-reduced-motion:reduce) { .faces-one { animation:none; } }
+/* Wide screens (founder, 28 Dec 2026). A page to read or fill in keeps a comfortable width; the phone's layout is unchanged. */
+@media(min-width:1024px) {
+  /* A page over the page leaves the menu beside it, and the menu keeps working, as on a phone. */
+  body:has(.ux-sidebar) .beside-menu { left:256px; }
+  body:has(.beside-menu) .ux-sidebar { z-index:65; pointer-events:auto; }
+  .ux-page.ux-narrow { max-width:calc(44rem + 64px); }
+  .ux-page.plans-page { max-width:calc(44rem + 64px); }
+}
+/* On a phone the wrapper isn't there, so the month's name stays at the top while the page scrolls. */
+.plans-month { display:contents; }
+/* Room for the month beside what is on it. */
+@media(min-width:1240px) {
+  .ux-page.plans-page { max-width:1120px; display:grid; grid-template-columns:minmax(0,25rem) minmax(0,1fr); gap:32px; align-items:start; align-content:start; }
+  .plans-page > .plans-month { display:block; position:sticky; top:0; min-width:0; }
+  .plans-page > .plans-month > .page-head { position:static; --edge:0px; padding-right:0; }
+  .plans-page > .plans-month + div { padding-top:76px; }
+}
+/* The white edge of the quokka stickers, for drawings: the same colour, and as wide on screen (founder, 28 Dec 2026). */
+.sticker-edge { fill:hsl(45 40% 98%); stroke:hsl(45 40% 98%); stroke-width:3.5; }

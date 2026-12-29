@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { profilePhotoUrl } from '../lib/profilePhoto';
 import { cn } from '../lib/utils';
@@ -18,9 +19,19 @@ export function Face({ name, className }: { name: string; className?: string }) 
     {photo && <img key={photo} src={photo} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full rounded-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />}</span>;
 }
 
-/** Up to four, overlapping, then how many more. */
-export function Faces({ people, className }: { people: { id: string; name: string; me?: boolean }[]; className?: string }) {
-  const size = cn('size-8 border-2 border-card', className);
-  return <span aria-hidden className="flex -space-x-2.5">{people.slice(0, people.length > 4 ? 3 : 4).map((p) => <Face key={p.id} name={p.me ? 'You' : p.name} className={size} />)}
-    {people.length > 4 && <span className={cn('grid place-items-center rounded-full bg-muted text-xs font-bold text-foreground', size)}>+{people.length - 3}</span>}</span>;
+/** How much of each face the one before it covers. */
+const OVERLAP = 0.3;
+type FacesSize = 24 | 28 | 32 | 36;
+/**
+ * Several people, overlapping: the one way everywhere (founder, 28 Dec 2026). The first is on top, each has a ring in the card's
+ * colour, and after `most` comes how many more. They fan out once when they first appear. Only a picture: whatever it is in says
+ * the names. Friends show a letter, because their photos are not sent to the app.
+ */
+export function Faces({ people, size = 32, most = 4 }: { people: { id: string; name: string; me?: boolean }[]; size?: FacesSize; most?: number }) {
+  const shown = people.slice(0, most), more = people.length - shown.length, step = size * (1 - OVERLAP);
+  const look = `border-2 border-card font-bold ${size < 32 ? 'text-xs' : 'text-small'}`;
+  const at = (i: number) => ({ width: size, height: size, marginLeft: i ? -size * OVERLAP : 0, zIndex: most + 1 - i, '--faces-from': `${-i * step}px` }) as CSSProperties;
+  return <span aria-hidden className="relative isolate inline-flex shrink-0">
+    {shown.map((p, i) => <span key={p.id} className="faces-one relative shrink-0 rounded-full" style={at(i)}><Face name={p.me ? 'You' : p.name} className={cn(look, 'size-full')} /></span>)}
+    {more > 0 && <span className={cn(look, 'faces-one relative grid shrink-0 place-items-center rounded-full bg-muted tabular-nums text-foreground')} style={at(shown.length)}>+{more}</span>}</span>;
 }
