@@ -15,7 +15,7 @@ export const flip = <T,>(list: T[], one: T) => list.includes(one) ? list.filter(
 /** The seven kinds of place, with Quick Find's icons. As many as they like. */
 export function KindTiles({ value, onChange }: { value: Category[]; onChange: (value: Category[]) => void }) {
   return <section className="grid gap-2"><h3 className="text-label" id="filter-kind">What do you feel like?</h3>
-    <div role="group" aria-labelledby="filter-kind" className="grid grid-cols-4 gap-2">{CATEGORIES.map((c) => { const Icon = CATEGORY_ICONS[c], on = value.includes(c);
+    <div role="group" aria-labelledby="filter-kind" className="grid grid-cols-[repeat(auto-fill,minmax(max(3.5rem,calc((100%-24px)/4)),1fr))] gap-2">{CATEGORIES.map((c) => { const Icon = CATEGORY_ICONS[c], on = value.includes(c);
       return <button key={c} type="button" aria-pressed={on} onClick={() => onChange(flip(value, c))}
         className={cn('relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-[400px]:text-small min-[400px]:font-semibold', on ? 'bg-card ring-2 ring-inset ring-primary' : 'bg-muted hover:bg-muted/70')}>
         {on && <span aria-hidden className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-primary text-primary-foreground"><Check size={12} strokeWidth={3} /></span>}

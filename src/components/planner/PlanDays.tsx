@@ -1,11 +1,13 @@
+import { CloseUpList } from '../CloseUpList';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, Clock, MoreHorizontal, MapPin, Route, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, Clock, MoreHorizontal, Route, Search, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
 import { mapsDirectionsUrl, mapsPlace } from '../../lib/maps';
 import { NO_PLACE, venueKey, type DraftStop } from '../../lib/planner';
 import { dayHeading } from '../../lib/planDays';
 import { suburbOf } from '../../lib/suburbs';
 import type { SavedVenue } from '../../lib/supabase';
 import { formatTime } from '../../lib/time';
+import { useDragOrder } from '../../lib/useDragOrder';
 import { DAY_STOPS, type DayPlan } from '../../lib/trip';
 import { cn } from '../../lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -15,15 +17,18 @@ export type Way = 'random' | 'saved' | 'own';
 const WAYS: { way: Way; Icon: LucideIcon; title: string; hint: string; short: string }[] = [
   { way: 'random', Icon: Shuffle, title: 'Surprise me', hint: 'We pick from your saved places', short: 'Surprise me' },
   { way: 'saved', Icon: Bookmark, title: 'My saved places', hint: 'Search or browse your saves', short: 'Saved' },
-  { way: 'own', Icon: MapPin, title: 'Search on Maps', hint: 'Any place or home address', short: 'Maps' },
+  { way: 'own', Icon: Search, title: 'Search on Maps', hint: 'Any place or home address', short: 'Search' },
 ];
 const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
 
 /** The plan's days side by side: tap a day on top, or swipe (founder, 22 Dec). Only as tall as the day in view. */
-export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMenu }: {
+export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMenu, onMove }: {
   days: DayPlan[]; open: number; date: string | null; rawOf: (s: DraftStop) => SavedVenue | undefined;
   onOpen: (day: number) => void; onWay: (way: Way) => void; onTime: (stop: DraftStop) => void; onMenu: (stop: DraftStop) => void;
+  /** A stop of the open day, held and dragged to another place in it. */
+  onMove: (from: number, to: number) => void;
 }) {
+  const drag = useDragOrder(onMove, (i) => { const stop = days[open]?.stops[i]; if (stop) onMenu(stop); });
   const tabs = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
@@ -62,14 +67,14 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
     if (now !== open) onOpen(now);
   };
 
-  const stopRow = (s: DraftStop) => {
+  const stopRow = (s: DraftStop, i: number) => {
     const where = s.name === NO_PLACE ? '' : suburbOf(s.address) ?? (s.address !== s.name ? s.address : '');
-    return <li key={venueKey(s)} className="flex min-h-[68px] items-center gap-3 border-b border-border py-2">
+    return <li key={venueKey(s)} {...drag.row(i)} className={cn('relative flex min-h-[68px] select-none items-center gap-3 border-b border-border py-2 [-webkit-touch-callout:none]', drag.held === i && 'z-10 rounded-md border-transparent bg-muted shadow-2')}>
       <PlaceThumb category={s.category} raw={rawOf(s)} />
       <button type="button" className="min-h-[52px] min-w-0 flex-1 text-left" onClick={() => onTime(s)}>
         <span className="block truncate text-label">{s.name}</span> <span className="block truncate text-small text-muted-foreground"><span className="font-semibold tabular-nums text-info">{s.timeSet && s.time ? formatTime(s.time) : 'Add time'}</span>{where && ` · ${where}`}</span>
       </button>
-      <button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center" aria-label={`More for ${s.name}`} onClick={() => onMenu(s)}><MoreHorizontal size={22} aria-hidden /></button>
+      <button type="button" data-still className="-mr-2 grid size-11 shrink-0 place-items-center" aria-label={`More for ${s.name}`} onClick={() => onMenu(s)}><MoreHorizontal size={22} aria-hidden /></button>
     </li>;
   };
   const page = (stops: DraftStop[]) => {
@@ -84,7 +89,8 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onTime, onMen
     return <>
       <div className="flex min-h-11 items-center justify-between gap-3 text-small text-muted-foreground"><span className="tabular-nums">{stops.length} of {DAY_STOPS} places</span>
         {route && <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-label text-info"><Route size={18} aria-hidden />Directions</a>}</div>
-      <ol aria-label="Itinerary stops">{stops.map(stopRow)}</ol>
+      <CloseUpList ordered label="Itinerary stops">{stops.map(stopRow)}</CloseUpList>
+      {stops.length > 1 && <p className="pt-2 text-small text-muted-foreground">Hold a place and drag it to change the order.</p>}
       {stops.length < DAY_STOPS ? <><SectionTitle>Add more</SectionTitle>
         <div className="flex flex-wrap justify-between gap-x-3">{WAYS.map(({ way, Icon, short }) => <TextButton key={way} icon={<Icon size={18} aria-hidden />} onClick={() => onWay(way)}>{short}</TextButton>)}</div></>
         : <p className="pt-3 text-muted-foreground">This day is full.</p>}

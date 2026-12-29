@@ -18,6 +18,8 @@ vi.mock('../components/ScreenshotPicker', () => ({ ScreenshotPicker: () => null 
 vi.mock('../components/ShareCollectionModal', () => ({ ShareCollectionModal: () => null }));
 vi.mock('../components/VenueDetails', () => ({ VenueDetails: () => null }));
 vi.mock('../components/AddToPlanDialog', () => ({ AddToPlanDialog: ({ venues, onNewPlan }: { venues: { name: string }[]; onNewPlan: () => void }) => <button type="button" onClick={onNewPlan}>New plan with {venues.map((v) => v.name).join(' and ')}</button> }));
+// Downloaded when it is opened; here already, so the tests don't wait for it.
+import '../components/AllCollectionsDialog';
 import { VenuesPage } from './Venues';
 import { resetCacheForTests } from '../lib/cache';
 import { GeolocationFailure } from '../lib/geolocation';
@@ -128,7 +130,7 @@ it('shows collections as tabs and makes a new one from the All collections windo
   await userEvent.click(tabs.getByRole('button', { name: /^All \d/ }));
   expect(order()).toHaveLength(4);
   await userEvent.click(screen.getByRole('button', { name: /All collections/ }));
-  const all = within(await screen.findByRole('dialog', { name: 'Collections' }));
+  const all = within(await screen.findByRole('dialog', { name: 'Collections' }, { timeout: 5000 }));
   await userEvent.click(all.getByRole('button', { name: 'New collection' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'New collection' }));
   await userEvent.type(dialog.getByLabelText('Name'), 'Brunch');

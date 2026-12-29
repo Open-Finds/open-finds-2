@@ -27,7 +27,7 @@ it('posts stars and words where they are, and passes on the new average', async 
   api.fetchPlaceReviews.mockResolvedValue([review(), review({ id: 'r2', is_own: true, stars: 5, body: 'Lovely' })]);
   await userEvent.click(screen.getByRole('button', { name: 'Post review' }));
   expect(await screen.findByText('Lovely')).toBeInTheDocument();
-  const thanks = screen.getByText('Thanks, your review is up.');
+  const thanks = screen.getByText('Thanks, your review is up');
   expect(screen.getByRole('region', { name: 'Reviews of Tenjo' })).not.toContainElement(thanks);
   expect(api.saveReview).toHaveBeenCalledWith('p', { stars: 5, body: 'Lovely', kept: [], fresh: [], was: [] });
   expect(onChange).toHaveBeenCalledWith(2, 4.5);

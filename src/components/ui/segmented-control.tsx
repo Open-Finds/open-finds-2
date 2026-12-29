@@ -22,7 +22,7 @@ export function SegmentedControl<T extends string>({
   tone?: 'neutral' | 'purple' | 'brand' | /** The orange frame, beside other choices that have it. */ 'frame';
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-grid min-h-11 grid-flow-col gap-1 rounded-md bg-muted p-1', className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-grid min-h-11 max-w-full grid-flow-col gap-1 overflow-x-auto rounded-md bg-muted p-1 [scrollbar-width:none]', className)}>
       {options.map(({ value: v, label, icon: Icon }) => {
         const active = v === value;
         return (

@@ -64,9 +64,9 @@ export function MainNavigation(props: Props) {
   };
   return <>
     <Arc {...props} />
-    <aside className="ux-sidebar">
+    <aside className="ux-sidebar" onMouseDown={(event) => event.preventDefault()}>
       <div className="mb-10 px-3">
-        <img src="/brand/orbit-standalone.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
+        <img src="/brand/orbit-standalone-sticker.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
       <nav aria-label="Desktop primary" className="flex flex-1 flex-col gap-2">
         <button type="button" className="btn-primary mb-4 w-full" aria-haspopup="dialog" aria-expanded={!!addOpen} onClick={onAdd}><Plus size={20} aria-hidden />Add</button>

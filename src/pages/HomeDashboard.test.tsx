@@ -61,8 +61,8 @@ it('someone new gets one thing to do, and a way to look around', async () => {
 it('leads with the next plan and who is coming, with a place still to try and the latest memory under it', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue, { ...venue, id: 'venue-2', name: 'Cafe Sopra', visited: false }]);
   api.fetchAllPlans.mockResolvedValue([dinner]);
-  api.fetchStops.mockResolvedValue([{ time: '19:30' }]);
-  api.fetchRsvps.mockResolvedValue([{ id: 'a', status: 'in', name: 'Jacky' }, { id: 'b', status: 'declined', name: 'Rory' }]);
+  api.fetchStopsForPlans.mockResolvedValueOnce(new Map([['event-1', [{ time: '19:30' }]]]));
+  api.fetchRsvpsForPlans.mockResolvedValue(new Map([['event-1', [{ id: 'a', status: 'in', name: 'Jacky' }, { id: 'b', status: 'declined', name: 'Rory' }]]]));
   api.fetchMyMemories.mockResolvedValue([{ ...album, item_id: 'solo', title: 'Just me', people: [] }, album]);
   const actions = props();
   render(<HomeDashboard {...actions} />);

@@ -192,7 +192,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
 
       {trip.status === 'canceled' && (
         <div className="mt-4 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-center">
-          <p className="font-bold text-destructive-text">This trip has been canceled.</p>
+          <p className="font-bold text-destructive-text">This trip has been cancelled.</p>
         </div>
       )}
 
@@ -326,7 +326,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
                 </button>
             </div>
             <p className="mb-6 text-sm text-muted-foreground">
-              "{trip.name}" will be marked as canceled. Friends with the link will
+              "{trip.name}" will be marked as cancelled. Friends with the link will
               see a cancellation notice, but the itinerary stays visible.
             </p>
             <div className="space-y-3">
@@ -335,7 +335,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
                 disabled={canceling}
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground transition-all active:scale-[0.98] disabled:opacity-50"
               >
-                {canceling ? 'Canceling...' : 'Yes, Cancel Trip'}
+                {canceling ? 'Cancelling…' : 'Yes, cancel trip'}
               </button>
               <button
                 onClick={() => setShowCancelConfirm(false)}

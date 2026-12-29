@@ -174,7 +174,7 @@ function Inside({ shots, start, shop, picture, link, stops, placeOf, group, rank
     </div>
     <DialogTitle className="sr-only">{name ?? `A ${what} of ${shot?.title ?? 'this album'}`}</DialogTitle>
     {panel === 'talk' && shot && <SlideUp unfolds label="Comments" onClose={() => onPanel(null)}>
-      <PostComments key={shot.id} bubbles postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counters.get(shot.id)!} seenBy={seenBy(shot)} /></SlideUp>}
+      <PostComments key={shot.id} fill postId={shot.post_id} photoId={shot.id} label={`Comments on this ${what}`} onCount={counters.get(shot.id)!} seenBy={seenBy(shot)} /></SlideUp>}
     <WhichShop open={ask === 'place'} stops={stops} chosen={place?.id ?? null} none="No shop" onChoose={choose} onClose={() => setAsk(null)} />
     <ConfirmDialog open={ask === 'remove'} onOpenChange={(o) => { if (!o) setAsk(null); }} title={`Delete this ${what}?`} body="It disappears from this album for everyone." confirm={`Delete ${what}`} onConfirm={() => onRemove(shot!.id)} />
   </div>;

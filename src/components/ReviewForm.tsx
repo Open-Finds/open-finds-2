@@ -4,7 +4,7 @@ import { createReview, POST_MAX, REVIEW_PHOTOS_MAX, type MemoryPlace } from '../
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { suburbOf } from '../lib/venuePage';
-import { ConfirmDialog } from './ConfirmDialog';
+import { LeaveDialog } from './LeaveDialog';
 import { FullPage } from './FullPage';
 import { PlaceSearch } from './PlaceSearch';
 import { PhotoFields, StarPicker, type FormPhoto } from './ReviewFields';
@@ -57,6 +57,6 @@ export function ReviewForm({ title = 'Photo review', userId, onBack, onShared }:
     <label className="mt-5 block text-label" htmlFor="review-body">What should friends know? <span className="text-small font-normal text-muted-foreground">· optional</span></label>
     <textarea id="review-body" className="ux-field mt-2 min-h-24 w-full py-3" maxLength={POST_MAX} value={body} disabled={busy} onChange={(e) => setBody(e.target.value)} placeholder="Order the noodles, skip the dessert…" />
     <p className="mt-3 text-small text-muted-foreground">All your friends see it in Discover. The place goes in your places as visited.</p>
-    <ConfirmDialog open={leaving} onOpenChange={setLeaving} title="Leave without sharing?" body="Your photos and words won't be kept." confirm="Leave" onConfirm={async () => onBack()} />
+    <LeaveDialog open={leaving} text="Your photos and words won't be kept." onStay={() => setLeaving(false)} onLeave={onBack} />
   </FullPage>;
 }

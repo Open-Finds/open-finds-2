@@ -7,7 +7,7 @@ import { usePickedPhotos, type Picked } from '../lib/pickedPhotos';
 import { PHOTOS_AT_ONCE, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { dropAt, putIn, type Ranked } from '../lib/ranking';
 import { AlbumPrivacy, KindCard, MateFaces } from './AlbumChoices';
-import { ConfirmDialog } from './ConfirmDialog';
+import { LeaveDialog } from './LeaveDialog';
 import { CropPage } from './CropPage';
 import { FullPage } from './FullPage';
 import { PickedPhotos } from './PickedPhotos';
@@ -159,6 +159,6 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
     </FullPage>}
 
     {cropping && <CropPage photo={cropping} onCrop={(part) => crop(cropping, part)} onBack={() => setCropping(null)} />}
-    <ConfirmDialog open={leaving} onOpenChange={setLeaving} title="Leave without saving?" body="Your photos and choices won't be kept." confirm="Leave" onConfirm={async () => onBack()} />
+    <LeaveDialog open={leaving} text="Your photos and choices won't be kept." onStay={() => setLeaving(false)} onLeave={onBack} />
   </>;
 }

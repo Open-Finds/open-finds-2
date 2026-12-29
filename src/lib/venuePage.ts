@@ -1,4 +1,4 @@
-import { shareRecommendationOrigin } from './aiSave';
+import { shareRecommendationOrigin } from './shareOrigin';
 import { openSharedVenue } from './supabase';
 import { placePath, recommendationPath, stagingSupabase } from './publicRecommendation.js';
 

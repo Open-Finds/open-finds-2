@@ -55,7 +55,14 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Several photos at once | `PhotoBar` and `usePhotoJobs` (`src/components/PhotoJobs.tsx`) |
 | Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with or without Undo | `useUndoNote`: a dark bubble over the page that goes by itself. `floating()` puts it above the menu. Never a line of words left on the page |
-| Confirm something permanent | `ConfirmDialog` |
+| Confirm something permanent | `ConfirmDialog` (`keep` names the way out where "Cancel" could be read as the thing itself: "Keep event") |
+| Leaving with something not saved | `LeaveDialog`: "Leave without saving?", Keep editing, Leave. The same words everywhere (founder, 28 Dec 2026) |
+| Something has worked | `SavingButton` or `DrawnTick` (`src/components/DrawnTick.tsx`): the tick draws itself in the button or line that was tapped, and the words change ("Saved"), only once it has really worked. For a place, a plan, invitations, a review, a setting, photos. Hearts keep their pop, confetti is only for "I'm in" (founder, 28 Dec 2026) |
+| Several people together | `Faces` (`src/components/Face.tsx`): overlapping, the first on top, up to four and then a number. Never another version (founder, 28 Dec 2026) |
+| Settings | `SettingsGroup` and `SettingsRow` (`src/components/SettingsRows.tsx`): a row with an icon, a plain name, how it stands now and a chevron, which opens a `FullPage` with the same name. No fold-outs, no box inside a box (founder, 28 Dec 2026) |
+| Comments | `PostComments`: chat bubbles with a round Send, wherever they are |
+| A panel inside a window | `SlideUp`, with an X |
+| A list something can be taken out of | `CloseUpList` or `useCloseUp`: what is left slides together |
 | A few cards to swipe in one tile | `SwipeTile`: five at most, with orange dots that move with the finger and no arrow, never moving by itself |
 | A venue on a card | `VenueWords` (`src/components/VenueWords.tsx`): its name, then "Cafe · Newtown", at the bottom of its photo with a fade. White on a photo, black on soft purple without one. The same in For you, Quick Find and Places; never a purple name label there (founder, 28 Dec 2026) |
 | Filtering a list | The parts in `src/components/FilterParts.tsx`, in a `Dialog` that fits one phone screen: kinds of place as icon tiles, a row for one choice, a line with a chevron for a long list (it opens a tick list in the same window), then Clear and a main button that counts ("Show 23 places"). For you and Places share it. Never a wall of chips (founder, 28 Dec 2026) |
@@ -69,7 +76,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 
 **Chosen.** A solid orange frame and a tick on the thing's own background, in light and dark. Never an amber or brown tint (founder, 26 Dec).
 
-**Words.** One name per thing across the app. People are "friends", never "mates" (founder, 27 Dec 2026). Photos: "Move to album" (it leaves this one), "Add to album" (it stays too), "Delete". Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. Errors say what went wrong and what to do next.
+**Words.** One name per thing across the app. People are "friends", never "mates" (founder, 27 Dec 2026). Photos: "Move to album" (it leaves this one), "Add to album" (it stays too), "Delete". Buttons say what happens ("Add photos", not "Submit"). Short, friendly, plain. "Create plan" for starting one, "Plan it" on a place, never "event" for making one; "Cancelled" with two l's; "Album", never "memory" (founder, 28 Dec 2026). Errors say what went wrong and what to do next.
 
 ## Measurements
 - **Corners:** 16px tiles and windows (`rounded-lg`), 12px fields (`rounded-md`), 10px inside a control (`rounded-sm`), full for buttons, chips and round buttons. No others, except a theme's own shapes.
@@ -77,6 +84,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - **Tap area:** never under 44px, 48px or more for main actions. Buttons look 48 (main), 40 (second) or 36 (small) high. A small-looking control still gets the full tap area.
 - **Text:** the named roles only (`text-title`, `text-heading`, `text-body`, `text-small`, `text-label`...), not `text-sm` or `text-xs`. Nothing under 12px.
 - **Contrast:** 4.5:1 for text, 3:1 for large text, icons and control outlines. Words on a photo need a fade or a label behind them.
+- **Wide screens:** a page to read or fill in is at most about 700px (`ux-narrow`); cards and lists go to two or three columns; the menu stays beside a full page (`beside-menu`). The phone's layout never changes for it.
 - **Long names:** wrap to two lines before cutting off. Never cut off the only place a name is shown.
 
 ## Colour, themes and type
@@ -86,7 +94,8 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
 - Eight themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
 - The brush font is never on anything people use or scan: no buttons, menu words, dates or details.
-- Body text is Bricolage Grotesque. Keep the existing logo artwork.
+- Body text is Bricolage Grotesque. Keep the existing logo artwork: it is shown as a sticker with the quokka's white edge (`*-sticker.webp`), and drawn placeholders have the same edge (`.sticker-edge`). Not real photos or small line icons (founder, 28 Dec 2026).
+- AI Save says what it is doing (`AiSaveSteps`): a step is ticked only when it has really passed, never on a timer; one that isn't needed is left out; if one fails the list stops there and names it. The quokka says a tip only when it is tapped (founder, 28 Dec 2026).
 
 ## Bringing it to life
 - Lead with people's own photos, faces and words. That is what makes it feel alive, more than effects.
@@ -103,12 +112,12 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 - A venue's page has everyone's reviews and photos where the map was; Directions still opens Maps (founder, 27 Dec 2026). Reviews show a first name. A photo in one is seen by others only once an admin has passed it (Admin, Reports and photos; the Overview, the tab and the bell show what waits), and every review can be reported and its writer blocked.
 - An admin can make a review's photo the place's picture, in place of Google's (founder, 27 Dec 2026). The review form says so: keep that line. Photos from albums are never used without asking their owner.
 - Venues that pay always say "Sponsored", in full, on the place itself. In For you they are at most one place in eight, never near the top, and never in a search (founder, 27 Dec 2026). Nowhere else are they mixed with places people chose for free. Made-up ones are for staging only and always say "Sample" (`src/lib/samples.ts`).
-- Plans has the month at the top, with its arrows, and no New button: Add starts a plan, and so does a chosen day, whose Make a plan and Birthday buttons are right under the calendar, never below its events (founder, 28 Dec 2026). Under it, one `SwipeTile`, like Home's: everything on the chosen day, or the next five plans when no day is chosen or it has nothing. All but its first card are in the list below too, so nothing is only behind a swipe (founder, 27 Dec 2026).
+- Plans has the month at the top, with its arrows, and no New button: Add starts a plan, and so does a chosen day, whose Create plan and Birthday buttons are right under the calendar, never below its events (founder, 28 Dec 2026). Under it, one `SwipeTile`, like Home's: everything on the chosen day, or the next five plans when no day is chosen or it has nothing. All but its first card are in the list below too, so nothing is only behind a swipe (founder, 27 Dec 2026).
 - The calendar: every date is a square to tap, with a day's photo filling it and the dots on it: up to three side by side, or two that overlap and "+2", always inside the square. The line of a trip runs clear under the squares, never over a photo (founder, 28 Dec 2026). A ring is an invitation not answered yet, or a maybe; a cake is a birthday. One said no to leaves the calendar and waits under Not going. The colour buttons fade out at the right while there are more, with Colours beside them: one colour for a whole kind, and names for a person's own.
 - A birthday is a reminder, not an event: it comes back every year, opens a small window (Plan something, Send a message, Remind me, a private note), and nobody answers it. A person's own is shown to friends only when they switch it on (founder, 28 Dec 2026).
 - Reminders are each person's own, on the plan's page. Whoever made an album can change the day it was, in its options, unless it has a plan, whose date counts.
 - A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
-- The bell is top right on every main page, level with the top row. Settings is the gear on You; the photo is changed at the top of Settings.
+- The bell is top right on every main page, level with the top row. Settings is the gear on You; the photo is changed in Edit profile, at the top of Settings. The privacy policy, terms and how to delete an account are one text (`src/lib/legal.ts`) for the app and the public pages /privacy, /terms and /delete-account: change it when the app starts to store or send something new.
 - Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
 - That is our own Home. Everyone can change theirs in Edit Home (in Settings, or hold a tile; no button on Home): which widgets, their order, and Small, Tall or Wide. Every Small is the same size, half across; no tile has a width of its own. A new widget goes in `src/lib/homeLayout.ts` and must work in every size it offers, with nothing in it, and with long names. Invitations are not a widget: they always show at the top.
 - Back is top left, with the title and Done beside it, and that row stays at the top while the page scrolls. The phone's Back button does the same thing, and so does a swipe right in the Android app (`src/lib/swipeBack.ts`), from anywhere that does not move sideways itself, which presses the arrow on screen. A short message with Undo can be swiped away (`SwipeAway`).

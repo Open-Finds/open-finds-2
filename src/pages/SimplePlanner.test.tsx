@@ -12,6 +12,7 @@ vi.mock('../lib/plannerApi', () => ({ confirmPlannerEvent: mocks.confirm, savePl
 vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 import { SimplePlanner } from './SimplePlanner';
 import { handleBack } from '../lib/back';
+import { resetCacheForTests, setCacheOwner, writeCached } from '../lib/cache';
 import { localDate, type PlannerDraft } from '../lib/planner';
 
 const venue = (id: string, name: string, type: string) => ({ id, name, address: `${id} Test St`, type, tags: [], link: null, lat: -33.8, lon: 151.2,
@@ -19,7 +20,7 @@ const venue = (id: string, name: string, type: string) => ({ id, name, address: 
 const saves = [{ ...venue('f0', 'Food One', 'food'), address: '9 Restwell St, Bankstown NSW 2200' }, venue('f1', 'Food Two', 'food'), venue('d0', 'Sweet One', 'dessert'), venue('c0', 'Cafe One', 'cafe')];
 const done = vi.fn();
 beforeEach(() => {
-  localStorage.clear(); done.mockReset(); mocks.update.mockReset().mockResolvedValue({});
+  localStorage.clear(); resetCacheForTests(); done.mockReset(); mocks.update.mockReset().mockResolvedValue({});
   mocks.saved.mockReset().mockResolvedValue(saves);
   mocks.confirm.mockReset().mockResolvedValue('new-plan');
   mocks.edits.mockReset().mockResolvedValue('plan-1');
@@ -267,7 +268,7 @@ it('the back arrow and the phone\'s Back return to the plan and keep the stops',
   await user.click(screen.getByRole('button', { name: 'Saved' }));
   await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(names()).toEqual(['Cafe One']);
-  await user.click(screen.getByRole('button', { name: 'Maps' }));
+  await user.click(screen.getByRole('button', { name: 'Search' }));
   act(() => { expect(handleBack(false)).toBe(true); });
   expect(names()).toEqual(['Cafe One']);
 });
@@ -291,6 +292,30 @@ it('keeps the venues and shows the problem when creating fails', async () => {
   await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(names()).toEqual(['Cafe One']);
   expect(done).not.toHaveBeenCalled();
+});
+
+it('a double tap makes one plan, not two', async () => {
+  mocks.confirm.mockReturnValue(new Promise(() => {}));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One');
+  await user.click(await screen.findByRole('button', { name: 'Continue' }));
+  await user.dblClick(await screen.findByRole('button', { name: 'Create plan' }));
+  expect(mocks.confirm).toHaveBeenCalledTimes(1);
+});
+
+it('six places need a server that allows six: otherwise nothing is made and they are all kept', async () => {
+  mocks.support.mockResolvedValue(false);
+  mocks.saved.mockResolvedValue(Array.from({ length: 6 }, (_, i) => ({ ...venue(`m${i}`, `Many ${i}`, 'bar'), address: `${i} King St, Newtown NSW 2042` })));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await user.click(await screen.findByRole('button', { name: /^Newtown/ }));
+  await add(user, ...Array.from({ length: 6 }, (_, i) => `Many ${i}`));
+  await create(user);
+  expect(await screen.findByRole('alert')).toHaveTextContent('This server still allows 5 stops');
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(names()).toHaveLength(6);
 });
 
 it('with no end times on the server, a plan with no times starts at 7 pm instead of failing', async () => {
@@ -530,7 +555,7 @@ it('editing: a real place replaces the to-be-confirmed stand-in', async () => {
   mocks.stops.mockResolvedValue([{ id: 's1', plan_id: 'plan-1', name: 'Place to be confirmed', address: '', time: '18:00:00', time_set: false, vibe_link: null, sort_order: 0, venue_partner_id: null }]);
   renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
   await screen.findByText('Place to be confirmed');
-  await user.click(screen.getByRole('button', { name: 'Maps' }));
+  await user.click(screen.getByRole('button', { name: 'Search' }));
   await user.type(screen.getByLabelText(maps), 'The park');
   await user.click(await place('The park'));
   await user.click(screen.getByRole('button', { name: 'Add 1 place' }));
@@ -631,4 +656,58 @@ it('an open event with a typed-in address starts private, and mates are not show
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
   await waitFor(() => expect(done).toHaveBeenCalledWith('new-plan'));
   expect(sent().isPublic).toBe(false); expect(mocks.update).not.toHaveBeenCalled();
+});
+
+// Founder, 29 Dec 2026: Create plan opens with the places the phone already has.
+it('shows the saved places kept on the phone before the fresh list arrives, even with no signal', async () => {
+  setCacheOwner('qa'); writeCached('venues', saves); mocks.saved.mockRejectedValue(new Error('offline'));
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  expect(await place('Food One')).toBeInTheDocument();
+  expect(screen.queryByText(/could not be loaded/)).toBeNull();
+});
+
+it('editing a plan still waits for the fresh plan', async () => {
+  setCacheOwner('qa'); writeCached('venues', saves); mocks.plan.mockReturnValue(new Promise(() => {}));
+  renderPlanner({ editPlanId: 'plan-1' });
+  expect(await screen.findByText('Loading your plan…')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save stops' })).toBeDisabled();
+});
+
+/** jsdom has no layout: rows are 68px high, one under the other. */
+const laidOut = () => {
+  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.tagName === 'LI' ? [...this.parentElement!.children].indexOf(this) * 68 : 0; });
+  const high = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(68);
+  return () => { top.mockRestore(); high.mockRestore(); };
+};
+const at = (y: number) => ({ clientX: 100, clientY: y, button: 0 });
+
+it('a held stop can be dragged to another place, and undone (regression, 29 Dec: dragging was gone)', async () => {
+  const restore = laidOut();
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One', 'Food Two', 'Sweet One');
+  const row = itinerary().getAllByRole('listitem')[0];
+  // A finger that moves first is scrolling: nothing moves.
+  fireEvent.pointerDown(row, at(300)); fireEvent.pointerMove(window, at(400)); fireEvent.pointerUp(window, at(400));
+  expect(names()).toEqual(['Cafe One', 'Food Two', 'Sweet One']);
+  fireEvent.pointerDown(row, at(300));
+  await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
+  fireEvent.pointerMove(window, at(380)); fireEvent.pointerUp(window, at(380));
+  expect(names()).toEqual(['Food Two', 'Cafe One', 'Sweet One']);
+  expect(screen.getByText('Cafe One is number 2')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(names()).toEqual(['Cafe One', 'Food Two', 'Sweet One']);
+  restore();
+});
+
+it('hold and let go opens the same options as the dots', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One', 'Food Two');
+  const row = itinerary().getAllByRole('listitem')[0];
+  fireEvent.pointerDown(row, at(300));
+  await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
+  fireEvent.pointerUp(window, at(300));
+  expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move later' })).toBeInTheDocument();
 });

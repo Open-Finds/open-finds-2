@@ -30,7 +30,7 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
   // The photo stays put at the top while the page scrolls under it (founder, 8 Dec).
   return <div className="event-cover sticky top-0 z-20 mb-4">
     <div className="relative h-[calc(env(safe-area-inset-top,0px)+13rem)] overflow-hidden rounded-b-lg border-b border-border bg-muted sm:h-[calc(env(safe-area-inset-top,0px)+15rem)]">
-      {plan.cover_url ? <img src={plan.cover_url} alt="" className="absolute inset-0 size-full object-cover" /> : <FriendsTogether />}
+      {plan.cover_url ? <img loading="lazy" src={plan.cover_url} alt="" className="absolute inset-0 size-full object-cover" /> : <FriendsTogether />}
       <div className="absolute inset-x-3 bottom-3 flex">
         {naming ? <form className="w-full" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
           <label className="sr-only" htmlFor="event-name-input">Event name</label>
@@ -64,16 +64,19 @@ export function FriendsTogether() {
   return <svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full" role="img" aria-label="Friends getting together">
     <path d="M0 18 Q100 48 200 22 T400 20" className="fill-none stroke-border" strokeWidth="2" />
     {lights.map((x, i) => <circle key={x} cx={x} cy={18 + (i % 2 ? 14 : 8)} r="5" className={i % 2 ? 'fill-warning' : 'fill-primary'} />)}
-    {people.map((p) => <g key={p.x} className={p.tone}>
-      <circle cx={p.x} cy="82" r="17" />
-      <rect x={p.x - 26} y="104" width="52" height="46" rx="22" />
-    </g>)}
-    <rect x="60" y="128" width="280" height="14" rx="7" className="fill-card stroke-border" strokeWidth="2" />
-    <rect x="70" y="142" width="10" height="38" className="fill-border" />
-    <rect x="320" y="142" width="10" height="38" className="fill-border" />
-    {[138, 202, 268].map((x) => <g key={x}>
-      <rect x={x - 6} y="110" width="12" height="18" rx="3" className="fill-card stroke-foreground/40" strokeWidth="1.5" />
-      <rect x={x - 5} y="116" width="10" height="11" rx="2" className="fill-warning/70" />
+    {/* The people and their table have the quokka's white sticker edge (founder, 28 Dec 2026): the same shapes, drawn wider underneath. */}
+    {['sticker-edge', ''].map((edge) => <g key={edge} className={edge || undefined} strokeLinejoin="round">
+      {people.map((p) => <g key={p.x} className={edge ? undefined : p.tone}>
+        <circle cx={p.x} cy="82" r="17" />
+        <rect x={p.x - 26} y="104" width="52" height="46" rx="22" />
+      </g>)}
+      <rect x="70" y="142" width="10" height="38" className={edge ? undefined : 'fill-border'} />
+      <rect x="320" y="142" width="10" height="38" className={edge ? undefined : 'fill-border'} />
+      <rect x="60" y="128" width="280" height="14" rx="7" className={edge ? undefined : 'fill-card stroke-border'} strokeWidth={edge ? undefined : 2} />
+      {[138, 202, 268].map((x) => <g key={x}>
+        <rect x={x - 6} y="110" width="12" height="18" rx="3" className={edge ? undefined : 'fill-card stroke-foreground/40'} strokeWidth={edge ? undefined : 1.5} />
+        {!edge && <rect x={x - 5} y="116" width="10" height="11" rx="2" className="fill-warning/70" />}
+      </g>)}
     </g>)}
   </svg>;
 }

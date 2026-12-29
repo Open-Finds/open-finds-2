@@ -26,7 +26,7 @@ export function AddWindow({ onClose, onSave, onPlan, onNewAlbum, onPhotos }: {
       <DialogHeader><DialogTitle>What are we adding?</DialogTitle><DialogDescription className="sr-only">Choose one.</DialogDescription></DialogHeader>
       <div className="grid gap-2">
         <BigRow icon={Bookmark} tone="bg-primary-soft text-primary-text" title="Save a place" hint="From a link, a screenshot or its name" onClick={onSave} />
-        <BigRow icon={PlanIcon} tone="bg-ai-soft text-ai" title="Make a plan" hint="A night out, a day or a trip" onClick={onPlan} />
+        <BigRow icon={PlanIcon} tone="bg-ai-soft text-ai" title="Create plan" hint="A night out, a day or a trip" onClick={onPlan} />
         <BigRow icon={Images} tone="bg-info-soft text-info" title="Add photos" hint="To an album, or start a new one" onClick={() => setStep('album')} />
       </div>
     </> : <WhichAlbum onBack={() => setStep('what')} onNewAlbum={onNewAlbum} onPhotos={onPhotos} />}

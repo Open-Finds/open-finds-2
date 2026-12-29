@@ -56,12 +56,12 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Undo', 'Go back to the last place, and take back its save.'],
     ['Tap a place', 'Open its page for directions, sharing and planning.'],
   ] },
-  { title: 'Make a plan', page: 'planner', lines: [
+  { title: 'Create plan', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
     ['My saved places', 'Search, sort or filter your saved venues, and add several at once.'],
     ['Search on Maps', "Find any place or address, like a friend's house; no saved venues needed."],
     ['Find more places', "Search for somewhere you haven't saved."],
-    ['Dots on a stop', 'Drag them to change the order.'],
+    ['Hold and drag a stop', 'Change the order, or use its dots.'],
     ['Edit time', "Tap it on a stop's photo to set when you'll be there."],
     ['Decide later', 'Create the plan now and pick the date later.'],
   ] },

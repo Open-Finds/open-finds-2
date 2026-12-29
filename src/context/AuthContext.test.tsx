@@ -76,3 +76,34 @@ it('signing out while it was still checking signs out', async () => {
   await act(async () => { api.change.current('SIGNED_OUT', null); });
   expect(screen.getByText('signed out')).toBeInTheDocument();
 });
+
+it('loads each person once when the app opens, though the sign-in is reported twice (29 Dec)', async () => {
+  api.claimDeviceRows.mockResolvedValue({ plans: 0, trips: 0 });
+  open();
+  await act(async () => { api.change.current('INITIAL_SESSION', session); });
+  expect(await screen.findByText('Robin')).toBeInTheDocument();
+  await act(async () => { api.change.current('INITIAL_SESSION', session); });
+  expect(api.fetchProfile).toHaveBeenCalledTimes(1);
+  expect(api.fetchPremiumUnlocked).toHaveBeenCalledTimes(1);
+  expect(api.claimDeviceRows).toHaveBeenCalledTimes(1);
+});
+
+it('tries again when the first load failed, so nobody is left waiting', async () => {
+  api.fetchProfile.mockRejectedValueOnce(new Error('offline'));
+  open();
+  await waitFor(() => expect(api.fetchProfile).toHaveBeenCalledTimes(1));
+  await act(async () => { api.change.current('INITIAL_SESSION', session); });
+  expect(await screen.findByText('Robin')).toBeInTheDocument();
+});
+
+it('an answer that arrives after someone else signed in is dropped', async () => {
+  let late: (p: unknown) => void = () => {};
+  api.fetchProfile.mockReturnValueOnce(new Promise((done) => { late = done; }));
+  open();
+  await waitFor(() => expect(api.fetchProfile).toHaveBeenCalledTimes(1));
+  api.fetchProfile.mockResolvedValue({ ...profile, display_name: 'Someone Else' });
+  await act(async () => { api.change.current('SIGNED_IN', { ...session, user: { id: 'other' } }); });
+  expect(await screen.findByText('Someone Else')).toBeInTheDocument();
+  await act(async () => { late(profile); });
+  expect(screen.getByText('Someone Else')).toBeInTheDocument();
+});

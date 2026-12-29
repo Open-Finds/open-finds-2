@@ -7,7 +7,7 @@ import { VenueSavedDialog } from './VenueSavedDialog';
 import type { SharedVenue } from '../lib/aiSave';
 
 const venue = (n: number): SharedVenue => ({ name: `Place ${n}`, address: `${n} King St`, type: 'food', link: null });
-const create = () => screen.getByRole('button', { name: /^Create Plan/ });
+const create = () => screen.getByRole('button', { name: /^Create plan/ });
 
 it('one venue goes straight to a plan, and none offers nothing', async () => {
   const plan = vi.fn();
@@ -25,7 +25,7 @@ it('several venues: choose which go into the one new plan, all ticked to begin w
   expect(plan).not.toHaveBeenCalled();
   expect(screen.getAllByRole('checkbox').every((b) => (b as HTMLInputElement).checked)).toBe(true);
   await user.click(screen.getByRole('checkbox', { name: 'Place 2' }));
-  await user.click(screen.getByRole('button', { name: 'Create Plan (2)' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan (2)' }));
   expect(plan).toHaveBeenCalledWith(venue(1), [venue(3)]);
 });
 
@@ -40,7 +40,7 @@ it('only six can be ticked, and unticking one frees a place', async () => {
   expect(screen.getByRole('checkbox', { name: 'Place 1' })).toBeDisabled();
 });
 
-it('after saving in the app: Quick Share, Create Plan and Done, like quick save (founder, 17 Dec)', async () => {
+it('after saving in the app: Quick Share, Create plan and Done, like quick save (founder, 17 Dec)', async () => {
   const on = { onClose: vi.fn(), onPlan: vi.fn() }; const user = userEvent.setup();
   render(<VenueSavedDialog venue={venue(1)} {...on} />);
   await user.click(create());

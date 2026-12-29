@@ -5,7 +5,7 @@ import { isMemory, memoryName, samePlace } from '../lib/friendActivity';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { usePickedPhotos } from '../lib/pickedPhotos';
 import { PHOTOS_AT_ONCE, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
-import { ConfirmDialog } from './ConfirmDialog';
+import { LeaveDialog } from './LeaveDialog';
 import { FriendPicker } from './FriendPicker';
 import { FullPage } from './FullPage';
 import { PickedPhotos } from './PickedPhotos';
@@ -119,6 +119,6 @@ export function MemoryForm({ userId, friends, showFriends = false, start, onBack
     </section>
 
     <ShowToFriends shared={shared} disabled={busy} onChange={setShared} />
-    <ConfirmDialog open={leaving} onOpenChange={setLeaving} title="Leave without saving?" body="Your photos and words won't be kept." confirm="Leave" onConfirm={async () => onBack()} />
+    <LeaveDialog open={leaving} text="Your photos and words won't be kept." onStay={() => setLeaving(false)} onLeave={onBack} />
   </FullPage>;
 }
