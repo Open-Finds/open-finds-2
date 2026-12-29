@@ -40,6 +40,7 @@ import { useLook } from '../components/ThemeProvider';
 import { QuokkaLoading } from '../components/Quokka';
 import { cn } from '../lib/utils';
 import { formatTime } from '../lib/time';
+import { moved } from '../lib/useDragOrder';
 
 /** Long enough to see that the plan is made (DrawnTick). */
 const TICK_MS = 320;
@@ -364,6 +365,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     dispatch({ type: 'time', key: venueKey(stops[i]), time });
     return '';
   };
+  /** Dragged, or moved from its dots: the same change, and both can be undone. */
+  const reorder = (at: number, to: number) => {
+    const stop = stops[at];
+    if (stop && stops[to]) commit(plannerReducer(draft, { type: 'reorder', keys: moved(stops.map(venueKey), at, to) }), `${stop.name} is number ${to + 1}`);
+  };
   const moveStop = (stop: DraftStop, to: number) => {
     let d = moveToDay(draft, venueKey(stop), to);
     if (d === draft) { showToast({ text: `${stop.name} is already on ${dayName(to)}.` }); return; }
@@ -454,7 +460,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {daysSupported && days.length < MAX_DAYS && <TextButton className="shrink-0" onClick={() => { showToast(null); applyDays(days.length + 1, days.length); }}>Add a day</TextButton>}
       </div>}
       {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : <PlanDays days={days} open={day} date={tripDate} rawOf={(s) => rawById.get(s.id)}
-        onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onTime={(s) => setTiming(venueKey(s))} onMenu={(s) => setMenu(venueKey(s))} />}
+        onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onTime={(s) => setTiming(venueKey(s))} onMenu={(s) => setMenu(venueKey(s))} onMove={reorder} />}
     </>}
     <Dock toast={toast}>{ready && !editPlanId && (total > 0 || placeLater) && <button type="button" className="btn-primary w-full shadow-2" onClick={() => openPage('finish')}>Continue</button>}</Dock>
 
@@ -470,7 +476,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       onMove={(to) => { moveStop(moving, to); setMoving(null); }} />}
     {menuAt >= 0 && <StopMenu stop={stops[menuAt]} index={menuAt} total={stops.length} days={days.map((x, i) => ({ day: i, label: dayName(i), full: x.stops.length >= MAX_STOPS })).filter((x) => x.day !== day)}
       onClose={() => setMenu(null)} onTime={() => { setTiming(menu); setMenu(null); }}
-      onShift={(delta) => { showToast(null); dispatch({ type: 'move', index: menuAt, delta }); setMenu(null); }}
+      onShift={(delta) => { reorder(menuAt, menuAt + delta); setMenu(null); }}
       onMove={(to) => { moveStop(stops[menuAt], to); setMenu(null); }} onMoveOther={() => { setMoving(stops[menuAt]); setMenu(null); }}
       onRemove={() => { commit(plannerReducer(draft, { type: 'remove', key: menu! }), `Removed ${stops[menuAt].name}`); setMenu(null); }} />}
     {timeAt >= 0 && <TimeWindow key={timing} stop={stops[timeAt]} onClose={() => setTiming(null)} onSave={(time) => setTime(timeAt, time)} />}

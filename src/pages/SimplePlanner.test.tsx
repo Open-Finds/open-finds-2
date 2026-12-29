@@ -268,7 +268,7 @@ it('the back arrow and the phone\'s Back return to the plan and keep the stops',
   await user.click(screen.getByRole('button', { name: 'Saved' }));
   await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(names()).toEqual(['Cafe One']);
-  await user.click(screen.getByRole('button', { name: 'Maps' }));
+  await user.click(screen.getByRole('button', { name: 'Search' }));
   act(() => { expect(handleBack(false)).toBe(true); });
   expect(names()).toEqual(['Cafe One']);
 });
@@ -555,7 +555,7 @@ it('editing: a real place replaces the to-be-confirmed stand-in', async () => {
   mocks.stops.mockResolvedValue([{ id: 's1', plan_id: 'plan-1', name: 'Place to be confirmed', address: '', time: '18:00:00', time_set: false, vibe_link: null, sort_order: 0, venue_partner_id: null }]);
   renderPlanner({ editPlanId: 'plan-1' }); const user = userEvent.setup();
   await screen.findByText('Place to be confirmed');
-  await user.click(screen.getByRole('button', { name: 'Maps' }));
+  await user.click(screen.getByRole('button', { name: 'Search' }));
   await user.type(screen.getByLabelText(maps), 'The park');
   await user.click(await place('The park'));
   await user.click(screen.getByRole('button', { name: 'Add 1 place' }));
@@ -672,4 +672,42 @@ it('editing a plan still waits for the fresh plan', async () => {
   renderPlanner({ editPlanId: 'plan-1' });
   expect(await screen.findByText('Loading your plan…')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Save stops' })).toBeDisabled();
+});
+
+/** jsdom has no layout: rows are 68px high, one under the other. */
+const laidOut = () => {
+  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.tagName === 'LI' ? [...this.parentElement!.children].indexOf(this) * 68 : 0; });
+  const high = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(68);
+  return () => { top.mockRestore(); high.mockRestore(); };
+};
+const at = (y: number) => ({ clientX: 100, clientY: y, button: 0 });
+
+it('a held stop can be dragged to another place, and undone (regression, 29 Dec: dragging was gone)', async () => {
+  const restore = laidOut();
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One', 'Food Two', 'Sweet One');
+  const row = itinerary().getAllByRole('listitem')[0];
+  // A finger that moves first is scrolling: nothing moves.
+  fireEvent.pointerDown(row, at(300)); fireEvent.pointerMove(window, at(400)); fireEvent.pointerUp(window, at(400));
+  expect(names()).toEqual(['Cafe One', 'Food Two', 'Sweet One']);
+  fireEvent.pointerDown(row, at(300));
+  await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
+  fireEvent.pointerMove(window, at(380)); fireEvent.pointerUp(window, at(380));
+  expect(names()).toEqual(['Food Two', 'Cafe One', 'Sweet One']);
+  expect(screen.getByText('Cafe One is number 2')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(names()).toEqual(['Cafe One', 'Food Two', 'Sweet One']);
+  restore();
+});
+
+it('hold and let go opens the same options as the dots', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One', 'Food Two');
+  const row = itinerary().getAllByRole('listitem')[0];
+  fireEvent.pointerDown(row, at(300));
+  await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
+  fireEvent.pointerUp(window, at(300));
+  expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move later' })).toBeInTheDocument();
 });

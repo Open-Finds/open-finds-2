@@ -11,13 +11,20 @@ describe('mapsDirectionsUrl', () => {
     expect(url).toBeTruthy();
     const params = new URL(url!).searchParams;
     expect(params.get('destination')).toBe('3 York St, Sydney');
-    expect(params.get('waypoints')).toBe('1 George St, Sydney|2 Pitt St, Sydney');
+    expect(params.get('origin')).toBe('1 George St, Sydney');
+    expect(params.get('waypoints')).toBe('2 Pitt St, Sydney');
+  });
+
+  it('two stops are the start and the end, so neither can be dropped (regression, 29 Dec)', () => {
+    const params = new URL(mapsDirectionsUrl(['Appizza, Darlinghurst', 'Fresh Air Pancakes, Burwood'])!).searchParams;
+    expect([params.get('origin'), params.get('destination'), params.get('waypoints')]).toEqual(['Appizza, Darlinghurst', 'Fresh Air Pancakes, Burwood', null]);
   });
 
   it('uses a single stop as the destination', () => {
     const params = new URL(mapsDirectionsUrl(['55 Gertrude St'])!).searchParams;
     expect(params.get('destination')).toBe('55 Gertrude St');
     expect(params.get('waypoints')).toBeNull();
+    expect(params.get('origin')).toBeNull();
   });
 
   it('falls back to the plan location when there are no stops', () => {
