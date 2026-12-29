@@ -42,7 +42,11 @@ export type PlannerDraft = {
   /** Whether a new event starts public; left out, the database's default. */
   isPublic?: boolean;
   flow?: PlanFlow;
+  /** Where everybody meets before the first place (founder, 30 Dec 2026). Saved as the plan's meet-up place. */
+  meet?: MeetFirst;
 };
+/** `time` blank: none was chosen. */
+export type MeetFirst = { place: string; time: string };
 export type PlanDetails = { name: string; date: string; endDate: string; startTime: string; endTime: string };
 export const emptyDetails = (): PlanDetails => ({ name: '', date: '', endDate: '', startTime: '', endTime: '' });
 export function localDate(date = new Date()): string {
@@ -162,9 +166,10 @@ export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lo
 }
 /**
  * Surprise me. A chain is one choice however many branches are saved, only its branch nearest `centre` can come up,
- * and a chain already in the plan doesn't come up again (founder, 21 Dec 2026).
+ * and a chain already in the plan doesn't come up again (founder, 21 Dec 2026). The places are near one another, or near `by`: 30 minutes
+ * from the city each way can be an hour apart (30 Dec 2026).
  */
-export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Math.random, centre?: { lat: number; lon: number } | null): PlannerVenue[] {
+export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Math.random, centre?: { lat: number; lon: number } | null, by?: { lat: number; lon: number } | null): PlannerVenue[] {
   const retained = d.stops.filter((s) => s.addedFrom !== 'random');
   const keys = new Set(retained.map(venueKey));
   const seen = new Set<string>();
@@ -172,6 +177,11 @@ export function randomSaved(d: PlannerDraft, saved: PlannerVenue[], random = Mat
   for (let i = unique.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [unique[i], unique[j]] = [unique[j], unique[i]]; }
   const pool = oneBranchEach(unique, centre).filter((v) => !chainTaken(v, retained));
   const wanted = Object.values(d.counts).reduce((sum, n) => sum + n, 0);
+  const placed = pool.find((v) => v.lat != null && v.lon != null && (!wanted || d.counts[v.category] > 0));
+  const middle = by ?? (placed ? { lat: placed.lat!, lon: placed.lon! } : null);
+  // Rings, not the exact distance, so it is still a surprise.
+  const ring = (v: PlannerVenue) => { const km = middle && v.lat != null && v.lon != null ? distanceKm(middle, { lat: v.lat, lon: v.lon }) : Infinity; return [3, 6, 12].findIndex((r) => km <= r) >>> 0; };
+  if (middle) pool.sort((a, b) => ring(a) - ring(b));
   if (!wanted) {
     const varied = [...CATEGORIES.flatMap((c) => pool.find((v) => v.category === c) ?? [])];
     const keys = new Set(varied.map(venueKey));
@@ -212,6 +222,7 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       if (d.days !== undefined && !validDays(d.days, d.day)) { delete d.days; delete d.day; }
       if (d.want !== undefined && !(Number.isInteger(d.want) && d.want >= 1 && d.want <= 6)) delete d.want;
       if (d.flow !== undefined && !validFlow(d.flow)) delete d.flow;
+      if (d.meet !== undefined && !(d.meet && typeof d.meet.place === 'string' && typeof d.meet.time === 'string')) delete d.meet;
     }
     if (d?.version === 1 && typeof d.name === 'string' && typeof d.location === 'string'
       && typeof d.date === 'string' && typeof d.startTime === 'string' && typeof d.mood === 'string'

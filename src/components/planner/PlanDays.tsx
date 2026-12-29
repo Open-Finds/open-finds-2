@@ -1,6 +1,6 @@
 import { CloseUpList } from '../CloseUpList';
 import { SwipeRow } from '../SwipeRow';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, GripVertical, Route, Search, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
 import { mapsDirectionsUrl, mapsPlace } from '../../lib/maps';
 import { NO_PLACE, venueKey, type DraftStop } from '../../lib/planner';
@@ -26,8 +26,8 @@ const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
  * The plan's days side by side: tap a day on top. A sideways swipe belongs to the places, where it shows Remove, so it no
  * longer changes the day (founder, 29 Dec 2026). Only as tall as the day in view.
  */
-export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onStop, onOrder, onMove, onRemove }: {
-  days: DayPlan[]; open: number; date: string | null; rawOf: (s: DraftStop) => SavedVenue | undefined;
+export function PlanDays({ days, open, date, first: before, rawOf, onOpen, onWay, onStop, onOrder, onMove, onRemove }: {
+  days: DayPlan[]; open: number; date: string | null; /** Over the places of the first day. */ first?: ReactNode; rawOf: (s: DraftStop) => SavedVenue | undefined;
   onOpen: (day: number) => void; onWay: (way: Way) => void; onStop: (stop: DraftStop) => void;
   /** The dots were tapped: up and down, for who can't drag. */
   onOrder: (stop: DraftStop) => void; onRemove: (stop: DraftStop) => void;
@@ -77,7 +77,7 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onStop, onOrd
       </SwipeRow>
     </li>;
   };
-  const page = (stops: DraftStop[]) => {
+  const page = (stops: DraftStop[], top?: ReactNode) => {
     if (!stops.length) return <>
       <h2 className="plain-title pt-4 text-subheading">How do you want to fill this day?</h2>
       {WAYS.map(({ way, Icon, title, hint }) => <button key={way} type="button" className="flex min-h-[68px] w-full items-center gap-3 border-b border-border py-2 text-left" onClick={() => onWay(way)}>
@@ -89,13 +89,14 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onStop, onOrd
     return <>
       <div className="flex min-h-11 items-center justify-between gap-3 text-small text-muted-foreground"><span className="tabular-nums">{stops.length} of {DAY_STOPS} places</span>
         {route && <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-label text-info"><Route size={18} aria-hidden />Directions</a>}</div>
+      {top}
       <CloseUpList ordered label="Itinerary stops">{stops.map(stopRow)}</CloseUpList>
       {stops.length < DAY_STOPS ? <><SectionTitle>Add more</SectionTitle>
         <div className="flex flex-wrap justify-between gap-x-3">{WAYS.map(({ way, Icon, short }) => <TextButton key={way} icon={<Icon size={18} aria-hidden />} onClick={() => onWay(way)}>{short}</TextButton>)}</div></>
         : <p className="pt-3 text-muted-foreground">This day is full.</p>}
     </>;
   };
-  if (days.length === 1) return page(days[0].stops);
+  if (days.length === 1) return page(days[0].stops, before);
   return <>
     <div ref={tabs} role="group" aria-label="Days" className="relative flex overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{days.map((d, i) => {
       const [label, when] = dayHeading(date, i + 1).split(' · ');
@@ -107,7 +108,7 @@ export function PlanDays({ days, open, date, rawOf, onOpen, onWay, onStop, onOrd
     })}</div>
     <div ref={row} style={{ height }}
       className="relative flex items-start overflow-hidden transition-[height] duration-200 motion-reduce:transition-none">
-      {days.map((d, i) => <section key={i} aria-label={dayHeading(date, i + 1)} className="w-full shrink-0 px-0.5 pb-1" {...(i === open ? {} : { inert: '', 'aria-hidden': true })}>{page(d.stops)}</section>)}
+      {days.map((d, i) => <section key={i} aria-label={dayHeading(date, i + 1)} className="w-full shrink-0 px-0.5 pb-1" {...(i === open ? {} : { inert: '', 'aria-hidden': true })}>{page(d.stops, i === 0 ? before : undefined)}</section>)}
     </div>
   </>;
 }

@@ -41,7 +41,7 @@ export async function drawRecap(recap: Recap, urls: string[]): Promise<Blob> {
   c.fillStyle = paper; c.textBaseline = 'alphabetic';
   // As big as fits: "September 2025" is longer than "May".
   const write = (text: string, y: number) => { let size = 150; do { c.font = `800 ${size}px ${heading}`; size -= 6; } while (c.measureText(text).width > W - 130 && size > 40); c.fillText(text, 62, y); };
-  write(recap.month, 230); write('with mates', 385);
+  write(recap.month, 230); write('with friends', 385);
 
   (FEW[loaded.length] ?? PRINTS).slice(0, loaded.length).forEach(([x, y, w, h, turn], i) => {
     const shot = loaded[i], edge = 16, foot = 54, iw = w - edge * 2, ih = h - edge - foot;

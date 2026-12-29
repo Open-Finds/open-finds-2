@@ -16,7 +16,7 @@ import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import {
   cardOf, DECK_MAX_AGE_MS, FEW_SAVES, FAR_KM, NATURE_KINDS, QUICK_CATEGORIES, REACH_MODES, cardCategory, deckCards, deckKey, distanceLabel, googleVenuePage, kmFrom, madeBySave,
   markSeen, placeKey, reachFor, reachKm, reachLabel, reachMinutes, readReach, rememberReach, widen, planFromGoogle, planFromSaved, recentlySeen, restamp, roughOrigin, shortPlace, toSave, viewSearch, viewTitle,
-  readPlace, readView, rememberPlace, rememberView,
+  SYDNEY, readPlace, readView, rememberPlace, rememberView,
   type Decision, type Deck, type NatureKind, type QuickCard, type QuickView, type Reach,
 } from '../lib/quickFind';
 import { useBackToClose } from '../lib/useBackToClose';
@@ -205,7 +205,8 @@ export function QuickFind({ open, first, start, startOver = 0, head, onBack, use
         setFinding({ status: 'idle' });
       });
     } else {
-      setOrigin(null); setFinding({ status: 'idle' });
+      // The same place as Discover, which it opens over: nothing is asked twice (30 Dec 2026).
+      setOrigin({ ...SYDNEY, source: 'suburb', query: SYDNEY.label }); setFinding({ status: 'idle' });
     }
     setSavedAtOpen(saved);
     void fetchSavedVenues().then((rows) => {

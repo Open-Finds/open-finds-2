@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ createPlan: vi.fn(), createStops: vi.fn(), fetchStops: vi.fn(), fetchPlan: vi.fn(), updatePlan: vi.fn(), savePlanStops: vi.fn(), canEditPlan: vi.fn() }));
-vi.mock('./supabase', () => api);
+vi.mock('./supabase', () => ({ ...api, sortStopsForNight: <T,>(s: T[]) => s, updateStop: vi.fn() }));
 import { confirmPlannerEvent, savePlannerEdits } from './plannerApi';
 import { emptyDraft, plannerReducer, venueKey, type PlannerDraft } from './planner';
 const draft = (): PlannerDraft => ({ ...plannerReducer(emptyDraft(), { type: 'add', venue: { id: 'v', name: 'Test café', address: '1 Test St', category: 'food', source: 'saved', link: null, lat: null, lon: null, tags: [], entityKind: 'venue' } }), name: 'Test event' });
@@ -35,7 +35,7 @@ describe('planner confirmation boundary', () => {
   });
   it('replaces a venue by saving the whole itinerary at once', async () => {
     api.fetchPlan.mockResolvedValue({ id: 'plan', owner_id: 'me' });
-    api.fetchStops.mockResolvedValue([{ id: 'old', name: 'Old', address: 'Old address' }]);
+    api.fetchStops.mockResolvedValue([{ id: 'old', name: 'Old', address: 'Old address', time: '19:00:00' }]);
     await savePlannerEdits({ ...draft(), editPlanId: 'plan' }, 'me');
     expect(api.savePlanStops).toHaveBeenCalledOnce();
     expect(api.savePlanStops).toHaveBeenCalledWith('plan', [expect.objectContaining({ name: draft().stops[0].name, vibe_link: null, venue_partner_id: null })]);

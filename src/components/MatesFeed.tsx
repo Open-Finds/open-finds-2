@@ -20,6 +20,8 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 /** Photos first: a video's first picture is a black square more often than not. */
 const picturesOf = (item: FriendActivity, n: number) => { const all = item.album?.map((p) => p.photo) ?? item.photos ?? []; return [...all.filter((p) => !isVideo(p)), ...all.filter(isVideo)].slice(0, n); };
 const FEW = 4;
+/** The feed never says which plan an event is, so mine are known by their name and day. */
+export const answerKey = (name: string, date: string | null) => `${name.trim().toLowerCase()}|${date ?? ''}`;
 
 /** Who did what and when, over the thing itself. */
 function Who({ id, name, did, at, more }: { id?: string; name: string; did: ReactNode; /** Null: a while ago. */ at: string | null; more?: ReactNode }) {
@@ -49,21 +51,22 @@ function Visit({ item, saved, url, onOpen, onSave }: { item: FriendActivity; sav
       : <button type="button" aria-label={`Save ${item.name}`} onClick={onSave} className="photo-round photo-chip absolute right-1.5 top-1.5 after:absolute after:-inset-1 after:content-['']"><Bookmark size={18} aria-hidden /></button>}><Cover url={url} /></PhotoTile></li>;
 }
 
-function OpenEvent({ item, photo, onOpen }: { item: FriendActivity; photo?: string; onOpen: () => void }) {
+function OpenEvent({ item, photo, answer, onOpen }: { item: FriendActivity; photo?: string; /** What I said already, if I did. */ answer?: string; onOpen: () => void }) {
   const day = item.event_date && item.event_date !== NO_DATE ? new Date(`${item.event_date}T12:00`) : null, part = (o: Intl.DateTimeFormatOptions) => day!.toLocaleDateString('en-AU', o);
-  const said = day ? part({ weekday: 'long', day: 'numeric', month: 'long' }) : 'Day to be decided', ask = item.is_own ? 'See the plan' : 'See the plan and ask to join';
+  const said = day ? part({ weekday: 'long', day: 'numeric', month: 'long' }) : 'Day to be decided', mine = answer === 'in' ? "you're going" : answer === 'maybe' ? 'you said maybe' : null,
+    ask = item.is_own || mine ? 'See the plan' : 'See the plan and ask to join';
   return <button type="button" onClick={onOpen} aria-label={`${item.name}, ${said}. ${ask}`} className="flex min-h-20 w-full items-center gap-3 rounded-lg bg-ai-soft p-3 text-left text-foreground">
     <span aria-hidden className="grid size-14 shrink-0 place-content-center justify-items-center rounded-md bg-card leading-tight">{day ? <><span className="text-small text-muted-foreground">{part({ month: 'short' })}</span><span className="look-heading text-heading tabular-nums">{day.getDate()}</span></> : <CalendarDays size={24} className="text-ai" />}</span>
     <span className="min-w-0 flex-1"><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{item.name}</span>
       {/* Back on top because the date was set or moved (bump_changed_plan). */}
-      <span className="block text-small text-muted-foreground">{item.body ? `Updated: ${item.body}` : day ? `${part({ weekday: 'long' })} · ${item.is_own ? 'your open event' : 'ask to join'}` : said}</span></span>
+      <span className="block text-small text-muted-foreground">{item.body ? `Updated: ${item.body}` : day ? `${part({ weekday: 'long' })} · ${item.is_own ? 'your open event' : mine ?? 'ask to join'}` : said}</span></span>
     {photo && <span aria-hidden className="relative size-14 shrink-0 overflow-hidden rounded-md"><Cover url={photo} /></span>}
   </button>;
 }
 
 /** What mates are up to, a card each, newest first (founder, 26 Dec 2026). The thing itself, not a report about it: each opens in one tap. */
-export function MatesFeed({ news, me, does, eventPhotos, isSaved, onAlbum }: {
-  news: News[]; me: string; does: FeedDoes; eventPhotos: Record<string, string>;
+export function MatesFeed({ news, me, does, eventPhotos, answers = {}, isSaved, onAlbum }: {
+  news: News[]; me: string; does: FeedDoes; eventPhotos: Record<string, string>; /** What I said to an event already, by answerKey. */ answers?: Record<string, string>;
   /** I kept it a moment ago. */ isSaved: (place: { name: string; address: string }) => boolean;
   /** An album from a ranking or a comment, open on that. */ onAlbum: (news: AlbumNews) => void;
 }) {
@@ -81,7 +84,7 @@ export function MatesFeed({ news, me, does, eventPhotos, isSaved, onAlbum }: {
         {only && one.body && <p className="mt-2 line-clamp-3 whitespace-pre-line text-small [overflow-wrap:anywhere]">{one.body}</p>}
         {!all && <button type="button" className="btn-ai-soft btn-sm mt-2 w-full" onClick={() => setWhole((now) => [...now, n.id])}>Show all {n.items.length}</button>}</>; }
     if (n.kind === 'event') { const { item } = n;
-      return <><Who name={item.is_own ? 'You' : item.display_name} did="opened an event" at={n.at} /><OpenEvent item={item} photo={eventPhotos[item.item_id]} onOpen={() => does.openEvent(item)} /></>; }
+      return <><Who name={item.is_own ? 'You' : item.display_name} did="opened an event" at={n.at} /><OpenEvent item={item} photo={eventPhotos[item.item_id]} answer={answers[answerKey(item.name, item.event_date)]} onOpen={() => does.openEvent(item)} /></>; }
     const { news: it } = n, whose = it.maker_id === me ? 'your album' : it.maker_id === it.user_id ? 'their album' : `${first(it.maker)}'s album`;
     if (n.kind === 'ranking') return <><Who name={it.display_name} did={`ranked ${count(it.places, 'place')}`} at={n.at} />
       <div className="grid h-52"><RankingTile page={it.title} title={whose} size="wide" ranking={{ post_id: it.post_id, said_by: null, said: null, tiers: it.tiers, best: it.best }} onOpen={() => onAlbum(it)} onStart={() => onAlbum(it)} /></div></>;

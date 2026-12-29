@@ -206,7 +206,13 @@ it('opens Save a place as a window instead of a form above the list', async () =
   // From Add in the menu, which opens this page with it (founder, 26 Dec 2026).
   render(<VenuesPage onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} initialAdd />);
   const dialog = within(await screen.findByRole('dialog', { name: 'Save a place' }));
+  // The link is the main way in; typing it in is one tap away (founder, 30 Dec 2026).
+  expect(dialog.getByRole('button', { name: 'Save from this link' })).toHaveClass('btn-primary');
+  expect(dialog.queryByRole('button', { name: 'Save manually' })).toBeNull();
+  await userEvent.click(dialog.getByRole('button', { name: 'Type it in myself' }));
   expect(dialog.getByText('Or enter the venue manually')).toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Save manually' })).toHaveClass('btn-primary');
+  expect(dialog.getByRole('button', { name: 'Save from this link' })).not.toHaveClass('btn-primary');
 });
 
 it('the "⋯" on your venues opens Edit and Remove, in list view (founder, 24 Dec)', async () => {
