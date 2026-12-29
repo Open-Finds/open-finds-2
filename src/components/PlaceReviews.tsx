@@ -50,7 +50,7 @@ function WriteReview({ placeId, name, mine, links, onDone, onCancel }: { placeId
 export function PlaceReviews({ placeId, name, page = false, signedIn = true, onLogin, onChange, onSay, onHide, hidden = false }: {
   placeId: string; name: string; /** On the venue's own page: with a heading and everyone's photos together. */ page?: boolean;
   signedIn?: boolean; onLogin?: () => void; /** How many there are now, and their average. */ onChange?: (reviews: number, stars: number | null) => void;
-  /** A short message over the page, with Undo. */ onSay?: (text: string, undo?: () => void) => void; /** Closes them, where they opened under a place. */ onHide?: () => void; hidden?: boolean;
+  /** A short message over the page, with Undo. */ onSay?: (text: string, undo?: () => void, worked?: boolean) => void; /** Closes them, where they opened under a place. */ onHide?: () => void; hidden?: boolean;
 }) {
   const [rows, setRows] = useState<PlaceReview[] | null>(null), [failed, setFailed] = useState(false), [writing, setWriting] = useState(false), [all, setAll] = useState(false);
   const [asking, setAsking] = useState<{ what: 'delete' | 'report' | 'block'; review: PlaceReview } | null>(null), [open, setOpen] = useState<number | null>(null);
@@ -88,7 +88,7 @@ export function PlaceReviews({ placeId, name, page = false, signedIn = true, onL
           : [{ label: 'Report review', hint: 'We look at it, and it goes from your screen', icon: Flag, onChoose: () => setAsking({ what: 'report', review: r }) }, { label: `Block ${r.by_name}`, hint: 'You won’t see any of their reviews', icon: UserX, danger: true, onChoose: () => setAsking({ what: 'block', review: r }) }]} />}
       </li>)}</ul>
       {!all && reviews.length > FEW && <button type="button" className="btn-ai-soft mb-2" onClick={() => setAll(true)}>See all {reviews.length} reviews</button>}
-      {writing ? <WriteReview placeId={placeId} name={name} mine={mine} links={linkOf} onCancel={() => setWriting(false)} onDone={() => { setWriting(false); onSay?.(mine ? 'Your review is updated.' : 'Thanks, your review is up.'); void changed().then(showMine); }} />
+      {writing ? <WriteReview placeId={placeId} name={name} mine={mine} links={linkOf} onCancel={() => setWriting(false)} onDone={() => { setWriting(false); onSay?.(mine ? 'Your review is updated' : 'Thanks, your review is up', undefined, true); void changed().then(showMine); }} />
         : (!mine || (onHide && reviews.length > 0)) && <div className="mt-2 flex flex-wrap items-center gap-2">
           {!mine && <button type="button" className="btn-ai-soft" onClick={write}><Pencil size={18} aria-hidden />Write a review</button>}
           {onHide && reviews.length > 0 && <button type="button" className="btn-ai-soft" onClick={onHide}><ChevronUp size={18} aria-hidden />Hide reviews</button>}</div>}

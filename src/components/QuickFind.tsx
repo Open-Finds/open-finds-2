@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { BookOpen, Bookmark, ChevronDown, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, Users, X } from 'lucide-react';
+import { BookOpen, Bookmark, ChevronDown, ChevronRight, LocateFixed, MapPin, RefreshCw, Search, Tag, Undo2, X } from 'lucide-react';
 import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 import { Skeleton } from './ui/skeleton';
-import { PhotoCredit } from './PhotoCredit';
+import { PhotoCredit, fromGoogle } from './PhotoCredit';
+import { VenueWords } from './VenueWords';
+import { kindAndPlace } from '../lib/discoverPlaces';
 import { ReachDialog } from './ReachDialog';
 import { SwipeCard, type SwipeCardHandle } from './SwipeCard';
 import { PhotoLimitError, SearchLimitError, discoverPlaces, fetchQuickFindPhoto, searchGooglePlaces, type GooglePlaceChoice, type PlacePhoto } from '../lib/apiKeys';
@@ -637,17 +639,12 @@ export function QuickFind({ open, first, start, startOver = 0, head, onBack, use
                   return (
                     <SwipeCard key={`${lead && placeKey(c) === placeKey(lead) ? LEAD : key}|${placeKey(c)}`} ref={i === 0 ? cardRef : undefined} behind={i > 0} label={c.name} rightLabel={c.saved ? 'Open' : 'Save'} onSwipe={decide} onTap={() => void openCard()}
                       className="flow-box h-full overflow-hidden border border-border bg-card shadow-1">
-                      <CardPhoto place={c} load={photoOf} fallback={<Icon size={56} strokeWidth={1.5} className="text-info" aria-hidden />}>
-                        {(credit) => <div className="shrink-0 px-4 pb-4 pt-3">
-                          <h2 className="line-clamp-2 break-words text-heading">{c.name}</h2>
-                          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-small">
-                            <Icon size={16} className="shrink-0 text-info" aria-hidden />
-                            <span className="sr-only">{QUICK_CATEGORIES.find((q) => q.id === kind)!.label}</span>
-                            <span className="min-w-0 truncate tabular-nums">{[distanceLabel(km), minutes !== null && `~${minutes} min ${reach.mode === 'transit' ? 'transit' : travel.by}`, suburbOf(c.address)].filter(Boolean).join(' · ')}</span>
-                          </p>
-                          {kind === 'outdoors' && km !== null && km > FAR_KM && <p className="mt-1 text-small font-semibold text-info">Worth the drive</p>}
-                          {credit ? <PhotoCredit credit={credit} className="mt-1" /> : photosOut && !c.saved && <p className="mt-1 truncate text-xs text-muted-foreground">Photo limit reached for now</p>}
-                        </div>}
+                      <CardPhoto place={c} load={photoOf} fallback={<Icon size={56} strokeWidth={1.5} className="text-ai" aria-hidden />}>
+                        {(credit) => <VenueWords heading="h2" name={c.name} line={kindAndPlace({ ...c, type: kind, tags: [`category:${kind}`] })}>
+                          <span className="block truncate text-small tabular-nums">{[distanceLabel(km), minutes !== null && `~${minutes} min ${reach.mode === 'transit' ? 'transit' : travel.by}`, kind === 'outdoors' && km !== null && km > FAR_KM && 'Worth the drive'].filter(Boolean).join(' · ')}</span>
+                          {photosOut && !credit && !c.saved && <span className="mt-1 block truncate text-caption">Photo limit reached for now</span>}
+                          {(!(c.saved ?? c.shared) || fromGoogle((c.saved ?? c.shared)?.photo_url)) && <PhotoCredit credit={credit} className="pointer-events-auto mt-1 w-fit max-w-full !text-inherit" />}
+                        </VenueWords>}
                       </CardPhoto>
                     </SwipeCard>
                   );
@@ -749,16 +746,16 @@ function CardPhoto({ place, load, fallback, children }: {
     void load(place).then((found) => { if (live) setPhoto(found); });
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <>
+  const label = place.saved ? 'From Saved' : place.shared ? 'On The Unsaved' : null;
+  return <div className={`relative size-full ${photo ? 'album-line' : 'bg-ai-soft text-foreground'}`}>
     <button type="button" aria-label={`Open ${place.name}`}
-      className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      className="absolute inset-0 flex size-full items-center justify-center overflow-hidden pb-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       {fallback}
-      {photo && <img src={photo.url} alt="" draggable={false} referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setPhoto(null)} />}
-      {place.saved && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-ai-soft px-3 py-1.5 text-label text-ai-soft-foreground shadow-2"><Bookmark size={16} aria-hidden />From Saved</span>}
-      {place.shared && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-label text-foreground shadow-2"><Users size={16} className="text-info" aria-hidden />On The Unsaved</span>}
+      {photo && <><img src={photo.url} alt="" draggable={false} referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setPhoto(null)} /><span aria-hidden className="home-fade absolute inset-0" /></>}
     </button>
-    {children(photo?.credit ?? null)}
-  </>;
+    {label && <span className="venue-label venue-label-small pointer-events-none absolute left-3 top-3 font-bold">{label}</span>}
+    <div className="pointer-events-none absolute inset-x-3.5 bottom-3">{children(photo?.credit ?? null)}</div>
+  </div>;
 }
 
 /** What just happened, in a line that keeps its height so the buttons never move. */

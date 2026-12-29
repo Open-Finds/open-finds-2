@@ -91,12 +91,12 @@ export async function handleRequest(req: Request): Promise<Response> {
       const { data: rsvp, error: rsvpError } = await db.from("rsvps").select("id, status")
         .eq("plan_id", body.plan_id).eq("name", name).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (rsvpError) throw rsvpError;
-      if (!plan || !rsvp || !["in", "declined"].includes(rsvp.status)) return json(req, { error: "No matching RSVP" }, 403);
+      if (!plan || !rsvp || !["in", "declined", "maybe"].includes(rsvp.status)) return json(req, { error: "No matching RSVP" }, 403);
       if (!plan.owner_id) return json(req, { sent: 0, failed: 0, total: 0, notified: false });
-      const coming = rsvp.status === "in";
+      const coming = rsvp.status === "in", maybe = rsvp.status === "maybe";
       notes = [{ user_id: plan.owner_id, type: "rsvp",
-        title: coming ? name + " is coming!" : name + " can't make it",
-        body: coming ? name + ' just RSVP\'d "I\'m In" to your plan.' : name + " just declined your plan.",
+        title: coming ? name + " is coming!" : maybe ? name + " might come" : name + " can't make it",
+        body: coming ? name + ' just RSVP\'d "I\'m In" to your plan.' : maybe ? name + ' just answered "Maybe" to your plan.' : name + " just declined your plan.",
         data: { type: "rsvp", plan_id: body.plan_id, url: "/#/plan/" + body.plan_id + "/dashboard" },
         event: "rsvp:" + rsvp.id + ":" + rsvp.status }];
     } else {

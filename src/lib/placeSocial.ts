@@ -1,5 +1,6 @@
 import { PLACE_PHOTOS, REVIEW_PHOTOS, removePostPhotos, smallerPhoto, uploadPostPhotos } from './postPhotos';
 import { supabase } from './supabase';
+import type { Category } from './taxonomy';
 
 /** Likes and reviews on places (founder, 27 Dec 2026). Every place here is a shared venue; a save's own id works too, the database finds its venue. */
 export type PlaceSocial = { place_id: string; likes: number; liked: boolean; reviews: number; stars: number | null };
@@ -25,6 +26,10 @@ export const fetchPlaceReviews = async (id: string) => await call<PlaceReview[] 
 export const setPlaceLiked = (id: string, liked: boolean) => call<void>('set_place_liked', { p_id: id, p_liked: liked });
 /** "Not for me": it never comes back in For you. */
 export const setPlaceHidden = (id: string, hidden: boolean) => call<void>('set_place_hidden', { p_id: id, p_hidden: hidden });
+/** What can be wrong with a place, from its "…". */
+export type PlaceProblem = 'kind' | 'closed' | 'details' | 'not_a_place';
+/** It leaves my own feed at once; an admin decides for everyone. */
+export const reportPlace = (id: string, reason: PlaceProblem) => call<void>('report_place', { p_id: id, p_reason: reason });
 export const reportReview = (id: string) => call<void>('report_place_review', { p_review_id: id });
 /** Everything this person wrote, or comes to write, goes out of my sight. */
 export const setReviewerBlocked = (reviewId: string, blocked: boolean) => call<void>('set_reviewer_blocked', { p_review_id: reviewId, p_blocked: blocked });
@@ -68,6 +73,12 @@ export type ReviewToCheck = { id: string; place: string; by_name: string; stars:
 export const fetchReviewsToCheck = async () => await call<ReviewToCheck[] | null>('reviews_to_check', {}) ?? [];
 export const settleReviewPhoto = async (id: string, photo: string, ok: boolean) => { await call<void>('settle_review_photo', { p_review_id: id, p_photo: photo, p_ok: ok }); if (!ok) void tidyPlacePictures(); };
 export const settleReviewReport = async (id: string, remove: boolean) => { await call<void>('settle_review_report', { p_review_id: id, p_remove: remove }); if (remove) void tidyPlacePictures(); };
+
+/** Admins: places somebody says are wrong. */
+export type PlaceToCheck = { place_id: string; name: string; address: string; category: Category; reasons: PlaceProblem[]; reports: number; savers: number; created_at: string };
+export const fetchPlacesToCheck = async () => await call<PlaceToCheck[] | null>('places_to_check', {}) ?? [];
+/** Not kept: out of Discover for everyone. Nobody loses their save. A kind set here is never changed by Google again. */
+export const settlePlace = (id: string, keep: boolean, category?: Category) => call<void>('settle_place', { p_id: id, p_keep: keep, p_category: category ?? null });
 
 /** Admins: the passed photos a place's picture can be picked from. `used`: it is the picture now. */
 export type PlacePicture = { place_id: string; place: string; review_id: string; photo: string; by_name: string; used: boolean };

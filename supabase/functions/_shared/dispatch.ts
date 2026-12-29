@@ -22,7 +22,7 @@ const DEFAULTS: Settings = { push_on: true, plans: true, reminders: true, friend
 /** Mirrors public.notification_category(). null: bell only. */
 export function categoryOf(type: string): Category | null {
   if (["plan_invite", "plan_date_set", "plan_changed", "plan_canceled", "rsvp", "join_request", "cohost_added"].includes(type)) return "plans";
-  if (["event_tomorrow", "event_soon", "rsvp_nudge", "review_reminder", "event_rate", "decide_date"].includes(type)) return "reminders";
+  if (["event_tomorrow", "event_soon", "rsvp_nudge", "review_reminder", "event_rate", "decide_date", "event_week", "birthday"].includes(type)) return "reminders";
   if (["friend_request", "friend_accepted", "post_comment", "photo_comment", "memory_photos", "memory_added", "collection_shared"].includes(type)) return "friends";
   if (type === "weekend_nudge") return "suggestions";
   return null;

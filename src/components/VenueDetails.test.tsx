@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({ addVenueToCollection: vi.fn(), deleteSavedVenue:
 vi.mock('../lib/supabase', () => ({ updateSavedVenue: update, ...api }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
+vi.mock('../lib/shareOrigin', () => ({ shareRecommendationOrigin: () => 'https://staging.example.test' }));
 vi.mock('../lib/invite', () => ({ shareOrCopy: share, APP_URL: 'https://theunsaved.app' }));
 import { VenueDetails } from './VenueDetails';
 it('persists visited status and reports the returned record to the library', async () => {
@@ -39,7 +40,7 @@ it('asks a signed-out visitor to log in before saving or planning', async () => 
   const onLoginRequired = vi.fn(); const onPlan = vi.fn();
   render(<VenueDetails venue={someoneElses} owned={false} signedIn={false} onLoginRequired={onLoginRequired} onClose={vi.fn()} onPlan={onPlan} onSaved={vi.fn()} />);
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Plan it' }));
   await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
   expect(onLoginRequired.mock.calls).toEqual([['save'], ['plan'], [null]]);
   expect(onPlan).not.toHaveBeenCalled();
@@ -252,4 +253,18 @@ it('makes the link only when Share is tapped, and names who took the photo', asy
   expect(shareLink).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Share' }));
   await waitFor(() => expect(share).toHaveBeenCalledWith('Hercules Cafe', '', 'https://staging.example.test/place/shared-1'));
+});
+
+it('shows Visited at once and takes it back when it could not be saved (29 Dec)', async () => {
+  const venue = { id: 'v', name: 'Fixture café', address: '1 Test St', type: 'food', tags: [], visited: false } as unknown as SavedVenue;
+  let fail: (e: Error) => void = () => {};
+  update.mockReset().mockReturnValue(new Promise((_, no) => { fail = no; }));
+  render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Mark visited' }));
+  const now = screen.getByRole('button', { name: 'Visited' });
+  await userEvent.click(now);
+  expect(update).toHaveBeenCalledTimes(1);
+  fail(new Error('offline'));
+  expect(await screen.findByRole('button', { name: 'Mark visited' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('alert')).toHaveTextContent('could not be saved');
 });

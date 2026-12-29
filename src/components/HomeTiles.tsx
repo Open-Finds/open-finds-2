@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight, Trophy, UserPlus } from 'lucide-react';
 import { shortDay } from '../lib/albums';
-import { useCachedState } from '../lib/cache';
+import { readCached, useCachedState } from '../lib/cache';
+import type { Labels } from '../lib/sharedCalendar';
 import { codeFor, eventKind, tokenColor } from '../lib/eventColors';
 import { memoryPlacePhoto } from '../lib/friendActivity';
 import type { Size } from '../lib/homeLayout';
@@ -21,14 +22,15 @@ import { Faces } from './Face';
 import { FriendsButton } from './FriendsButton';
 import { Media } from './Media';
 import { ShopPicture } from './ShopPicture';
+import { VenueWords } from './VenueWords';
 
 /** `isGuest`: someone else's plan, which decides its colour. */
 export type HomePlan = Plan & { isGuest?: boolean };
 
-/** A picture that fills its tile. One that won't load leaves what is behind it. */
-export function Cover({ url }: { url?: string | null }) {
+/** A picture that fills its tile. One that won't load leaves what is behind it, and says so with `onBroken`. */
+export function Cover({ url, onBroken }: { url?: string | null; onBroken?: () => void }) {
   const [broken, setBroken] = useState<string | null>(null);
-  return url && broken !== url ? <img src={url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setBroken(url)} /> : null;
+  return url && broken !== url ? <img loading="lazy" src={url} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => { setBroken(url); onBroken?.(); }} /> : null;
 }
 
 type Person = { id: string; name: string; me?: boolean };
@@ -55,9 +57,9 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
       {sticker && <span className="absolute left-2 right-14 top-2"><span className="venue-label venue-label-small font-bold"><span className="line-clamp-2 text-balance">{sticker}</span></span></span>}
       {title && <span data-title className={cn(ink, 'absolute left-2.5 right-12 top-2 truncate text-label')}>{title}</span>}
       <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (stacked ? 'bottom-[5.25rem]' : big ? 'bottom-6' : 'bottom-7'))}>
-        <span className="min-w-0 flex-1"><span className={cn('line-clamp-2 [overflow-wrap:anywhere]', large ? 'look-heading text-title' : 'text-label')}>{name}</span>
-          {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</span>
-        {people.length > 0 && <Faces people={people} className="size-8 text-small" />}</span>
+        <span className="min-w-0 flex-1">{large ? <VenueWords name={name} line={lines[0]} /> : <><span className="line-clamp-2 text-label [overflow-wrap:anywhere]">{name}</span>
+          {lines.filter(Boolean).map((line) => <span key={line} className="block truncate text-small">{line}</span>)}</>}</span>
+        {people.length > 0 && <Faces people={people} />}</span>
     </button>
     {action}
   </div>;
@@ -75,7 +77,7 @@ export function InviteRow({ plans, today, onOpen }: { plans: Plan[]; today: stri
   const [one] = plans, many = plans.length > 1;
   const hosts = [...new Map(plans.filter((p) => p.host_name).map((p) => [p.host_name!, { id: p.host_name!, name: p.host_name! }])).values()];
   return <button type="button" onClick={onOpen} className="home-row w-full rounded-lg border border-border bg-card text-left">
-    {hosts.length > 0 && <Faces people={hosts.slice(0, 3)} className="size-9 text-small" />}
+    {hosts.length > 0 && <Faces people={hosts} size={36} />}
     <span className="min-w-0 flex-1"><strong className="block text-label">Can you make it?</strong>
       <span className="line-clamp-2 text-small text-muted-foreground [overflow-wrap:anywhere]">{many ? `${plans.length} invites are waiting` : `${one.title} · ${whenOf(one, today)}`}</span></span>
     <span className="flex shrink-0 items-center text-small font-semibold text-info">Answer<ChevronRight size={18} aria-hidden /></span>
@@ -91,7 +93,7 @@ export function FriendsRow({ userId, tick, small }: { userId?: string; tick: num
   if (!userId) return null;
   if (small) return <FriendsButton list={list} open={open} onOpen={setOpen}>
     <button type="button" aria-label={['Friends', line].filter(Boolean).join(', ')} onClick={() => setOpen(true)} data-title className="flex size-full min-w-0 flex-col justify-between gap-2 rounded-lg border border-border bg-card p-2.5 text-left">
-      {mates.length > 0 ? <Faces people={mates.map((f) => ({ id: f.user_id, name: f.display_name }))} className="size-8 text-small" /> : <UserPlus size={28} strokeWidth={1.7} className="text-info" aria-hidden />}
+      {mates.length > 0 ? <Faces people={mates.map((f) => ({ id: f.user_id, name: f.display_name }))} /> : <UserPlus size={28} strokeWidth={1.7} className="text-info" aria-hidden />}
       <span className="block min-w-0 max-w-full"><span className="block text-label">Friends</span>{line && <span className={`block truncate text-small ${asking ? 'text-primary-text' : 'text-muted-foreground'}`}>{line}</span>}</span>
     </button>
   </FriendsButton>;
@@ -117,7 +119,7 @@ export function WeekTile({ plans, today, onOpen }: { plans: HomePlan[]; today: s
     <span aria-hidden className="mt-1 grid grid-cols-7">{days.map(({ day, on }, i) => <span key={day} className="grid justify-items-center gap-0.5">
       <span className="text-caption text-muted-foreground">{new Date(`${day}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short' }).charAt(0)}</span>
       <span className={`grid aspect-square w-full max-w-[26px] place-items-center rounded-full text-small font-bold ${i ? '' : 'bg-primary text-primary-foreground'}`}>{Number(day.slice(8))}</span>
-      <span className="flex h-1.5 gap-0.5">{on.slice(0, 3).map((plan) => <span key={plan.id} className="size-1.5 rounded-full" style={{ background: tokenColor(codeFor(eventKind(plan), colors[plan.id]).token) }} />)}</span>
+      <span className="flex h-1.5 gap-0.5">{on.slice(0, 3).map((plan) => <span key={plan.id} className="size-1.5 rounded-full" style={{ background: tokenColor(codeFor(eventKind(plan), colors[plan.id], readCached<Labels>('events:labels')).token) }} />)}</span>
     </span>)}</span>
   </button>;
 }

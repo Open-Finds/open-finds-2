@@ -42,8 +42,8 @@ function FreeWords({ item, onKeen, onPlan, onRemove }: { item: FreeDay; onKeen: 
       {item.is_own
         ? <button type="button" className="btn-outline btn-sm" aria-label={`Not free any more, ${about}`} onClick={onRemove}><Trash2 size={16} aria-hidden />Not free</button>
         : <button type="button" className={`${item.is_keen ? 'btn-outline text-success' : 'btn-ai-soft'} btn-sm`} aria-pressed={item.is_keen} aria-label={`I'm keen: ${about}`} onClick={onKeen}>{item.is_keen ? <Check size={16} aria-hidden /> : <Hand size={16} aria-hidden />}{item.is_keen ? "You're keen" : "I'm keen"}</button>}
-      <button type="button" aria-label={`Make a plan: ${about}`} onClick={onPlan}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">Make a plan <ArrowRight size={16} aria-hidden /></button>
+      <button type="button" aria-label={`Create plan: ${about}`} onClick={onPlan}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-accent-highlight bg-card text-small font-extrabold text-accent-highlight">Create plan <ArrowRight size={16} aria-hidden /></button>
     </div>
   </>;
 }

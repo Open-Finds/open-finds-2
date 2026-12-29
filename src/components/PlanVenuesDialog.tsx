@@ -5,11 +5,11 @@ import type { SharedVenue } from '../lib/aiSave';
 import { STOPS_A_DAY } from '../lib/addToPlan';
 import { cn } from '../lib/utils';
 
-/** What Create Plan passes on: the first venue, and any others for the same plan. */
+/** What Create plan passes on: the first venue, and any others for the same plan. */
 export type PlanVenues = (venue: SharedVenue, more?: SharedVenue[]) => void;
 
 /**
- * A post with several venues, after Create Plan (founder, 17 Dec): choose one
+ * A post with several venues, after Create plan (founder, 17 Dec): choose one
  * or more for a single new plan. All ticked to begin with, up to a day's worth.
  */
 export function PlanVenuesDialog({ venues, onClose, onPlan }: { venues: SharedVenue[]; onClose: () => void; onPlan: PlanVenues }) {
@@ -19,7 +19,7 @@ export function PlanVenuesDialog({ venues, onClose, onPlan }: { venues: SharedVe
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle className="pr-8">Create Plan</DialogTitle>
+        <DialogTitle className="pr-8">Create plan</DialogTitle>
         <DialogDescription>Choose the venues for this plan.</DialogDescription>
       </DialogHeader>
       <div role="group" aria-label="Venues for this plan" className="grid gap-2">{venues.map((venue, i) => {
@@ -31,18 +31,18 @@ export function PlanVenuesDialog({ venues, onClose, onPlan }: { venues: SharedVe
       })}</div>
       {venues.length > STOPS_A_DAY && <p className="text-small text-muted-foreground">A plan has up to six stops a day, so you can choose six.</p>}
       <Button disabled={!ticked.length} onClick={() => { const [first, ...more] = ticked.map((i) => venues[i]); onPlan(first, more); }}>
-        Create Plan{ticked.length ? ` (${ticked.length})` : ''}
+        Create plan{ticked.length ? ` (${ticked.length})` : ''}
       </Button>
     </DialogContent>
   </Dialog>;
 }
 
-/** Create Plan for what a post named: straight on with one venue, or the window above to choose from several. */
+/** Create plan for what a post named: straight on with one venue, or the window above to choose from several. */
 export function CreatePlanButton({ venues, onPlan, disabled }: { venues: SharedVenue[]; onPlan: PlanVenues; disabled?: boolean }) {
   const [choosing, setChoosing] = useState(false);
   if (!venues.length) return null;
   return <>
-    <Button variant="outline" disabled={disabled} onClick={() => (venues.length === 1 ? onPlan(venues[0]) : setChoosing(true))}>Create Plan</Button>
+    <Button variant="outline" disabled={disabled} onClick={() => (venues.length === 1 ? onPlan(venues[0]) : setChoosing(true))}>Create plan</Button>
     {choosing && <PlanVenuesDialog venues={venues} onClose={() => setChoosing(false)} onPlan={(venue, more) => { setChoosing(false); onPlan(venue, more); }} />}
   </>;
 }

@@ -63,7 +63,7 @@ SELECT rep('A13 a friend who is not in a private album sees none of it and canno
   AND pg_temp.try(format('SELECT set_photo_liked(%L, true)', (SELECT ph FROM t))) = 'P0002');
 SELECT pg_temp.be(4);
 SELECT rep('A14 nor does a stranger', NOT EXISTS (SELECT 1 FROM album_photos((SELECT id FROM t))) AND pg_temp.try(format('SELECT set_photo_liked(%L, true)', (SELECT ph FROM t))) = 'P0002');
-SELECT rep('A15 the hearts cannot be read or written directly', (SELECT count(*) FROM memory_photo_likes) = 0 AND pg_temp.try(format('INSERT INTO memory_photo_likes (photo_id, user_id) VALUES (%L, %L)', (SELECT ph FROM t), pg_temp.u(4))) = '42501');
+SELECT rep('A15 the hearts cannot be read or written directly', NOT has_table_privilege('authenticated', 'memory_photo_likes', 'SELECT') AND pg_temp.try(format('INSERT INTO memory_photo_likes (photo_id, user_id) VALUES (%L, %L)', (SELECT ph FROM t), pg_temp.u(4))) = '42501');
 
 SELECT pg_temp.be(1);
 SELECT rep('A16 the maker sees who said what, and can move any photo', (SELECT likes = 1 AND NOT liked AND said_by = 'P2' FROM album_photos((SELECT id FROM t)) WHERE id = (SELECT ph FROM t))

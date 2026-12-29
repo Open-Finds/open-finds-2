@@ -1,45 +1,52 @@
-import { useState } from 'react';
-import { Check, ChevronDown, EyeOff, LocateFixed } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { EyeOff, Leaf, LocateFixed } from 'lucide-react';
 import { Input } from './ui/input';
+import { SegmentedControl } from './ui/segmented-control';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { CATEGORIES, CATEGORY_LABELS, tagLabel } from '../lib/taxonomy';
-import { CATEGORY_ICONS } from '../lib/categoryIcons';
+import { FilterEnd, KindTiles, OptionLine, TickList } from './FilterParts';
+import { tagLabel } from '../lib/taxonomy';
 import { AVOIDABLE, DISTANCES, NO_CHOICES, dietLabel, howMany, type Choices } from '../lib/discoverPlaces';
 import { DIETS } from '../lib/placeFilter';
 
-/** Discover's filter: one button for what was a row of them (founder, 27 Dec 2026). Nothing behind it changes until Show places. */
-export function PlaceFilter({ choices, near, needs, avoid, onClose, onDone }: {
+const COUNT_WAIT_MS = 250;
+const avoidable = (family: string) => AVOIDABLE.filter((tag) => tag.startsWith(family)).map((key) => ({ key, label: tagLabel(key) }));
+
+/** Discover's filter: one button for what was a row of them (founder, 27 Dec 2026). Nothing behind it changes until Show. */
+export function PlaceFilter({ choices, near, needs, avoid, count, onClose, onDone }: {
   choices: Choices; /** "Newtown". */ near: string; /** Their dietary needs, from Settings. */ needs: string[]; /** What they never want. Null: it could not be read, so it can't be changed now. */ avoid: string[] | null;
-  onClose: () => void; onDone: (choices: Choices, avoid: string[] | null) => void;
+  /** How many places these would show. Free. */ count: (choices: Choices) => Promise<number>; onClose: () => void; onDone: (choices: Choices, avoid: string[] | null) => void;
 }) {
-  const [draft, setDraft] = useState(choices), [never, setNever] = useState(avoid ?? []), [showNever, setShowNever] = useState(false);
-  const flip = (list: string[], one: string) => list.includes(one) ? list.filter((x) => x !== one) : [...list, one];
+  const [draft, setDraft] = useState(choices), [never, setNever] = useState(avoid ?? []), [list, setList] = useState<'diets' | 'never' | null>(null), [found, setFound] = useState<number | null>(null);
+  const some = howMany(draft) > 0, sameNever = [...never].sort().join() === [...(avoid ?? [])].sort().join();
+  useEffect(() => {
+    setFound(null);
+    // What they never want is only known to the database once it is kept, so no number is better than a wrong one.
+    if (!some || !sameNever) return;
+    let live = true;
+    const timer = window.setTimeout(() => { count(draft).then((n) => { if (live) setFound(n); }, () => {}); }, COUNT_WAIT_MS);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [draft, some, sameNever, count]);
   // Their own needs first.
-  const diets = [...DIETS].sort((a, b) => Number(needs.includes(b.key)) - Number(needs.includes(a.key)));
+  const diets = [...DIETS].sort((a, b) => Number(needs.includes(b.key)) - Number(needs.includes(a.key))).map((d) => ({ ...d, hint: needs.includes(d.key) ? 'From your settings' : undefined }));
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent className="max-w-sm"><div className="grid min-w-0 gap-5">
-      <DialogHeader><DialogTitle>Filter</DialogTitle><DialogDescription className="sr-only">Choose which places Discover shows.</DialogDescription></DialogHeader>
-      <div className="grid gap-2"><h3 className="text-label" id="filter-kind">Kind of place</h3>
-        <div role="group" aria-labelledby="filter-kind" className="flex flex-wrap gap-2">{CATEGORIES.map((c) => { const Icon = CATEGORY_ICONS[c], on = draft.categories.includes(c);
-          return <button key={c} type="button" aria-pressed={on} className="btn-ai-soft px-4" onClick={() => setDraft({ ...draft, categories: on ? draft.categories.filter((x) => x !== c) : [...draft.categories, c] })}>{on ? <Check size={18} aria-hidden /> : <Icon size={18} aria-hidden />}{CATEGORY_LABELS[c]}</button>; })}</div></div>
-      <div className="grid gap-2"><h3 className="text-label" id="filter-diet">Dietary</h3>
-        <p className="text-small text-muted-foreground">Only places marked for it by people who saved them. Always check with the venue.{needs.length > 0 && ` Food that clashes with ${needs.map((n) => dietLabel(n).toLowerCase()).join(', ')} is already kept out where we can tell.`}</p>
-        <div role="group" aria-labelledby="filter-diet" className="flex flex-wrap gap-2">{diets.map((d) => { const on = draft.diets.includes(d.key);
-          return <button key={d.key} type="button" aria-pressed={on} className="btn-ai-soft px-4" onClick={() => setDraft({ ...draft, diets: flip(draft.diets, d.key) })}>{on && <Check size={18} aria-hidden />}{d.label}</button>; })}</div></div>
-      <div className="grid gap-2"><h3 className="text-label" id="filter-far">How far from {near}</h3>
-        <div role="group" aria-labelledby="filter-far" className="flex flex-wrap gap-2">{[...DISTANCES, null].map((km) =>
-          <button key={km ?? 'any'} type="button" aria-pressed={draft.km === km} className="btn-ai-soft px-4 tabular-nums" onClick={() => setDraft({ ...draft, km })}>{draft.km === km && <Check size={18} aria-hidden />}{km ? `${km} km` : 'Any'}</button>)}</div></div>
-      {avoid && <div className="grid gap-2">
-        <button type="button" aria-expanded={showNever} className="flex min-h-11 w-full items-center gap-2 text-left" onClick={() => setShowNever(!showNever)}>
-          <EyeOff size={18} className="shrink-0" aria-hidden /><span className="min-w-0 flex-1"><span className="block text-label">Never show me</span><span className="block text-small text-muted-foreground">{never.length ? never.map(tagLabel).join(', ') : 'Kinds of place or food you don’t want'}</span></span>
-          <ChevronDown size={20} className={`shrink-0 transition-transform motion-reduce:transition-none ${showNever ? 'rotate-180' : ''}`} aria-hidden /></button>
-        {showNever && <><p className="text-small text-muted-foreground">These stay out until you change it here. A search still finds them.</p>
-          <div role="group" aria-label="Never show me" className="flex flex-wrap gap-2">{AVOIDABLE.map((tag) => <button key={tag} type="button" aria-pressed={never.includes(tag)} className="btn-ai-soft px-4" onClick={() => setNever(flip(never, tag))}>{never.includes(tag) && <EyeOff size={18} aria-hidden />}{tagLabel(tag)}</button>)}</div></>}
+    <DialogContent className="max-w-sm" onEscapeKeyDown={(e) => { if (list) { e.preventDefault(); setList(null); } }}>
+      {list === 'diets' ? <TickList title="Dietary needs" groups={[{ items: diets }]} value={draft.diets} onChange={(d) => setDraft({ ...draft, diets: d })} onBack={() => setList(null)}
+        about={<>Shows only places somebody marked for it. Always check with the venue.{needs.length > 0 && ` Food that clashes with ${needs.map((n) => dietLabel(n).toLowerCase()).join(', ')} is already kept out where we can tell.`}</>} />
+      : list === 'never' ? <TickList title="Never show me" about="These stay out until you change it here. A search still finds them." value={never} onChange={setNever} onBack={() => setList(null)}
+        groups={[{ name: 'Kinds of place', items: avoidable('category:') }, { name: 'Food and drink', items: avoidable('specialty:') }, { name: 'Cuisines', items: avoidable('cuisine:') }]} />
+      : <div className="grid min-w-0 gap-4">
+        <DialogHeader><DialogTitle>Filter</DialogTitle><DialogDescription className="sr-only">Choose which places Discover shows.</DialogDescription></DialogHeader>
+        <KindTiles value={draft.categories} onChange={(categories) => setDraft({ ...draft, categories })} />
+        <section className="grid gap-2"><h3 className="text-label">How far from {near}?</h3>
+          <SegmentedControl tone="frame" ariaLabel={`How far from ${near}?`} value={String(draft.km ?? 'any')} onChange={(km) => setDraft({ ...draft, km: km === 'any' ? null : Number(km) })}
+            options={[...DISTANCES.map((km) => ({ value: String(km), label: `${km} km` })), { value: 'any', label: 'Any' }]} className="grid w-full grid-cols-5 tabular-nums [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:px-0" /></section>
+        <div className="border-b border-border">
+          <OptionLine icon={Leaf} title="Dietary needs" value={draft.diets.map(dietLabel).join(', ') || 'Any'} set={!!draft.diets.length} onClick={() => setList('diets')} />
+          {avoid && <OptionLine icon={EyeOff} title="Never show me" value={never.map(tagLabel).join(', ') || 'Nothing hidden'} set={!!never.length} onClick={() => setList('never')} />}
+        </div>
+        <div className="-mt-4 [&>div]:border-t-0"><FilterEnd clearable={some} onClear={() => setDraft(NO_CHOICES)} onShow={() => onDone(draft, avoid && never)}><span role="status">{found === null ? 'Show places' : `Show ${found} ${found === 1 ? 'place' : 'places'}`}</span></FilterEnd></div>
       </div>}
-      <div className="flex gap-2">
-        <button type="button" className="btn-ghost" disabled={!howMany(draft)} onClick={() => setDraft(NO_CHOICES)}>Clear all</button>
-        <button type="button" className="btn-primary flex-1" onClick={() => onDone(draft, avoid && never)}>Show places</button></div>
-    </div></DialogContent>
+    </DialogContent>
   </Dialog>;
 }
 

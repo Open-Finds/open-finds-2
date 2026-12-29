@@ -6,13 +6,6 @@ import { usePostPhotos } from '../lib/usePostPhotos';
 import { isVideo } from '../lib/postPhotos';
 import { useHold } from '../lib/useHold';
 import { Media } from './Media';
-import { PersonInitial } from './PersonInitial';
-
-/** First letters, overlapping. */
-export function People({ people }: { people: { id: string; name: string }[] }) {
-  return <span className="flex shrink-0 -space-x-3" aria-hidden>{people.slice(0, 4).map((p) => <span key={p.id} className="rounded-full border-2 border-card"><PersonInitial name={p.name} /></span>)}
-    {people.length > 4 && <span className="grid size-11 place-items-center rounded-full border-2 border-card bg-muted text-small font-bold">+{people.length - 4}</span>}</span>;
-}
 
 /** An album on My memories. Press and hold it (or right-click, or the menu key) for `onHold`: hide, delete or leave (founder, 18 Dec). */
 export function MemoryTile({ item, onOpen, onHold }: { item: FriendActivity; onOpen: () => void; onHold?: () => void }) {

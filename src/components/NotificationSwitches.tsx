@@ -36,7 +36,7 @@ export function NotificationSwitches({ userId }: { userId: string }) {
   };
 
   const on = settings?.push_on ?? true;
-  return <section aria-labelledby="notifications-heading" className="mb-6 flow-box border border-border bg-card p-4">
+  return <section aria-labelledby="notifications-heading" className="mb-6 rounded-lg border border-border bg-card p-4">
     <div className="flex items-center gap-3">
       <Bell size={19} className="shrink-0 text-primary-text" aria-hidden />
       <div className="min-w-0 flex-1">

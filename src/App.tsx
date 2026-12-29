@@ -1,45 +1,29 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { fetchPagesQuietly, lazyPage } from './lib/lazyPage';
 import { useRouter, navigate } from './lib/router';
 import { useBackHandler, useLastBack } from './lib/back';
 import { listenForSwipeBack } from './lib/swipeBack';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HomeDashboard } from './pages/HomeDashboard';
-import { SimplePlanner } from './pages/SimplePlanner';
-import { EventsPage } from './pages/Events';
-import { DashboardPage } from './pages/Dashboard';
 import { useAiSaveInbox, type AiSaveItem } from './lib/aiSaveInbox';
-import { VenuesPage } from './pages/Venues';
-import { LoginPage } from './pages/Login';
-import { SettingsPage } from './pages/Settings';
 import { FRIENDS_FEED } from './lib/features';
-import { FriendsPage } from './pages/Friends';
-import { AlbumsPage } from './pages/Albums';
-import { DiscoverPage } from './pages/Discover';
-import { ForYouPage } from './pages/ForYou';
 import { FindShown, type DiscoverSide } from './components/DiscoverHead';
 import type { SharedVenue } from './lib/aiSave';
 import { YouHead, type YouSide } from './components/YouHead';
 import { ActivityNotice } from './components/ActivityNotice';
-import { NotificationsPage } from './pages/Notifications';
 import { MainNavigation, type AppView } from './components/MainNavigation';
 import { PageHead } from './components/PageHead';
-import { QuickFind } from './components/QuickFind';
 import type { QuickView } from './lib/quickFind';
-import { AddWindow } from './components/AddWindow';
 import { sendPhotosTo } from './lib/waitingPhotos';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './components/ui/dialog';
+import { LeaveDialog } from './components/LeaveDialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
-import { nativeShare, type AndroidShare } from './lib/aiSave';
+import { nativeShare, type AndroidShare } from './lib/nativeShare';
 import type { PlanVenues } from './components/PlanVenuesDialog';
-import { AndroidShareSheet, PendingAndroidSharePlan } from './components/AndroidShareSheet';
-import { GuestEventBar, OpenInAppPrompt } from './components/EventLinkExtras';
 import { eventFromAppLink } from './lib/openInApp';
 import { Capacitor } from '@capacitor/core';
 import { startPhonePush } from './lib/phonePush';
 import { fetchNotificationSettings } from './lib/notificationSettings';
 import { stagingSupabase } from './lib/publicRecommendation.js';
-import { AiSaveDialog } from './components/AiSaveDialog';
-import { PendingVenuePlan } from './pages/PublicVenue';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan } from './lib/supabase';
@@ -49,21 +33,42 @@ import { placeToRestore, rememberPlace } from './lib/lastPlace';
 import { PageSkeleton } from './components/PageSkeleton';
 
 /*
-  Pages most people rarely open (admin, venue portal, subscription and its
-  Stripe code, trips, password reset) download only when opened, so the app
-  everyone starts with is smaller and shows sooner.
+  Only Home and the menu come with the app itself, so it opens sooner. These are fetched quietly once Home is up, the
+  likeliest first, or at once when someone gets there before that.
 */
-const ResetPasswordPage = lazy(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPasswordPage })));
-const ChooseUsernamePage = lazy(() => import('./pages/ChooseUsername').then((m) => ({ default: m.ChooseUsernamePage })));
-const SharePage = lazy(() => import('./pages/PlanView').then((m) => ({ default: m.SharePage })));
-const TripSetupPage = lazy(() => import('./pages/TripSetup').then((m) => ({ default: m.TripSetupPage })));
-const TripOverviewPage = lazy(() => import('./pages/TripOverview').then((m) => ({ default: m.TripOverviewPage })));
-const TripRsvpPage = lazy(() => import('./pages/TripRsvp').then((m) => ({ default: m.TripRsvpPage })));
-const TripDayPage = lazy(() => import('./pages/TripDay').then((m) => ({ default: m.TripDayPage })));
-const VenuePortalPage = lazy(() => import('./pages/VenuePortal').then((m) => ({ default: m.VenuePortalPage })));
-const AdminPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminPage })));
-const VenuePage = lazy(() => import('./pages/VenuePage').then((m) => ({ default: m.VenuePage })));
-const SubscriptionPage = lazy(() => import('./pages/Subscription').then((m) => ({ default: m.SubscriptionPage })));
+const SimplePlanner = lazyPage(() => import('./pages/SimplePlanner').then((m) => m.SimplePlanner));
+const EventsPage = lazyPage(() => import('./pages/Events').then((m) => m.EventsPage));
+const ForYouPage = lazyPage(() => import('./pages/ForYou').then((m) => m.ForYouPage));
+const AlbumsPage = lazyPage(() => import('./pages/Albums').then((m) => m.AlbumsPage));
+const DashboardPage = lazyPage(() => import('./pages/Dashboard').then((m) => m.DashboardPage));
+const VenuesPage = lazyPage(() => import('./pages/Venues').then((m) => m.VenuesPage));
+const DiscoverPage = lazyPage(() => import('./pages/Discover').then((m) => m.DiscoverPage));
+const AddWindow = lazyPage(() => import('./components/AddWindow').then((m) => m.AddWindow));
+const AiSaveDialog = lazyPage(() => import('./components/AiSaveDialog').then((m) => m.AiSaveDialog));
+const QuickFind = lazyPage(() => import('./components/QuickFind').then((m) => m.QuickFind));
+const SettingsPage = lazyPage(() => import('./pages/Settings').then((m) => m.SettingsPage));
+const NotificationsPage = lazyPage(() => import('./pages/Notifications').then((m) => m.NotificationsPage));
+const VenuePage = lazyPage(() => import('./pages/VenuePage').then((m) => m.VenuePage));
+/** Rarely opened, or the way in: only when needed. */
+const rarely = { quietly: false };
+const LegalPage = lazyPage(() => import('./components/LegalPage').then((m) => m.LegalPage), rarely);
+const LoginPage = lazyPage(() => import('./pages/Login').then((m) => m.LoginPage), rarely);
+const FriendsPage = lazyPage(() => import('./pages/Friends').then((m) => m.FriendsPage), rarely);
+const AndroidShareSheet = lazyPage(() => import('./components/AndroidShareSheet').then((m) => m.AndroidShareSheet), rarely);
+const PendingAndroidSharePlan = lazyPage(() => import('./components/AndroidShareSheet').then((m) => m.PendingAndroidSharePlan), rarely);
+const GuestEventBar = lazyPage(() => import('./components/EventLinkExtras').then((m) => m.GuestEventBar), rarely);
+const OpenInAppPrompt = lazyPage(() => import('./components/EventLinkExtras').then((m) => m.OpenInAppPrompt), rarely);
+const PendingVenuePlan = lazyPage(() => import('./pages/PublicVenue').then((m) => m.PendingVenuePlan), rarely);
+const ResetPasswordPage = lazyPage(() => import('./pages/ResetPassword').then((m) => m.ResetPasswordPage), rarely);
+const ChooseUsernamePage = lazyPage(() => import('./pages/ChooseUsername').then((m) => m.ChooseUsernamePage), rarely);
+const SharePage = lazyPage(() => import('./pages/PlanView').then((m) => m.SharePage), rarely);
+const TripSetupPage = lazyPage(() => import('./pages/TripSetup').then((m) => m.TripSetupPage), rarely);
+const TripOverviewPage = lazyPage(() => import('./pages/TripOverview').then((m) => m.TripOverviewPage), rarely);
+const TripRsvpPage = lazyPage(() => import('./pages/TripRsvp').then((m) => m.TripRsvpPage), rarely);
+const TripDayPage = lazyPage(() => import('./pages/TripDay').then((m) => m.TripDayPage), rarely);
+const VenuePortalPage = lazyPage(() => import('./pages/VenuePortal').then((m) => m.VenuePortalPage), rarely);
+const AdminPage = lazyPage(() => import('./pages/Admin').then((m) => m.AdminPage), rarely);
+const SubscriptionPage = lazyPage(() => import('./pages/Subscription').then((m) => m.SubscriptionPage), rarely);
 
 type View = AppView;
 
@@ -99,7 +104,7 @@ function Shell({
     <>
       {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
       <div className="app-main" data-floating-actions={!isEditingItinerary && !isHome}>
-        <div className="app-canvas">{children}</div>
+        <div className="app-canvas"><Suspense fallback={<PageSkeleton />}>{children}</Suspense></div>
       </div>
 
       {/* Keeps scrolled content from showing behind the phone's clock and battery. */}
@@ -107,14 +112,15 @@ function Shell({
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
       {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
       <MainNavigation view={view} onChange={onMenu} onAdd={onAdd} addOpen={addOpen} />
-      {guard}
+      {/* A window of its own: while one downloads, the page under it stays. */}
+      <Suspense fallback={null}>{guard}</Suspense>
     </>
   );
 }
 
 function AppInner() {
   const { route } = useRouter();
-  const { session, loading: authLoading } = useAuth();
+  const { session, loading: authLoading } = useAuth(), me = session?.user.id;
   // Back from another app after Android cleared this one from memory: reopen the tab the user was on,
   // unless the app was opened on a link to somewhere in particular.
   const [restored] = useState(() => (route.name === 'home' ? placeToRestore() : null));
@@ -148,6 +154,9 @@ function AppInner() {
   const [quickFind, setQuickFind] = useState(false);
   /** Quick Find is open over For you, looking for `start` if that was asked for. */
   const [cards, setCards] = useState<{ start?: QuickView } | null>(null);
+  const foundOnce = useRef(false);
+  /** Came from a shared venue's page to plan it (PendingVenuePlan). */
+  const [venueWaiting] = useState(() => { try { return window.location.search.includes('planVenue=') || !!sessionStorage.getItem('unsaved:pending-venue-plan'); } catch { return false; } });
   /** The side of Discover. It opens on For you, places to scroll through (founder, 27 Dec 2026). */
   const [discoverSide, setDiscoverSide] = useState<DiscoverSide>('find');
   /** The side of You on screen. It opens on Albums (founder, 27 Dec 2026), unless something asks for the other. */
@@ -176,6 +185,13 @@ function AppInner() {
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
   const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished && !item.doneAt).length;
   const bellCount = unreadCount + aiSaveWaiting;
+  // Once Home is up and has asked for what it shows.
+  useEffect(() => {
+    if (!me) return;
+    let stop = () => {};
+    const timer = setTimeout(() => { stop = fetchPagesQuietly(); }, 1500);
+    return () => { clearTimeout(timer); stop(); };
+  }, [me]);
   const { profileLoaded, passwordRecovery, username, premiumUnlocked, role } = useAuth();
   useEffect(() => {
     if (!session || incomingShare) return;
@@ -192,11 +208,11 @@ function AppInner() {
 
   // Fetch unread notification count
   const refreshUnread = useCallback(async () => {
-    if (!session) return;
+    if (!me) return;
     try {
       setUnreadCount(await fetchUnreadNotificationCount());
     } catch { /* ignore */ }
-  }, [session]);
+  }, [me]);
 
   // The phone's Back button, where there's no page to go back to (see lib/back).
   useBackHandler(showNotifications && !editPlanId, () => { setShowNotifications(false); void refreshUnread(); });
@@ -278,13 +294,14 @@ function AppInner() {
 
   // Register service worker and subscribe to push on login. The Android app
   // uses Firebase instead: browser push does not work inside it.
+  // Once for each person, not each time their sign-in is renewed.
   useEffect(() => {
-    if (!session) return;
+    if (!me) return;
     (async () => {
       if (Capacitor.isNativePlatform()) {
         try { await startPhonePush(); } catch { /* the bell still works */ }
         // Keeps this phone's copy of the switches fresh for the AI Save screen.
-        void fetchNotificationSettings(session.user.id).catch(() => {});
+        void fetchNotificationSettings(me).catch(() => {});
         return;
       }
       if ('serviceWorker' in navigator) {
@@ -294,7 +311,10 @@ function AppInner() {
         } catch { /* ignore */ }
       }
     })();
-  }, [session]);
+  }, [me]);
+
+  // The privacy policy, terms and how to delete an account: open to everyone.
+  if (route.name === 'legal') return <LegalPage id={route.id} onBack={() => navigate('/')} />;
 
   // An event's invitation and RSVP pages. Someone without the app gets them on
   // their own; someone signed in (opening an invite from Events or a
@@ -461,6 +481,8 @@ function AppInner() {
   const openFind = () => go('venues', () => { setDiscoverSide('find'); setCards({}); });
   const openForYou = () => go('venues', () => { setDiscoverSide('find'); setCards(null); });
 
+  // Kept once it has been opened, with the cards it had.
+  if (quickFind || cards) foundOnce.current = true;
   const you = { side, onSide: (next: YouSide) => { setSide(next); setOpenMemory(null); setOpenPeople(false); setNewAlbum(null); setOpenSave(false); }, onSettings: () => switchView('settings') };
 
   const shellProps = {
@@ -471,22 +493,16 @@ function AppInner() {
     onAdd: () => setAdding((open) => !open),
     addOpen: adding,
     guard: <>
-      <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
+      {(quickFind || cards || foundOnce.current) && <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => startPlanner('saved', venue)}
-        unreadCount={bellCount} onNotifications={() => setShowNotifications(true)} />
-      <Dialog open={pendingView !== null} onOpenChange={open => { if (!open) closePlannerGuard(); }}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Leave your planner?</DialogTitle><DialogDescription>Your new-event draft is kept on this device. Unsaved edits to an existing event will be discarded.</DialogDescription></DialogHeader>
-          <button className="btn-primary" onClick={() => {
-            const then = afterLeaving.current;
-            closePlannerGuard();
-            setPlannerDirty(false);
-            if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
-            else if (pendingView) { applyView(pendingView); then?.(); }
-          }}>Leave planner</button>
-          <button className="btn-outline" onClick={closePlannerGuard}>Keep planning</button>
-        </DialogContent>
-      </Dialog>
+        unreadCount={bellCount} onNotifications={() => setShowNotifications(true)} />}
+      <LeaveDialog open={pendingView !== null} text={editPlanId ? 'What you changed is not saved yet.' : 'Your new plan is kept on this device. You can carry on with it later.'} onStay={closePlannerGuard} onLeave={() => {
+        const then = afterLeaving.current;
+        closePlannerGuard();
+        setPlannerDirty(false);
+        if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
+        else if (pendingView) { applyView(pendingView); then?.(); }
+      }} />
       {adding && <AddWindow onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner')}
         onNewAlbum={() => startAlbum()} onPhotos={addPhotos} />}
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
@@ -561,7 +577,7 @@ function AppInner() {
   if (dashboardId) {
     return (
       <Shell {...shellProps}>
-        <DashboardPage id={dashboardId} problem={notShown === dashboardId ? 'Your plan is made, but your friends could not be shown it. Turn it on below.' : undefined} onBack={closeDashboard} onEditPlan={handleEditPlan} onAlbum={(album) => openAlbum(album, dashboardId)} onAgain={planFromShare} />
+        <DashboardPage key={dashboardId} id={dashboardId} problem={notShown === dashboardId ? 'Your plan is made, but your friends could not be shown it. Turn it on below.' : undefined} onBack={closeDashboard} onEditPlan={handleEditPlan} onAlbum={(album) => openAlbum(album, dashboardId)} onAgain={planFromShare} />
       </Shell>
     );
   }
@@ -569,9 +585,9 @@ function AppInner() {
   return (
     <Shell {...shellProps} isHome={view === 'home'}>
       {!incomingShare && !openAiSave && (view === 'home' || view === 'friends' || view === 'venues') && <ActivityNotice userId={session.user.id} />}
-      <PendingVenuePlan onPlan={planFromShare} />
-      {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}
-      {/* The planner starts over by itself, to keep what's been typed; Settings has only one screen. */}
+      <Suspense fallback={null}>{venueWaiting && <PendingVenuePlan onPlan={planFromShare} />}
+      {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}</Suspense>
+      {/* The planner starts over by itself, to keep what's been typed; Settings has one screen under its pages. */}
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
           <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onFind={openFind} onDiscover={openForYou} onEvent={openDashboard}
@@ -631,7 +647,7 @@ function App() {
   // In the Android app: a browser has a swipe of its own.
   useEffect(() => android ? listenForSwipeBack() : undefined, [android]);
   if (share === undefined) return null;
-  if (share) return <AuthProvider compact><AndroidShareSheet initialShare={share} /><CreditPrompt /></AuthProvider>;
+  if (share) return <AuthProvider compact><Suspense fallback={null}><AndroidShareSheet initialShare={share} /></Suspense><CreditPrompt /></AuthProvider>;
 
   return (
     <div className="app-shell">

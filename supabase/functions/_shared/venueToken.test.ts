@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  categoryFromGoogle, signVenueToken, suburbFromGoogle, VENUE_TOKEN_TTL_SECONDS, verifyPhotoToken, verifyVenueToken, type StampedPlace,
+  categoryFromGoogle, notAnOuting, signVenueToken, suburbFromGoogle, VENUE_TOKEN_TTL_SECONDS, verifyPhotoToken, verifyVenueToken, type StampedPlace,
 } from './venueToken';
 
 const env: Record<string, string> = {};
@@ -89,9 +89,19 @@ describe('Google details for the shared venue', () => {
     [['vietnamese_restaurant', 'restaurant'], 'food'],
     [['bowling_alley'], 'activity'],
     [['point_of_interest', 'establishment'], null],
+    // Google's main type decides (founder, 28 Dec 2026: restaurants were called bars, and waterfalls things to do).
+    [['italian_restaurant', 'bar', 'restaurant'], 'food'],
+    [['wine_bar', 'restaurant'], 'bar'],
+    [['tourist_attraction', 'park'], 'outdoors'],
+    [[null, 'bar', 'restaurant'], 'bar'],
   ])('maps %j to %s', (types, category) => {
     expect(categoryFromGoogle(types)).toBe(category);
   });
+
+  it.each([
+    [['finance', 'point_of_interest'], true], [['primary_school'], true], [[null, 'hospital'], true],
+    [['korean_restaurant', 'store'], false], [['cafe', 'laundry'], false], [[null, 'parking', 'park'], false], [['point_of_interest'], false],
+  ])('%j is not an outing: %s', (types, no) => { expect(notAnOuting(types)).toBe(no); });
 
   it('reads the suburb from the address parts', () => {
     expect(suburbFromGoogle([

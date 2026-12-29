@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 // The app reads these at module load; without them supabase.ts throws on import.
@@ -9,6 +9,9 @@ if (!import.meta.env.VITE_SUPABASE_URL) {
 if (!import.meta.env.VITE_SUPABASE_ANON_KEY) {
   (import.meta.env as Record<string, string>).VITE_SUPABASE_ANON_KEY = 'test-anon-key';
 }
+
+// Several test runs side by side make a busy computer slow; one second was sometimes too short.
+configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   cleanup();

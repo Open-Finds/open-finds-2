@@ -19,3 +19,9 @@ export const FRIENDS_FEED: boolean = false;
  * real ones; the staging app shows the made-up venues (lib/samples.ts). Every one says "Sponsored".
  */
 export const SPONSORED_PICKS: boolean = false;
+
+/**
+ * Delete my account (founder, 28 Dec 2026). It needs the delete-account function and 20270119120000_delete_account.sql on the
+ * database this build uses. Both are on staging since 29 Dec 2026, not on the live database: put them there first, or turn this off.
+ */
+export const DELETE_ACCOUNT: boolean = true;

@@ -11,7 +11,7 @@ const venue = { id: 'v', name: 'MiX-MEX', address: '25 Great Western Hwy, Oxley 
 it('the large card opens the venue, and its link and menu do not', async () => {
   const open = vi.fn(); const remove = vi.fn();
   render(<VenuePhotoCard venue={venue} onOpen={open} onEdit={vi.fn()} onRemove={remove} />);
-  expect(screen.getByText(venue.address)).toBeInTheDocument();
+  expect(screen.getByText('Food · Oxley Park')).toBeInTheDocument();
   expect(screen.getByText('Visited')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Check it out' })).toHaveAttribute('href', venue.link);
   await userEvent.click(screen.getByRole('button', { name: 'More for MiX-MEX' }));
@@ -23,14 +23,14 @@ it('the large card opens the venue, and its link and menu do not', async () => {
   expect(open).toHaveBeenCalledOnce();
 });
 
-it('the small card shows only the name and suburb, or the distance when sorting by it', () => {
+it('the small card shows only the name, kind and suburb, or the distance when sorting by it', () => {
   const { rerender } = render(<VenuePhotoCard small venue={venue} onOpen={vi.fn()} />);
-  expect(screen.getByText('Oxley Park')).toBeInTheDocument();
+  expect(screen.getByText('Food · Oxley Park')).toBeInTheDocument();
   expect(screen.queryByText('Visited')).not.toBeInTheDocument();
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
   rerender(<VenuePhotoCard small venue={venue} distance="2.1 km" onOpen={vi.fn()} />);
   expect(screen.getByText('2.1 km')).toBeInTheDocument();
-  expect(screen.queryByText('Oxley Park')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Oxley Park/)).not.toBeInTheDocument();
 });
 
 it("someone else's venue has no menu, and does not show their visit or rating", () => {

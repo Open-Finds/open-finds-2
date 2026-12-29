@@ -75,7 +75,7 @@ export function DiscoverPage({ onSide, onPlan, onNewAlbum, onPhotos, onRank, onE
         openId={openId} opens={opens} onOpen={(id) => { setOpenId(id); if (!id) setOpens(undefined); }} onFriends={() => setFriendsOpen(true)} onPlan={onPlan} unreadCount={unreadCount} onNotifications={onNotifications} />
     </>}
     {sharing === 'what' && userId && <ShareWindow userId={userId} onClose={() => setSharing(null)} onWent={() => setSharing('went')} onNewAlbum={() => onNewAlbum()} onPhotos={onPhotos} onRank={onRank} onEvent={onEvent} />}
-    {sharing === 'went' && userId && <ReviewForm title="I went somewhere" userId={userId} onBack={() => setSharing(null)} onShared={(placeKept) => { setSharing(null); setShared((n) => n + 1); say(placeKept ? 'Shared with your friends. It is on You too, under Albums' : 'Shared with your friends. The place could not be added to yours'); }} />}
+    {sharing === 'went' && userId && <ReviewForm title="I went somewhere" userId={userId} onBack={() => setSharing(null)} onShared={(placeKept) => { setSharing(null); setShared((n) => n + 1); say(placeKept ? 'Shared with your friends. It is on You too, under Albums' : 'Shared with your friends. The place could not be added to yours', undefined, true); }} />}
     {note.floating()}
   </div>;
 }
@@ -90,6 +90,6 @@ function Mates({ items, news, me, does, isSaved, onAlbum, end }: { items: Friend
     asked.current = events;
     fetchFriendEventPhotos(events.split(',')).then(setPhotos, () => {});
   }, [events, setPhotos]);
-  if (!cards.length) return does.more ? null : <div className="mt-6 text-center"><p className="text-label">Quiet week</p><p className="mt-1 text-small text-muted-foreground">Been somewhere good? Your friends will see it here.</p></div>;
+  if (!cards.length) return does.more ? null : <div className="mt-6 text-center"><p className="text-label">Nothing from your friends yet</p><p className="mt-1 text-small text-muted-foreground">Their albums, rankings, comments and visits show here once they share them.</p></div>;
   return <><MatesFeed news={cards} me={me} does={does} eventPhotos={photos} isSaved={isSaved} onAlbum={onAlbum} />{!does.more && end}</>;
 }

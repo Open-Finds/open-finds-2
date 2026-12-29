@@ -16,7 +16,7 @@ export function ActivitySharing({ userId }: { userId: string }) {
     try { await setActivitySharing(userId, next); } catch { setSwitchFailed(true); } finally { setSwitching(false); }
   };
   return <>
-      <section aria-label="Sharing with friends" className="mb-6 flow-box border border-border bg-card p-4">
+      <section aria-label="Sharing with friends" className="mb-6 rounded-lg border border-border bg-card p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <label htmlFor="share-activity" className="look-heading text-label">Show friends the places I save and visit</label>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, PartyPopper, X } from 'lucide-react';
+import { Check, HelpCircle, PartyPopper, X } from 'lucide-react';
 import { changeRsvp, GuestRemovedError, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan } from '../lib/supabase';
 import { forgetMyRsvp, planKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
 import { Confetti } from './Confetti';
@@ -15,7 +15,8 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
   const [name, setName] = useState(signedInName ?? '');
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
+  /** The answer just tapped, shown while it is being saved. It goes back to the question if that fails. */
+  const [sending, setSending] = useState<MyRsvp['status'] | null>(null), busy = !!sending;
   const [error, setError] = useState('');
   const [celebrate, setCelebrate] = useState(false);
   const [removed, setRemoved] = useState(false);
@@ -26,10 +27,10 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
     <p className="mt-1 text-small text-muted-foreground">Your answer was taken off the guest list. Ask the host if you think this is a mistake.</p>
   </section>;
 
-  const answer = async (status: 'in' | 'declined') => {
+  const answer = async (status: 'in' | 'maybe' | 'declined') => {
     const who = (signedInName || name).trim();
     if (!mine && !who) { setError('Please enter your name.'); return; }
-    setBusy(true); setError('');
+    setSending(status); setError('');
     try {
       let saved: MyRsvp;
       if (mine) {
@@ -55,11 +56,13 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
         return;
       }
       setError(e instanceof Error && e.message ? e.message : 'Your answer could not be saved. Please try again.');
-    } finally { setBusy(false); }
+    } finally { setSending(null); }
   };
 
+  const shown = sending ? { name: mine?.name ?? (signedInName || name).trim(), status: sending } : mine && !changing ? mine : null;
+
   // The host changed the date, time or place after they said yes: one tap to confirm.
-  if (mine && !changing && mine.status === 'in' && confirmIds.includes(mine.id)) return <section className="mt-4 rounded-lg border-2 border-primary bg-card p-4" aria-labelledby="rsvp-confirm-heading">
+  if (!sending && mine && !changing && mine.status === 'in' && confirmIds.includes(mine.id)) return <section className="mt-4 rounded-lg border-2 border-primary bg-card p-4" aria-labelledby="rsvp-confirm-heading">
     <h3 id="rsvp-confirm-heading" className="text-heading">The plan changed. Still in, {mine.name}?</h3>
     <p className="mt-1 text-small text-muted-foreground">Check the new details above, then let the host know.</p>
     <div className="mt-3 grid grid-cols-2 gap-2">
@@ -69,17 +72,17 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
     {error && <p role="alert" className="mt-2 text-small text-destructive-text">{error}</p>}
   </section>;
 
-  if (mine && !changing) return <section className="mt-4 rounded-lg border border-border bg-card p-4" aria-live="polite">
+  if (shown) return <section className="mt-4 rounded-lg border border-border bg-card p-4" aria-live="polite">
     {celebrate && <Confetti />}
     <div className="flex items-center gap-3">
-      <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${mine.status === 'in' ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground'}`}>
-        {mine.status === 'in' ? <PartyPopper size={20} /> : <X size={20} />}
+      <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${shown.status === 'in' ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground'}`}>
+        {shown.status === 'in' ? <PartyPopper size={20} /> : shown.status === 'maybe' ? <HelpCircle size={20} /> : <X size={20} />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-label">{mine.status === 'in' ? `You're in, ${mine.name}!` : `You can't make it, ${mine.name}.`}</p>
-        <p className="text-small text-muted-foreground">{mine.status === 'in' ? 'See you there.' : 'The host has been told.'}</p>
+        <p className="text-label">{shown.status === 'in' ? `You're in, ${shown.name}!` : shown.status === 'maybe' ? `You might come, ${shown.name}.` : `You can't make it, ${shown.name}.`}</p>
+        <p className="text-small text-muted-foreground">{sending ? 'Saving…' : shown.status === 'in' ? "It's on your calendar." : shown.status === 'maybe' ? 'The host has been told. Change it when you know.' : 'The host has been told.'}</p>
       </div>
-      <button type="button" className="btn-ghost btn-sm shrink-0 text-info" onClick={() => setChanging(true)}>Change</button>
+      <button type="button" className="btn-ghost btn-sm shrink-0 text-info" disabled={busy} onClick={() => setChanging(true)}>Change</button>
     </div>
   </section>;
 
@@ -95,9 +98,10 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
     <div className="mt-4 grid grid-cols-2 gap-3">
       {declining
         ? <><button type="button" className="btn-outline" disabled={busy} onClick={() => setDeclining(false)}>Back</button>
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void answer('declined')}>{busy ? 'Sending…' : 'Send answer'}</button></>
-        : <><button type="button" className="btn-primary" disabled={busy} onClick={() => void answer('in')}><Check size={18} />I'm in</button>
-          <button type="button" className="btn-outline" disabled={busy} onClick={() => setDeclining(true)}><X size={18} />Can't make it</button></>}
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void answer('declined')}>Send answer</button></>
+        : <><button type="button" className="btn-primary col-span-2" disabled={busy} onClick={() => void answer('in')}><Check size={18} />I'm in</button>
+          <button type="button" className="btn-outline" disabled={busy} onClick={() => void answer('maybe')}><HelpCircle size={18} className="shrink-0" />Maybe</button>
+          <button type="button" className="btn-outline px-2" disabled={busy} onClick={() => setDeclining(true)}><X size={18} className="shrink-0" />Can't make it</button></>}
     </div>
     {mine && <button type="button" className="btn-ghost btn-sm mt-2 w-full" onClick={() => { setChanging(false); setDeclining(false); }}>Keep my answer</button>}
   </section>;

@@ -69,15 +69,20 @@ it('shows visits, albums, events and comments, and never what mates saved (found
   expect(screen.getByText("You're all caught up")).toBeInTheDocument();
 });
 
+it('an old visit says a while ago, not a day we don’t know', async () => {
+  api.fetchDiscoverFeed.mockResolvedValue([item({ dated: false, happened_at: '2026-01-03T02:00:00Z' })]);
+  open(); await waitFor(async () => expect(await feed()).toHaveTextContent('Mia has been to Harbour Noodle HouseA while ago'));
+});
+
 it('works on a database that has no album news yet', async () => {
   api.fetchAlbumNews.mockRejectedValue(new Error('no such function')); api.fetchReadyPlans.mockRejectedValue(new Error('no such function')); api.fetchDiscoverFeed.mockResolvedValue([item()]);
   open();
   expect(await feed()).toHaveTextContent('went to Harbour Noodle House');
 });
 
-it('a quiet week says so, and with no friends there is one way to add one and no share bar', async () => {
+it('nothing yet says so, and with no friends there is one way to add one and no share bar', async () => {
   const { unmount } = open();
-  expect(await screen.findByText('Quiet week')).toBeInTheDocument();
+  expect(await screen.findByText('Nothing from your friends yet')).toBeInTheDocument();
   unmount(); resetCacheForTests(); localStorage.clear(); api.fetchFriends.mockResolvedValue([]);
   open();
   expect(await screen.findByRole('heading', { name: 'See where your friends go' })).toBeInTheDocument();

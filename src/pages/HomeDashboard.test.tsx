@@ -61,8 +61,8 @@ it('someone new gets one thing to do, and a way to look around', async () => {
 it('leads with the next plan and who is coming, with a place still to try and the latest memory under it', async () => {
   api.fetchSavedVenues.mockResolvedValue([venue, { ...venue, id: 'venue-2', name: 'Cafe Sopra', visited: false }]);
   api.fetchAllPlans.mockResolvedValue([dinner]);
-  api.fetchStops.mockResolvedValue([{ time: '19:30' }]);
-  api.fetchRsvps.mockResolvedValue([{ id: 'a', status: 'in', name: 'Jacky' }, { id: 'b', status: 'declined', name: 'Rory' }]);
+  api.fetchStopsForPlans.mockResolvedValueOnce(new Map([['event-1', [{ time: '19:30' }]]]));
+  api.fetchRsvpsForPlans.mockResolvedValue(new Map([['event-1', [{ id: 'a', status: 'in', name: 'Jacky' }, { id: 'b', status: 'declined', name: 'Rory' }]]]));
   api.fetchMyMemories.mockResolvedValue([{ ...album, item_id: 'solo', title: 'Just me', people: [] }, album]);
   const actions = props();
   render(<HomeDashboard {...actions} />);
@@ -196,6 +196,18 @@ it('The Unsaved tile shows another place each time the app is opened or refreshe
   const seen = new Set([first]);
   for (let i = 0; i < 2; i++) { act(() => { window.dispatchEvent(new Event('online')); }); await waitFor(async () => expect(seen).not.toContain(await shown())); seen.add(await shown()); }
   expect(seen.size).toBe(3);
+});
+
+it('The Unsaved tile moves on to another place when a photo is gone for good (founder, 29 Dec)', async () => {
+  api.fetchSavedVenues.mockResolvedValue([{ ...venue, lat: -33.89, lon: 151.2 }]);
+  api.fetchForYou.mockResolvedValue(['Tenjo', 'Kobo'].map((name) => ({ ...shared, place_id: name, name })));
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no photo'); }));
+  try {
+    render(<HomeDashboard {...props()} />);
+    const tile = await screen.findByRole('button', { name: 'The Unsaved. Open Tenjo' });
+    fireEvent.error(tile.querySelector('img')!);
+    expect(await screen.findByRole('button', { name: 'The Unsaved. Open Kobo' })).toBeInTheDocument();
+  } finally { vi.unstubAllGlobals(); }
 });
 
 it('with nothing from other people, The Unsaved tile shows a place of mine instead of going blank', async () => {

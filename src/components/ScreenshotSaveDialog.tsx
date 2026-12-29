@@ -1,4 +1,7 @@
-import { QuokkaProgress } from './Quokka';
+import { TalkingQuokka } from './Quokka';
+import { DrawnTick } from './DrawnTick';
+import { screenshotSteps } from '../lib/aiSaveSteps';
+import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -37,7 +40,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   count: number;
   loadImages: () => Promise<string[]>;
   onClose: () => void;
-  /** Create Plan with one venue or several, saved or not. */
+  /** Create plan with one venue or several, saved or not. */
   onPlan: PlanVenues;
   /** The post the screenshots came from, when AI Save could not read its link: kept on each save. */
   link?: string;
@@ -72,8 +75,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
   const [sharing, setSharing] = useState<number>();
   const [sharedRows, setSharedRows] = useState<ReadonlySet<number>>(new Set());
   const edited = useRef(false);
-  /** The progress bar: opening the pictures, then the AI reading them (the slow part), then the Google checks. */
-  const [ring, setRing] = useState(0);
+  /** How many venues the AI read in them, once it has answered. */
+  const [readVenues, setReadVenues] = useState<number>();
   /** Closed while reading, where there is no phone share screen to move behind: reading carries on and the sheet comes back. */
   const [hidden, setHidden] = useState(false);
   const [notice, setNotice] = useState('');
@@ -88,9 +91,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       try {
         const images = await loadImages();
         if (!images.length) throw new Error('unreadable');
-        if (active) setRing(0.15);
-        const found = await findFromScreenshots(images, attemptId.current, value => {
-          if (active) setRing(value);
+        const found = await findFromScreenshots(images, attemptId.current, venues => {
+          if (active) setReadVenues(venues);
         });
         if (!active) return;
         setRows(found);
@@ -283,13 +285,14 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
       </DialogDescription>
       </div>
       </div>
-      {phase === 'reading' && <QuokkaProgress value={ring} tips />}
+      {phase === 'reading' && <TalkingQuokka />}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {sharing !== undefined ? <QuickSharePanel venue={withLink(rows[sharing].venue)} saved={saved[sharing]} onBack={() => setSharing(undefined)}
         onShared={single ? undefined : () => { setSharedRows(current => new Set(current).add(sharing)); setSharing(undefined); }} /> : <>
       {count > MAX_SCREENSHOTS && <p className="text-small text-muted-foreground">Only the first {MAX_SCREENSHOTS} screenshots are read.</p>}
+      {phase === 'ready' && !rows.length && <div className="rounded-lg border border-border p-3"><AiSaveSteps steps={screenshotSteps({ venues: readVenues, stopped: true })} /></div>}
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-      {phase === 'reading' ? <AiSaveWaiting note="You can close this. AI Save keeps working in the background." /> : <>
+      {phase === 'reading' ? <AiSaveWaiting steps={screenshotSteps({ venues: readVenues })} note="You can close this. AI Save keeps working in the background." /> : <>
         {single && (editingRow === 0 ? <div className="rounded-lg border border-border bg-card p-3">
           <VenueRowEditor row={rows[0]} attemptId={attemptId.current} onDone={next => editRow(0, next)} onCancel={() => setEditingRow(undefined)} />
         </div> : <>
@@ -306,10 +309,10 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
           </div>
           <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
             <Button disabled={saving || isSaved(0)} onClick={() => void saveSelected()}>
-              {saving ? 'Saving…' : isSaved(0) ? 'Saved' : 'Save Venue'}
+              {saving ? 'Saving…' : isSaved(0) ? <><DrawnTick />Saved</> : 'Save Venue'}
             </Button>
             <Button variant="ai-outline" onClick={() => setSharing(0)}>Quick Share</Button>
-            <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create Plan</Button>
+            <Button variant="outline" className={saved[0] ? undefined : 'col-span-2'} disabled={saving} onClick={() => onPlan(withLink(rows[0].venue))}>Create plan</Button>
             {saved[0] && <AddToCollection venueId={saved[0].id} />}
           </div>
         </>)}
@@ -338,7 +341,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => setSharing(index)}>Quick Share</Button>
-                <Button variant="outline" size="sm" aria-label={`Create Plan with ${row.venue.name}`} onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>
+                <Button variant="outline" size="sm" aria-label={`Create plan with ${row.venue.name}`} onClick={() => onPlan(withLink(row.venue))}>Create plan</Button>
                 <AddToCollection venueId={done.id} size="sm" className="col-span-2" />
               </div>}
               {suggestion && <div className="relative mt-3 grid gap-1 rounded-md border border-border bg-background p-3">
@@ -349,8 +352,8 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
                   aria-label={`Yes, use this: ${suggestion.name}`}>Yes, use this</Button>
               </div>}
               {!done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
-                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create Plan with ${row.venue.name}`}
-                  onClick={() => onPlan(withLink(row.venue))}>Create Plan</Button>}
+                {hasAddress && <Button variant="outline" size="sm" disabled={saving} aria-label={`Create plan with ${row.venue.name}`}
+                  onClick={() => onPlan(withLink(row.venue))}>Create plan</Button>}
                 <Button variant="outline" size="sm" className="text-info" disabled={saving} aria-label={`Edit ${row.venue.name}`}
                   onClick={() => setEditingRow(index)}>Edit</Button>
               </div>}

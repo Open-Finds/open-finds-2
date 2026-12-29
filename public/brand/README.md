@@ -18,3 +18,7 @@ Original legacy mark, Apple/PWA and native Android launcher icons remain unchang
 ## Themes (16 December 2026)
 
 `looks/` holds each theme's Home scene, the sky other pages show, its paper grain and its picture in Settings. `quokka/` holds the founder's quokka waving and searching, redrawn in each theme's style (no prefix: Graffiti). The magnifying glass was added to the supplied thinking pose. Styles: `src/looks.css`; list: `src/lib/looks.ts`.
+
+## Stickers (29 December 2026)
+
+`wordmark-light-sticker.webp` and `orbit-standalone-sticker.webp` are the originals with the quokka's white edge added around them, as wide on screen as the quokka's (about 1.5px at the sizes they are shown). The artwork itself and the originals are unchanged. There is no sticker of `wordmark-dark.webp`: white letters with a white edge run together, so the app shows the black-letter sticker on dark too.

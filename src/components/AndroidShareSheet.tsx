@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { nativeShare, sourceUrl, type AndroidShare, type SharedVenue, type SharedVenueProgress } from '../lib/aiSave';
 import { linkFromShare } from '../lib/shareTarget';
 
-const title = 'AI Save or Create Plan';
+const title = 'AI Save or Create plan';
 
 function parseShareLink(text: string | undefined) {
   try {

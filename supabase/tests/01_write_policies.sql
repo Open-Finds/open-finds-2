@@ -1,7 +1,7 @@
 \set QUIET on
 SET client_min_messages TO notice;
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+-- Table access is given as each table is made (00_platform_stub.sql), so what an update takes away stays away.
 
 INSERT INTO auth.users (id,email) VALUES
  ('11111111-1111-1111-1111-111111111111','host@x.com'),

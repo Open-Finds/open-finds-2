@@ -5,7 +5,7 @@ import type { MemoryStop } from '../lib/supabase';
 import { dropAt, dropIn, inTier, sameRanking, TIER_LOOK, TIERS, type Ranked, type Ranker, type Tier, type Who } from '../lib/ranking';
 import type { useUndoNote } from '../lib/undoNote';
 import { wiggleWithSpeed } from '../lib/wiggle';
-import { Face } from './Face';
+import { Face, Faces } from './Face';
 import { ShopPicture } from './ShopPicture';
 import { SegmentedControl } from './ui/segmented-control';
 import { VenueLabel } from './VenuePhotoCard';
@@ -165,7 +165,7 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
       return <li key={id} data-shop={my ? id : undefined} className={`w-10 ${faded(id, my)}`}><button type="button" className={`block w-full text-center ${my ? `${loose} ${wiggles(id)}` : ''}`} {...(my ? holds(id) : {})} onClick={look(id)}
         aria-label={`${nameOf(id)}, in ${t}${all ? ` for ${by.map((p) => p.me ? 'you' : p.name).join(' and ')}` : ''}`}>
         <span className="relative block"><ShopPicture url={photoOf(id)} className={`aspect-square w-full ${all && my ? 'ring-2 ring-ai' : ''}`} />
-          {all && <span className="absolute -bottom-1 -right-1 flex -space-x-2">{by.slice(0, 3).map((p) => <Face key={p.id} name={p.me ? 'You' : p.name} className="size-6 border-2 border-card text-xs" />)}</span>}</span></button></li>;
+          {all && <span className="absolute -bottom-1 -right-1 flex"><Faces people={by} size={24} most={by.length > 3 ? 2 : 3} /></span>}</span></button></li>;
     })}</ul>}</li>; })}</ul>;
 
   /** Everyone beside each other: me, then whoever has ranked something. */

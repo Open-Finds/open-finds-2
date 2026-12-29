@@ -17,6 +17,7 @@ export function BackButton({ to }: { to: string }) {
 }
 
 export function StatusBadge({ status }: { status: RsvpStatus }) {
+  if (status === 'maybe') return <span className="text-sm font-medium text-muted-foreground">Maybe</span>;
   if (status === 'in') {
     return (
       <span className="inline-flex items-center gap-1 text-success text-sm font-medium">

@@ -32,6 +32,8 @@ import { EventDetailsEditor } from '../components/EventDetailsEditor';
 import { Cohosts } from '../components/Cohosts';
 import { EventCover } from '../components/EventCover';
 import { RsvpForm } from '../components/RsvpForm';
+import { PlanReminders } from '../components/PlanReminders';
+import { readMyRsvp } from '../lib/myRsvp';
 import { PrivacySwitch } from '../components/PrivacySwitch';
 import { ShowInDiscover } from '../components/ShowInDiscover';
 import { PrivateEvent } from '../components/PrivateEvent';
@@ -54,11 +56,18 @@ import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
 import { planToCalendarEvent } from '../lib/calendar';
 import { QuokkaLoading } from '../components/Quokka';
-import { EventChecklist } from '../components/EventChecklist';
+import { lazyPage } from '../lib/lazyPage';
+import { dropPage, keepPage, readPage } from '../lib/keptPages';
 import { fetchChecklist, fetchSharedChecklist, saveChecklist, useChecklistOn, type ChecklistItem, type SharedChecklistItem } from '../lib/eventChecklist';
 import { SharedChecklist } from '../components/SharedChecklist';
 
+// Only for a plan that has one: it brings the dragging with it.
+const EventChecklist = lazyPage(() => import('../components/EventChecklist').then((m) => m.EventChecklist));
+
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
+
+/** What is kept of an event, to show it straight away next time. */
+type KeptEvent = { plan: Plan; stops: Stop[]; rsvps: Rsvp[]; cohosts: PlanCohost[] };
 
 /**
  * The one event page (founder, 7 Dec): the host and co-hosts edit it in place,
@@ -80,6 +89,11 @@ export function DashboardPage({
   onEditPlan?: (planId: string) => void;
 }) {
   const { session, displayName } = useAuth();
+  const userId = session?.user.id;
+  const [kept] = useState(() => readPage<KeptEvent>('event', id, userId));
+  // The last copy can be read but not changed: nobody should save over something newer they haven't seen.
+  const [settled, setSettled] = useState(false);
+  const [notUpdated, setNotUpdated] = useState(false);
   const [privacyError, setPrivacyError] = useState(problem);
   const [loadError, setLoadError] = useState(false);
   // Locked private event: null, or whether a password would open it.
@@ -88,17 +102,17 @@ export function DashboardPage({
   const [removing, setRemoving] = useState<string | null>(null);
   const [guestError, setGuestError] = useState('');
   const [removedCount, setRemovedCount] = useState(0);
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [stops, setStops] = useState<Stop[]>([]);
-  const [rsvps, setRsvps] = useState<Rsvp[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [plan, setPlan] = useState<Plan | null>(kept?.plan ?? null);
+  const [stops, setStops] = useState<Stop[]>(kept?.stops ?? []);
+  const [rsvps, setRsvps] = useState<Rsvp[]>(kept?.rsvps ?? []);
+  const [loading, setLoading] = useState(!kept);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   // Live sponsored venues: after the event, their stops can be reviewed for a credit.
   const [sponsored, setSponsored] = useState<SponsoredVenue[]>([]);
   const [reviewing, setReviewing] = useState<SponsoredVenue | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
-  const [cohosts, setCohosts] = useState<PlanCohost[]>([]);
+  const [cohosts, setCohosts] = useState<PlanCohost[]>(kept?.cohosts ?? []);
   const [askPassword, setAskPassword] = useState(false);
   /** Decided once, so the page doesn't jump when they answer. */
   const answersFirst = useRef<boolean | null>(null);
@@ -119,7 +133,7 @@ export function DashboardPage({
     let active = true;
     answersFirst.current = null;
     (async () => {
-      setPrivateEvent(null);
+      setPrivateEvent(null); setLoadError(false); setNotUpdated(false);
       try {
         const [p, s, r] = await Promise.all([
           fetchPlan(id),
@@ -127,21 +141,24 @@ export function DashboardPage({
           fetchRsvps(id),
         ]);
         if (!active) return;
-        setPlan(p);
+        setPlan(p); setSettled(true);
+        if (!p) dropPage('event', id);
         // A plan just created as private asks its host for a password (founder, 10 Dec).
         if (p && takePasswordPrompt(p.id)) setAskPassword(true);
         setStops(sortStopsForNight(s));
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
         fetchSponsoredVenues().then((v) => { if (active) setSponsored(v); }, () => {});
-      } catch (e) { if (active) { if (e instanceof PrivateEventError) setPrivateEvent({ hasPassword: e.hasPassword }); else setLoadError(true); } } finally {
+      } catch (e) { if (active) { if (e instanceof PrivateEventError) { dropPage('event', id); setPlan(null); setPrivateEvent({ hasPassword: e.hasPassword }); } else if (kept) setNotUpdated(true); else setLoadError(true); } } finally {
         if (active) setLoading(false);
       }
     })();
     return () => {
       active = false;
     };
-  }, [id, reload]);
+  }, [id, reload, kept]);
+  // Every change made here is kept too, so the next visit never shows something older than what was last seen.
+  useEffect(() => { if (settled && plan) keepPage<KeptEvent>('event', id, userId, { plan, stops, rsvps, cohosts }); }, [settled, id, userId, plan, stops, rsvps, cohosts]);
 
   // Settings > Advanced settings > Event checklist (founder, 20 Dec): the host and co-hosts make and change the list. Not
   // shown until read, so one that couldn't be read is never overwritten.
@@ -197,11 +214,12 @@ export function DashboardPage({
 
   const isHost = !!session && plan.owner_id === session.user.id;
   // Co-hosts (founder, 7 Dec) get the same edit controls; only the host manages co-hosts.
-  const canEdit = isHost || (!!session && cohosts.some((c) => c.user_id === session.user.id));
+  const runsIt = isHost || (!!session && cohosts.some((c) => c.user_id === session.user.id));
+  const canEdit = settled && runsIt, hostNow = settled && isHost;
   // Public (the default): guests can share the link and invite in-app friends. Private: only the host and co-hosts.
   const isPublic = plan.guests_can_invite !== false;
-  const canShare = canEdit || isPublic;
-  const canInviteInApp = canEdit || (!!session && isPublic);
+  const canShare = runsIt || isPublic;
+  const canInviteInApp = runsIt || (!!session && isPublic);
   const reloadRsvps = () => { void fetchRsvps(id).then(setRsvps, () => {}); };
   // Private events: the host or a co-host can remove a guest, which also takes away their access (founder, 8 Dec).
   const canRemoveGuests = canEdit && !isPublic;
@@ -239,7 +257,7 @@ export function DashboardPage({
   const undecided = isUndecided(plan);
   const mine = rsvps.find((r) => !!session && r.auth_uid === session.user.id), cameAlong = mine?.status === 'in';
   const after = isOver && !undecided && !plan.canceled;
-  answersFirst.current ??= !canEdit && !plan.canceled && (!mine || mine.status === 'pending' || !!mine.confirm_needed);
+  answersFirst.current ??= !runsIt && !plan.canceled && (!mine || mine.status === 'pending' || !!mine.confirm_needed);
   // How long to go, in the days people count: tomorrow is tomorrow, not "in 1 day".
   const daysToGo = Math.round((parseLocalDate(plan.date).getTime() - parseLocalDate(localDate()).getTime()) / 86_400_000);
   const toGo = undecided || plan.canceled || isOver ? null : countdown.isPast ? "It's on now!" : daysToGo > 1 ? `In ${plural(daysToGo, 'day')}` : daysToGo === 1 ? 'Tomorrow'
@@ -318,6 +336,7 @@ export function DashboardPage({
                       <X size={16} /> Can't make it
                     </span>
                   )}
+                  {r.status === 'maybe' && <span className="text-sm font-medium text-muted-foreground">Maybe</span>}
                   {r.status === 'pending' && (
                     <span className="inline-flex items-center gap-1 text-sm font-medium text-warning">
                       <Clock3 size={16} /> Pending
@@ -339,7 +358,8 @@ export function DashboardPage({
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
           {!isHost && !after && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
-          {!canEdit && !plan.canceled && !after && <SavePlanButton planId={plan.id} signedIn={!!session} />}
+          {session && !after && !plan.canceled && !undecided && (runsIt || cameAlong || readMyRsvp(plan.id)?.status === 'in') && <PlanReminders planId={plan.id} timed={!allDay} />}
+          {!runsIt && !plan.canceled && !after && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
   );
   const itinerary = (
@@ -363,7 +383,7 @@ export function DashboardPage({
   );
 
   return (
-    <div className="ux-page event-summary-page relative">
+    <div className="ux-page ux-narrow event-summary-page relative">
       {onBack && <button
         onClick={onBack}
         aria-label="Back"
@@ -373,6 +393,10 @@ export function DashboardPage({
       </button>}
 
       <div className="mx-auto w-full">
+        {notUpdated && <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-md bg-muted px-4 py-2 text-small text-foreground">
+          <span className="min-w-0">This is your last copy. The event couldn’t be updated.</span>
+          <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setReload((n) => n + 1)}>Try again</button>
+        </div>}
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
         <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
         {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
@@ -391,15 +415,15 @@ export function DashboardPage({
 
         {/* Before the day: what is happening, then who is coming. Someone who still has to answer does that first. Afterwards the
             album leads, then who went (founder, 26 Dec 2026). */}
-        {after && session && (canEdit || cameAlong) && onAlbum && <PlanAlbum key={plan.id} plan={plan} stops={stops} rsvps={rsvps} userId={session.user.id} onAlbum={onAlbum} onAgain={onAgain && stops.length > 0 ? goAgain : undefined} />}
+        {after && session && (runsIt || cameAlong) && onAlbum && <PlanAlbum key={plan.id} plan={plan} stops={stops} rsvps={rsvps} userId={session.user.id} onAlbum={onAlbum} onAgain={onAgain && stops.length > 0 ? goAgain : undefined} />}
         {(after || answersFirst.current) && rsvpList}
         {itinerary}
         {!after && !answersFirst.current && rsvpList}
 
         {/* Co-hosts sit right under the event's details (founder, 7 Dec). */}
-        <Cohosts planId={plan.id} cohosts={cohosts} isHost={isHost} myId={session?.user.id} onChange={setCohosts}
-          trailing={isHost ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
-        {isHost && isPublic && !after && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
+        <Cohosts planId={plan.id} cohosts={cohosts} isHost={hostNow} myId={session?.user.id} onChange={setCohosts}
+          trailing={hostNow ? <PrivacySwitch isPublic={isPublic} onChange={(v) => void setPublic(v)} /> : undefined} />
+        {hostNow && isPublic && !after && !plan.canceled && plan.show_to_friends !== undefined && <div className="mt-3"><ShowInDiscover checked={plan.show_to_friends} nameOnly={!plan.open_to_friends} onChange={(v) => void setShown(v)} /></div>}
         {privacyError && <p role="alert" className="mt-2 text-small text-destructive-text">{privacyError}</p>}
 
         {plan.event_info && <section className="mt-4 rounded-lg border border-border bg-card p-5">
@@ -407,7 +431,7 @@ export function DashboardPage({
           <p className="mt-2 whitespace-pre-line break-words text-body text-foreground">{plan.event_info}</p>
         </section>}
 
-        {wantsChecklist && checklistState === 'ready' && <EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} />}
+        {wantsChecklist && checklistState === 'ready' && <Suspense fallback={null}><EventChecklist items={checklist} canEdit={canEdit} onSave={changeChecklist} /></Suspense>}
         {!editsChecklist && sharedChecklist && <SharedChecklist items={sharedChecklist} />}
         {wantsChecklist && canEdit && checklistState === 'failed' && <p role="status" className="mt-4 text-small text-muted-foreground">The checklist couldn't load. Close this event and open it again.</p>}
 
@@ -437,7 +461,7 @@ export function DashboardPage({
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
           >
-            <Share2 size={18} /> {canEdit ? 'Share your plan' : 'Share this plan'}
+            <Share2 size={18} /> {runsIt ? 'Share your plan' : 'Share this plan'}
           </button>}
         </div>
       </div>

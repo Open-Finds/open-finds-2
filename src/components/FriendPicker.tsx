@@ -7,7 +7,7 @@ export function FriendPicker({ friends, chosen, disabled, onChange, onAddFriends
   friends: FriendWithProfile[]; chosen: string[]; disabled?: boolean; onChange: (ids: string[]) => void; onAddFriends: () => void;
 }) {
   if (!friends.length) return <div className="text-small text-muted-foreground">
-    <p>Add friends in the app first, then they can join your memories.</p>
+    <p>Add friends in the app first, then they can join your albums.</p>
     <button type="button" className="btn-outline btn-sm mt-2" onClick={onAddFriends}>Add friends</button>
   </div>;
   return <ul className="divide-y divide-border">{friends.map((f) => {

@@ -19,7 +19,7 @@ import type { ToastMessage } from './useToast';
 export function PlanPage({ title, note, onBack, children, dock, toast }: { title: string; note?: string; onBack: () => void; children: ReactNode; dock?: ReactNode; toast?: ToastMessage | null }) {
   useBackHandler(true, onBack);
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, []);
-  return <main className="ux-page planner-page">
+  return <main className="ux-page ux-narrow planner-page">
     <PageHead title={title} onBack={onBack}>{note && <span className="shrink-0 text-small text-muted-foreground">{note}</span>}</PageHead>
     {children}
     <Dock toast={toast ?? null}>{dock}</Dock>

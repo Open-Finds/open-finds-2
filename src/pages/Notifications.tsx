@@ -72,7 +72,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
         if (planId) navigate(`/plan/${planId}`);
         break;
       case 'review_photos':
-        navigate('/admin');
+        navigate('/admin/reports');
         break;
       case 'team_role':
         // Made a worker or manager: their new tab, with the role loaded.
@@ -108,7 +108,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
   };
 
   return (
-    <div className="ux-page">
+    <div className="ux-page ux-narrow">
       <PageHead title="Notifications" onBack={onBack} />
 
       <div className="mx-auto w-full">
@@ -116,7 +116,7 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave }: {
           {notifications.some((n) => !n.read) && (
             <button
               onClick={handleMarkAll}
-              className="flex items-center gap-1.5 text-sm font-medium text-primary-text transition-colors hover:text-foreground"
+              className="flex min-h-11 items-center gap-1.5 text-small font-semibold text-info"
             >
               <CheckCheck size={16} /> Mark all read
             </button>
