@@ -91,7 +91,7 @@ EXCEPTION WHEN insufficient_privilege THEN PERFORM rep('P17 only an admin remove
 
 SELECT set_config('request.jwt.claim.sub', '40400000-0000-4000-8000-000000000001', true);
 SELECT rep('P18 the author is told once about the like, and about the comment',
-  (SELECT array_agg(type || ': ' || title ORDER BY type) FROM notifications) = ARRAY['post_comment: P2 commented on your post', 'post_like: P2 liked your post']);
+  (SELECT array_agg(type || ': ' || title ORDER BY type) FROM notifications) = ARRAY['post_comment: P2 commented on your album', 'post_like: P2 liked your album']);
 INSERT INTO friend_post_comments (post_id, body) SELECT post, 'Thanks' FROM ids;
 SELECT rep('P19 but not about their own', (SELECT count(*) FROM notifications) = 2);
 
