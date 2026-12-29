@@ -133,7 +133,7 @@ it('surprise me starts from a suburb in your saves with no lookup, and can look 
   await user.click(screen.getByRole('button', { name: /^Starting from/ }));
   await user.type(screen.getByLabelText('Search a suburb'), 'bank');
   await user.click(screen.getByRole('button', { name: 'Bankstown' }));
-  expect(screen.getByRole('slider', { name: 'Up to 30 min' })).toBeInTheDocument();
+  expect(screen.getByRole('slider', { name: /^Up to 30 min/ })).toBeInTheDocument();
   expect(screen.getByText('1 saved in reach')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'More Food' })); await user.click(screen.getByRole('button', { name: 'More Food' }));
   await user.click(screen.getByRole('button', { name: 'Pick 2 places for me' }));
@@ -159,13 +159,15 @@ it('uses your location when allowed, and only asks for it when My location is ta
   mocks.locate.mockRejectedValueOnce(new Error('denied')).mockResolvedValue({ lat: -33.8, lon: 151.2 });
   renderPlanner(); const user = userEvent.setup();
   await begin(user);
-  expect(screen.getByRole('button', { name: /^Starting from.*Anywhere/ })).toBeInTheDocument();
+  // Never quietly "Anywhere": with no location it starts in Sydney, with a distance (founder, 30 Dec 2026).
+  expect(screen.getByRole('button', { name: /^Starting from.*Sydney/ })).toBeInTheDocument();
+  expect(screen.getByRole('slider', { name: /^Up to 30 min/ })).toBeInTheDocument();
   expect(mocks.locate).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: /^Starting from/ }));
   await user.click(screen.getByRole('button', { name: 'My location' }));
   expect(await screen.findByText(/Couldn't get your location/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'My location' }));
-  expect(await screen.findByRole('slider', { name: 'Up to 30 min' })).toBeInTheDocument();
+  expect(await screen.findByRole('slider', { name: /^Up to 30 min/ })).toBeInTheDocument();
 });
 
 it('saved places: starts with collections, what is new and suburbs, not one long list', async () => {
@@ -785,4 +787,30 @@ it('swiping a stop left shows Remove, which can be undone; a short swipe or a ta
   expect(names()).toEqual(['Food Two']);
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(names()).toEqual(['Cafe One', 'Food Two']); expect(removes()).toHaveLength(0);
+});
+
+it('somewhere to meet first is optional, comes before the first place, and is when the plan starts (founder, 30 Dec 2026)', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places', '2099-12-11'); await add(user, 'Food One');
+  await setTime(user, 'Food One', '18:00');
+  await user.click(screen.getByRole('button', { name: 'Meet somewhere first?' }));
+  const ask = within(screen.getByRole('dialog', { name: 'Meet first' }));
+  await user.click(ask.getByRole('button', { name: 'Save' })); expect(ask.getByRole('alert')).toHaveTextContent('Add where to meet.');
+  await user.type(ask.getByLabelText('Where'), 'Town Hall steps');
+  fireEvent.change(ask.getByLabelText(/^Time/), { target: { value: '19:00' } });
+  await user.click(ask.getByRole('button', { name: 'Save' })); expect(ask.getByRole('alert')).toHaveTextContent('Food One is at 6:00 PM. Meet before then.');
+  fireEvent.change(ask.getByLabelText(/^Time/), { target: { value: '17:30' } });
+  await user.click(ask.getByRole('button', { name: 'Save' }));
+  expect(screen.getByRole('button', { name: /^Town Hall steps.*5:30 PM/ })).toBeInTheDocument();
+  await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ location: 'Town Hall steps', startTime: '17:30', endTime: '' });
+});
+
+it("without it, a plan starts at its first place's time; with no times it is all day", async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places', '2099-12-11'); await add(user, 'Food One');
+  await setTime(user, 'Food One', '18:00'); await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ startTime: '18:00', endTime: '' });
 });

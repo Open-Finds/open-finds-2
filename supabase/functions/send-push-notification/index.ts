@@ -10,6 +10,20 @@ const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 type Db = ReturnType<typeof serviceClient>;
 type Note = { user_id: string; type: string; title: string; body: string; data: Record<string, unknown>; event: string };
 
+/** "Sat 3 Jan, 7pm"; no time for all day. The database's plan_when says the same. */
+export function planWhen(date: unknown, time: unknown): string {
+  if (typeof date !== "string" || date === "2099-12-31") return "Date to be decided";
+  const day = new Date(date + "T12:00:00Z").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/,/g, "");
+  const [h, m] = typeof time === "string" ? time.split(":").map(Number) : [0, 0];
+  if (!h && !m) return day;
+  return day + ", " + (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? "am" : "pm");
+}
+
+async function nameOf(db: Db, id: string): Promise<string> {
+  const { data } = await db.from("profiles").select("display_name").eq("id", id).maybeSingle();
+  return String(data?.display_name ?? "").trim() || "A friend";
+}
+
 // Authorize the whole batch before any side effect. Ignore caller text/URLs.
 async function socialNotes(db: Db, body: Record<string, unknown>, caller: string): Promise<Note[] | null> {
   const raw = body.user_ids ?? (body.user_id ? [body.user_id] : []);
@@ -17,7 +31,7 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
   const recipients = [...new Set(raw)];
   const notes: Note[] = [];
   if (body.type === "friend_request" || body.type === "friend_accepted") {
-    const pending = body.type === "friend_request";
+    const pending = body.type === "friend_request", name = await nameOf(db, caller);
     for (const recipient of recipients) {
       if (recipient === caller) return null;
       const { data: row, error } = await db.from("friendships").select("id")
@@ -28,7 +42,7 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
       if (!row) return null;
       notes.push({ user_id: recipient, type: body.type,
         title: pending ? "New friend request" : "Friend request accepted",
-        body: pending ? "Someone wants to be your friend" : "You are now friends",
+        body: pending ? name + " wants to be your friend" : "You and " + name + " are now friends",
         data: { from_user_id: caller }, event: body.type + ":" + row.id + ":" + recipient });
     }
     return notes;
@@ -37,7 +51,7 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
   const data = body.data as Record<string, unknown> | null;
   if (!data || !isId(data.plan_id)) return null;
   const planId = data.plan_id;
-  const { data: plan, error: planError } = await db.from("plans").select("owner_id").eq("id", planId).maybeSingle();
+  const { data: plan, error: planError } = await db.from("plans").select("owner_id, title, date, start_time").eq("id", planId).maybeSingle();
   if (planError) throw planError;
   if (!plan || plan.owner_id !== caller) return null;
   const { data: invites, error: inviteError } = await db.from("plan_invites")
@@ -48,12 +62,14 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
     ? await db.from("friend_group_members").select("group_id, user_id").in("group_id", groupIds)
     : { data: [], error: null };
   if (members.error) throw members.error;
+  // Who, what and when: "You have been invited to an event" gave nobody a reason to open it (30 Dec 2026).
+  const name = await nameOf(db, caller);
+  const about = [String(plan.title ?? "").trim() || "A plan", planWhen(plan.date, plan.start_time)].join(" · ");
   for (const recipient of recipients) {
     const invite = (invites ?? []).find((i) => i.invited_user_id === recipient
       || (i.group_id && members.data?.some((m) => m.group_id === i.group_id && m.user_id === recipient)));
     if (!invite) return null;
-    notes.push({ user_id: recipient, type: "plan_invite", title: "New event invite",
-      body: invite.group_id ? "Your group has been invited to an event" : "You have been invited to an event",
+    notes.push({ user_id: recipient, type: "plan_invite", title: name + (invite.group_id ? " invited your group" : " invited you"), body: about,
       data: { plan_id: planId, from_user_id: caller, url: "/#/plan/" + planId },
       event: "plan_invite:" + invite.id + ":" + recipient });
   }

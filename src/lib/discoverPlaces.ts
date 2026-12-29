@@ -1,5 +1,5 @@
 import type { Coord } from './geolocation';
-import { DIETS } from './placeFilter';
+import { DIETS, noFilter, passesFilter } from './placeFilter';
 import type { Pick } from './picks';
 import { distanceLabel, kmFrom, type QuickView } from './quickFind';
 import { suburbOf } from './shortPlace';
@@ -27,6 +27,15 @@ export function searchFor(text: string): { tags: string[] | null; words: string 
   // "Noodle soup" finds pho and ramen too.
   const narrower = family === 'specialty' ? Object.keys(SPECIALTY_PARENTS).filter((k) => SPECIALTY_PARENTS[k] === name).map((k) => `specialty:${k}`) : [];
   return { tags: [tag, ...narrower], words };
+}
+
+/** Whether one of my own places is what is looked for: the same rules as the search itself, for a place nobody else has. */
+export function fitsSearch(v: SavedVenue, text: string, { categories, diets }: Choices): boolean {
+  if (categories.length && !categories.includes(categoryOf(v))) return false;
+  const { tags, words } = searchFor(text), own = normalizeTags(v.tags ?? []), name = ` ${v.name.toLowerCase()}`;
+  if (tags && !tags.some((t) => own.includes(t)) && !name.includes(` ${tagLabel(tags[0]).toLowerCase()}`)) return false;
+  if (words && !name.includes(` ${words.toLowerCase()}`)) return false;
+  return !diets.length || passesFilter(v, { ...noFilter(), dietary: diets }, null);
 }
 
 /** The same thing asked of Google in Quick Find. Undefined: whatever it usually opens on. */

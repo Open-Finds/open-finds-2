@@ -29,6 +29,7 @@ import { NotificationBell } from './NotificationBell';
 import { VenueThumb } from './VenueThumb';
 import { PhotoCredit, fromGoogle } from './PhotoCredit';
 import { SaveVenueSheet } from './SaveVenueSheet';
+import { VisitedWindow } from './VisitedWindow';
 import { DrawnTick } from './DrawnTick';
 import { AddToPlanDialog } from './AddToPlanDialog';
 import { MdVenueShare } from './MdVenueShare';
@@ -164,7 +165,7 @@ export function VenueDetails({
   };
 
   // Back to the top when moving to another venue from "You might also like".
-  useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setRateError(false); setShared(false); setCopied(null); setEditing(false); }, [venue.id]);
+  useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); setError(''); setRateError(false); setShared(false); setCopied(null); setEditing(false); setAsking(false); }, [venue.id]);
   // A new plan, or one you already have (founder, 17 Dec).
   const [planning, setPlanning] = useState(false);
   const plan = () => (signedIn ? setPlanning(true) : onLoginRequired?.('plan'));
@@ -204,12 +205,14 @@ export function VenueDetails({
     return saveRating({ rating: cleared ? null : value, rating_shared: !cleared });
   };
   const [visitedNow, setVisitedNow] = useState<boolean | null>(null), visited = visitedNow ?? venue.visited;
+  /** Been there a moment ago: how was it? */
+  const [asking, setAsking] = useState(false), [reviewed, setReviewed] = useState(0);
   const toggleVisited = async () => {
     if (busy) return;
     // Shown at once; it goes back if it could not be saved.
     const to = !venue.visited;
     setBusy(true); setError(''); setVisitedNow(to);
-    try { onSaved(await updateSavedVenue(venue.id, { visited: to })); }
+    try { onSaved(await updateSavedVenue(venue.id, { visited: to })); if (to) setAsking(true); }
     catch { setError('Visited status could not be saved. Please try again.'); }
     finally { setBusy(false); setVisitedNow(null); }
   };
@@ -333,7 +336,7 @@ export function VenueDetails({
               {!owned && signedIn && <FriendsRatings venueId={venue.id} owned={false} />}
 
               {/* Its key is not the bare id: AlsoLike's is the same one for a place that isn't mine, and then both are drawn twice. */}
-              {social && <PlaceReviews key={`reviews:${social.place_id}`} placeId={social.place_id} name={venue.name} page onSay={note.say} signedIn={signedIn} onLogin={() => onLoginRequired?.(null)} onChange={(reviews, stars) => socialChanged({ reviews, stars })} />}
+              {social && <PlaceReviews key={`reviews:${social.place_id}:${reviewed}`} placeId={social.place_id} name={venue.name} page onSay={note.say} signedIn={signedIn} onLogin={() => onLoginRequired?.(null)} onChange={(reviews, stars) => socialChanged({ reviews, stars })} />}
 
               {source && origin && (
                 <section aria-labelledby="origin" className={`${panel} mt-4 flex items-center gap-4 p-3`}>
@@ -408,6 +411,10 @@ export function VenueDetails({
           {owned && onDeleted && <RemoveVenueDialog venue={removing ? venue : null} onOpenChange={setRemoving} onRemoved={(id) => { setRemoving(false); onDeleted(id); }} />}
           {choosingShare && <MdVenueShare venue={venue} page={sharePage} settings={md}
             onShareLink={() => void linkShare()} onClose={() => setChoosingShare(false)} />}
+          {asking && <VisitedWindow name={venue.name} placeId={social?.place_id ?? null} stars={venue.rating} onClose={() => setAsking(false)}
+            onStars={(stars) => saveRating({ rating: stars, rating_shared: true })}
+            onReviewed={() => { setAsking(false); setReviewed((n) => n + 1); note.say('Thanks, your review is up', undefined, true);
+              if (sharedId) void fetchPlaceSocial(sharedId).then((now) => { if (now) { setSocial(now); onSocial?.({ reviews: now.reviews, stars: now.stars }); } }, () => {}); }} />}
           {planning && <AddToPlanDialog venues={[venue]} onClose={() => setPlanning(false)} onNewPlan={() => { setPlanning(false); onPlan(); }} onViewPlan={onClose} />}
           {saveOpen && <SaveVenueSheet venue={venue} saveVenue={saveVenue} onClose={() => setSaveOpen(false)}
             onSaved={(saved, existed) => { setSaveOpen(false); setCopied({ venue: saved, existed }); onCopied?.(saved); }} />}

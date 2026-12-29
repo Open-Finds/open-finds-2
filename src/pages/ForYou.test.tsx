@@ -10,7 +10,7 @@ const me = vi.hoisted(() => ({ needs: [] as string[] }));
 const google = vi.hoisted(() => vi.fn());
 const photo = vi.hoisted(() => vi.fn());
 const renew = vi.hoisted(() => vi.fn());
-const feed = vi.hoisted(() => ({ fetchFeedPlaces: vi.fn(), fetchQuickFindPhoto: vi.fn() }));
+const feed = vi.hoisted(() => ({ discoverPlaces: vi.fn(), fetchFeedPlaces: vi.fn(), fetchQuickFindPhoto: vi.fn() }));
 const saveGoogle = vi.hoisted(() => vi.fn());
 vi.mock('../lib/aiSave', async (real) => ({ ...await real<object>(), saveSharedVenue: saveGoogle }));
 const picks = vi.hoisted(() => ({ popUps: [], picks: [] as unknown[] }));
@@ -37,7 +37,7 @@ beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset().mockResolvedValue([])); Object.values(does).forEach((f) => f.mockReset());
   Object.values(social).forEach((f) => f.mockReset().mockResolvedValue([])); me.needs = [];
   api.fetchForYou.mockResolvedValue([place(1)]); api.countForYou.mockResolvedValue(23); resetTopUpsForTests(); saveGoogle.mockReset();
-  feed.fetchFeedPlaces.mockReset().mockResolvedValue([]); feed.fetchQuickFindPhoto.mockReset().mockResolvedValue(null);
+  feed.discoverPlaces.mockReset().mockResolvedValue({ places: [], next: null, left: 9 }); feed.fetchFeedPlaces.mockReset().mockResolvedValue([]); feed.fetchQuickFindPhoto.mockReset().mockResolvedValue(null);
 });
 
 it('says something over a place only when there is something to say, and never who saved it', async () => {
@@ -334,4 +334,28 @@ it('to Friends and back keeps the search; opening a place shows its page', async
   open(); expect(await screen.findByRole('button', { name: 'Take off Ramen' })).toBeInTheDocument();
   await userEvent.click(await screen.findByRole('button', { name: /^Open Place 1/ }));
   expect(screen.getByRole('dialog', { name: 'Venue page Place 1' })).toHaveAttribute('data-owned', 'false');
+});
+
+describe('a search that finds little (founder, 30 Dec 2026)', () => {
+  const own = { id: 'mine', user_id: 'me', name: 'Pour Matcha', address: '1 Help St, Chatswood NSW 2067', type: 'cafe', lat: -33.8, lon: 151.18, tags: ['specialty:matcha'], visited: false, link: null, created_at: '2026-12-01', photo_url: null, photo_checked_at: 'x' };
+  const fromGoogle = { name: 'Green Whisk', address: '2 King St, Newtown NSW 2042', lat: -33.9, lon: 151.18, type: 'cafe', venueToken: 't' };
+  const look = async () => { open(); await userEvent.type(await screen.findByRole('textbox'), 'matcha'); api.fetchForYou.mockResolvedValue([]); await userEvent.click(await screen.findByRole('button', { name: /^Matcha/ })); };
+
+  it('shows my own place that fits, then new ones from Google', async () => {
+    api.fetchSavedVenues.mockResolvedValue([{ ...own, id: 'nospot', name: 'Tiny Matcha', lat: null, lon: null }, own]); feed.discoverPlaces.mockResolvedValue({ places: [fromGoogle], next: null, left: 9 });
+    await look();
+    // Also one that has no spot on the map.
+    expect(await card('Tiny Matcha')).toBeInTheDocument(); expect(await card('Pour Matcha')).toBeInTheDocument(); expect(await card('Green Whisk')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing like that yet')).toBeNull(); expect(feed.discoverPlaces).toHaveBeenCalledTimes(1);
+  });
+  it('asks Google only when there are few, and goes on without it when the searches are used up', async () => {
+    feed.discoverPlaces.mockRejectedValue(new Error('used up'));
+    await look();
+    expect(await screen.findByText('Nothing like that yet')).toBeInTheDocument(); expect(feed.discoverPlaces).toHaveBeenCalledTimes(1);
+  });
+  it('does not ask Google when there is enough', async () => {
+    open(); await userEvent.type(await screen.findByRole('textbox'), 'matcha'); api.fetchForYou.mockResolvedValue([1, 2, 3, 4, 5].map((n) => place(n)));
+    await userEvent.click(await screen.findByRole('button', { name: /^Matcha/ }));
+    expect(await card('Place 5')).toBeInTheDocument(); expect(feed.discoverPlaces).not.toHaveBeenCalled();
+  });
 });

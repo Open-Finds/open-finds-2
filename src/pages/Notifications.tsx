@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useLayoutEffect } from 'react';
 import { PageHead } from '../components/PageHead';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import {
@@ -14,8 +14,9 @@ import type { MdUpdate } from '../lib/mdUpdates';
 import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '../lib/aiSaveInbox';
 import { QuokkaLoading } from '../components/Quokka';
 
-export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUpdate }: {
-  onBack: () => void; /** A memory of mine, or without one Discover; `people` opens the list of friends on it. */
+export function NotificationsPage({ onBack, onLeave = onBack, onRead, onOpenFriends, onOpenAiSave, onTryUpdate }: {
+  /** Back to the page underneath. */ onBack: () => void; /** A notification was opened, somewhere else. */ onLeave?: () => void;
+  /** The list was read again, or something in it was: the bell counts again. */ onRead?: () => void; /** A memory of mine, or without one Discover; `people` opens the list of friends on it. */
   onOpenFriends: (memory?: string, people?: boolean) => void; onOpenAiSave: (item: AiSaveItem) => void;
   /** MD's Settings, tracker 18. */
   onTryUpdate?: (update: MdUpdate) => void;
@@ -32,19 +33,25 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUp
     setFailed(false);
     try {
       setNotifications(await fetchNotifications());
+      onRead?.();
     } catch {
       setFailed(true);
     } finally {
       setLoading(false);
     }
+    // Only its latest version matters: the list is read once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setNotifications]);
 
   useEffect(() => { load(); }, [load]);
+  // It opens where the page before it was scrolled to, which hid the newest one.
+  useLayoutEffect(() => { window.scrollTo?.({ top: 0, behavior: 'instant' }); }, []);
 
   const handleClick = async (n: NotificationItem) => {
     if (!n.read) {
       await markNotificationRead(n.id);
       setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, read: true } : x));
+      onRead?.();
     }
     const data = n.data ?? {};
     // Older RSVP notifications only carry a link (/plan/<id>), not the id.
@@ -89,12 +96,13 @@ export function NotificationsPage({ onBack, onOpenFriends, onOpenAiSave, onTryUp
     }
     // Navigating to the page already open fires no route change; close the
     // list either way so the tap always lands somewhere.
-    onBack();
+    onLeave();
   };
 
   const handleMarkAll = async () => {
     await markAllNotificationsRead();
     setNotifications((prev) => prev.map((x) => ({ ...x, read: true })));
+    onRead?.();
   };
 
   const formatTime = (iso: string) => {

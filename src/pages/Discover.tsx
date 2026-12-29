@@ -3,20 +3,21 @@ import { UserPlus } from 'lucide-react';
 import { DiscoverHead, type DiscoverSide } from '../components/DiscoverHead';
 import { DiscoverFeed, type FeedDoes } from '../components/DiscoverFeed';
 import { FriendsButton } from '../components/FriendsButton';
-import { MatesFeed } from '../components/MatesFeed';
+import { MatesFeed, answerKey } from '../components/MatesFeed';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { ReviewForm } from '../components/ReviewForm';
 import { ShareBar, ShareWindow } from '../components/ShareWithMates';
 import { useAuth } from '../context/AuthContext';
 import { skipPlan, skippedPlans } from '../lib/albums';
-import { useCachedState, useRefreshOnReturn } from '../lib/cache';
+import { readCached, useCachedState, useRefreshOnReturn } from '../lib/cache';
 import { markFriendsSeen, newestFromFriends } from '../lib/friendsNew';
 import { quokkaArt } from '../lib/looks';
 import { matesNews } from '../lib/matesNews';
 import { addDays } from '../lib/planDays';
 import { localDate } from '../lib/planner';
 import { placeKey } from '../lib/quickFind';
-import { fetchAlbumNews, fetchFriendEventPhotos, fetchReadyPlans, type AlbumNews, type FriendActivity, type ReadyPlan } from '../lib/supabase';
+import { fetchMyAnswers } from '../lib/sharedCalendar';
+import { fetchAlbumNews, fetchFriendEventPhotos, fetchReadyPlans, type AlbumNews, type FriendActivity, type Plan, type ReadyPlan } from '../lib/supabase';
 import { useLook } from '../components/ThemeProvider';
 import { useFriends } from '../lib/useFriends';
 import { useUndoNote } from '../lib/undoNote';
@@ -85,11 +86,18 @@ function Mates({ items, news, me, does, isSaved, onAlbum, end }: { items: Friend
   const cards = useMemo(() => matesNews(items, news, does.more), [items, news, does.more]);
   useEffect(() => markFriendsSeen(newestFromFriends(items, news)), [items, news]);
   const [photos, setPhotos] = useCachedState<Record<string, string>>('discover:event-photos', {}), events = cards.flatMap((c) => c.kind === 'event' ? c.id : []).join(), asked = useRef('');
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!events || asked.current === events) return;
     asked.current = events;
     fetchFriendEventPhotos(events.split(',')).then(setPhotos, () => {});
+    // Somebody who is going is not asked to join.
+    fetchMyAnswers().then((mine) => {
+      // My plans as Home and Plans last had them: nothing more is asked for.
+      const plans = ['home:plans', 'events:upcoming'].flatMap((key) => readCached<Pick<Plan, 'id' | 'title' | 'date'>[]>(key) ?? []);
+      setAnswers(Object.fromEntries(plans.filter((p) => mine[p.id]).map((p) => [answerKey(p.title, p.date), mine[p.id]])));
+    }).catch(() => {});
   }, [events, setPhotos]);
   if (!cards.length) return does.more ? null : <div className="mt-6 text-center"><p className="text-label">Nothing from your friends yet</p><p className="mt-1 text-small text-muted-foreground">Their albums, rankings, comments and visits show here once they share them.</p></div>;
-  return <><MatesFeed news={cards} me={me} does={does} eventPhotos={photos} isSaved={isSaved} onAlbum={onAlbum} />{!does.more && end}</>;
+  return <><MatesFeed news={cards} me={me} does={does} eventPhotos={photos} answers={answers} isSaved={isSaved} onAlbum={onAlbum} />{!does.more && end}</>;
 }

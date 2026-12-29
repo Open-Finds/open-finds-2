@@ -63,6 +63,21 @@ export async function saveEventDetails(plan: Plan, stops: Stop[], details: Event
   return { plan: saved, stops: moved };
 }
 
+/**
+ * The first place's time is when a one-day plan starts, unless the host chose another start, such as a time to meet first (founder,
+ * 30 Dec 2026: the app has the time, so it should not say "All day"). What to change on the plan after its stops changed, or null.
+ */
+export function startAfterStops(plan: Plan, before: Stop[], after: Stop[]): Partial<Plan> | null {
+  if (planDays(plan, after) > 1) return null;
+  const timeOf = (stops: Stop[]) => { const [one] = sortStopsForNight(stops); return one && !isUntimed(plan, one) ? one.time.slice(0, 5) : ''; };
+  const was = timeOf(before), now = timeOf(after), allDay = isAllDay(plan, before);
+  // A start of its own stays.
+  if (was === now || (!allDay && plan.start_time?.slice(0, 5) !== was)) return null;
+  if (!now) return plan.end_time ? null : { start_time: ALL_DAY_START, end_time: ALL_DAY_END, end_date: plan.date };
+  if (allDay) return { start_time: now, end_time: null, end_date: null };
+  return plan.end_time && plan.end_date === plan.date && plan.end_time.slice(0, 5) <= now ? null : { start_time: now };
+}
+
 /** An event password is 6 to 64 characters (founder, 9 Dec: 4 was guessable); empty means none. */
 export function passwordProblem(value: string): string {
   const v = value.trim();

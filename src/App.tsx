@@ -243,6 +243,9 @@ function AppInner() {
 
 
   // Fetch unread notification count
+  /** How far down the page under Notifications was: Back returns to it. */
+  const underNotifications = useRef(0);
+  const openNotifications = () => { underNotifications.current = window.scrollY; setShowNotifications(true); };
   const refreshUnread = useCallback(async () => {
     if (!me) return;
     try {
@@ -251,7 +254,11 @@ function AppInner() {
   }, [me]);
 
   // The phone's Back button, where there's no page to go back to (see lib/back).
-  useBackHandler(showNotifications && !editPlanId, () => { setShowNotifications(false); void refreshUnread(); });
+  const closeNotifications = () => {
+    setShowNotifications(false); void refreshUnread();
+    requestAnimationFrame(() => window.scrollTo?.({ top: underNotifications.current, behavior: 'instant' }));
+  };
+  useBackHandler(showNotifications && !editPlanId, closeNotifications);
   useLastBack(!!session && !showNotifications && (view !== 'home' || !!dashboardId || route.name !== 'home'), () => {
     setEditPlanId(null);
     setDashboardId(null);
@@ -544,7 +551,7 @@ function AppInner() {
     view,
     onMenu: (v: View) => go(v),
     unreadCount: bellCount,
-    onOpenNotifications: () => setShowNotifications(true),
+    onOpenNotifications: openNotifications,
     onAdd: () => middle.length ? setQuickRequest((count) => count + 1) : setAdding((open) => !open),
     addOpen: adding,
     addFace: middle.length ? quickButtonFace(middle) : undefined,
@@ -557,7 +564,7 @@ function AppInner() {
         onOpenPlan={openDashboard} onSaved={() => setVenueSaveVersion(version => version + 1)} />
       {(quickFind || cards || foundOnce.current) && <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => startPlanner('saved', venue)}
-        unreadCount={bellCount} onNotifications={() => setShowNotifications(true)} />}
+        unreadCount={bellCount} onNotifications={openNotifications} />}
       <LeaveDialog open={pendingView !== null} text={editPlanId ? 'What you changed is not saved yet.' : 'Your new plan is kept on this device. You can carry on with it later.'} onStay={closePlannerGuard} onLeave={() => {
         const then = afterLeaving.current;
         closePlannerGuard();
@@ -601,7 +608,7 @@ function AppInner() {
     return (
       <Shell {...shellProps}>
         <NotificationsPage
-          onBack={() => { setShowNotifications(false); refreshUnread(); }}
+          onBack={closeNotifications} onLeave={() => { setShowNotifications(false); void refreshUnread(); }} onRead={() => void refreshUnread()}
           // Someone said yes: what they are up to is on Discover.
           onOpenFriends={(memory, people) => { if (memory || people) switchView('friends', () => { setSide('albums'); setOpenMemory(memory ?? null); setOpenPeople(!!people); }); else switchView('venues', () => setDiscoverSide('friends')); refreshUnread(); }}
           onOpenAiSave={setOpenAiSave}

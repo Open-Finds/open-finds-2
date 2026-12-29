@@ -15,8 +15,9 @@ import { PhotoFields, StarPicker, StarsShown, type FormPhoto } from './ReviewFie
 const FEW = 3;
 const average = (rows: PlaceReview[]) => rows.length ? Math.round(rows.reduce((sum, r) => sum + r.stars, 0) / rows.length * 10) / 10 : null;
 
-function WriteReview({ placeId, name, mine, links, onDone, onCancel }: { placeId: string; name: string; mine?: PlaceReview; links: Record<string, string | null>; onDone: () => void; onCancel: () => void }) {
-  const words = useId(), [stars, setStars] = useState(mine?.stars ?? 0), [body, setBody] = useState(mine?.body ?? ''), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false), [error, setError] = useState('');
+export function WriteReview({ placeId, name, mine, links, startStars = 0, cancel = 'Cancel', bare = false, onDone, onCancel }: { placeId: string; name: string; mine?: PlaceReview; links: Record<string, string | null>;
+  startStars?: number; cancel?: string; /** In a window, which is its frame. */ bare?: boolean; onDone: () => void; onCancel: () => void }) {
+  const words = useId(), [stars, setStars] = useState(mine?.stars ?? startStars), [body, setBody] = useState(mine?.body ?? ''), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false), [error, setError] = useState('');
   const [photos, setPhotos] = useState<FormPhoto[]>(() => (mine?.photos ?? []).map((photo) => ({ key: photo, url: links[photo] ?? null })));
   const post = async () => {
     if (busy || adding) return;
@@ -31,15 +32,15 @@ function WriteReview({ placeId, name, mine, links, onDone, onCancel }: { placeId
       setBusy(false);
     }
   };
-  return <form className="mt-3 grid gap-4 rounded-lg bg-muted p-4" aria-label={`Your review of ${name}`} onSubmit={(e) => { e.preventDefault(); void post(); }}>
-    <div><h4 className="text-label">How was it?</h4><StarPicker value={stars} disabled={busy} onPick={(n) => { setStars(n); setError(''); }} /></div>
+  return <form className={bare ? 'grid gap-4' : 'mt-3 grid gap-4 rounded-lg bg-muted p-4'} aria-label={`Your review of ${name}`} onSubmit={(e) => { e.preventDefault(); void post(); }}>
+    <div>{!bare && <h4 className="text-label">How was it?</h4>}<StarPicker value={stars} disabled={busy} onPick={(n) => { setStars(n); setError(''); }} /></div>
     <div><label className="block text-label" htmlFor={words}>What should people know? <span className="text-small font-normal text-muted-foreground">· optional</span></label>
       <textarea id={words} className="ux-field mt-2 min-h-24 w-full py-3" maxLength={REVIEW_MAX} value={body} disabled={busy} onChange={(e) => setBody(e.target.value)} placeholder="Order the noodles, skip the dessert…" /></div>
     <PhotoFields photos={photos} max={REVIEW_PHOTOS_EACH} disabled={busy} onChange={setPhotos} onBusy={setAdding} onProblem={setError} />
     <p className="text-small text-muted-foreground">Everyone can see it, with your first name. Photos show once we have checked them, and we may use one as the picture of this place.</p>
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
-    <div className="flex gap-2"><button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button type="submit" className="btn-secondary flex-1" disabled={busy || adding}>{busy && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy ? 'Posting…' : mine ? 'Save changes' : 'Post review'}</button></div>
+    <div className="flex gap-2"><button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>{cancel}</button>
+      <button type="submit" className={`${bare ? 'btn-primary' : 'btn-secondary'} flex-1`} disabled={busy || adding}>{busy && <Loader2 size={18} className="animate-spin" aria-hidden />}{busy ? 'Posting…' : mine ? 'Save changes' : 'Post review'}</button></div>
   </form>;
 }
 
