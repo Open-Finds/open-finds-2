@@ -69,6 +69,8 @@ describe('something new each time', () => {
   type Seen = { cb: IntersectionObserverCallback; el?: Element; margin?: string };
   let watched: Seen[] = [];
   const see = (el: Element, margin?: string) => act(() => watched.filter((w) => w.el === el && w.margin === margin).forEach((w) => w.cb([{ isIntersecting: true, target: el } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)));
+  /** On a slow computer a card can be found a moment before it is being watched. */
+  const watching = (el: Element, margin?: string) => waitFor(() => expect(watched.some((w) => w.el === el && w.margin === margin)).toBe(true));
   beforeEach(() => {
     watched = [];
     vi.stubGlobal('IntersectionObserver', class { me: Seen; constructor(cb: IntersectionObserverCallback, o?: { rootMargin?: string }) { this.me = { cb, margin: o?.rootMargin }; watched.push(this.me); } observe(el: Element) { this.me.el = el; } disconnect() { this.me.el = undefined; } });
@@ -78,7 +80,7 @@ describe('something new each time', () => {
   it('what I looked at goes to the end next time, not while I scroll', async () => {
     api.fetchForYou.mockResolvedValue([place(1), place(2)]);
     const first = open(), one = await card('Place 1');
-    vi.useFakeTimers(); see(one.firstElementChild!); act(() => { vi.advanceTimersByTime(1000); }); vi.useRealTimers();
+    await watching(one.firstElementChild!); vi.useFakeTimers(); see(one.firstElementChild!); act(() => { vi.advanceTimersByTime(1000); }); vi.useRealTimers();
     expect(asked().seen).toEqual([]);
     // To Friends and back: the same list, not asked for again.
     first.unmount(); const again = open(); await card('Place 1'); expect(api.fetchForYou).toHaveBeenCalledTimes(1);
@@ -137,6 +139,7 @@ describe('something new each time', () => {
     api.fetchForYou.mockResolvedValue([place(1, { photo_checked: false }), place(2, { photo_checked: false }), place(3, { photo_checked: true })]);
     open(); const one = await card('Place 1');
     expect(photo).not.toHaveBeenCalled();
+    await watching(one.firstElementChild!, '400px');
     see(one.firstElementChild!, '400px'); see((await card('Place 3')).firstElementChild!, '400px');
     expect(await within(one).findByText(/Sam Lee/)).toBeInTheDocument();
     expect(photo.mock.calls).toEqual([['p1']]);
