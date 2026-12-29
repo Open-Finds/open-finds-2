@@ -4,6 +4,7 @@ import { geocodeAddress } from '../../lib/apiKeys';
 import { CATEGORY_ICONS } from '../../lib/categoryIcons';
 import type { Coord } from '../../lib/geolocation';
 import { CATEGORIES, CATEGORY_LABELS, emptyDraft, randomSaved, venueKey, type Category, type PlannerVenue } from '../../lib/planner';
+import { SYDNEY, readPlace, shortPlace } from '../../lib/quickFind';
 import { locateFromSaves, suburbOf, suburbsOf } from '../../lib/suburbs';
 import type { SavedVenue } from '../../lib/supabase';
 import { estimateSeconds } from '../../lib/travel';
@@ -54,14 +55,18 @@ export function SurprisePage({ owner, saved, pool, planned, loading, room, day, 
   // A suburb remembered from last time is found in the saves once they load, with no lookup.
   useEffect(() => { if (place && !placeAt && saved.length) setPlaceAt(locateFromSaves(place, saved)); }, [place, placeAt, saved]);
 
-  const origin = anywhere ? null : place ? placeAt : here;
-  const limited = !anywhere && (!!place || !!here);
+  // With nothing chosen and no location it starts where Discover looks, or Sydney, and never quietly drops the distance (founder, 30 Dec
+  // 2026). Not for somebody whose places are all somewhere else.
+  const [usual] = useState(() => { const last = readPlace(owner); return last?.coord ? { coord: last.coord, label: last.source === 'suburb' ? shortPlace(last.label) : 'Near you' } : SYDNEY; });
+  const start = pool.some((v) => v.lat != null && v.lon != null && estimateSeconds(usual.coord, { lat: v.lat, lon: v.lon }, 'driving') <= 3600) || !pool.length ? usual : null;
+  const origin = anywhere ? null : place ? placeAt : here ?? start?.coord ?? null;
+  const limited = !anywhere && (!!place || !!here || !!start), from = place || (here ? 'My location' : start?.label);
   const reach = (at: Coord | null) => (v: PlannerVenue) => !at || (v.lat != null && v.lon != null && estimateSeconds(at, { lat: v.lat, lon: v.lon }, 'driving') <= minutes * 60);
   const inPlan = new Set(planned.map(venueKey)); const chains = new Set(planned.map(brandKey).filter(Boolean));
   const free = pool.filter((v) => !inPlan.has(venueKey(v)) && !chains.has(brandKey(v)));
   const near = free.filter(reach(origin));
   const wanted = mixTotal(counts);
-  const draw = (from: PlannerVenue[], mix: Partial<Counts>, at: Coord | null) => randomSaved({ ...emptyDraft(), counts: { ...emptyDraft().counts, ...mix } }, from, Math.random, at);
+  const draw = (from: PlannerVenue[], mix: Partial<Counts>, at: Coord | null, by?: PlannerVenue) => randomSaved({ ...emptyDraft(), counts: { ...emptyDraft().counts, ...mix } }, from, Math.random, at, by && { lat: by.lat!, lon: by.lon! });
 
   const roll = async (noLimit = anywhere) => {
     let at = noLimit ? null : origin;
@@ -73,7 +78,7 @@ export function SurprisePage({ owner, saved, pool, planned, loading, room, day, 
       if (!at) { showToast({ text: `Couldn't find “${place}”. Choose another starting place.` }); return; }
       setPlaceAt(at);
     }
-    const got = draw(free.filter(reach(at)), counts, at);
+    const got = draw(free.filter(reach(at)), counts, at, planned.find((p) => p.lat != null && p.lon != null));
     const missing = CATEGORIES.filter((c) => got.filter((v) => v.category === c).length < counts[c]).map((c) => CATEGORY_LABELS[c].toLowerCase());
     setShort(missing.length ? `Found ${got.length} of ${wanted}. Not enough ${missing.join(', ')}${at ? ' within reach' : ' saved'}.` : '');
     setPicks(got);
@@ -81,7 +86,7 @@ export function SurprisePage({ owner, saved, pool, planned, loading, room, day, 
   };
   const swap = (v: PlannerVenue) => {
     const others = picks!.filter((p) => p !== v);
-    const next = draw(near.filter((x) => x.category === v.category && !picks!.some((p) => venueKey(p) === venueKey(x)) && !others.some((p) => brandKey(p) && brandKey(p) === brandKey(x))), { [v.category]: 1 }, origin)[0];
+    const next = draw(near.filter((x) => x.category === v.category && !picks!.some((p) => venueKey(p) === venueKey(x)) && !others.some((p) => brandKey(p) && brandKey(p) === brandKey(x))), { [v.category]: 1 }, origin, [...others, ...planned].find((p) => p.lat != null && p.lon != null))[0];
     if (next) setPicks(picks!.map((p) => (p === v ? next : p)));
     else showToast({ text: `No other ${CATEGORY_LABELS[v.category].toLowerCase()} place ${origin ? 'in reach' : 'saved'}.` });
   };
@@ -109,9 +114,9 @@ export function SurprisePage({ owner, saved, pool, planned, loading, room, day, 
   return <PlanPage key="mix" title="Surprise me" note={day} onBack={onBack} toast={toast}
     dock={<button type="button" className="btn-primary w-full shadow-2" disabled={!wanted || loading || busy} onClick={() => void roll()}>{busy ? 'Finding…' : wanted ? `Pick ${wanted} ${wanted === 1 ? 'place' : 'places'} for me` : 'Choose at least one'}</button>}>
     <button type="button" className="flex min-h-[52px] w-full items-center gap-3 border-b border-border text-left" onClick={() => { setQuery(''); setNote(''); setChoosing(true); }}>
-      <span>Starting from</span><span className="min-w-0 flex-1 truncate text-right text-label">{limited ? place || 'My location' : 'Anywhere'}</span><ChevronRight size={18} className="shrink-0 text-info" aria-hidden /></button>
+      <span>Starting from</span><span className="min-w-0 flex-1 truncate text-right text-label">{limited ? from : 'Anywhere'}</span><ChevronRight size={18} className="shrink-0 text-info" aria-hidden /></button>
     {limited && <div className="flex min-h-[52px] items-center gap-3 border-b border-border">
-      <label htmlFor="surprise-minutes" className="shrink-0 tabular-nums">Up to <span className="text-label">{minutes} min</span></label>
+      <label htmlFor="surprise-minutes" className="shrink-0 tabular-nums">Up to <span className="text-label">{minutes} min</span> drive</label>
       <input id="surprise-minutes" type="range" min={5} max={60} step={5} value={minutes} aria-valuetext={`${minutes} minutes' drive`} onChange={(e) => setMinutes(Number(e.target.value))} className="h-11 w-full min-w-0 flex-1 accent-primary" />
     </div>}
     {only && <p className="flex items-center justify-between gap-3 text-small text-muted-foreground">Only from {only}<TextButton onClick={onAllSaves}>All saves</TextButton></p>}
@@ -133,9 +138,10 @@ export function SurprisePage({ owner, saved, pool, planned, loading, room, day, 
       <SearchBox label="Search a suburb" value={query} onChange={(text) => { setQuery(text); setNote(''); }} />
       {note && <p role="alert" className="text-small text-destructive-text">{note}</p>}
       <div className="max-h-64 overflow-y-auto overscroll-contain">
-        {!q && option('My location', limited && !place, <LocateFixed size={18} aria-hidden />, () => void mine())}
+        {!q && option('My location', limited && !place && !!here, <LocateFixed size={18} aria-hidden />, () => void mine())}
+        {!q && !place && !here && start && option(start.label, limited, <MapPin size={18} aria-hidden />, () => settle({ place: '', at: null, anywhere: false }))}
         {!q && option('Anywhere', !limited, <Shuffle size={18} aria-hidden />, () => settle({ place: '', at: null, anywhere: true }))}
-        {suburbs.map((s) => option(s, limited && place === s, <MapPin size={18} aria-hidden />, () => settle({ place: s, at: locateFromSaves(s, saved), anywhere: false })))}
+        {suburbs.filter((s) => place || here || !start || s !== start.label).map((s) => option(s, limited && place === s, <MapPin size={18} aria-hidden />, () => settle({ place: s, at: locateFromSaves(s, saved), anywhere: false })))}
         {q && !suburbs.some((s) => s.toLowerCase() === q.toLowerCase()) && option(`Search for “${q}”`, false, <Search size={18} aria-hidden />, () => void lookUp())}
       </div>
     </DialogContent></Dialog>

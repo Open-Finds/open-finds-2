@@ -40,11 +40,11 @@ describe('notification event authorization', () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
   it('derives friend-request content and sender from a real pending row', async () => {
-    db = database({ friendships: [{ id: 'friendship', requester_id: caller, addressee_id: friend, status: 'pending' }] });
+    db = database({ friendships: [{ id: 'friendship', requester_id: caller, addressee_id: friend, status: 'pending' }], profiles: [{ id: caller, display_name: 'Sam' }] });
     expect((await request({ user_id: friend, type: 'friend_request', title: 'forged',
       data: { from_user_id: stranger, url: 'https://evil.example/' } })).status).toBe(200);
     expect(db.inserted).toEqual([{ user_id: friend, type: 'friend_request', title: 'New friend request',
-      body: 'Someone wants to be your friend', data: { from_user_id: caller }, push_state: 'sent' }]);
+      body: 'Sam wants to be your friend', data: { from_user_id: caller }, push_state: 'sent' }]);
   });
   it('requires the accepted friendship in the correct direction', async () => {
     db = database({ friendships: [{ id: 'friendship', requester_id: friend, addressee_id: caller, status: 'accepted' }] });
@@ -58,10 +58,11 @@ describe('notification event authorization', () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
   it('preserves direct event invitations and ignores a forged destination', async () => {
-    db = database({ plans: [{ id: plan, owner_id: caller }],
+    db = database({ plans: [{ id: plan, owner_id: caller, title: 'Coffee', date: '2027-01-02', start_time: '10:00:00' }], profiles: [{ id: caller, display_name: 'Sam' }],
       plan_invites: [{ id: 'invite', plan_id: plan, invited_by: caller, invited_user_id: friend }] });
     expect((await request({ user_id: friend, type: 'plan_invite', data: { plan_id: plan, url: 'https://evil.example' } })).status).toBe(200);
     expect(db.inserted[0].data).toEqual({ plan_id: plan, from_user_id: caller, url: '/#/plan/' + plan });
+    expect(db.inserted[0]).toMatchObject({ title: 'Sam invited you', body: 'Coffee · Sat 2 Jan, 10am' });
   });
   it('requires ownership even if an invitation row exists', async () => {
     db = database({ plans: [{ id: plan, owner_id: stranger }],
@@ -74,7 +75,7 @@ describe('notification event authorization', () => {
       plan_invites: [{ id: 'invite', plan_id: plan, invited_by: caller, group_id: 'group' }],
       friend_group_members: [{ group_id: 'group', user_id: friend }] });
     expect((await request({ user_ids: [friend], type: 'plan_invite', data: { plan_id: plan } })).status).toBe(200);
-    expect(db.inserted[0].body).toBe('Your group has been invited to an event');
+    expect(db.inserted[0]).toMatchObject({ title: 'A friend invited your group', body: 'A plan · Date to be decided' });
   });
   it('rejects oversized and malformed recipient batches', async () => {
     for (const user_ids of [[friend, 'invalid'], Array(101).fill(friend)]) {

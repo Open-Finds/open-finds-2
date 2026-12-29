@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], stops: null as unknown[] | null, removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), open: undefined as boolean | undefined, shown: false, requests: [] as { user_id: string; name: string; created_at: string }[], answer: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
-vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: () => null }));
+vi.mock('../components/InviteFriendsModal', () => ({ InviteFriendsModal: ({ open, justMade }: { open: boolean; justMade?: boolean }) => open ? <p>{justMade ? 'Who is coming?' : 'Invite'}</p> : null }));
 vi.mock('../components/EventShareSheet', () => ({ EventShareSheet: () => null }));
 vi.mock('../components/AddToCalendar', () => ({ AddToCalendar: () => <p>Add to Calendar</p> }));
 vi.mock('../components/CheckItOut', () => ({ CheckItOut: () => null }));
@@ -421,4 +421,23 @@ it('never shows one person the copy kept for another', () => {
   setCacheOwner('host'); keepPage('event', 'p1', 'host', keptEvent); mocks.user = 'guest';
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   expect(screen.queryByText(/Last copy/)).toBeNull();
+});
+
+it('a plan that was just made asks once who is coming (founder, 30 Dec 2026)', async () => {
+  sessionStorage.setItem('unsaved:ask-who', 'p1');
+  const first = render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByText('Who is coming?')).toBeInTheDocument();
+  first.unmount();
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  await screen.findByText('Pho Vien'); expect(screen.queryByText('Who is coming?')).toBeNull();
+});
+
+it('an answer that comes in while the page is open shows by itself', async () => {
+  mocks.rsvps = [{ id: 'r1', plan_id: 'p1', name: 'Robin', status: 'in' }];
+  render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  expect(await screen.findByText('1/1 confirmed')).toBeInTheDocument();
+  mocks.rsvps = [{ id: 'r1', plan_id: 'p1', name: 'Robin', status: 'maybe' }];
+  // Coming back to the page reads it at once; while it stays open it is every 15 seconds.
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(await screen.findByText('Maybe')).toBeInTheDocument();
 });

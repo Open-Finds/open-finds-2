@@ -9,7 +9,7 @@ import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops,
 import { useAuth } from '../context/AuthContext';
 import { plannerReducer, savedCandidate, venueKey,
   readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace,
-  type PlannerDraft, type PlannerVenue, type PlannerMode, type DraftStop, type PlanDetails, type PlanFlow } from '../lib/planner';
+  type PlannerDraft, type PlannerVenue, type PlannerMode, type DraftStop, type MeetFirst, type PlanDetails, type PlanFlow } from '../lib/planner';
 import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { fetchPickedPlace } from '../lib/apiKeys';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
@@ -28,10 +28,12 @@ import { isMyCopy } from '../lib/keptPages';
 import { readCached, writeCached } from '../lib/cache';
 import { SavedPage } from '../components/planner/SavedPage';
 import { SurprisePage, type SurpriseResult } from '../components/planner/SurprisePage';
+import { MeetRow, MeetWindow } from '../components/planner/MeetWindow';
 import { useToast } from '../components/planner/useToast';
 import { addDays, MAX_DAYS, planDays } from '../lib/planDays';
 import { allDays, moveToDay, openDay, openDayOf, randomiseDays, setDayCount, setDays, stopTotal } from '../lib/trip';
 import { NO_DATE } from '../lib/noDate';
+import { requestInvitePrompt } from '../lib/invitePrompt';
 import { requestPasswordPrompt } from '../lib/passwordPrompt';
 import { DEFAULT_START, detailsProblem, endsNextDay, settleDetails } from '../lib/planDetails';
 import { ALL_DAY_END, ALL_DAY_START, eventStart } from '../lib/allDay';
@@ -70,7 +72,7 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string): 
   let d = readPlannerDraft(owner);
   const unfinished = stopTotal(allDays(d)) > 0 || !!d.eventInfo?.trim() || !!d.flow?.ways?.includes('own');
   // A fresh plan must not carry over a name, date or answers from an earlier one.
-  if (!unfinished) d = { ...setDayCount(d, 1), details: undefined, name: '', flow: undefined, mode: 'random' };
+  if (!unfinished) d = { ...setDayCount(d, 1), details: undefined, name: '', flow: undefined, meet: undefined, mode: 'random' };
   if (d.mode !== 'random' && d.mode !== 'saved' && d.mode !== 'own') d = { ...d, mode: 'random' };
   // A kept plan whose date has passed asks for the date again.
   if (d.details?.date && d.details.date !== NO_DATE && d.details.date < localDate()) d = { ...d, details: { ...d.details, date: '', endDate: '' }, flow: { ...d.flow, when: false } };
@@ -141,6 +143,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const [mapsQuery, setMapsQuery] = useState('');
   const [ordering, setOrdering] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const [meeting, setMeeting] = useState(false);
   const [toast, showToast] = useToast();
   // Where the phone is, kept in memory only. Read without asking; "Use my location" is what asks.
   const [here, setHere] = useState<Coord | null>(null);
@@ -311,6 +314,10 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       d = multi ? { ...d, endDate: last && d.endDate < last ? last : last && d.endDate } : d;
       const problem = detailsProblem(d);
       if (problem) throw new Error(problem);
+      // When it starts: the time to meet first, else the first place's own time (founder, 30 Dec 2026). With neither it is all day; a trip
+      // only starts at a time when there is one to meet at.
+      const one = days[0].stops[0];
+      if (!editPlanId) d = { ...d, startTime: draft.meet?.time || (!multi && one?.timeSet && one.name !== NO_PLACE ? one.time : '') || d.startTime };
       const settled = settleDetails(d);
       // No times: all day. Without end times on the server, it can't be stored, so it starts at 7 pm.
       const timing = !!settled.endTime && await fetchPlannerTimingSupport();
@@ -326,7 +333,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         ...draft, name: d.name.trim() || suggestedName, date: d.date, startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         days: undefined, flow: undefined, stops: byDay.flatMap((l, i) => withTimes(l, start).map((s) => ({ ...s, day: i + 1 }))),
-        isPublic: visible, eventInfo: infoSupported ? draft.eventInfo : undefined,
+        ...(draft.meet ? { location: draft.meet.place } : {}), isPublic: visible, eventInfo: infoSupported ? draft.eventInfo : undefined,
       };
       if (end && !timing) throw new Error('End times are not switched on yet. Clear the end time to finalise without one.');
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
@@ -335,6 +342,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         pendingPlanId.current = created; persistPlannerDraft(owner, { ...draft, pendingPlanId: created });
       });
       if (visible === false) requestPasswordPrompt(id);
+      if (!editPlanId) requestInvitePrompt(id);
       keepEarlierPlaces(owner, list);
       finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false);
       const open = forMates && isPublic && !editPlanId;
@@ -358,11 +366,20 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     if (time) {
       const before = stops.slice(0, i).reverse().find((x) => x.timeSet);
       const after = stops.slice(i + 1).find((x) => x.timeSet);
+      const meet = day === 0 ? draft.meet : undefined;
+      if (!before && meet?.time && nightKey(time) < nightKey(meet.time)) return `You're meeting first at ${formatTime(meet.time)}. Pick a later time, or change when you meet.`;
       if (before && nightKey(time) < nightKey(before.time)) return `${stops[i].name} comes after ${before.name} (${formatTime(before.time)}). Pick a later time, or move it up first.`;
       if (after && nightKey(time) > nightKey(after.time)) return `${stops[i].name} comes before ${after.name} (${formatTime(after.time)}). Pick an earlier time, or move it down first.`;
     }
     showToast(null);
     dispatch({ type: 'time', key: venueKey(stops[i]), time });
+    return '';
+  };
+  const setMeet = (meet: MeetFirst | undefined): string => {
+    const first = days[0].stops.find((x) => x.timeSet);
+    if (meet?.time && first && nightKey(meet.time) > nightKey(first.time)) return `${first.name} is at ${formatTime(first.time)}. Meet before then.`;
+    showToast(null);
+    dispatch({ type: 'patch', patch: { meet } });
     return '';
   };
   /** Slid away, or from its window: the same change, and both can be undone. */
@@ -399,7 +416,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   if (page === 'finish') return <PlanPage title="Last step" onBack={closePage} toast={toast}
     dock={<SavingButton className="btn-primary w-full shadow-2" busy={busy} done={made} doneWords="Plan created" onClick={() => void finalise()}>{busy ? 'Creating…' : <><Check size={17} aria-hidden />Create plan</>}</SavingButton>}>
     {problem}
-    <p className="mb-4 text-muted-foreground">{whenText}, {total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'place to be confirmed'}</p>
+    <p className="mb-4 text-muted-foreground">{whenText}, {total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'place to be confirmed'}{draft.meet && <span className="block">Meet first: {draft.meet.place}{draft.meet.time && `, ${formatTime(draft.meet.time)}`}</span>}</p>
     <label className="block text-label" htmlFor="plan-name">Name your plan <span className="text-small font-normal text-muted-foreground">· optional</span></label>
     <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={suggestedName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
     {infoSupported && <div className="mt-6"><EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} /></div>}
@@ -461,7 +478,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
           <CalendarDays size={18} className="shrink-0 text-info" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{dateChosen ? whenText : 'No date yet'}, {days.length} {multi ? 'days' : 'day'}</span><ChevronRight size={18} className="shrink-0 text-info" aria-hidden /></button>
         {daysSupported && days.length < MAX_DAYS && <TextButton className="shrink-0" onClick={() => { showToast(null); applyDays(days.length + 1, days.length); }}>Add a day</TextButton>}
       </div>}
-      {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : <PlanDays days={days} open={day} date={tripDate} rawOf={(s) => rawById.get(s.id)}
+      {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : <PlanDays days={days} open={day} date={tripDate} rawOf={(s) => rawById.get(s.id)} first={editPlanId ? undefined : <MeetRow meet={draft.meet} onOpen={() => setMeeting(true)} />}
         onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onStop={(s) => setMenu(venueKey(s))} onOrder={(s) => setOrdering(venueKey(s))} onMove={reorder} onRemove={remove} />}
     </>}
     <Dock toast={toast}>{ready && !editPlanId && (total > 0 || placeLater) && <button type="button" className="btn-primary w-full shadow-2" onClick={() => openPage('finish')}>Continue</button>}</Dock>
@@ -476,6 +493,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       onConfirm={async () => { if (fewerDays) applyDays(fewerDays); }} />
     {moving && <MoveDayDialog name={moving.name} days={days} open={day} date={tripDate} has={(i) => has(days[i].stops, moving)} onClose={() => setMoving(null)}
       onMove={(to) => { moveStop(moving, to); setMoving(null); }} />}
+    {meeting && <MeetWindow meet={draft.meet} near={nearGoogle} onSave={setMeet} onClose={() => setMeeting(false)} />}
     {menuAt >= 0 && <StopWindow key={menu} stop={stops[menuAt]} days={days.map((x, i) => ({ day: i, label: dayName(i), full: x.stops.length >= MAX_STOPS })).filter((x) => x.day !== day)}
       onClose={() => setMenu(null)} onSave={(time) => setTime(menuAt, time)}
       onMove={(to) => { moveStop(stops[menuAt], to); setMenu(null); }} onMoveOther={() => { setMoving(stops[menuAt]); setMenu(null); }}

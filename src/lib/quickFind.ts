@@ -178,6 +178,9 @@ export function roughOrigin(origin: Coord): Coord {
   return { lat: round(origin.lat), lon: round(origin.lon) };
 }
 
+/** Until they say where: the app starts in Sydney, in Discover, Quick Find and Surprise me. No question before the first place. */
+export const SYDNEY = { coord: { lat: -33.8688, lon: 151.2093 }, label: 'Sydney' };
+
 /** What the cards show: a category, a tag someone searched, or a place looked up by name. */
 export type QuickView =
   | { kind: 'category'; id: Category; nature: NatureKind }

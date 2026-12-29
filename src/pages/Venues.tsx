@@ -4,7 +4,7 @@ import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { type ReactNode, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { EmptySide, PlacesToCome } from '../components/EmptySide';
-import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
+import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, PencilLine, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { BranchGroupWindow, DuplicatesWindow } from '../components/BranchWindows';
@@ -114,6 +114,9 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   const [kept, setKept] = useState<Set<string>>(() => keptPairs());
   const [showDupes, setShowDupes] = useState(false);
   const [showAddForm, setShowAddForm] = useState(initialAdd || !!sharedLink);
+  /** The boxes to type a place in by hand are open. */
+  const [typeIt, setTypeIt] = useState(false);
+  useEffect(() => { if (!showAddForm) setTypeIt(false); }, [showAddForm]);
   const [detail, setDetail] = useState<SavedVenue | null>(null);
   // Choosing several venues for a plan (founder, 17 Dec); null when not choosing. Kept while searching and filtering.
   const [selected, setSelected] = useState<string[] | null>(null);
@@ -551,6 +554,8 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
     void saveCollectionPositions(ids).catch(() => setPageError('Could not save your collection order. Try again.'));
   };
 
+  // Something is in the boxes already, or did not save: they stay open.
+  const byHand = typeIt || !!name || !!address;
   return (
     <div className="ux-page" data-choosing={!!selected}>
       {detail && <VenueDetails venue={detail} owned={detail.user_id === myId} onClose={() => setDetail(null)}
@@ -678,17 +683,19 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
                       className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
                     />
                   </div>
-                  <button
+                  <button type="button"
                     onClick={() => handleExtract()}
-                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-2.5 text-sm font-medium text-foreground transition-all active:scale-[0.98] disabled:opacity-50"
+                    className={`mt-3 w-full ${byHand ? 'btn-ai-soft h-12' : 'btn-primary'}`}
                   >
-                    <Sparkles size={18} />Save from this link
+                    <Sparkles size={18} aria-hidden />Save from this link
                   </button>
                   <ScreenshotPicker className="mt-3" onSaved={() => void loadAll()}
                     onPlan={(venue, more) => { setShowAddForm(false); onPlanSaved(venue, more); }} />
                 </div>
 
-                <div className="border-t border-border pt-4">
+                {/* What the app is for comes first (founder, 30 Dec 2026); typing it all in is always there, one tap away. */}
+                {!byHand ? <button type="button" className="btn-ghost w-full" onClick={() => setTypeIt(true)}><PencilLine size={18} aria-hidden />Type it in myself</button>
+                : <div className="border-t border-border pt-4">
                     <p className="mb-3 text-sm text-muted-foreground">Or enter the venue manually</p>
                     <div className="mb-3">
                       <label className="mb-1.5 block text-sm font-medium text-muted-foreground">Venue name</label>
@@ -768,7 +775,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
                     >
                       {saving ? 'Saving...' : 'Save manually'}
                     </button>
-                </div>
+                </div>}
           </div>
         </DialogContent>
       </Dialog>

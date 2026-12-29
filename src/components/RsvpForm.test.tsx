@@ -10,6 +10,7 @@ vi.mock('../lib/supabase', () => ({
   insertRsvp: mocks.insert, changeRsvp: mocks.change, sendGuestRsvpPushNotification: mocks.push, setGuestName: mocks.guestName,
 }));
 vi.mock('./Confetti', () => ({ Confetti: () => null }));
+vi.mock('./AddToCalendar', () => ({ AddToCalendar: () => <button type="button">Add to Calendar</button> }));
 import { RsvpForm } from './RsvpForm';
 import type { Plan } from '../lib/supabase';
 
@@ -121,4 +122,19 @@ it('shows the answer at once, and goes back to the question if it could not be s
   fail(new Error('No connection'));
   expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
   expect(screen.getByRole('button', { name: /I'm in/ })).toBeEnabled();
+});
+
+it('says only what is true after a yes, and offers the calendar when there is a date (founder, 30 Dec 2026)', async () => {
+  const user = userEvent.setup(), dated = { ...plan, date: '2027-01-02' } as Plan;
+  const guest = render(<RsvpForm plan={dated} onAnswered={vi.fn()} />);
+  await user.type(screen.getByLabelText('Your name'), 'Sam');
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  // A guest has no Plans page.
+  expect(await screen.findByText("Add it to your calendar, so you don't forget.")).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add to Calendar' })).toBeInTheDocument();
+  guest.unmount();
+  render(<RsvpForm plan={{ ...plan, id: 'p2', date: '2099-12-31' } as Plan} signedInName="Robin" onAnswered={vi.fn()} />);
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  expect(await screen.findByText("We'll tell you when the date is set.")).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add to Calendar' })).toBeNull();
 });

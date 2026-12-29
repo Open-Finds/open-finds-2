@@ -108,12 +108,11 @@ describe('Quick Find', () => {
       expect(screen.queryByText('Closer Diner')).toBeNull();
     });
 
-    it('asks where to look when it has no place yet, and searches only once told', async () => {
+    it('starts in Sydney like Discover when it has no place yet, without asking (30 Dec 2026)', async () => {
       show();
-      expect(await screen.findByRole('heading', { name: 'Where should we look?' })).toBeInTheDocument();
-      expect(mocks.search).not.toHaveBeenCalled();
+      expect(await screen.findByRole('heading', { level: 2, name: 'Cafe near Sydney' })).toBeInTheDocument();
       expect(mocks.locate).not.toHaveBeenCalled();
-      await press('Use my location');
+      await press('Use my current location');
       expect(await cardNamed('New Noodle Bar')).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 2, name: 'Cafe near you' })).toBeInTheDocument();
     });
@@ -121,9 +120,8 @@ describe('Quick Find', () => {
     it('says so when location is refused, and still offers a suburb', async () => {
       mocks.locate.mockRejectedValue(new Error('Location permission denied. Enter a suburb or postcode instead.'));
       show();
-      await press('Use my location');
+      await press('Use my current location');
       expect(await screen.findByRole('alert')).toHaveTextContent('Location permission denied. Search a suburb instead.');
-      expect(screen.getByRole('heading', { name: 'Where should we look?' })).toBeInTheDocument();
     });
 
     it('opens on the last category used', async () => {
