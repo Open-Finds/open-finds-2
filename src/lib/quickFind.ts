@@ -123,12 +123,6 @@ function readSeen(userId: string | undefined): string[] {
   } catch { return []; }
 }
 /** Shown places, oldest first: the position is how long ago (0 = longest ago). */
-/** Home's The Unsaved tile has shown how to swipe it since the app was opened. */
-export const homeHint = { shown: false };
-const SWIPED = 'unsaved:home-tile-swiped';
-/** Not since the app was opened, and nobody has swiped it on this phone. */
-export const hintDue = () => { try { return !homeHint.shown && !localStorage.getItem(SWIPED); } catch { return !homeHint.shown; } };
-export const hintLearned = () => { try { localStorage.setItem(SWIPED, '1'); } catch { /* It only shows the hint again. */ } };
 /** The place Home's The Unsaved tile shows. Kept until the app is opened or refreshed again, so it does not change on every visit to Home. */
 export const homeFind: { now: { userId?: string; venue: SavedVenue } | null } = { now: null };
 export function recentlySeen(userId: string | undefined): Map<string, number> {

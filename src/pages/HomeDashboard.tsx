@@ -21,7 +21,7 @@ import { readMyRsvp } from '../lib/myRsvp';
 import { isUndecided } from '../lib/noDate';
 import { addDays, isUpcoming } from '../lib/planDays';
 import { localDate, type PlannerMode } from '../lib/planner';
-import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, roughOrigin, freshFirst, homeFind, recentlySeen, hintDue } from '../lib/quickFind';
+import { distanceLabel, kmFrom, markSeen, placeKey, readPlace, roughOrigin, freshFirst, homeFind, recentlySeen } from '../lib/quickFind';
 import { suburbOf } from '../lib/shortPlace';
 import {
   fetchAlbumHighlights, fetchAllPlans, fetchInvitedPlanIds, fetchMyMemories, fetchPlansByIds, fetchRsvps, fetchRsvpsForPlans, fetchSavedPlanIds, fetchSavedVenues, fetchStops, fetchStopsForPlans, fetchForYou, saveSeenTips,
@@ -97,7 +97,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   const online = useOnline();
   const { tiles, change } = useHomeLayout(user), [editing, setEditing] = useState<'edit' | 'add' | null>(startEditing ? 'edit' : null);
   // One thing moves at a time: first The Unsaved tile shows how to swipe it, then the quokka asks to be tapped.
-  const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') && hintDue() ? 7000 : 900);
+  const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') ? 7000 : 900);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
   const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
   const [showing, setShowing] = useState(() => homeFind.now?.userId === userId ? homeFind.now?.venue : undefined);
@@ -220,9 +220,11 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     })().catch(() => {});
     return () => { live = false; };
   }, [state, wantsFind, areas, retry, setFound, userId]);
-  const fresh = found.filter((venue) => !mine.has(placeKey(venue)));
-  const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
-  const held = showing && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;
+  // One whose photo is gone, with no new one to be had, makes room for another. Three at most: with no signal none of them load.
+  const [bare, setBare] = useState<string[]>([]);
+  const fresh = found.filter((venue) => !mine.has(placeKey(venue)) && !bare.includes(venue.id));
+  const own = fresh.length < FEW_FINDS ? toTry.filter((venue) => venue.photo_url && !bare.includes(venue.id) && venue.lat != null && venue.lon != null && venue !== hero && !places.includes(venue)) : [];
+  const held = showing && !bare.includes(showing.id) && (showing.user_id === userId ? own.some((venue) => venue.id === showing.id) : !mine.has(placeKey(showing))) ? showing : undefined;
   // Somewhere not shown yet, here or in Quick Find, then whatever was shown longest ago.
   const find = held ?? freshFirst([...fresh, ...own], recentlySeen(userId))[0], isOwn = !!find && find.user_id === userId;
   useEffect(() => {
@@ -266,7 +268,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     if (id === 'find') {
       if (!find) return <SoftTile tone="ai" icon={<Compass size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="The Unsaved" line="Discover somewhere new" onClick={onDiscover} />;
       const see = () => setDetail(isOwn ? venues.find((venue) => venue.id === find.id) ?? find : find);
-      return <UnsavedTile venue={find} line={isOwn ? 'From your saves' : away ? `${away} away` : suburbOf(find.address) || 'Somewhere new'} still={!!editing} onVenue={see} onDiscover={onDiscover} />;
+      return <UnsavedTile venue={find} own={isOwn} onNoPhoto={() => setBare((ids) => ids.length < 3 && navigator.onLine && fresh.length + own.length > 1 ? [...ids, find.id] : ids)} line={isOwn ? 'From your saves' : away ? `${away} away` : suburbOf(find.address) || 'Somewhere new'} still={!!editing} play={retry} onVenue={see} onDiscover={onDiscover} />;
     }
     if (next) {
       const cards = small ? shownPlans.slice(0, 1) : shownPlans, all = !small && soon.length > 1;
