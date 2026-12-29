@@ -356,7 +356,8 @@ it('a stop with a name but no address is still on the Maps route (regression, 22
   mocks.stops = [stop('Wentworth park', '', 0), stop('23 Mitchell St', '23 Mitchell St, Glebe NSW 2037', 1)];
   render(<DashboardPage id="p1" onEditPlan={editPlan} />);
   const params = new URL((await screen.findByRole('link', { name: /Open in Maps/ })).getAttribute('href')!).searchParams;
-  expect(params.get('origin')).toBe('Wentworth park');
+  expect(params.get('origin')).toBeNull();
+  expect(params.get('waypoints')).toBe('Wentworth park');
   expect(params.get('destination')).toBe('23 Mitchell St, Glebe NSW 2037');
 });
 

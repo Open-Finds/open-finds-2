@@ -69,7 +69,7 @@ const trip = async (user: User, days: number) => {
   await user.click(screen.getByRole('button', { name: `Plan ${days} days` }));
 };
 const more = async (user: User, stop: string, action: string | RegExp) => {
-  await user.click(screen.getByRole('button', { name: `More for ${stop}` }));
+  await user.click(itinerary().getByRole('button', { name: new RegExp(`^${stop}`) }));
   await user.click(screen.getByRole('button', { name: action }));
 };
 const setTime = async (user: User, stop: string, value: string) => {
@@ -231,7 +231,10 @@ it('times stay in order down the day, and moving a stop leaves the times where t
   expect(screen.getByRole('alert')).toHaveTextContent('Food Two comes after Cafe One (7:30 PM)');
   fireEvent.change(screen.getByLabelText('Time for Food Two'), { target: { value: '21:00' } });
   await user.click(screen.getByRole('button', { name: 'Save time' }));
-  await more(user, 'Food Two', 'Move earlier');
+  await user.click(itinerary().getByRole('button', { name: 'Move Food Two, number 2 of 2' }));
+  await user.click(screen.getByRole('button', { name: 'Move up' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Number 1 of 2');
+  await user.click(screen.getByRole('button', { name: 'Close' }));
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.type(screen.getByLabelText(/Name your plan/), 'Saturday');
   await user.click(screen.getByRole('button', { name: 'Create plan' }));
@@ -701,7 +704,7 @@ it('a held stop can be dragged to another place, and undone (regression, 29 Dec:
   restore();
 });
 
-it('hold and let go opens the same options as the dots', async () => {
+it('hold and let go opens the same window as a tap', async () => {
   renderPlanner(); const user = userEvent.setup();
   await begin(user, 'My saved places');
   await add(user, 'Cafe One', 'Food Two');
@@ -709,5 +712,44 @@ it('hold and let go opens the same options as the dots', async () => {
   fireEvent.pointerDown(row, at(300));
   await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
   fireEvent.pointerUp(window, at(300));
-  expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move later' })).toBeInTheDocument();
+  const win = within(await screen.findByRole('dialog'));
+  expect(win.getByLabelText('Time for Cafe One')).toBeInTheDocument();
+  expect(win.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+  // The order is on the card, not here (founder, 29 Dec).
+  expect(win.queryByRole('button', { name: /^Move/ })).toBeNull();
+});
+
+it('the dots drag straight away, with no hold, and work with the arrow keys', async () => {
+  const restore = laidOut();
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One', 'Food Two', 'Sweet One');
+  const dots = itinerary().getByRole('button', { name: 'Move Cafe One, number 1 of 3' });
+  fireEvent.pointerDown(dots, { ...at(300), pointerType: 'touch' }); fireEvent.pointerMove(window, at(380)); fireEvent.pointerUp(window, at(380));
+  expect(names()).toEqual(['Food Two', 'Cafe One', 'Sweet One']);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(itinerary().getByRole('button', { name: 'Move Cafe One, number 2 of 3' }), { key: 'ArrowDown' });
+  expect(names()).toEqual(['Food Two', 'Sweet One', 'Cafe One']);
+  restore();
+});
+
+it('swiping a stop left shows Remove, which can be undone; a short swipe or a tap closes it (founder, 29 Dec)', async () => {
+  renderPlanner(); const user = userEvent.setup();
+  await begin(user, 'My saved places');
+  await add(user, 'Cafe One', 'Food Two');
+  const swipe = (name: string, by: number) => {
+    const el = itinerary().getByRole('button', { name: new RegExp(`^${name}`) }), to = (x: number) => ({ clientX: 300 + x, clientY: 300, button: 0 });
+    fireEvent.pointerDown(el, to(0)); fireEvent.pointerMove(el, to(by / 2)); fireEvent.pointerMove(el, to(by)); fireEvent.pointerUp(el, to(by)); fireEvent.click(el);
+  };
+  const removes = () => itinerary().queryAllByRole('button', { name: /^Remove/ });
+  swipe('Cafe One', -30); expect(removes()).toHaveLength(0);
+  swipe('Cafe One', -90); expect(removes()).toHaveLength(1);
+  // One at a time.
+  swipe('Food Two', -90); expect(removes().map((b) => b.getAttribute('aria-label'))).toEqual(['Remove Food Two']);
+  await user.click(itinerary().getByRole('button', { name: /^Food Two/ }));
+  expect(removes()).toHaveLength(0); expect(screen.queryByRole('dialog')).toBeNull();
+  swipe('Cafe One', -90); await user.click(removes()[0]);
+  expect(names()).toEqual(['Food Two']);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(names()).toEqual(['Cafe One', 'Food Two']); expect(removes()).toHaveLength(0);
 });

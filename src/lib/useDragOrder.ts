@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { HOLD, swallowNextClick } from './useHold';
 
-type Hand = { index: number; y: number; fromY: number; scroll: number; tops: number[]; heights: number[]; row: HTMLElement; el: Element; mouse: boolean; on: boolean; moved: boolean; timer?: number };
+type Hand = { index: number; grip: boolean; x: number; y: number; fromY: number; scroll: number; tops: number[]; heights: number[]; row: HTMLElement; el: Element; mouse: boolean; on: boolean; moved: boolean; timer?: number };
 /** Closer than this to the top or the bottom (where the button and the menu are), the page scrolls. */
 const TOP = 110, BOTTOM = 230;
 
@@ -24,7 +24,8 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
 /**
  * A short list put in order by hand: hold a row and drag it, as everywhere in the app. Hold and let go opens its options,
  * the same as its "…". A finger that moves first is scrolling; a mouse can drag straight away. Spread `row(i)` onto each
- * row of the list; a button with `data-still` keeps to itself.
+ * row of the list; a button with `data-still` keeps to itself. The dots (`data-grip`, with `touch-none`) drag straight away,
+ * with no hold, and a tap on them is theirs.
  */
 export function useDragOrder(onMove: (from: number, to: number) => void, onHold: (index: number) => void) {
   const hand = useRef<Hand | null>(null);
@@ -59,10 +60,12 @@ export function useDragOrder(onMove: (from: number, to: number) => void, onHold:
       const h = hand.current;
       if (!h) return;
       h.y = e.clientY;
-      const far = Math.abs(h.y - h.fromY) > 9;
+      const far = Math.abs(h.y - h.fromY) > (h.grip ? 4 : 9);
       if (h.on) { if (far) h.moved = true; if (h.moved) show(h); return; }
+      // Sideways first is a swipe on the row.
+      if (!h.grip && Math.abs(e.clientX - h.x) > 9 && Math.abs(e.clientX - h.x) > Math.abs(h.y - h.fromY)) { drop(); return; }
       if (!far) return;
-      if (h.mouse) { h.moved = true; lift.current(); } else drop();
+      if (h.mouse || h.grip) { h.moved = true; lift.current(); } else drop();
     };
     const end = (e: Event) => {
       const h = hand.current;
@@ -96,12 +99,12 @@ export function useDragOrder(onMove: (from: number, to: number) => void, onHold:
         const el = e.target as Element, row = e.currentTarget;
         // A second finger changes nothing.
         if (e.button || hand.current || el.closest('[data-still]')) return;
-        const rows = [...(row.parentElement?.children ?? [])] as HTMLElement[], mouse = e.pointerType === 'mouse';
+        const rows = [...(row.parentElement?.children ?? [])] as HTMLElement[], mouse = e.pointerType === 'mouse', grip = !!el.closest('[data-grip]');
         el.addEventListener('touchmove', still, { passive: false });
-        hand.current = { index, y: e.clientY, fromY: e.clientY, scroll: window.scrollY, tops: rows.map((r) => r.offsetTop), heights: rows.map((r) => r.offsetHeight), row, el, mouse, on: false, moved: false, timer: window.setTimeout(() => lift.current(), HOLD) };
+        hand.current = { index, grip, x: e.clientX, y: e.clientY, fromY: e.clientY, scroll: window.scrollY, tops: rows.map((r) => r.offsetTop), heights: rows.map((r) => r.offsetHeight), row, el, mouse, on: false, moved: false, timer: grip ? undefined : window.setTimeout(() => lift.current(), HOLD) };
       },
       // A phone sends one in the middle of a hold too: the hold itself decides then.
-      onContextMenu: (e: MouseEvent<HTMLElement>) => { e.preventDefault(); if (!hand.current) onHold(index); },
+      onContextMenu: (e: MouseEvent<HTMLElement>) => { e.preventDefault(); if (!hand.current && !(e.target as Element).closest('[data-grip]')) onHold(index); },
     }),
   };
 }

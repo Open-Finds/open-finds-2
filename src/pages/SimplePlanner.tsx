@@ -23,7 +23,7 @@ import { MoveDayDialog } from '../components/TripDays';
 import { AnswerLine, ChoiceTile, TILES, tileLook, TileWords } from '../components/PlanFlow';
 import { Dock, PlanPage, TextButton } from '../components/planner/Calm';
 import { MapsPage, type MapsPick } from '../components/planner/MapsPage';
-import { PlanDays, StopMenu, TimeWindow, type Way } from '../components/planner/PlanDays';
+import { OrderWindow, PlanDays, StopWindow, type Way } from '../components/planner/PlanDays';
 import { isMyCopy } from '../lib/keptPages';
 import { readCached, writeCached } from '../lib/cache';
 import { SavedPage } from '../components/planner/SavedPage';
@@ -139,7 +139,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // The page to open once the first questions are answered, when the plan was started from it.
   const [next, setNext] = useState<Way | null>(() => (editPlanId || seed.length ? null : collectionId ? 'saved' : stopTotal(allDays(draft)) ? null : mode === 'random' || mode === 'saved' ? mode : null));
   const [mapsQuery, setMapsQuery] = useState('');
-  const [timing, setTiming] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [toast, showToast] = useToast();
   // Where the phone is, kept in memory only. Read without asking; "Use my location" is what asks.
@@ -255,7 +255,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const withTimes = (list: DraftStop[], start: string) => list.map((s) => (s.timeSet && s.time ? { ...s, timeSet: true } : { ...s, time: start, timeSet: false }));
 
   useStartOver(startOver, () => {
-    setLeaving(false); setOpened(null); setFew(false); setPage(null); setNext(null); setBasics(null); setMenu(null); setTiming(null); showToast(null);
+    setLeaving(false); setOpened(null); setFew(false); setPage(null); setNext(null); setBasics(null); setMenu(null); setOrdering(null); showToast(null);
     dispatch({ type: 'reset', draft: { ...draft, flow: { ...flow, span: false, when: false } } });
     // The date is asked again, so it starts blank (a calendar day stays).
     if (!date) setDetails((now) => ({ ...now, date: '', endDate: '' }));
@@ -352,19 +352,21 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   const whenText = dateChosen ? span(details.date, days.length) : 'Decide later';
   const quokka = asking === 'span' ? 'Hi! Out for a day, or a few?' : multi ? 'When does the trip start?' : 'When are you heading out?';
   const menuAt = stops.findIndex((s) => venueKey(s) === menu);
-  const timeAt = stops.findIndex((s) => venueKey(s) === timing);
+  const orderAt = stops.findIndex((s) => venueKey(s) === ordering);
   // Times stay in order down the day: a stop can't be earlier than the one above it (founder, 20 Dec).
   const setTime = (i: number, time: string): string => {
     if (time) {
       const before = stops.slice(0, i).reverse().find((x) => x.timeSet);
       const after = stops.slice(i + 1).find((x) => x.timeSet);
-      if (before && nightKey(time) < nightKey(before.time)) return `${stops[i].name} comes after ${before.name} (${formatTime(before.time)}). Pick a later time, or move it earlier first.`;
-      if (after && nightKey(time) > nightKey(after.time)) return `${stops[i].name} comes before ${after.name} (${formatTime(after.time)}). Pick an earlier time, or move it later first.`;
+      if (before && nightKey(time) < nightKey(before.time)) return `${stops[i].name} comes after ${before.name} (${formatTime(before.time)}). Pick a later time, or move it up first.`;
+      if (after && nightKey(time) > nightKey(after.time)) return `${stops[i].name} comes before ${after.name} (${formatTime(after.time)}). Pick an earlier time, or move it down first.`;
     }
     showToast(null);
     dispatch({ type: 'time', key: venueKey(stops[i]), time });
     return '';
   };
+  /** Slid away, or from its window: the same change, and both can be undone. */
+  const remove = (stop: DraftStop) => commit(plannerReducer(draft, { type: 'remove', key: venueKey(stop) }), `Removed ${stop.name}`);
   /** Dragged, or moved from its dots: the same change, and both can be undone. */
   const reorder = (at: number, to: number) => {
     const stop = stops[at];
@@ -460,7 +462,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {daysSupported && days.length < MAX_DAYS && <TextButton className="shrink-0" onClick={() => { showToast(null); applyDays(days.length + 1, days.length); }}>Add a day</TextButton>}
       </div>}
       {loadingPlan ? <QuokkaLoading label="Loading your plan…" /> : <PlanDays days={days} open={day} date={tripDate} rawOf={(s) => rawById.get(s.id)}
-        onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onTime={(s) => setTiming(venueKey(s))} onMenu={(s) => setMenu(venueKey(s))} onMove={reorder} />}
+        onOpen={(i) => dispatch({ type: 'reset', draft: openDay(draft, i) })} onWay={openPage} onStop={(s) => setMenu(venueKey(s))} onOrder={(s) => setOrdering(venueKey(s))} onMove={reorder} onRemove={remove} />}
     </>}
     <Dock toast={toast}>{ready && !editPlanId && (total > 0 || placeLater) && <button type="button" className="btn-primary w-full shadow-2" onClick={() => openPage('finish')}>Continue</button>}</Dock>
 
@@ -474,12 +476,11 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       onConfirm={async () => { if (fewerDays) applyDays(fewerDays); }} />
     {moving && <MoveDayDialog name={moving.name} days={days} open={day} date={tripDate} has={(i) => has(days[i].stops, moving)} onClose={() => setMoving(null)}
       onMove={(to) => { moveStop(moving, to); setMoving(null); }} />}
-    {menuAt >= 0 && <StopMenu stop={stops[menuAt]} index={menuAt} total={stops.length} days={days.map((x, i) => ({ day: i, label: dayName(i), full: x.stops.length >= MAX_STOPS })).filter((x) => x.day !== day)}
-      onClose={() => setMenu(null)} onTime={() => { setTiming(menu); setMenu(null); }}
-      onShift={(delta) => { reorder(menuAt, menuAt + delta); setMenu(null); }}
+    {menuAt >= 0 && <StopWindow key={menu} stop={stops[menuAt]} days={days.map((x, i) => ({ day: i, label: dayName(i), full: x.stops.length >= MAX_STOPS })).filter((x) => x.day !== day)}
+      onClose={() => setMenu(null)} onSave={(time) => setTime(menuAt, time)}
       onMove={(to) => { moveStop(stops[menuAt], to); setMenu(null); }} onMoveOther={() => { setMoving(stops[menuAt]); setMenu(null); }}
-      onRemove={() => { commit(plannerReducer(draft, { type: 'remove', key: menu! }), `Removed ${stops[menuAt].name}`); setMenu(null); }} />}
-    {timeAt >= 0 && <TimeWindow key={timing} stop={stops[timeAt]} onClose={() => setTiming(null)} onSave={(time) => setTime(timeAt, time)} />}
+      onRemove={() => { remove(stops[menuAt]); setMenu(null); }} />}
+    {orderAt >= 0 && <OrderWindow stop={stops[orderAt]} index={orderAt} total={stops.length} onClose={() => setOrdering(null)} onMove={(to) => reorder(orderAt, to)} />}
     <Dialog open={!!basics} onOpenChange={(o) => { if (!o) setBasics(null); }}>{basics && <DialogContent className="max-w-sm">
       <DialogHeader><DialogTitle className="plain-title">Days and date</DialogTitle><DialogDescription className="sr-only">Change how long the plan is and when it starts.</DialogDescription></DialogHeader>
       {daysSupported !== false && <div className="flex items-center justify-between gap-3">
