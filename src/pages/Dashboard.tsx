@@ -25,7 +25,7 @@ import { localDate } from '../lib/planner';
 import { PlanAlbum } from '../components/PlanAlbum';
 import { Face } from '../components/Face';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
-import { CalendarDays, ChevronLeft, Check, X, Clock3, Navigation, Share2, MailPlus, Star, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Check, X, Clock3, Navigation, Share2, Star, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { StopCard } from '../components/StopCard';
 import { DayPager } from '../components/TripDays';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
@@ -38,7 +38,9 @@ import { PrivacySwitch } from '../components/PrivacySwitch';
 import { ShowInDiscover } from '../components/ShowInDiscover';
 import { PrivateEvent } from '../components/PrivateEvent';
 import { SavePlanButton } from '../components/SavePlanButton';
+import { takeInvitePrompt } from '../lib/invitePrompt';
 import { takePasswordPrompt } from '../lib/passwordPrompt';
+import { startAfterStops } from '../lib/eventEdit';
 import { EventPasswordDialog } from '../components/EventPassword';
 import { JoinRequests } from '../components/JoinRequests';
 import { RemovedGuests } from '../components/RemovedGuests';
@@ -46,7 +48,7 @@ import { buildInviteMessage, getShareUrl } from '../lib/invite';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
-import { eventStart, isAllDay, isUntimed } from '../lib/allDay';
+import { ALL_DAY_END, eventStart, isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
 import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { AddToCalendar } from '../components/AddToCalendar';
@@ -65,6 +67,8 @@ import { SharedChecklist } from '../components/SharedChecklist';
 const EventChecklist = lazyPage(() => import('../components/EventChecklist').then((m) => m.EventChecklist));
 
 const VenueReviewsDialog = lazy(() => import('../components/SponsoredVenues').then((m) => ({ default: m.VenueReviewsDialog })));
+
+const ANSWERS_EVERY_MS = 15_000;
 
 /** What is kept of an event, to show it straight away next time. */
 type KeptEvent = { plan: Plan; stops: Stop[]; rsvps: Rsvp[]; cohosts: PlanCohost[] };
@@ -114,6 +118,8 @@ export function DashboardPage({
   const [editingDetails, setEditingDetails] = useState(false);
   const [cohosts, setCohosts] = useState<PlanCohost[]>(kept?.cohosts ?? []);
   const [askPassword, setAskPassword] = useState(false);
+  /** The plan was made a moment ago: its first question is who is coming. After the password, for a private one. */
+  const [justMade, setJustMade] = useState(false), askWho = useRef(false);
   /** Decided once, so the page doesn't jump when they answer. */
   const answersFirst = useRef<boolean | null>(null);
   const linkShare = useTwoStepShare({ together: true });
@@ -144,7 +150,9 @@ export function DashboardPage({
         setPlan(p); setSettled(true);
         if (!p) dropPage('event', id);
         // A plan just created as private asks its host for a password (founder, 10 Dec).
-        if (p && takePasswordPrompt(p.id)) setAskPassword(true);
+        // Then, and straight away for any other, who is coming (founder, 30 Dec 2026): a plan is made to be shared.
+        const who = !!p && takeInvitePrompt(p.id);
+        if (p && takePasswordPrompt(p.id)) { setAskPassword(true); askWho.current = who; } else if (who) setJustMade(true);
         setStops(sortStopsForNight(s));
         setRsvps(r);
         fetchPlanCohosts(id).then((c) => { if (active) setCohosts(c); }, () => {});
@@ -159,6 +167,16 @@ export function DashboardPage({
   }, [id, reload, kept]);
   // Every change made here is kept too, so the next visit never shows something older than what was last seen.
   useEffect(() => { if (settled && plan) keepPage<KeptEvent>('event', id, userId, { plan, stops, rsvps, cohosts }); }, [settled, id, userId, plan, stops, rsvps, cohosts]);
+
+  // Answers come in while the page is open: the guest list is read again every so often, and when they come back to it.
+  const watching = settled && !!userId && !!plan && !plan.canceled && !isOver;
+  useEffect(() => {
+    if (!watching) return;
+    const read = () => { if (document.visibilityState === 'visible') fetchRsvps(id).then(setRsvps, () => {}); };
+    const timer = window.setInterval(read, ANSWERS_EVERY_MS);
+    document.addEventListener('visibilitychange', read);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', read); };
+  }, [watching, id]);
 
   // Settings > Advanced settings > Event checklist (founder, 20 Dec): the host and co-hosts make and change the list. Not
   // shown until read, so one that couldn't be read is never overwritten.
@@ -249,13 +267,13 @@ export function DashboardPage({
   };
   // The invite pop-up's orange "Share link": the warm message, then the link (two steps, one tap).
   const shareLink = () => {
-    setInviteOpen(false);
+    setInviteOpen(false); setJustMade(false);
     void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
   };
   const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
   const undecided = isUndecided(plan);
-  const mine = rsvps.find((r) => !!session && r.auth_uid === session.user.id), cameAlong = mine?.status === 'in';
+  const mine = rsvps.find((r) => !!session && r.auth_uid === session.user.id), cameAlong = mine?.status === 'in', saidYes = readMyRsvp(plan.id)?.status === 'in';
   const after = isOver && !undecided && !plan.canceled;
   answersFirst.current ??= !runsIt && !plan.canceled && (!mine || mine.status === 'pending' || !!mine.confirm_needed);
   // How long to go, in the days people count: tomorrow is tomorrow, not "in 1 day".
@@ -276,13 +294,20 @@ export function DashboardPage({
     setStops(ordered);
     if (canEdit && next.some((s, i) => s.id !== ordered[i]?.id)) await reorderStops(plan.id, ordered.map((s) => s.id)).catch(() => {});
   };
+  /** The plan starts when its first place does, until the host chooses another start. */
+  const followStart = async (next: Stop[]) => {
+    const change = startAfterStops(plan, stops, next);
+    if (change) await updatePlan(plan.id, change).then(setPlan, () => {});
+  };
   const handleStopSaved = (updated: Stop) => {
-    void saveOrder(stops.map((s) => (s.id === updated.id ? updated : s)));
+    const next = stops.map((s) => (s.id === updated.id ? updated : s));
+    void saveOrder(next); void followStart(next);
   };
   // A quick way to drop a stop without opening Edit plan; a plan keeps at least one stop.
   const removeStop = async (stop: Stop) => {
     await deleteStop(stop.id);
-    await saveOrder(stops.filter((s) => s.id !== stop.id));
+    const next = stops.filter((s) => s.id !== stop.id);
+    await saveOrder(next); await followStart(next);
   };
   const stopRow = (stop: Stop, i: number) => {
     const venue = isOver ? sponsoredFor(stop) : undefined;
@@ -304,7 +329,7 @@ export function DashboardPage({
             <h2 className="text-heading text-foreground">{after ? 'Who went' : 'RSVP'}</h2>
             {!after && <div className="flex shrink-0 items-center gap-1">
               <span className="text-label text-foreground tabular-nums">{confirmedCount}/{rsvps.length} confirmed</span>
-              {canInviteInApp && <button className="btn-ghost size-11 p-0 text-info" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><MailPlus size={22} /></button>}
+              {canInviteInApp && <button type="button" className="btn-ai-soft btn-sm ml-2" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><UserPlus size={16} aria-hidden />Invite</button>}
             </div>}
           </div>
           {after && !canRemoveGuests ? confirmedCount === 0 ? <p className="text-small text-muted-foreground">Nobody said yes in the app.</p>
@@ -357,14 +382,22 @@ export function DashboardPage({
           <ShareLinkStep share={linkShare} className="mt-3" />
           {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
           {/* Guests answer right here; the list above updates for everyone. */}
-          {!isHost && !after && <RsvpForm plan={plan} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
+          {!isHost && !after && <RsvpForm plan={plan} stops={stops} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
           {session && !after && !plan.canceled && !undecided && (runsIt || cameAlong || readMyRsvp(plan.id)?.status === 'in') && <PlanReminders planId={plan.id} timed={!allDay} />}
           {!runsIt && !plan.canceled && !after && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
   );
+  /** The plan starts there, at its own start: said once more only when that is not simply the first place's time. */
+  const meetTime = plan.location && !allDay && eventStart(plan, stops) !== (stops[0] && !isUntimed(plan, stops[0]) ? stops[0].time.slice(0, 5) : undefined) ? eventStart(plan, stops) : undefined;
   const itinerary = (
         <div className="mt-6">
           <h2 className="mb-3 text-heading text-foreground">{after ? 'Where you went' : 'The plan'}</h2>
+          {plan.location && <div className="mb-3 flex items-center gap-3 rounded-lg border border-border bg-card p-2">
+            <span className="grid size-16 shrink-0 place-items-center rounded-md bg-ai-soft text-ai" aria-hidden><Users size={24} /></span>
+            <div className="min-w-0 flex-1">{meetTime && <p className="text-small font-semibold text-primary-text tabular-nums">{formatTime(meetTime)}</p>}
+              <p className="text-small text-muted-foreground">Meet first</p><p className="line-clamp-2 text-label [overflow-wrap:anywhere]">{plan.location}</p></div>
+            <a className="grid size-11 shrink-0 place-items-center rounded-full text-info" href={mapsDirectionsUrl([plan.location]) ?? undefined} target="_blank" rel="noreferrer" aria-label="Directions to where you meet"><Navigation size={20} aria-hidden /></a>
+          </div>}
           {/* Several days sit side by side, each with its own numbers and directions. */}
           {trip ? <DayPager days={Array.from({ length: planDays(plan, stops) }, (_, i) => ({ stops: dayStops.get(i + 1) ?? [] }))} date={undecided ? null : plan.date} render={(day) => {
             const own = dayStops.get(day) ?? [];
@@ -407,9 +440,8 @@ export function DashboardPage({
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
           {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
-          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`}</>}</p>}
+          {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && (plan.end_time.startsWith(ALL_DAY_END) ? endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day') : ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`)}</>}</p>}
           {toGo && <p className="mt-1 text-label">{toGo}</p>}
-          {plan.location && <p className="mt-3 text-small text-muted-foreground">Meet up: {plan.location}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
         </div>}
 
@@ -456,7 +488,8 @@ export function DashboardPage({
           >
             <Navigation size={18} /> Open in Maps
           </a>}
-          {!undecided && !after && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
+          {/* A guest who said yes has it on their answer. */}
+          {!undecided && !after && (isHost || !saidYes) && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
             onClick={() => setShareOpen(true)}
             className="btn-primary w-full"
@@ -466,9 +499,9 @@ export function DashboardPage({
         </div>
       </div>
 
-      {canInviteInApp && <InviteFriendsModal open={inviteOpen} onClose={() => setInviteOpen(false)} planId={id}
+      {canInviteInApp && <InviteFriendsModal open={inviteOpen || justMade} justMade={justMade} onClose={() => { setInviteOpen(false); setJustMade(false); }} planId={id}
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
-      {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => setAskPassword(false)} />}
+      {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => { setAskPassword(false); if (askWho.current) { askWho.current = false; setJustMade(true); } }} />}
       {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>
   );

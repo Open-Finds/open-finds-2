@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from './ui/skeleton';
 
 /** Invites friends in the app to a plan. `onShareLink`: also a button to send its link (the event page, founder 8 Dec). */
-export function InviteFriendsModal({ open, onClose, planId, onShareLink }: { open: boolean; onClose: () => void; planId: string; onShareLink?: () => void }) {
+export function InviteFriendsModal({ open, onClose, planId, onShareLink, justMade = false }: { open: boolean; onClose: () => void; planId: string; onShareLink?: () => void; /** The plan was made a moment ago: this is its next step (founder, 30 Dec 2026). */ justMade?: boolean }) {
   const { session } = useAuth(), userId = session?.user.id;
   const [friends, setFriends] = useState<FriendWithProfile[] | null>(null), [invited, setInvited] = useState<Set<string>>(new Set()), [chosen, setChosen] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [sent, saySent, clearSent] = useJustDone();
@@ -37,7 +37,7 @@ export function InviteFriendsModal({ open, onClose, planId, onShareLink }: { ope
   const free = (friends ?? []).filter((f) => !invited.has(f.user_id)), all = free.length > 0 && free.every((f) => chosen.has(f.user_id));
 
   return <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent>
-    <DialogHeader><DialogTitle>Invite friends</DialogTitle><DialogDescription>{session ? 'They get a notification in the app.' : 'Sign in to invite friends in the app.'}</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>{justMade ? "Who's coming?" : 'Invite friends'}</DialogTitle><DialogDescription>{justMade ? 'Your plan is ready. When a friend says yes, it goes in their Plans too.' : session ? 'They get a notification in the app.' : 'Sign in to invite friends in the app.'}</DialogDescription></DialogHeader>
     {!session ? null : failed ? <LoadError onRetry={() => void load()} /> : !friends ? <div role="status" className="space-y-2"><span className="sr-only">Loading your friends…</span><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>
       : !friends.length ? <p className="text-body text-muted-foreground">No friends yet. Open You, then the person with a plus, to add some.</p> : <>
         {free.length > 1 && <button type="button" className="-my-2 min-h-11 justify-self-start text-left text-small font-semibold text-info" onClick={() => { clearSent(); setChosen(all ? new Set() : new Set(free.map((f) => f.user_id))); }}>{all ? 'Clear' : 'Select all'}</button>}
@@ -48,5 +48,6 @@ export function InviteFriendsModal({ open, onClose, planId, onShareLink }: { ope
     {problem && <p role="alert" className="text-small text-destructive-text">{problem}</p>}
     {session && !!friends?.length && <SavingButton className={`${onShareLink ? 'btn-ai-soft' : 'btn-primary'} w-full`} busy={busy} done={sent} doneWords="Invitations sent" disabled={!chosen.size && !sent} onClick={() => void send()}><Send size={18} aria-hidden />{chosen.size ? `Send invitations (${chosen.size})` : 'Send invitations'}</SavingButton>}
     {onShareLink && <button type="button" className="btn-primary w-full" onClick={onShareLink}><Link2 size={18} aria-hidden />Share link</button>}
+    {justMade && <button type="button" className="btn-ghost w-full" onClick={onClose}>{sent ? 'Done' : 'Not now'}</button>}
   </DialogContent></Dialog>;
 }

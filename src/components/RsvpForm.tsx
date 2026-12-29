@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Check, HelpCircle, PartyPopper, X } from 'lucide-react';
-import { changeRsvp, GuestRemovedError, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan } from '../lib/supabase';
+import { changeRsvp, GuestRemovedError, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan, type Stop } from '../lib/supabase';
 import { forgetMyRsvp, planKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
+import { isUndecided } from '../lib/noDate';
+import { AddToCalendar } from './AddToCalendar';
 import { Confetti } from './Confetti';
 
 /**
@@ -9,7 +11,7 @@ import { Confetti } from './Confetti';
  * the RSVP list updates for everyone. No separate invite or confirmation pages.
  * The phone remembers its answer, so changing it later edits the same RSVP.
  */
-export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { plan: Plan; signedInName?: string; onAnswered: () => void; confirmIds?: string[] }) {
+export function RsvpForm({ plan, stops = [], signedInName, onAnswered, confirmIds = [] }: { plan: Plan; /** For the calendar, once they are in. */ stops?: Stop[]; signedInName?: string; onAnswered: () => void; confirmIds?: string[] }) {
   const [mine, setMine] = useState<MyRsvp | null>(() => readMyRsvp(plan.id));
   const [changing, setChanging] = useState(false);
   const [name, setName] = useState(signedInName ?? '');
@@ -59,6 +61,10 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
     } finally { setSending(null); }
   };
 
+  // Only what is true: a plan with no date is on nobody's calendar, and a guest with no account has no Plans page.
+  const undecided = isUndecided(plan);
+  const nowWhat = undecided ? signedInName ? "We'll tell you when the date is set." : 'Keep this link. The date will show here.'
+    : signedInName ? "It's in your Plans. Add it to your own calendar too." : "Add it to your calendar, so you don't forget.";
   const shown = sending ? { name: mine?.name ?? (signedInName || name).trim(), status: sending } : mine && !changing ? mine : null;
 
   // The host changed the date, time or place after they said yes: one tap to confirm.
@@ -80,10 +86,12 @@ export function RsvpForm({ plan, signedInName, onAnswered, confirmIds = [] }: { 
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-label">{shown.status === 'in' ? `You're in, ${shown.name}!` : shown.status === 'maybe' ? `You might come, ${shown.name}.` : `You can't make it, ${shown.name}.`}</p>
-        <p className="text-small text-muted-foreground">{sending ? 'Saving…' : shown.status === 'in' ? "It's on your calendar." : shown.status === 'maybe' ? 'The host has been told. Change it when you know.' : 'The host has been told.'}</p>
+        <p className="text-small text-muted-foreground">{sending ? 'Saving…' : shown.status === 'in' ? nowWhat : shown.status === 'maybe' ? 'The host has been told. Change it when you know.' : 'The host has been told.'}</p>
       </div>
       <button type="button" className="btn-ghost btn-sm shrink-0 text-info" disabled={busy} onClick={() => setChanging(true)}>Change</button>
     </div>
+    {/* Saying yes puts it in everybody's calendar: the reason to answer here and not in a chat (founder, 30 Dec 2026). */}
+    {!sending && shown.status === 'in' && !undecided && <AddToCalendar plan={plan} stops={stops} className="mt-3" />}
   </section>;
 
   return <section className="mt-4 rounded-lg border border-border bg-card p-4" aria-labelledby="rsvp-form-heading">

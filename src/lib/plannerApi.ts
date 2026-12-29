@@ -1,7 +1,8 @@
-import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, canEditPlan, savePlanStops } from './supabase';
+import { createPlan, createStops, fetchStops, fetchPlan, updatePlan, canEditPlan, savePlanStops, type Stop } from './supabase';
 import { venueKey, type PlannerDraft } from './planner';
 import { MAX_DAYS } from './planDays';
 import { endFields, isDate, isTime } from './eventTiming';
+import { startAfterStops } from './eventEdit';
 
 export function validateEventDraft(d: PlannerDraft): void {
   if (!d.name.trim() || !isDate(d.date) || !isTime(d.startTime)) throw new Error('Add an event name, valid date and start time.');
@@ -55,7 +56,9 @@ export async function savePlannerEdits(d: PlannerDraft, ownerId: string): Promis
   if ([...retained].some((id) => !existing.some((s) => s.id === id))) throw new Error('The event changed. Reopen it before editing.');
   await updatePlan(plan.id, { title: d.name.trim(), date: d.date, start_time: d.startTime, location: d.location.trim() || null,
     type: d.originalType ?? [...new Set(d.stops.map((s) => s.category))].join(','),
-    ...(d.endTime ? endFields(d) : plan.end_time ? { end_time: null, end_date: null } : {}) });
+    ...(d.endTime ? endFields(d) : plan.end_time ? { end_time: null, end_date: null } : {}),
+    // The first place was given a time, or another one.
+    ...startAfterStops(plan, existing, rows(d) as unknown as Stop[]) });
   await savePlanStops(plan.id, rows(d).map((row, i) => ({ ...row, ...(d.stops[i].existingStopId ? { id: d.stops[i].existingStopId } : {}) })));
   return plan.id;
 }

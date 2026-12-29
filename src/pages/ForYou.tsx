@@ -12,7 +12,7 @@ import { useLook } from '../components/ThemeProvider';
 import { VenueDetails } from '../components/VenueDetails';
 import { useAuth } from '../context/AuthContext';
 import { readCached, useCachedState, writeCached } from '../lib/cache';
-import { NO_CHOICES, POPULAR, about, dietLabel, howMany, labelOf, markPlaceSeen, onGoogle, picksFor, placeVenue, placesSeen, searchFor, withPicks, type Choices } from '../lib/discoverPlaces';
+import { NO_CHOICES, POPULAR, about, dietLabel, fitsSearch, howMany, labelOf, markPlaceSeen, onGoogle, picksFor, placeVenue, placesSeen, searchFor, withPicks, type Choices } from '../lib/discoverPlaces';
 import { lookupSuburb, searchFailure, tidyLocationError } from '../lib/findSuburb';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
 import { shareOrCopy } from '../lib/invite';
@@ -20,7 +20,7 @@ import { quokkaArt } from '../lib/looks';
 import { usePicks, type Pick } from '../lib/picks';
 import { savedCandidate, type PlannerVenue } from '../lib/planner';
 import { saveSharedVenue } from '../lib/aiSave';
-import { googleVenuePage, kmFrom, madeBySave, markSeen, placeKey, planFromGoogle, readPlace, rememberPlace, roughOrigin, shortPlace, toSave, type QuickView } from '../lib/quickFind';
+import { SYDNEY as START, googleVenuePage, kmFrom, madeBySave, markSeen, placeKey, planFromGoogle, readPlace, rememberPlace, roughOrigin, shortPlace, toSave, type QuickView } from '../lib/quickFind';
 import { venueShareUrl } from '../lib/venuePage';
 import { suburbOf } from '../lib/shortPlace';
 import { locateFromSaves, suburbsOf } from '../lib/suburbs';
@@ -28,14 +28,14 @@ import { fetchAvoid, reportPlace, saveAvoid, setPlaceHidden, type PlaceProblem }
 import { PLACES_PAGE, countForYou, fetchForYou, fetchSavedVenues, type ForYouPlace, type SavedVenue } from '../lib/supabase';
 import { CATEGORY_LABELS, tagLabel, tagSuggestions, type Category } from '../lib/taxonomy';
 import { useBackToClose } from '../lib/useBackToClose';
-import { useFeedTopUp, type FeedGoogle } from '../lib/feedTopUp';
+import { ENOUGH_PLACES, useFeedTopUp, useSearchTopUp, type FeedGoogle } from '../lib/feedTopUp';
 import { useKeepPlace } from '../lib/useKeepPlace';
 import { useUndoNote } from '../lib/undoNote';
 import { useCloseUp } from '../lib/useCloseUp';
 
 type Where = { coord: Coord; label: string; /** We know this is where they want to look, so distances mean something. */ known: boolean };
 /** Until they say where: Sydney is where the app starts. No question before the first place. */
-const SYDNEY: Where = { coord: { lat: -33.8688, lon: 151.2093 }, label: 'Sydney', known: false };
+const SYDNEY: Where = { ...START, known: false };
 const MOVED_KM = 2;
 const startWhere = (userId?: string): Where => {
   const last = readPlace(userId);
@@ -56,7 +56,8 @@ const FeedHeading = ({ title, text }: { title: string; text?: string }) => <li c
  * want first, one under the other, for as long as there are any. It is for exploring (founder, 28 Dec 2026): what they have not seen comes
  * first, and every third place is a kind they don't usually save. Nobody is named. The search and the suburb stay at the top; Quick Find and
  * Filter scroll away. It never runs dry (founder, 28 Dec 2026): after what is new come a few places from Google (once a day, `useFeedTopUp`),
- * then their own that they have not been to, then what they have seen before. Otherwise Google is asked only for a suburb or a missing photo.
+ * then their own that they have not been to, then what they have seen before. A search or filter shows their own that fit first, and one
+ * that finds few places is filled up from Google (founder, 30 Dec 2026, `useSearchTopUp`).
  */
 export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   /** Changes when Discover is tapped in the menu again. */ visit: number; onSide: (side: DiscoverSide) => void; onPlan: (venue: PlannerVenue) => void;
@@ -137,6 +138,19 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   const running = plain && !!list && failed !== 'all' && (!!oldFrom || !more);
   const top = useFeedTopUp({ userId, coord: where.coord, wanted: running, saved, avoid, added });
 
+  // A search or filter: my own places that fit come first, whether or not anybody else has them; then, when there are few, Google's.
+  const mineToo = useMemo(() => {
+    if (plain || !list) return [];
+    const listed = new Set(list.rows.flatMap((r) => [r.place_id, placeKey(r)]));
+    return saved.filter((v) => v.user_id === userId && !listed.has(placeKey(v)) && !(v.venue_id && listed.has(v.venue_id)) && fitsSearch(v, text, choices) && (kmFrom(where.coord, v) ?? (choices.km ? Infinity : 0)) <= (choices.km ?? 50))
+      // One with no spot on the map is mine all the same: last, and only while no distance is chosen.
+      .sort((a, b) => (kmFrom(where.coord, a) ?? Infinity) - (kmFrom(where.coord, b) ?? Infinity));
+  }, [plain, list, saved, userId, text, choices, where.coord]);
+  // Nobody at Google says what is gluten free, so a dietary need is never filled up.
+  const few = !plain && !!list && !list.more && !failed && !choices.diets.length && list.rows.length + mineToo.length < ENOUGH_PLACES;
+  const extra = useSearchTopUp({ userId, coord: where.coord, view: few ? onGoogle(text, choices) ?? null : null, km: choices.km, saved, avoid });
+  const fromGoogle = extra.places.filter((g) => !extra.isOwn(g) || added[placeKey(g.place)]).filter((g) => !list?.rows.some((r) => placeKey(r) === placeKey(g.place)));
+
   const goTo = (next: Where) => { setWhere(next); setOpen(null); setWhereError(''); setSearching(false); fresh(); };
   const here = async () => {
     setFinding(true); setWhereError('');
@@ -206,26 +220,28 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
 
   const tags = searchFor(text).tags, from = where.known ? where.coord : null, near = where.label === 'Near you' ? 'near you' : `near ${where.label}`;
   const items = useMemo(() => withPicks(list?.rows ?? [], picksFor(picks, where.coord, text, choices)), [list, picks, where.coord, text, choices]);
-  const words = typed.trim(), total = list?.rows[0]?.total ?? 0;
+  const words = typed.trim(), total = (list?.rows[0]?.total ?? 0) + mineToo.length;
   const active = [...(text ? [{ label: tags ? tagLabel(tags[0]) : `“${text}”`, off: () => { search(''); } }] : []), ...choices.diets.map((d) => ({ label: dietLabel(d), off: () => choose({ ...choices, diets: choices.diets.filter((x) => x !== d) }) })),
     ...choices.categories.map((c) => ({ label: CATEGORY_LABELS[c], off: () => choose({ ...choices, categories: choices.categories.filter((x) => x !== c) }) })), ...(choices.km ? [{ label: `${choices.km} km`, off: () => choose({ ...choices, km: null }) }] : [])];
   const clear = () => { setTyped(''); setText(''); choose(NO_CHOICES); };
   const google = <div className="grid justify-items-center gap-1.5"><button type="button" className={count ? 'btn-ai-soft h-12' : 'btn-primary'} onClick={() => onQuickFind(onGoogle(text, choices))}><Zap size={18} aria-hidden />Quick Find</button>
     <p className="text-small text-muted-foreground">Swipe through new places from Google</p></div>;
 
+  const googlePost = (g: FeedGoogle) => { const { venue } = googleVenuePage(g.place, g.category, null);
+    return <li key={venue.id} className="min-w-0"><PlacePost venue={venue} about={about(venue, from)} google photoWanted loadPhoto={() => top.photoOf(g)} saved={isSaved(venue)} onSeen={() => markSeen(userId, venue)}
+      onOpen={() => openGoogle(g)} onSave={() => void keep(venue, () => saveGoogle(g))} onPlan={() => onPlan(own(venue) ? savedCandidate(own(venue)!) : planFromGoogle(g.place, g.category))} /></li>; };
+  const minePost = (venue: SavedVenue) => <li key={venue.id} className="min-w-0"><PlacePost venue={venue} about={about(venue, from, tags)} planFirst saved onSeen={() => markSeen(userId, venue)} onOpen={() => setDetail({ venue, owned: true })} onSave={() => {}} onPlan={() => onPlan(savedCandidate(venue))} onShare={() => void share(venue)} /></li>;
   /** After what is new: places from Google, then their own to go to, then what they have seen before. */
   const topUp = running && <>
     {!top.done && <li ref={top.end} aria-hidden className="-mb-7 h-0" />}
     {top.finding ? <li><FeedSkeleton label={`Finding more ${near}…`} /></li> : top.google.length > 0 && <FeedHeading title={`${count ? 'More' : 'Popular'} ${near}`} text="Save what you like, and this gets more like you." />}
-    {!top.finding && top.google.map((g) => { const { venue } = googleVenuePage(g.place, g.category, null);
-      return <li key={venue.id} className="min-w-0"><PlacePost venue={venue} about={about(venue, from)} google photoWanted loadPhoto={() => top.photoOf(g)} saved={isSaved(venue)} onSeen={() => markSeen(userId, venue)}
-        onOpen={() => openGoogle(g)} onSave={() => void keep(venue, () => saveGoogle(g))} onPlan={() => onPlan(own(venue) ? savedCandidate(own(venue)!) : planFromGoogle(g.place, g.category))} /></li>; })}
+    {!top.finding && top.google.map(googlePost)}
     {!top.finding && top.mine.length > 0 && <><FeedHeading title="Saved, not visited yet" text="Pick one and make it a plan." />
-      {top.mine.map((venue) => <li key={venue.id} className="min-w-0"><PlacePost venue={venue} about={about(venue, from)} planFirst saved onSeen={() => markSeen(userId, venue)} onOpen={() => setDetail({ venue, owned: true })} onSave={() => {}} onPlan={() => onPlan(savedCandidate(venue))} onShare={() => void share(venue)} /></li>)}</>}
+      {top.mine.map(minePost)}</>}
     {oldFrom && !top.finding && (top.google.length + top.mine.length > 0 ? <FeedHeading title="You’ve seen these before" />
       : <li className="grid justify-items-center gap-3 rounded-lg bg-muted px-4 py-6 text-center"><div><p className="text-heading">You’ve seen everything {near}</p><p className="mt-1 text-small text-muted-foreground">Look for new places, or keep going for ones you’ve seen before.</p></div>{google}</li>)}
   </>;
-  const filled = running && (top.finding || !top.done || top.google.length + top.mine.length > 0);
+  const filled = running && (top.finding || !top.done || top.google.length + top.mine.length > 0) || mineToo.length > 0 || extra.finding || fromGoogle.length > 0;
 
   return <div className="ux-page !max-w-2xl pb-20">
     <FindHead onSide={onSide} />
@@ -252,13 +268,15 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
         <button type="button" className="btn-ai-soft flex-1" onClick={() => onQuickFind(onGoogle(text, choices))}><Zap size={18} aria-hidden />Quick Find</button>
         <button type="button" className="btn-ai-soft flex-1" aria-label={howMany(choices) ? `Filter, ${howMany(choices)} on` : 'Filter'} onClick={() => setOpen('filter')}><SlidersHorizontal size={18} aria-hidden />Filter</button>
       </div>
-      <h2 role={active.length ? 'status' : undefined} className={active.length ? 'mb-2 text-label' : 'sr-only'}>{active.length && count ? `${total} ${total === 1 ? 'place' : 'places'}` : 'Places'} {near}</h2>
+      <h2 role={active.length ? 'status' : undefined} className={active.length ? 'mb-2 text-label' : 'sr-only'}>{active.length && total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'Places'} {near}</h2>
       {active.length > 0 && <div className="mb-4 flex flex-wrap gap-2">{active.map((a) => <button key={a.label} type="button" onClick={a.off} aria-label={`Take off ${a.label}`} className="btn-ai-soft min-w-0 max-w-full px-4"><span className="truncate">{a.label}</span><X size={16} className="shrink-0" aria-hidden /></button>)}</div>}
 
       {!list && failed !== 'all' ? <FeedSkeleton label="Finding places…" /> : !count && !filled ? failed ? <LoadError onRetry={() => void load()} />
         : <EmptySide picture={<PlacesToCome />} title={active.length ? 'Nothing like that yet' : `Nothing saved ${near} yet`} text={active.length ? choices.diets.length ? `Nobody has marked one ${choices.diets.map((d) => dietLabel(d).toLowerCase()).join(' and ')} ${near} yet.` : `Nobody on The Unsaved has saved one ${near}.` : 'Look somewhere else, or be the first to find something here.'}>
           {google}{active.length ? <button type="button" className="btn-ai-soft h-12" onClick={clear}>Clear search and filter</button> : <button type="button" className="btn-ai-soft h-12" onClick={() => setOpen('where')}><MapPin size={18} aria-hidden />Look somewhere else</button>}</EmptySide>
-      : <><ul ref={shelf} aria-label="Places for you" className="grid gap-7">{items.map((item) => {
+      : <><ul ref={shelf} aria-label="Places for you" className="grid gap-7">
+        {mineToo.length > 0 && <><FeedHeading title="In your places" />{mineToo.map(minePost)}{count > 0 && <FeedHeading title={`More ${near}`} />}</>}
+        {items.map((item) => {
         if ('pick' in item) { const { venue, sample } = item.pick;
           return <li key={item.id} className="min-w-0"><PlacePost venue={venue} label={sample ? 'Sponsored. Sample: not a real place' : 'Sponsored'}
             about={about(venue, from)} saved={isSaved(venue)} onOpen={() => setPick(item.pick)} onSave={() => void keep(venue)} onPlan={() => onPlan(savedCandidate(venue))} /></li>; }
@@ -268,7 +286,8 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
           <li className="min-w-0"><PlacePost venue={venue} label={labelOf(place, needs)} credit={place.photo_by ? { name: place.photo_by, uri: place.photo_by_link ?? null } : null} photoWanted={place.photo_checked === false} onSeen={() => markPlaceSeen(userId, place.place_id)} onProblem={(reason) => void wrong(place, reason)} about={about(venue, from, tags)} saved={item.place.is_mine && !own(venue) ? true : isSaved(venue)}
           social={{ id: item.place.place_id, liked: item.place.liked, likes: item.place.likes, reviews: item.place.reviews, stars: item.place.stars }} onSocial={(to) => change(item.place.place_id, to)} onHide={() => void hide(item.place)} onSay={say}
           onOpen={() => openPlace(venue)} onSave={() => void keep(venue)} onPlan={() => onPlan(savedCandidate(own(venue) ?? venue))} onShare={() => void share(venue)} /></li></Fragment>;
-      })}{!oldFrom && topUp}</ul>
+      })}{!oldFrom && topUp}
+        {extra.finding ? <li><FeedSkeleton label={`Finding more ${near}…`} /></li> : fromGoogle.length > 0 && <><FeedHeading title={`${total ? 'More' : 'New'} places ${near}`} text={total ? undefined : 'Nobody on The Unsaved has saved one here yet.'} />{fromGoogle.map(googlePost)}</>}</ul>
       <div ref={end} className="mt-8 grid justify-items-center gap-3 text-center">
         {failed ? <><p role="alert" className="text-small">{failed === 'more' ? 'More places could not be loaded.' : 'These could not be refreshed.'} Check your connection.</p><button type="button" className="btn-ai-soft" onClick={() => void (failed === 'more' ? loadMore() : load())}>Try again</button></>
           : more ? <button type="button" className="btn-ai-soft" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Finding more…' : 'Show more'}</button>

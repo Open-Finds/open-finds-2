@@ -54,14 +54,16 @@ export function planToCalendarEvent(plan: Plan, stops: Stop[]): CalendarEvent {
   const itinerary = ordered.length
     ? ordered.map((s, i) => `${i + 1}. ${isUntimed(plan, s) ? '' : `${formatTime(s.time)} — `}${[s.name, s.address].filter(Boolean).join(', ')}`).join('\n')
     : '';
-  const description = [plan.event_info?.trim(), itinerary].filter(Boolean).join('\n\n');
+  const meet = plan.location?.trim();
+  const description = [meet && `Meet first: ${meet}`, plan.event_info?.trim(), itinerary].filter(Boolean).join('\n\n');
 
   return {
     title: plan.title,
     allDay,
     start,
     end,
-    location: ordered.find((s) => s.address)?.address ?? plan.location ?? '',
+    // Where to be at that time: the place to meet, when that comes before the first stop. Else the stop, which has a street address.
+    location: (meet && !allDay && !(ordered[0] && !isUntimed(plan, ordered[0]) && ordered[0].time.slice(0, 5) === firstTime) ? meet : ordered.find((s) => s.address)?.address) ?? meet ?? '',
     description,
     uid: `plan-${plan.id}@openfinds`,
   };
