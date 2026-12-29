@@ -3,10 +3,9 @@ import { NO_PLACE } from './planner';
 /**
  * Google Maps directions for a whole itinerary.
  *
- * Several stops: the way from the first to the last, with those between as
- * waypoints, in order. The first is named as the start: with no start it was
- * a waypoint too, and the phone's Maps app showed one place of two (founder,
- * 29 Dec 2026). One stop: no start, so Maps goes from where the phone is.
+ * No start is ever named, so Maps goes from where the phone is: people want to
+ * know how far it is from them (founder, 29 Dec 2026). The last stop is the
+ * destination and the ones before it are waypoints, in order.
  * Encoding
  * goes through URLSearchParams once — encoding each address and then the
  * whole string turns a suburb into garbage and drops stops.
@@ -23,8 +22,7 @@ export function mapsDirectionsUrl(addresses: string[], fallback?: string | null)
   }
 
   params.set('destination', stops[stops.length - 1]);
-  if (stops.length > 1) params.set('origin', stops[0]);
-  if (stops.length > 2) params.set('waypoints', stops.slice(1, -1).join('|'));
+  if (stops.length > 1) params.set('waypoints', stops.slice(0, -1).join('|'));
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 

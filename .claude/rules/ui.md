@@ -63,6 +63,8 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Comments | `PostComments`: chat bubbles with a round Send, wherever they are |
 | A panel inside a window | `SlideUp`, with an X |
 | A list something can be taken out of | `CloseUpList` or `useCloseUp`: what is left slides together |
+| A short list put in order by hand | `useDragOrder` with dots (`GripVertical`, `data-grip`) at the right of each row: they drag at once and show that it can be dragged, with no line of words. A tap on them offers Move up and Move down, and the arrow keys work. No "…" beside them: a tap on the row opens the rest (founder, 29 Dec 2026) |
+| Swiping a row away | `SwipeRow`: left shows a red Remove with its name, then Undo. Only ever a shortcut: Remove is also in what a tap on the row opens. It slides over once by itself on each phone. Only in Create plan so far; try it there before using it elsewhere (founder, 29 Dec 2026) |
 | A few cards to swipe in one tile | `SwipeTile`: five at most, with orange dots that move with the finger and no arrow, never moving by itself |
 | A venue on a card | `VenueWords` (`src/components/VenueWords.tsx`): its name, then "Cafe · Newtown", at the bottom of its photo with a fade. White on a photo, black on soft purple without one. The same in For you, Quick Find and Places; never a purple name label there (founder, 28 Dec 2026) |
 | Filtering a list | The parts in `src/components/FilterParts.tsx`, in a `Dialog` that fits one phone screen: kinds of place as icon tiles, a row for one choice, a line with a chevron for a long list (it opens a tick list in the same window), then Clear and a main button that counts ("Show 23 places"). For you and Places share it. Never a wall of chips (founder, 28 Dec 2026) |
@@ -73,6 +75,8 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Failed to load | `LoadError`, with a way to try again |
 
 **Hold and drag.** Hold and let go opens the same options as the item's "…", everywhere. Hold and drag moves it, where things can be moved, and it is saved at once with Undo. Selecting several and moving things start from a visible button. Anything done by holding, swiping or dragging can also be done by tapping.
+
+In Create plan the stop has no "…", so holding it opens the same window as a tap, and a trip's days change with the tabs only: a sideways swipe belongs to the stops (founder, 29 Dec 2026).
 
 **Chosen.** A solid orange frame and a tick on the thing's own background, in light and dark. Never an amber or brown tint (founder, 26 Dec).
 

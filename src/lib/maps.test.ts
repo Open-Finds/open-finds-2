@@ -11,13 +11,13 @@ describe('mapsDirectionsUrl', () => {
     expect(url).toBeTruthy();
     const params = new URL(url!).searchParams;
     expect(params.get('destination')).toBe('3 York St, Sydney');
-    expect(params.get('origin')).toBe('1 George St, Sydney');
-    expect(params.get('waypoints')).toBe('2 Pitt St, Sydney');
+    expect(params.get('origin')).toBeNull();
+    expect(params.get('waypoints')).toBe('1 George St, Sydney|2 Pitt St, Sydney');
   });
 
-  it('two stops are the start and the end, so neither can be dropped (regression, 29 Dec)', () => {
+  it('never names the first stop as the start, so Maps goes from where the phone is (regression, 29 Dec)', () => {
     const params = new URL(mapsDirectionsUrl(['Appizza, Darlinghurst', 'Fresh Air Pancakes, Burwood'])!).searchParams;
-    expect([params.get('origin'), params.get('destination'), params.get('waypoints')]).toEqual(['Appizza, Darlinghurst', 'Fresh Air Pancakes, Burwood', null]);
+    expect([params.get('origin'), params.get('destination'), params.get('waypoints')]).toEqual([null, 'Fresh Air Pancakes, Burwood', 'Appizza, Darlinghurst']);
   });
 
   it('uses a single stop as the destination', () => {
