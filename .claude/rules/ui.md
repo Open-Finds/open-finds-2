@@ -55,7 +55,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Several photos at once | `PhotoBar` and `usePhotoJobs` (`src/components/PhotoJobs.tsx`) |
 | Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with or without Undo | `useUndoNote`: a dark bubble over the page that goes by itself. `floating()` puts it above the menu. Never a line of words left on the page |
-| Opening Google Maps, for one place or a whole plan | "Directions" with the `Navigation` arrow, and `mapsDirectionsUrl`. Never "Open in Maps" or a pin (founder, 30 Dec 2026) |
+| Opening Google Maps, for one place or a whole plan | "Directions" with the `Navigation` arrow, and `mapsDirectionsUrl`. Never "Open in Maps" or a pin (founder, 30 Dec 2026). On a venue's own page `mapsVenueDirectionsUrl`, which knows the venue; reading about it on Google is another job, with its own row there |
 | Confirm something permanent | `ConfirmDialog` (`keep` names the way out where "Cancel" could be read as the thing itself: "Keep event") |
 | Leaving with something not saved | `LeaveDialog`: "Leave without saving?", Keep editing, Leave. The same words everywhere (founder, 28 Dec 2026) |
 | Something has worked | `SavingButton` or `DrawnTick` (`src/components/DrawnTick.tsx`): the tick draws itself in the button or line that was tapped, and the words change ("Saved"), only once it has really worked. For a place, a plan, invitations, a review, a setting, photos. Hearts keep their pop, confetti is only for "I'm in" (founder, 28 Dec 2026) |
