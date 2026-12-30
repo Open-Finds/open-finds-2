@@ -13,6 +13,7 @@ vi.mock('../components/VenueThumb', () => ({ VenueThumb: () => null }));
 import { SimplePlanner } from './SimplePlanner';
 import { handleBack } from '../lib/back';
 import { resetCacheForTests, setCacheOwner, writeCached } from '../lib/cache';
+import { readDrafts } from '../lib/planDrafts';
 import { localDate, type PlannerDraft } from '../lib/planner';
 
 const venue = (id: string, name: string, type: string) => ({ id, name, address: `${id} Test St`, type, tags: [], link: null, lat: -33.8, lon: 151.2,
@@ -37,7 +38,7 @@ beforeEach(() => {
   mocks.geocode.mockReset().mockResolvedValue({ lat: -33.8, lon: 151.2 });
 });
 const renderPlanner = (props: Partial<Parameters<typeof SimplePlanner>[0]> = {}) =>
-  render(<SimplePlanner onDone={done} onCancel={vi.fn()} onDirty={vi.fn()} {...props} />);
+  render(<SimplePlanner onDone={done} onCancel={vi.fn()} {...props} />);
 const itinerary = () => within(screen.getByRole('list', { name: 'Itinerary stops' }));
 const names = () => itinerary().getAllByRole('listitem').map((li) => within(li).getAllByRole('button')[0].firstChild!.textContent);
 const sent = () => mocks.confirm.mock.calls[0][0] as PlannerDraft;
@@ -430,15 +431,35 @@ it('a fresh plan does not carry over answers from an earlier one that has no sto
   expect(screen.queryByLabelText('Pick a date')).toBeNull();
 });
 
-it('a plan in progress reopens where it was', async () => {
-  const user = userEvent.setup();
-  const first = renderPlanner();
+it('an unfinished plan is kept as a draft on its date, and opens where it was (founder, 30 Dec 2026)', async () => {
+  const user = userEvent.setup(), kept = vi.fn();
+  const first = renderPlanner({ onKept: kept });
+  expect(kept).toHaveBeenLastCalledWith(null);
   await begin(user, 'My saved places', '2099-12-11');
+  const { id, date } = kept.mock.lastCall![0]; expect(date).toBe('2099-12-11');
   await add(user, 'Cafe One');
   first.unmount();
-  renderPlanner();
+  // A new plan starts empty, and leaves the draft alone.
+  const second = renderPlanner({ onKept: kept });
+  expect(await screen.findByRole('button', { name: /^Just one day/ })).toBeInTheDocument();
+  second.unmount();
+  expect(readDrafts('qa')).toHaveLength(1);
+  renderPlanner({ draftId: id, onKept: kept });
   expect(names()).toEqual(['Cafe One']);
-  expect(screen.getByRole('button', { name: /Fri 11 Dec, 1 day/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /11 Dec.*, 1 day/ })).toBeInTheDocument();
+  await create(user);
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(readDrafts('qa')).toEqual([]); expect(kept).toHaveBeenLastCalledWith(null);
+});
+
+it('a plan started from a calendar day is kept on that day after one answer, and Back does not ask', async () => {
+  const user = userEvent.setup(), kept = vi.fn(), cancel = vi.fn();
+  renderPlanner({ date: '2099-12-11', onKept: kept, onCancel: cancel });
+  expect(kept).toHaveBeenLastCalledWith(null);
+  await user.click(await screen.findByRole('button', { name: /^Just one day/ }));
+  expect(kept).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2099-12-11' }));
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(cancel).toHaveBeenCalled(); expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('Back on the first question leaves Create plan', async () => {
@@ -446,19 +467,6 @@ it('Back on the first question leaves Create plan', async () => {
   renderPlanner({ onCancel: cancel }); const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(cancel).toHaveBeenCalled();
-});
-
-it('tapping Create plans in the menu goes back to the first card and keeps the stops', async () => {
-  const props = { onDone: done, onCancel: vi.fn(), onDirty: vi.fn() };
-  const user = userEvent.setup();
-  const { rerender } = render(<SimplePlanner {...props} startOver={3} />);
-  await begin(user, 'My saved places');
-  await add(user, 'Sweet One');
-  await user.click(screen.getByRole('button', { name: 'Saved' }));
-  rerender(<SimplePlanner {...props} startOver={4} />);
-  await user.click(await screen.findByRole('button', { name: /^Just one day/ }));
-  pickDate(localDate());
-  expect(names()).toEqual(['Sweet One']);
 });
 
 it('plans several days, saved in order with the finish date; a day may stay empty', async () => {
@@ -553,7 +561,7 @@ it('the pencil on a plan opens it here with its stops in, and saves changes to t
   const plan = mocks.edits.mock.calls[0][0] as PlannerDraft;
   expect(plan).toMatchObject({ editPlanId: 'plan-1', name: 'Friday out', date: '2026-12-11' });
   expect(plan.stops.map((s) => [s.name, s.existingStopId, s.time, s.timeSet])).toEqual([['Food One', 's1', '18:00', true], ['Cafe One', undefined, '18:00', false]]);
-  expect(localStorage.getItem('unsaved:planner:qa')).toBeNull();
+  expect(readDrafts('qa')).toEqual([]);
 });
 
 it('editing: a real place replaces the to-be-confirmed stand-in', async () => {

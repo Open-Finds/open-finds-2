@@ -20,7 +20,9 @@ export function eventDay(date: string): string {
  * The event card on Home and in the Calendar (founder, 10 Dec: one layout for both): the
  * event's photo, or the theme's quokka without one (founder, 23 Dec; a still picture, so several can show); purple date label; name; time and meet-up.
  */
-export function EventCard({ badge, tags, title, isPublic, meta, going = [], coverUrl, token = '--primary', onClick, compact = false, hasAction = false }: {
+export function EventCard({ icon, badge, tags, title, isPublic, meta, going = [], coverUrl, token = '--primary', onClick, compact = false, hasAction = false }: {
+  /** Instead of the photo or the quokka: an unfinished plan's pencil. */
+  icon?: ReactNode;
   /** The Calendar's list, where more events fit on a screen (founder, 10 Dec). */
   compact?: boolean;
   /** The page puts a button (⋯) where the arrow is. */
@@ -46,7 +48,7 @@ export function EventCard({ badge, tags, title, isPublic, meta, going = [], cove
   return (
     <button type="button" className={`reference-panel reference-next flow-box${compact ? ' reference-next-compact' : ''}`} style={{ borderLeft: `4px solid ${tokenColor(token)}` }} onClick={onClick}>
       <span className="reference-event-icon overflow-hidden" style={{ background: tokenColor(token, 0.22) }}>
-        {coverUrl && broken !== coverUrl
+        {icon ? <span className="grid size-full place-items-center text-foreground">{icon}</span> : coverUrl && broken !== coverUrl
           ? <img loading="lazy" src={coverUrl} alt="" className="size-full object-cover" onError={() => setBroken(coverUrl)} />
           : <img src={quokkaArt(look.id, 'wave')} alt="" data-quokka className="size-full object-cover object-top pt-0.5" />}
       </span>

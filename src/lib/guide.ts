@@ -65,10 +65,12 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Swipe a stop left', 'Take it out, with Undo.'],
     ['Tap a stop', 'Set its time, or move it to another day.'],
     ['Decide later', 'Create the plan now and pick the date later.'],
+    ['Leaving half way', 'It is kept as a draft in Plans, on this phone only.'],
   ] },
   { title: 'Plans', page: 'events', lines: [
     ['Month at the top', 'Tap it to switch between one week and the whole month, and the arrows to move.'],
     ['A day', "Tap it to see that day's events in the big photo, or start one."],
+    ['Pencil on a day', 'A plan you have not finished, which only you see.'],
     ['Next up', 'Swipe the big photo for your next five plans.'],
     ['Colours', 'Orange you host, purple you are invited to, blue is a trip.'],
     ['Three dots on an event', 'Share it, add it to another calendar, change its colour or cancel it.'],

@@ -113,3 +113,10 @@ it('a trip adds nothing that could make its week taller: the date holds only its
   expect(css).toMatch(/\.ux-calendar \.trip-line \{ position:absolute;/);
   expect(css).toMatch(/\.ux-calendar \.calendar-day \{ position:absolute; inset:0;/);
 });
+
+it('a plan not finished yet has a pencil on each of its days, never a line, and is not counted as planned', () => {
+  render(<EventCalendar marks={[{ ...mark('d', ['2026-12-18', '2026-12-19']), draft: true }]} selected={null} onSelect={vi.fn()} />);
+  const day = screen.getByRole('button', { name: '18/12/2026, 1 draft' });
+  expect(day.querySelector('.calendar-draft')).not.toBeNull();
+  expect(day.parentElement!.querySelector('[data-trip-line]')).toBeNull();
+});
