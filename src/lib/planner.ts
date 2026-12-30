@@ -26,6 +26,8 @@ export type DayWay = 'random' | 'saved' | 'own' | 'free';
 /** The Create plan page that grows one card at a time (founder, 20 Dec): what is answered, and each day's way and whether it is finished. */
 export type PlanFlow = { span?: boolean; when?: boolean; ways?: (DayWay | null)[]; done?: boolean[] };
 export type PlannerDraft = {
+  /** Which kept draft this is (planDrafts.ts). */ draftId?: string;
+  /** Started from Discover, for friends to see and ask to join. */ forFriends?: boolean;
   version: 1; name: string; date: string; startTime: string; location: string;
   origin: { lat: number; lon: number } | null; radiusKm: number; mood: string; travelMode: TravelMode; maxTravelMinutes: number;
   mode: PlannerMode; step: number; counts: Record<Category, number>; stops: DraftStop[];
@@ -206,9 +208,10 @@ function validFlow(f: unknown): f is PlanFlow {
     && (ways === undefined || (Array.isArray(ways) && ways.every((w) => WAYS.includes(w))))
     && (done === undefined || (Array.isArray(done) && done.every((x) => typeof x === 'boolean')));
 }
-export function readPlannerDraft(owner: string): PlannerDraft {
+/** A draft read from the phone, brought up to date; null when it is damaged. */
+export function restoreDraft(raw: unknown): PlannerDraft | null {
   try {
-    const d = JSON.parse(localStorage.getItem(`unsaved:planner:${owner}`) ?? 'null') as PlannerDraft | null;
+    const d = raw as PlannerDraft | null;
     if (d?.version === 1) {
       // Upgrade old five-category drafts without losing details or stops.
       d.counts = { ...emptyDraft().counts, ...d.counts };
@@ -231,11 +234,7 @@ export function readPlannerDraft(owner: string): PlannerDraft {
       && Object.values(d.counts).reduce((sum, n) => sum + n, 0) <= 6
       && Array.isArray(d.stops) && d.stops.length <= 6 && d.stops.every((s) => typeof s.name === 'string' && typeof s.address === 'string' && typeof s.time === 'string')
       && typeof d.endTime === 'string' && typeof d.endNextDay === 'boolean' && Array.isArray(d.vibes)
-      && Date.now() - d.savedAt < 86400000) return d;
-  } catch { /* private mode / invalid or old draft */ }
-  return emptyDraft();
-}
-export function persistPlannerDraft(owner: string, draft: PlannerDraft | null): void {
-  try { if (draft) localStorage.setItem(`unsaved:planner:${owner}`, JSON.stringify(draft));
-    else localStorage.removeItem(`unsaved:planner:${owner}`); } catch { /* optional persistence */ }
+      && typeof d.savedAt === 'number') return d;
+  } catch { /* invalid or old draft */ }
+  return null;
 }

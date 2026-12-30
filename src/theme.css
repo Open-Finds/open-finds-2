@@ -144,6 +144,8 @@ html.android-share-window body {
 .ux-calendar .event-dot { flex:none; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 1px var(--dot-edge); }
 .ux-calendar .event-dot[data-open] { border:2px solid; background:var(--dot-edge); }
 .ux-calendar .calendar-cake { flex:none; position:relative; z-index:1; padding:1px; border-radius:4px; background:var(--dot-edge); }
+.ux-calendar .calendar-draft { color:hsl(var(--foreground)); }
+.ux-calendar button[data-photo] .calendar-draft, .ux-calendar button[aria-pressed=true] .calendar-draft { color:hsl(20 30% 6%); }
 .ux-calendar .calendar-more { margin-left:2px; font-size:12px; font-weight:700; line-height:9px; color:hsl(var(--muted-foreground)); }
 .ux-calendar button[aria-pressed=true] .calendar-more { color:hsl(var(--primary-foreground)); }
 .ux-calendar button[data-photo] .calendar-more { color:hsl(38 54% 96%); }
@@ -347,6 +349,8 @@ button.adventure-card:active { transform:scale(.99); }
   .plans-page > .plans-month { display:block; position:sticky; top:0; min-width:0; }
   .plans-page > .plans-month > .page-head { position:static; --edge:0px; padding-right:0; }
   .plans-page > .plans-month + div { padding-top:76px; }
+  /* Beside the month there is only room for one card across: names were cut to a letter. */
+  .plans-page .listing-grid { grid-template-columns:minmax(0,1fr); }
 }
 /* Where the two quokkas stand (EventCover): the harbour by day, and by night in dark (founder, 30 Dec 2026). Flat colour, no black lines, so the quokkas stay in front. */
 .quokka-scene { --scene-sun:#ffb01f; --scene-city:#d5c8f7; --scene-bridge:#8440f0; --scene-water:#a9dfe6; --scene-sail:#fdfbf6; --scene-grass:#a5cf7f; --scene-blade:#7fae5a; --scene-shade:#8bb967; background:#ebe4fc; }

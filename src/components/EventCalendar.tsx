@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Cake, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Cake, ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { localDate } from '../lib/planner';
 import { tokenColor } from '../lib/eventColors';
 import { weekStart } from '../lib/eventGroups';
@@ -8,7 +8,7 @@ import { usePostPhotos } from '../lib/usePostPhotos';
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 /** One event on the calendar: the days it's on, in order, and its colour's token (lib/eventColors). */
-export type CalendarMark = { id: string; dates: string[]; token: string; /** An invitation I have not said yes to: a ring instead of a dot. */ open?: boolean; /** A cake instead of a dot. */ birthday?: boolean };
+export type CalendarMark = { id: string; dates: string[]; token: string; /** An invitation I have not said yes to: a ring instead of a dot. */ open?: boolean; /** A cake instead of a dot. */ birthday?: boolean; /** A pencil instead: a plan not finished yet. */ draft?: boolean };
 /** A picture of a day out: an album's photo (private, so it needs a link), or an open address. */
 export type DayPicture = { photo?: string; url?: string | null };
 const MAX_DOTS = 3;
@@ -17,7 +17,7 @@ const MAX_LINES = 2;
 /** Which of the rows under the dates each multi-day event keeps, so its line stays level when another one ends. More than fit go back to dots. */
 function lineRows(marks: CalendarMark[]): Map<string, number> {
   const rows = new Map<string, number>();
-  const long = marks.filter((mark) => mark.dates.length > 1 && !mark.birthday).sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+  const long = marks.filter((mark) => mark.dates.length > 1 && !mark.birthday && !mark.draft).sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
   const lastDay: string[] = [];
   for (const mark of long) {
     const row = Array.from({ length: MAX_LINES }, (_, i) => i).find((i) => !lastDay[i] || lastDay[i] < mark.dates[0]);
@@ -101,17 +101,19 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
         // Monday starts a row and Sunday ends one, so the line stops at the calendar's edge.
         const weekday = (day.getDay() + 6) % 7;
         const picture = pictureOf(date);
-        const cakes = single.filter((mark) => mark.birthday), dots = [...cakes, ...single.filter((mark) => !mark.birthday)];
-        const events = here.length - cakes.length;
+        const cakes = single.filter((mark) => mark.birthday), drafts = single.filter((mark) => mark.draft);
+        const signs = [...drafts, ...cakes], dots = [...signs, ...single.filter((mark) => !signs.includes(mark))];
+        const events = here.length - signs.length;
         // Two and a number when there are more, so "+12" stays inside the square too.
         const fit = dots.length > MAX_DOTS ? MAX_DOTS - 1 : MAX_DOTS;
         return <div key={date} className="calendar-cell"><button type="button" data-photo={picture ? '' : undefined} onClick={() => choose(day)} aria-pressed={selected === date} data-today={date === today ? '' : undefined}
-          aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${events ? `, ${events} ${events === 1 ? 'event' : 'events'} planned` : ''}${cakes.length ? `, ${cakes.length} ${cakes.length === 1 ? 'birthday' : 'birthdays'}` : ''}${lines.length ? ', part of a multi-day event' : ''}`}>
+          aria-label={`${day.toLocaleDateString('en-AU')}${date === today ? ', today' : ''}${events ? `, ${events} ${events === 1 ? 'event' : 'events'} planned` : ''}${cakes.length ? `, ${cakes.length} ${cakes.length === 1 ? 'birthday' : 'birthdays'}` : ''}${drafts.length ? `, ${drafts.length} ${drafts.length === 1 ? 'draft' : 'drafts'}` : ''}${lines.length ? ', part of a multi-day event' : ''}`}>
           {picture && <img src={picture} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="calendar-photo" />}
           <span className="calendar-day">{day.getDate()}</span>
-          {/* The photo already says there was one, but not whose birthday it is. */}
-          <span aria-hidden data-many={dots.length > MAX_DOTS ? '' : undefined} className={`calendar-dots ${date < today && !picture ? 'opacity-50' : ''}`}>{dots.length > (picture && !cakes.length ? 1 : 0) && <>
-            {dots.slice(0, fit).map((mark) => mark.birthday ? <Cake key={mark.id} size={11} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
+          {/* The photo already says there was one, but not whose birthday it is, or that a plan is unfinished. */}
+          <span aria-hidden data-many={dots.length > MAX_DOTS ? '' : undefined} className={`calendar-dots ${date < today && !picture ? 'opacity-50' : ''}`}>{dots.length > (picture && !signs.length ? 1 : 0) && <>
+            {dots.slice(0, fit).map((mark) => mark.draft ? <Pencil key={mark.id} size={11} strokeWidth={3} className="calendar-cake calendar-draft" />
+              : mark.birthday ? <Cake key={mark.id} size={11} strokeWidth={3} className="calendar-cake" style={{ color: tokenColor(mark.token) }} />
               : <span key={mark.id} className="event-dot" data-open={mark.open ? '' : undefined} style={mark.open ? { borderColor: tokenColor(mark.token) } : { background: tokenColor(mark.token) }} />)}
             {dots.length > fit && <span className="calendar-more">+{dots.length - fit}</span>}</>}
           </span>
