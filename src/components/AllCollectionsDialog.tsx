@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
-import { Check, Folder, GripVertical, Pencil, Plus, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, Folder, GripVertical, LogOut, Pencil, Plus, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import type { Collection } from '../lib/supabase';
 import { COLLECTION_SORTS, COLLECTION_SORT_LABELS, type CollectionSort } from '../lib/venueSort';
 import { SegmentedControl } from './ui/segmented-control';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Faces } from './Face';
+import { MoreMenu, MoreWindow, type MoreAction } from './MoreMenu';
+import { useHold } from '../lib/useHold';
 import { cn } from '../lib/utils';
 
 /** Small round faces for the people in a shared collection. */
@@ -19,7 +21,7 @@ type Member = { user_id: string; display_name: string | null; username: string |
 
 /**
  * Every collection: sort (A–Z, Newest, Most saved, Custom), drag to reorder in Custom, a photo for each,
- * friends' faces on shared ones; add a friend, rename in place, or delete your own; leave a friend's.
+ * friends' faces on shared ones. Its "…", or holding it, has the rest: add friends, rename in place or delete your own; leave a friend's.
  */
 export function AllCollectionsDialog({
   open, onOpenChange, collections, counts, covers, members, myId, active, sort, onSort,
@@ -49,6 +51,7 @@ export function AllCollectionsDialog({
   const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'delete' | 'leave'; c: Collection } | null>(null);
+  const [held, setHeld] = useState<Collection | null>(null);
   const [order, setOrder] = useState<string[]>([]);
   useEffect(() => { if (open) { setQuery(''); setRenaming(null); } }, [open]);
   const ids = collections.map((c) => c.id).join(',');
@@ -76,6 +79,12 @@ export function AllCollectionsDialog({
     onReorder(next);
   };
 
+  const actions = (c: Collection): MoreAction[] => c.user_id === myId ? [
+    { label: 'Add friends', icon: UserPlus, onChoose: () => onShare(c) },
+    { label: 'Rename', icon: Pencil, onChoose: () => setRenaming({ id: c.id, name: c.name }) },
+    { label: 'Delete collection', icon: Trash2, danger: true, onChoose: () => setConfirm({ kind: 'delete', c }) },
+  ] : [{ label: 'Leave collection', icon: LogOut, danger: true, onChoose: () => setConfirm({ kind: 'leave', c }) }];
+
   const row = (c: Collection) => {
     const mine = c.user_id === myId;
     const on = active === c.id;
@@ -97,30 +106,22 @@ export function AllCollectionsDialog({
             <input id={`rename-${c.id}`} autoFocus value={renaming.name} onChange={(e) => setRenaming({ id: c.id, name: e.target.value })}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveName(); } }}
               className="h-10 min-w-0 flex-1 rounded-md border border-ring bg-card px-2 text-foreground focus:outline-none dark:bg-background" />
-            <button type="button" aria-label="Save name" onClick={() => void saveName()} className="flex size-10 shrink-0 items-center justify-center rounded-full text-success hover:bg-muted"><Check size={18} aria-hidden /></button>
-            <button type="button" aria-label="Cancel rename" onClick={() => setRenaming(null)} className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"><X size={18} aria-hidden /></button>
+            <button type="button" aria-label="Save name" onClick={() => void saveName()} className="flex size-11 shrink-0 items-center justify-center rounded-full text-success hover:bg-muted"><Check size={18} aria-hidden /></button>
+            <button type="button" aria-label="Cancel rename" onClick={() => setRenaming(null)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"><X size={18} aria-hidden /></button>
           </>
         ) : (
           <>
-            <button type="button" aria-pressed={on} onClick={() => { onSelect(c.id); onOpenChange(false); }}
+            <HoldButton on={on} onOpen={() => { onSelect(c.id); onOpenChange(false); }} onHold={() => setHeld(c)}
               className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-md px-1 text-left hover:bg-muted">
               <span className={cn('flex min-w-0 items-center gap-1.5 text-body text-foreground', on && 'font-medium')}>
-                <span className="truncate">{c.name}</span>
+                <span className="line-clamp-2 [overflow-wrap:anywhere]">{c.name}</span>
                 <span className="shrink-0 text-small tabular-nums text-muted-foreground">{counts[c.id] ?? 0}</span>
                 {on && <Check size={14} className="shrink-0 text-accent-highlight" aria-label="Open now" />}
               </span>
-              {!mine ? <span className="truncate text-xs text-muted-foreground">Shared with you{people.length ? ` · with ${people.map((p) => p.display_name || p.username || 'Friend').join(', ')}` : ''}</span>
+              {!mine ? <span className="line-clamp-2 text-small text-muted-foreground">Shared with you{people.length ? ` · with ${people.map((p) => p.display_name || p.username || 'Friend').join(', ')}` : ''}</span>
                 : people.length > 0 && <With people={people} />}
-            </button>
-            {mine ? (
-              <span className="flex shrink-0 items-center">
-                <button type="button" aria-label={`Add friends to ${c.name}`} onClick={() => onShare(c)} className="flex size-10 items-center justify-center rounded-full text-info hover:bg-muted"><UserPlus size={18} aria-hidden /></button>
-                <button type="button" aria-label={`Rename ${c.name}`} onClick={() => setRenaming({ id: c.id, name: c.name })} className="flex size-10 items-center justify-center rounded-full text-info hover:bg-muted"><Pencil size={17} aria-hidden /></button>
-                <button type="button" aria-label={`Delete ${c.name}`} onClick={() => setConfirm({ kind: 'delete', c })} className="flex size-10 items-center justify-center rounded-full text-destructive-text hover:bg-muted"><Trash2 size={17} aria-hidden /></button>
-              </span>
-            ) : (
-              <button type="button" onClick={() => setConfirm({ kind: 'leave', c })} className="btn-outline btn-sm shrink-0">Leave</button>
-            )}
+            </HoldButton>
+            <MoreMenu label={`More for ${c.name}`} title={c.name} actions={actions(c)} className="-mr-3" />
           </>
         )}
       </>
@@ -154,23 +155,23 @@ export function AllCollectionsDialog({
                 className="h-11 w-full rounded-md border border-input bg-card pl-9 pr-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none dark:bg-background" />
             </div>
           )}
-          {dragging && collections.length > 1 && <p className="-mt-2 text-small text-muted-foreground">Drag the handles to put them in your own order.</p>}
           {collections.length === 0 ? (
             <p className="text-small text-muted-foreground">No collections yet. Make one to group venues, such as date nights or a trip.</p>
           ) : list.length === 0 ? (
             <p className="text-small text-muted-foreground">No collection called “{query.trim()}”.</p>
           ) : dragging ? (
-            <Reorder.Group as="ul" axis="y" values={order} onReorder={setOrder} aria-label="All collections" className="-mx-1 divide-y divide-border">
+            <Reorder.Group as="ul" axis="y" values={order} onReorder={setOrder} aria-label="All collections" className="divide-y divide-border">
               {list.map(row)}
             </Reorder.Group>
           ) : (
-            <ul aria-label="All collections" className="-mx-1 divide-y divide-border">{list.map(row)}</ul>
+            <ul aria-label="All collections" className="divide-y divide-border">{list.map(row)}</ul>
           )}
           <button type="button" className="btn-add min-h-11 w-full" onClick={onNew}>
             <Plus size={16} aria-hidden />New collection
           </button>
         </DialogContent>
       </Dialog>
+      {held && <MoreWindow title={held.name} actions={actions(held)} onClose={() => setHeld(null)} />}
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => { if (!o) setConfirm(null); }}
@@ -183,6 +184,11 @@ export function AllCollectionsDialog({
       />
     </>
   );
+}
+
+/** Tap to open the collection; hold for the same options as its "…". */
+function HoldButton({ on, onOpen, onHold, className, children }: { on: boolean; onOpen: () => void; onHold: () => void; className: string; children: ReactNode }) {
+  return <button type="button" aria-pressed={on} {...useHold(onOpen, onHold)} className={cn('select-none [-webkit-touch-callout:none]', className)}>{children}</button>;
 }
 
 /** A row that drags by its handle only, so the list still scrolls with a finger elsewhere. */
@@ -208,7 +214,7 @@ function ReorderGrip({ label, onUp, onDown }: { label: string; onUp: () => void;
         if (e.key === 'ArrowUp') { e.preventDefault(); onUp(); }
         if (e.key === 'ArrowDown') { e.preventDefault(); onDown(); }
       }}
-      className="flex h-11 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing">
+      className="-ml-3 -mr-1.5 flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing">
       <GripVertical size={18} aria-hidden />
     </button>
   );

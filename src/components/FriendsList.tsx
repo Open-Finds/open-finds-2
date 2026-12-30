@@ -6,6 +6,7 @@ import {
 } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MoreMenu } from './MoreMenu';
 import { FullPage } from './FullPage';
 import type { useFriends } from '../lib/useFriends';
 import { PersonInitial } from './PersonInitial';
@@ -188,7 +189,7 @@ export function FriendsList({ friends: { friends, loading: friendsLoading, faile
                         <button
                           onClick={() => handleDecline(f.friendship_id)}
                           disabled={actionLoading === f.friendship_id}
-                          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-destructive-text transition-all active:scale-90 hover:bg-destructive-soft disabled:opacity-50"
+                          className="page-round size-11 text-destructive-text disabled:opacity-50"
                           aria-label={`Decline ${f.display_name}`}
                         >
                           <X size={17} />
@@ -221,13 +222,8 @@ export function FriendsList({ friends: { friends, loading: friendsLoading, faile
                         <p className="font-semibold text-foreground">{f.display_name}</p>
                         {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
                       </div>
-                      <button
-                        onClick={() => setRemoving(f)}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-destructive-text transition-all active:scale-90 hover:bg-destructive-soft"
-                        aria-label={`Remove ${f.display_name}`}
-                      >
-                        <UserMinus size={17} />
-                      </button>
+                      <MoreMenu label={`More for ${f.display_name}`} title={f.display_name} about={f.username ? `@${f.username}` : undefined} className="-mr-2"
+                        actions={[{ label: 'Remove friend', icon: UserMinus, danger: true, onChoose: () => setRemoving(f) }]} />
                     </div>
                   ))}
                 </div>

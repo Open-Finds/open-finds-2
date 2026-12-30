@@ -35,6 +35,7 @@ import {
   ChevronRight,
   CalendarDays,
   MapPin,
+  Navigation,
   Check,
   X,
   Loader2,
@@ -604,7 +605,7 @@ export function TripDayPage({ tripId, dayId }: { tripId: string; dayId: string }
           rel="noopener noreferrer"
           className="btn-outline w-full"
         >
-          <MapPin size={18} /> Open in Google Maps
+          <Navigation size={18} aria-hidden /> Directions
         </a>
       </div>
 
