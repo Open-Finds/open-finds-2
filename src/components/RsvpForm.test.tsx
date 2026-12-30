@@ -12,7 +12,7 @@ vi.mock('../lib/supabase', () => ({
 vi.mock('./Confetti', () => ({ Confetti: () => null }));
 vi.mock('./AddToCalendar', () => ({ AddToCalendar: () => <button type="button">Add to Calendar</button> }));
 import { RsvpForm } from './RsvpForm';
-import type { Plan } from '../lib/supabase';
+import type { Plan, Rsvp } from '../lib/supabase';
 
 const plan = { id: 'p1', title: 'Friday', canceled: false } as Plan;
 beforeEach(() => {
@@ -35,6 +35,17 @@ it("a guest types their name and taps I'm in on the event page; the list reloads
   expect(mocks.from).not.toHaveBeenCalled();
   expect(screen.getByText("You're in, Sam!")).toBeInTheDocument();
   expect(mocks.guestName).toHaveBeenCalledWith('Sam');
+});
+
+it('a second phone shows what the account answered, and changes it instead of adding them twice (founder, 30 Dec 2026)', async () => {
+  const user = userEvent.setup();
+  render(<RsvpForm plan={plan} signedInName="Mel" account={{ id: 'acc', name: 'Mel', status: 'maybe' } as Rsvp} onAnswered={vi.fn()} />);
+  expect(screen.getByText('You might come, Mel.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Change' }));
+  await user.click(screen.getByRole('button', { name: /I'm in/ }));
+  await waitFor(() => expect(mocks.change).toHaveBeenCalledWith('acc', expect.any(String), 'in', undefined));
+  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(await screen.findByText("You're in, Mel!")).toBeInTheDocument();
 });
 
 it('changing your mind edits the same RSVP instead of adding a second one', async () => {

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), positions: vi.fn(), savePositions: vi.fn(), rename: vi.fn(), del: vi.fn(), leave: vi.fn(), members: vi.fn(), deleteVenue: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
@@ -177,26 +177,41 @@ it('renames in place, and deletes or leaves only after a confirmation window', a
   await waitFor(() => expect(order()).toHaveLength(4));
   const all = await openWindow();
   expect(await all.findByText('with Mia')).toBeInTheDocument();
-  expect(all.queryByRole('button', { name: 'Delete Friend list' })).not.toBeInTheDocument();
+  // One "…" on each row, never a row of small icons (founder, 25 and 30 Dec 2026).
+  expect(all.queryByRole('button', { name: /^(Add friends|Rename|Delete|Leave)/ })).not.toBeInTheDocument();
+  const pick = async (collection: string, action: string) => {
+    await userEvent.click(all.getByRole('button', { name: `More for ${collection}` }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: collection })).getByRole('button', { name: action }));
+  };
+  await userEvent.click(all.getByRole('button', { name: 'More for Friend list' }));
+  const theirs = within(await screen.findByRole('dialog', { name: 'Friend list' }));
+  expect(theirs.queryByRole('button', { name: 'Delete collection' })).not.toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.getByRole('dialog', { name: 'Collections' })).toBeInTheDocument();
+  // Holding a row (or a right-click) opens the same options, and does not open the collection.
+  fireEvent.contextMenu(all.getByRole('button', { name: /^Zoo/ }));
+  expect(within(await screen.findByRole('dialog', { name: 'Zoo' })).getByRole('button', { name: 'Add friends' })).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
 
   // Escape cancels a rename and keeps the window open.
-  await userEvent.click(all.getByRole('button', { name: 'Rename Zoo' }));
+  await pick('Zoo', 'Rename');
+  expect(all.getByLabelText('Collection name')).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   expect(screen.getByRole('dialog', { name: 'Collections' })).toBeInTheDocument();
   expect(all.queryByLabelText('Collection name')).not.toBeInTheDocument();
-  await userEvent.click(all.getByRole('button', { name: 'Rename Zoo' }));
+  await pick('Zoo', 'Rename');
   const box = all.getByLabelText('Collection name');
   await userEvent.clear(box);
   await userEvent.type(box, 'Zoo trips{Enter}');
   await waitFor(() => expect(mocks.rename).toHaveBeenCalledWith('cz', 'Zoo trips'));
 
-  await userEvent.click(all.getByRole('button', { name: 'Delete Apple' }));
+  await pick('Apple', 'Delete collection');
   const sure = within(await screen.findByRole('dialog', { name: 'Delete “Apple”?' }));
   expect(mocks.del).not.toHaveBeenCalled();
   await userEvent.click(sure.getByRole('button', { name: 'Delete collection' }));
   await waitFor(() => expect(mocks.del).toHaveBeenCalledWith('ca'));
 
-  await userEvent.click(all.getByRole('button', { name: 'Leave' }));
+  await pick('Friend list', 'Leave collection');
   const leave = within(await screen.findByRole('dialog', { name: 'Leave “Friend list”?' }));
   await userEvent.click(leave.getByRole('button', { name: 'Leave collection' }));
   await waitFor(() => expect(mocks.leave).toHaveBeenCalledWith('cf', 'me'));

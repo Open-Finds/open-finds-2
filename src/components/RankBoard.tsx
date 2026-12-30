@@ -198,7 +198,7 @@ export function RankBoard({ tiers, numbers, view, onView, rankers, who, onWho, s
   return <section aria-label="The ranking" className={inWindow ? '' : 'mt-5'}>
     <div className="flex items-center gap-2">
       {both ? <SegmentedControl className="min-w-0 flex-1 auto-cols-fr" ariaLabel="How to show the ranking" value={view} onChange={onView} options={[{ value: 'tiers', label: 'S A B C D' }, { value: 'numbers', label: '1 2 3' }]} /> : <h2 className={inWindow ? 'sr-only' : 'look-heading flex-1 text-heading'}>The ranking</h2>}
-      {onShare && tiers && !!(one ?? me ?? rankers[0])?.list.length && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-info" disabled={sharing} aria-label="Share ranking" onClick={() => void share()}>{sharing ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Share2 size={18} aria-hidden />}</button>}
+      {onShare && tiers && !!(one ?? me ?? rankers[0])?.list.length && <button type="button" className="page-round" disabled={sharing} aria-label="Share ranking" onClick={() => void share()}>{sharing ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Share2 size={18} aria-hidden />}</button>}
     </div>
     {group && <div role="group" aria-label="Whose ranking" className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6">
       {chip('all', 'All', 'Everyone')}{rankers.map((r) => chip(r.id, <><Face name={r.me ? 'You' : r.name} className="size-7 text-xs" />{r.me ? 'You' : label(r.name)}</>, r.me ? 'You' : r.name))}</div>}

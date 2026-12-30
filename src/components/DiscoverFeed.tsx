@@ -11,6 +11,7 @@ import { suburbOf } from '../lib/venuePage';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { CategoryTag } from './CategoryChips';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MoreRow } from './MoreMenu';
 import { FriendEventPage } from './FriendEventPage';
 import { LoadError } from './LoadError';
 import { Faces } from './Face';
@@ -431,10 +432,11 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{holding?.title ?? holding?.name}</DialogTitle>
             <DialogDescription>{holding?.is_own ? (holding.shared ? 'All your friends can see it.' : 'Only the people in it can see it.') : `${holding?.display_name} made this album.`}</DialogDescription></DialogHeader>
-          {holding?.is_own && <button type="button" className="btn-outline w-full" disabled={holdBusy} onClick={() => void hideOrShow(holding)}>
-            {holdBusy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : holding.shared ? <EyeOff size={17} aria-hidden /> : <Users size={17} aria-hidden />}{holding.shared ? 'Hide from friends' : 'Show to all my friends'}</button>}
-          {holding?.is_own && <button type="button" className="btn-ghost w-full text-destructive-text" disabled={holdBusy} onClick={() => { setDeleting(holding); setHolding(null); }}><Trash2 size={17} aria-hidden />Delete album</button>}
-          {holding && !holding.is_own && holding.is_member && <button type="button" className="btn-ghost w-full text-destructive-text" onClick={() => { setLeaving(holding); setHolding(null); }}><LogOut size={17} aria-hidden />Leave album</button>}
+          <div className="-mx-2 grid">
+            {holding?.is_own && <MoreRow icon={holding.shared ? EyeOff : Users} label={holding.shared ? 'Hide from friends' : 'Show to all my friends'} disabled={holdBusy} onClick={() => void hideOrShow(holding)} />}
+            {holding?.is_own && <MoreRow icon={Trash2} label="Delete album" danger disabled={holdBusy} onClick={() => { setDeleting(holding); setHolding(null); }} />}
+            {holding && !holding.is_own && holding.is_member && <MoreRow icon={LogOut} label="Leave album" danger onClick={() => { setLeaving(holding); setHolding(null); }} />}
+          </div>
           {holdError && <p role="alert" className="text-small text-destructive-text">{holdError}</p>}
         </DialogContent>
       </Dialog>
