@@ -55,7 +55,7 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
         (founder, 9 Dec). With changes it saves them, like Save; Save stays below. */}
     <div className="-mr-2 -mt-2 flex items-center justify-between gap-2">
       <h2 className="text-subheading text-foreground">Edit details</h2>
-      <button type="button" className="ux-icon shrink-0 text-primary-text" disabled={busy}
+      <button type="button" className="page-round" disabled={busy}
         onClick={() => (changed ? void save() : onCancel())} aria-label={changed ? 'Save and close' : 'Close'}>
         {changed ? <Check size={18} /> : <X size={18} />}
       </button>

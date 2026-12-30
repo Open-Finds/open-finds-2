@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Coins, Globe, Loader2, MapPin, Pencil, Search, Star, Trash2 } from 'lucide-react';
+import { Check, Coins, Globe, Loader2, MapPin, Navigation, Pencil, Search, Star, Trash2 } from 'lucide-react';
 import {
   fetchSponsoredVenues, recordSponsoredEvents, fetchVenueReviews, saveVenueReview, deleteVenueReview, fetchMyCredits,
   type SponsoredVenue, type VenueReview,
 } from '../lib/supabase';
 import { linkHref } from '../lib/links';
+import { mapsDirectionsUrl, mapsPlace } from '../lib/maps';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { CheckItOut } from './CheckItOut';
@@ -225,7 +226,7 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
   };
 
   const website = linkHref(venue.website);
-  const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${venue.business_name} ${venue.address}`)}`;
+  const maps = mapsDirectionsUrl([mapsPlace({ name: venue.business_name, address: venue.address })]) ?? undefined;
 
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
@@ -247,7 +248,7 @@ export function VenueReviewsDialog({ venue, onClose, onChanged }: { venue: Spons
             </a>
           )}
           <a href={maps} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted">
-            <MapPin size={12} /> Maps
+            <Navigation size={12} aria-hidden /> Directions
           </a>
         </div>
 

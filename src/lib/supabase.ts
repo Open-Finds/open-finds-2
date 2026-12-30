@@ -1,3 +1,4 @@
+import { onePerPerson } from './guestList';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { shareRequests } from './sharedRequests';
 import { isPlacePhoto } from './placePhoto';
@@ -748,7 +749,7 @@ export async function fetchRsvpsForPlans(planIds: string[]): Promise<Map<string,
   await Promise.all(chunks(ids).map(async (part) => {
     const { data, error } = await supabase.from('rsvps').select('*').in('plan_id', part).order('created_at', { ascending: true });
     if (error) throw error;
-    for (const row of (data ?? []) as Rsvp[]) byPlan.set(row.plan_id, [...(byPlan.get(row.plan_id) ?? []), row]);
+    for (const row of (data ?? []) as Rsvp[]) byPlan.set(row.plan_id, onePerPerson([...(byPlan.get(row.plan_id) ?? []), row]));
   }));
   return byPlan;
 }

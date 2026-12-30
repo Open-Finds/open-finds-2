@@ -3,6 +3,7 @@ import { MapPin, Clock, Check, X, Clock3, ChevronLeft, Crown } from 'lucide-reac
 import { navigate } from '../lib/router';
 import { formatTime } from '../lib/time';
 import { CheckItOut } from './CheckItOut';
+import { MoreMenu, type MoreAction } from './MoreMenu';
 
 export function BackButton({ to }: { to: string }) {
   return (
@@ -84,35 +85,26 @@ export function HostBadge() {
   );
 }
 
-export function RsvpList({
-  rsvps,
-}: {
-  rsvps: { id: string; name: string; status: RsvpStatus; decline_reason: string | null; is_host?: boolean }[];
-}) {
-  if (rsvps.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">No responses yet.</p>
-    );
-  }
+type Guest = { id: string; name: string; status: RsvpStatus; decline_reason: string | null; is_host?: boolean };
+
+/** Who is coming, the same wherever it is shown: the name, then the answer at the right. `actions` puts a "…" after it, never on the host. */
+export function RsvpList<T extends Guest>({ rsvps, actions }: { rsvps: T[]; actions?: (guest: T) => MoreAction[] }) {
+  if (rsvps.length === 0) return <p className="text-small text-muted-foreground">No answers yet.</p>;
   return (
     <ul className="space-y-2">
       {rsvps.map((r) => (
-        <li
-          key={r.id}
-          className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-4 py-3"
-        >
-          <div className="min-w-0">
+        <li key={r.id} className="flex min-h-14 items-center gap-2 rounded-lg border border-border bg-background px-4 py-1.5">
+          <div className="min-w-0 flex-1">
             <p className="flex min-w-0 items-center font-medium text-foreground">
-              <span className="truncate">{r.name}</span>
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{r.name}</span>
               {r.is_host && <HostBadge />}
             </p>
-            {r.status === 'declined' && r.decline_reason && (
-              <p className="truncate text-xs text-muted-foreground">
-                "{r.decline_reason}"
-              </p>
-            )}
+            {r.status === 'declined' && r.decline_reason && <p className="text-small text-muted-foreground [overflow-wrap:anywhere]">"{r.decline_reason}"</p>}
           </div>
-          <StatusBadge status={r.status} />
+          <span className="flex shrink-0 items-center"><StatusBadge status={r.status} /></span>
+          {/* The host has none, but keeps its place, so every answer lines up. */}
+          {actions && (r.is_host ? <span className="-mr-3 size-11 shrink-0" aria-hidden />
+            : <MoreMenu label={`More for ${r.name}`} title={r.name} actions={actions(r)} className="-mr-3" />)}
         </li>
       ))}
     </ul>
