@@ -187,13 +187,16 @@ export type QuickView =
   | { kind: 'tag'; tag: string }
   | { kind: 'name'; text: string };
 
+/** "Hike" alone finds shops for hikers. */
+const OUTDOOR_SEARCH: Record<string, string> = { hike: 'hiking trails', walk: 'walking tracks', coastal_walk: 'coastal walks', loop_track: 'loop walking tracks', lookout: 'scenic lookouts', picnic: 'picnic areas', swimming: 'swimming spots', camping: 'campgrounds' };
+
 /** The words sent to Google for a view, and how many places to ask for. */
 export function viewSearch(view: QuickView): { query: string; limit: number } {
   if (view.kind === 'name') return { query: view.text, limit: 5 };
   if (view.kind === 'tag') {
     const [family, words] = view.tag.split(':');
     const text = words.replace(/_/g, ' ');
-    return { query: family === 'cuisine' ? `${text} restaurant` : text, limit: 20 };
+    return { query: OUTDOOR_SEARCH[words] ?? (family === 'cuisine' ? `${text} restaurant` : text), limit: 20 };
   }
   if (view.id === 'outdoors') return { query: NATURE_KINDS.find((k) => k.id === view.nature)!.search, limit: 20 };
   return { query: QUICK_CATEGORIES.find((c) => c.id === view.id)!.search, limit: 20 };

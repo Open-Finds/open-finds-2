@@ -170,7 +170,7 @@ function AppInner() {
   const [openSave, setOpenSave] = useState(false);
   /** Quick Find is on screen (FindShown). */
   const [quickFind, setQuickFind] = useState(false);
-  /** Quick Find is open over For you, looking for `start` if that was asked for. */
+  /** Quick Find is open over For you. Nothing opens it since Discover's own search asks Google (founder, 30 Dec 2026): hidden, not deleted. */
   const [cards, setCards] = useState<{ start?: QuickView } | null>(null);
   const foundOnce = useRef(false);
   /** Came from a shared venue's page to plan it (PendingVenuePlan). */
@@ -180,7 +180,7 @@ function AppInner() {
   /** The side of You on screen. It opens on Albums (founder, 27 Dec 2026), unless something asks for the other. */
   const [side, setSide] = useState<YouSide>('albums');
   /** The menu's plus: what are we adding? */
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<false | 'what' | 'album'>(false);
   /** Albums opens on a new album: an empty one, or one of a plan that has just ended. */
   const [newAlbum, setNewAlbum] = useState<ReadyPlan | 'new' | null>(null);
   /** The album opens on its ranking. */
@@ -201,7 +201,8 @@ function AppInner() {
   const [unreadCount, setUnreadCount] = useState(0);
   /** An AI Save result opened from Notifications. */
   const [openAiSave, setOpenAiSave] = useState<AiSaveItem | null>(null);
-  const aiSaveWaiting = useAiSaveInbox(session?.user.id).filter(item => item.finished && !item.doneAt).length;
+  const toCheck = useAiSaveInbox(session?.user.id);
+  const aiSaveWaiting = toCheck.filter(item => item.finished && !item.doneAt).length;
   const bellCount = unreadCount + aiSaveWaiting;
   // Once Home is up and has asked for what it shows.
   useEffect(() => {
@@ -512,7 +513,6 @@ function AppInner() {
   const showAlbums = () => go('friends', () => setSide('albums'));
   const startAlbum = (plan?: ReadyPlan) => go('friends', () => { setSide('albums'); setNewAlbum(plan ?? 'new'); });
   const addPhotos = (album: string, files: File[]) => go('friends', () => { sendPhotosTo(album, files); setSide('albums'); setOpenMemory(album); });
-  const openFind = () => go('venues', () => { setDiscoverSide('find'); setCards({}); });
   const openForYou = () => go('venues', () => { setDiscoverSide('find'); setCards(null); });
 
   // Kept once it has been opened, with the cards it had.
@@ -524,8 +524,8 @@ function AppInner() {
     onMenu: (v: View) => go(v),
     unreadCount: bellCount,
     onOpenNotifications: openNotifications,
-    onAdd: () => setAdding((open) => !open),
-    addOpen: adding,
+    onAdd: () => setAdding((open) => open ? false : 'what'),
+    addOpen: !!adding,
     guard: <>
       {keptNote()}
       {(quickFind || cards || foundOnce.current) && <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
@@ -537,7 +537,7 @@ function AppInner() {
         if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
         else if (pendingView) { applyView(pendingView); then?.(); }
       }} />
-      {adding && <AddWindow onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner', () => startPlanner())}
+      {adding && <AddWindow start={adding} onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner', () => startPlanner())}
         onNewAlbum={() => startAlbum()} onPhotos={addPhotos} />}
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
         closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
@@ -624,7 +624,7 @@ function AppInner() {
       {/* The planner starts over by itself, to keep what's been typed; Settings has one screen under its pages. */}
       <div key={view === 'home' ? `home-${homeResetKey}` : view === 'events' || view === 'friends' || view === 'venues' ? `${view}-${startOver}` : view} className={`animate-slide-${slideDir}`}>
         {view === 'home' ? (
-          <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onFind={openFind} onDiscover={openForYou} onEvent={openDashboard}
+          <HomeDashboard onPlan={(mode, seed) => startPlanner(mode, seed ? savedCandidate(seed) : undefined)} onDiscover={openForYou} onEvent={openDashboard}
             onEvents={() => switchView('events')} onAlbums={showAlbums}
             unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} onSave={savePlace}
             onAlbum={(id) => openAlbum(id)} editing={editHome} onEdited={() => setEditHome(false)} />
@@ -633,9 +633,9 @@ function AppInner() {
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             date={view === 'discover' ? undefined : plannerDate} draftId={plannerDraft} onKept={onKept} forMates={forMates} onDone={(id, hidden) => { setNotShown(hidden ? id : null); openDashboard(id); }} onCancel={() => applyView(plannerBack)} />
         ) : view === 'events' ? (
-          <EventsPage owner={session.user.id} onDraft={(id) => startPlanner(undefined, undefined, '', undefined, id)} onOpenPlan={openDashboard} onAlbum={(id) => openAlbum(id)} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
+          <EventsPage owner={session.user.id} onDraft={(id) => startPlanner(undefined, undefined, '', undefined, id)} onOpenPlan={openDashboard} onAlbum={(id) => openAlbum(id)} onPhotos={() => setAdding('album')} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' && side === 'places' ? (
-          <VenuesPage key={savedSearch ?? ''} head={<YouHead {...you} />} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onFind={() => openFind()} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
+          <VenuesPage key={savedSearch ?? ''} head={<YouHead {...you} />} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onFind={() => openForYou()} toCheck={toCheck} onCheck={setOpenAiSave} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}
             onPlanMany={(venues) => startPlanner('saved', venues.map(savedCandidate))}
             onPlanCollection={(id) => startPlanner('saved', undefined, id)}
@@ -646,9 +646,9 @@ function AppInner() {
           <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
           <SettingsPage onBack={() => switchView('friends', () => setSide(side))} onEditHome={() => { applyView('home'); setEditHome(true); }}
-            onOpenPage={(page) => { if (page === 'quickfind') openFind(); else if (page === 'saved') showSaved(); else if (page === 'friends') showAlbums(); else switchView(page === 'discover' ? 'venues' : page); }} />
+            onOpenPage={(page) => { if (page === 'saved') showSaved(); else if (page === 'friends') showAlbums(); else switchView(page === 'discover' ? 'venues' : page); }} />
         ) : discoverSide === 'find' ? <>{cards && <FindShown onShown={setQuickFind} />}
-          <ForYouPage visit={startOver} onSide={setDiscoverSide} onPlan={(venue) => startPlanner('saved', venue)} onQuickFind={(start) => { setCards({ start }); }} /></> : (
+          <ForYouPage visit={startOver} onSide={setDiscoverSide} onPlan={(venue) => startPlanner('saved', venue)} /></> : (
           <DiscoverPage onSide={setDiscoverSide} onPlan={planFromShare} onNewAlbum={startAlbum} onPhotos={addPhotos}
             onRank={(album) => switchView('friends', () => { setSide('albums'); setOpenMemory(album); setOpenRanking(true); })} onEvent={() => switchView('planner', () => setForMates(true))} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}

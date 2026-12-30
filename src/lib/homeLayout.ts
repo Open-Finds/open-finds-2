@@ -7,10 +7,10 @@ import { saveHomeLayout } from './supabase';
  */
 export type Size = 'small' | 'tall' | 'wide';
 export type WidgetId = 'next' | 'friends' | 'places' | 'find' | 'albums' | 'week' | 'visited' | 'ranks';
-export type Tile = { id: WidgetId; size: Size };
+export type Tile = { id: WidgetId; size: Size; /** Rankings: the album whose ranking it shows. Left out: always the newest (founder, 30 Dec 2026). */ of?: string };
 
 export const WIDGETS: Record<WidgetId, { title: string; about: string; sizes: Size[] }> = {
-  ranks: { title: 'Rankings', about: 'Your best three, from your newest ranking', sizes: ['small', 'tall', 'wide'] },
+  ranks: { title: 'Rankings', about: 'Your best three, from the ranking you choose', sizes: ['small', 'tall', 'wide'] },
   next: { title: 'Next plan', about: 'What is coming up, and who is going', sizes: ['small', 'tall', 'wide'] },
   places: { title: 'Saved places', about: 'What you saved last, ready to plan', sizes: ['small', 'tall', 'wide'] },
   find: { title: 'The Unsaved', about: 'Somewhere new, picked for you', sizes: ['tall', 'wide'] },
@@ -24,7 +24,7 @@ export const ORIGINAL: Tile[] = [
   { id: 'next', size: 'wide' }, { id: 'friends', size: 'wide' }, { id: 'places', size: 'wide' },
   { id: 'albums', size: 'small' }, { id: 'find', size: 'tall' }, { id: 'visited', size: 'small' }, { id: 'ranks', size: 'wide' },
 ];
-export const sameTiles = (a: Tile[], b: Tile[]) => a.length === b.length && a.every((t, i) => t.id === b[i].id && t.size === b[i].size);
+export const sameTiles = (a: Tile[], b: Tile[]) => a.length === b.length && a.every((t, i) => t.id === b[i].id && t.size === b[i].size && t.of === b[i].of);
 
 /** To another place in the order; the others move up. */
 export function moveTile(tiles: Tile[], id: WidgetId, to: number): Tile[] {
@@ -72,16 +72,16 @@ export const spotProps = (t: Placed) => ({
 
 /** `tiles` is null for our own. `at`: when it was changed; the newest one wins. */
 type Kept = { at: number; tiles: string[] | null };
-const write = (tiles: Tile[]) => tiles.map((t) => `${t.id}:${t.size}`);
+const write = (tiles: Tile[]) => tiles.map((t) => `${t.id}:${t.size}${t.of ? `:${t.of}` : ''}`);
 /** Anything it doesn't know, such as a widget from a newer version, is left out. */
 export function readTiles(rows: unknown): Tile[] | null {
   if (!Array.isArray(rows)) return null;
   const seen = new Set<string>();
   return rows.flatMap((row): Tile[] => {
-    const [id, size] = String(row).split(':') as [WidgetId, Size];
+    const [id, size, of] = String(row).split(':') as [WidgetId, Size, string?];
     if (!Object.prototype.hasOwnProperty.call(WIDGETS, id) || seen.has(id)) return [];
     seen.add(id);
-    return [{ id, size: WIDGETS[id].sizes.includes(size) ? size : WIDGETS[id].sizes[0] }];
+    return [{ id, size: WIDGETS[id].sizes.includes(size) ? size : WIDGETS[id].sizes[0], ...(id === 'ranks' && /^[0-9a-f-]{36}$/i.test(of ?? '') ? { of } : {}) }];
   });
 }
 const asKept = (value: unknown): Kept | null => {

@@ -56,7 +56,7 @@ it('a stop nobody gave a time shows none, opens blank, and a time can be cleared
   rerender(<StopCard stop={stop} index={0} onSaved={vi.fn()} />);
   expect(screen.getByText('7:00 PM')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /^More for/ }));
-  await user.click(screen.getByRole('button', { name: 'Clear time' }));
+  await user.click(screen.getByRole('button', { name: 'Clear the time' }));
   await user.click(screen.getByRole('button', { name: /Save/ }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('s1', { time_set: false }));
 });

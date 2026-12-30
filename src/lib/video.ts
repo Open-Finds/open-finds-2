@@ -1,4 +1,6 @@
 export const VIDEO_SECONDS = 30;
+/** Videos each person can put in one album. The database keeps to the same number (20270124120000). */
+export const ALBUM_VIDEOS_MAX = 10;
 const MAX_BYTES = 50 * 1024 * 1024;
 
 /** A short video for a memory, without the place it was filmed. Throws what to tell the person. */

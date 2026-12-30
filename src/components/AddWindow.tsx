@@ -17,10 +17,11 @@ export function BigRow({ icon: Icon, tone, title, hint, onClick }: Row) {
 }
 
 /** The menu's plus (founder, 26 Dec 2026): everything that can be added, from any page. Photos ask which album, in the same window. */
-export function AddWindow({ onClose, onSave, onPlan, onNewAlbum, onPhotos }: {
+export function AddWindow({ start = 'what', onClose, onSave, onPlan, onNewAlbum, onPhotos }: {
+  /** 'album': straight to which album the photos go in. */ start?: 'what' | 'album';
   onClose: () => void; onSave: () => void; onPlan: () => void; onNewAlbum: () => void; /** Photos for an album I am in. */ onPhotos: (album: string, files: File[]) => void;
 }) {
-  const [step, setStep] = useState<'what' | 'album'>('what');
+  const [step, setStep] = useState<'what' | 'album'>(start);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="max-w-sm">
     {step === 'what' ? <>
       <DialogHeader><DialogTitle>What are we adding?</DialogTitle><DialogDescription className="sr-only">Choose one.</DialogDescription></DialogHeader>
@@ -29,7 +30,7 @@ export function AddWindow({ onClose, onSave, onPlan, onNewAlbum, onPhotos }: {
         <BigRow icon={PlanIcon} tone="bg-ai-soft text-ai" title="Create plan" hint="A night out, a day or a trip" onClick={onPlan} />
         <BigRow icon={Images} tone="bg-info-soft text-info" title="Add photos" hint="To an album, or start a new one" onClick={() => setStep('album')} />
       </div>
-    </> : <WhichAlbum onBack={() => setStep('what')} onNewAlbum={onNewAlbum} onPhotos={onPhotos} />}
+    </> : <WhichAlbum onBack={() => { if (start === 'album') onClose(); else setStep('what'); }} onNewAlbum={onNewAlbum} onPhotos={onPhotos} />}
   </DialogContent></Dialog>;
 }
 

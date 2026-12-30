@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Plus, Shuffle, Zap } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Plus, Shuffle } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
 import { LoadError } from '../components/LoadError';
@@ -63,9 +63,9 @@ const unique = (plans: Plan[]) => [...new Map(plans.map((plan) => [plan.id, plan
  * many places they have visited. With no plan, a saved place takes the big spot and offers one. Nothing here asks Google or AI for anything.
  * That is our own Home: everyone can choose what is on theirs, in what order and how big (Edit Home in Settings, or hold any tile).
  */
-export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
+export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
-  /** Quick Find. */ onFind: () => void; /** Discover's For you. */ onDiscover: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
+  /** Discover's For you. */ onDiscover: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
   onNotifications: () => void; unreadCount: number;
   /** Opened from Settings to change it. */ editing?: boolean; onEdited?: () => void;
 }) {
@@ -99,7 +99,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   // One thing moves at a time: first The Unsaved tile shows how to swipe it, then the quokka asks to be tapped.
   const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') ? 7000 : 900);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
-  const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
+  const [rankings, setRankings] = useCachedState<AlbumHighlight[]>('home:rankings', []), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
   const [showing, setShowing] = useState(() => homeFind.now?.userId === userId ? homeFind.now?.venue : undefined);
   const hold = useHold(() => {}, () => setEditing('edit'));
   /** Not in a window that a tile opened: React sends those here too. */
@@ -146,9 +146,9 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   useEffect(() => {
     if (!wantsRanks || !later) return;
     let live = true;
-    fetchAlbumHighlights().then((all) => { if (live) setRanking(all.find((album) => album.best?.length) ?? null); }, () => {});
+    fetchAlbumHighlights().then((all) => { if (live) setRankings(all.filter((album) => album.best?.length)); }, () => {});
     return () => { live = false; };
-  }, [wantsRanks, later, setRanking]);
+  }, [wantsRanks, later, setRankings]);
   // Quietly up to date when the signal comes back or the app is reopened.
   useRefreshOnReturn(() => { homeFind.now = null; setShowing(undefined); setRetry((count) => count + 1); });
 
@@ -245,11 +245,13 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     </PhotoTile>;
   };
   // Rankings with none yet is one line, not a big empty space. A wide next plan without one: the words decide how high it is, unless a place to try takes the spot.
-  const loose: WidgetId[] = [...(next || place ? [] : ['next' as const]), ...(ranking ? [] : ['ranks' as const])], { placed, rows } = placeTiles(tiles, loose);
-  const widget = ({ id, size }: Tile) => {
+  const loose: WidgetId[] = [...(next || place ? [] : ['next' as const]), ...(rankings.length ? [] : ['ranks' as const])], { placed, rows } = placeTiles(tiles, loose);
+  const widget = ({ id, size, of }: Tile) => {
     const wide = size === 'wide', small = size === 'small';
     if (id === 'friends') return <FriendsRow userId={userId} tick={retry} small={small} />;
     if (id === 'week') return <WeekTile plans={soon} today={today} onOpen={onEvents} />;
+    // The one they chose, or the newest: also when the chosen one is gone.
+    const ranking = rankings.find((r) => r.post_id === of) ?? rankings[0] ?? null;
     if (id === 'ranks') return <RankingTile ranking={ranking} title={(ranking && albumNames[ranking.post_id]) || 'Your album'} size={size} onOpen={onAlbum} onStart={onAlbums} />;
     if (id === 'albums') return memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />
       : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with friends" onClick={onAlbums} />;
@@ -278,7 +280,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     if (!wide) return <SoftTile tone="ai" icon={<CalendarDays size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Next plan" line="Nothing yet. Make one" onClick={() => onPlan()} />;
     if (place) return placeTile(place, true);
     return venues.length ? <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">You have been everywhere you saved</h2><p className="mt-1 text-small text-muted-foreground">Time for somewhere new.</p>
-        <button type="button" className="btn-primary mt-3 w-full" onClick={() => onFind()}><Zap size={18} aria-hidden />Find somewhere new</button></div>
+        <button type="button" className="btn-primary mt-3 w-full" onClick={() => onDiscover()}><Compass size={18} aria-hidden />Find somewhere new</button></div>
       : <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-title">Save your first place</h2><p className="mt-1 text-body text-muted-foreground">Seen somewhere good on TikTok or Instagram? Add the link and we’ll find it.</p>
         <button type="button" className="btn-primary mt-4 w-full" onClick={onSave}><Plus size={18} aria-hidden />Save a place</button></div>;
   };
@@ -292,7 +294,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
-      {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}</Suspense>
+      {editing && <HomeEdit tiles={tiles} loose={loose} rankings={rankings.map((r) => ({ id: r.post_id, title: albumNames[r.post_id] || 'Your album' }))} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}</Suspense>
 
       {/* The bell beside it is drawn by the app around the page (App.tsx). */}
       <header className="home-top"><BrandWordmark className="home-wordmark" />

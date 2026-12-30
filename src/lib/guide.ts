@@ -2,7 +2,7 @@
  * "How the app works", at the top of Settings: every function, one short sentence each. All the words are here so they
  * are easy to find and change. The pop-up tips that used to point at buttons are gone (founder, 22 Dec 2026).
  */
-export type GuidePage = 'home' | 'discover' | 'saved' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
+export type GuidePage = 'home' | 'discover' | 'saved' | 'planner' | 'events' | 'friends' | 'settings';
 
 /** `page`: where its Open button goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
@@ -44,17 +44,9 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Choose several', 'In Filter: pick several places and add them to one plan.'],
     ['Collections', 'Group places, like date nights or a trip.'],
     ['Share, in a collection', 'Add friends, and everyone in it can add places.'],
-    ['Plan from this collection', 'Open a collection to plan with only its places.'],
+    ['Create plan, in a collection', 'Plan with only its places.'],
+    ['Add places, in a collection', 'Tick several of your places at once.'],
     ['Mark visited', 'Open a place to tick it off.'],
-  ] },
-  { title: 'Quick Find', page: 'quickfind', lines: [
-    ['Where it is', 'The end of For you in Discover, or Find somewhere new on Home.'],
-    ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
-    ['Categories', 'Tap one to see new places of that kind nearby.'],
-    ['Swipe right, or Save', 'Add the place to your saved venues.'],
-    ['Swipe left, or Skip', 'See the next place.'],
-    ['Undo', 'Go back to the last place, and take back its save.'],
-    ['Tap a place', 'Open its page for directions, sharing and planning.'],
   ] },
   { title: 'Create plan', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],

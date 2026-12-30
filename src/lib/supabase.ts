@@ -68,6 +68,9 @@ export const authLinkError: string | null = authRedirect.error;
  */
 const READ_TIMEOUTS_MS = [6000, 9000];
 const WRITE_TIMEOUT_MS = 20000;
+/** A photo or a video on its way up. A phone's connection can need minutes for a video, and stopping it at 20 seconds only meant starting over (30 Dec 2026). */
+const UPLOAD_TIMEOUT_MS = 240_000;
+const isUpload = (url: string, method: string) => method === 'POST' && /\/storage\/v1\/object\/(?!(?:sign|list|copy|move|info|public|authenticated)\b)/.test(url);
 
 async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers ?? {});
@@ -81,7 +84,7 @@ async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): P
 
   const method = (init?.method ?? 'GET').toUpperCase();
   const again = method === 'GET' || method === 'HEAD' || url.includes('/auth/v1/token?grant_type=refresh_token');
-  const limits = again ? READ_TIMEOUTS_MS : [WRITE_TIMEOUT_MS];
+  const limits = again ? READ_TIMEOUTS_MS : [isUpload(url, method) ? UPLOAD_TIMEOUT_MS : WRITE_TIMEOUT_MS];
   const outer = init?.signal;
 
   for (let attempt = 0; ; attempt++) {

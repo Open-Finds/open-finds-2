@@ -208,6 +208,16 @@ it('a day with nothing offers to start one, above the next plans (founder, 27 De
   expect(screen.getByText('Other month')).toBeInTheDocument();
 });
 
+it('a day that has been offers photos in place of a plan (founder, 30 Dec 2026)', async () => {
+  const onPhotos = vi.fn(), user = userEvent.setup();
+  api.fetchAllPlans.mockResolvedValue([plan('h1', 'Later')]);
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={vi.fn()} onPhotos={onPhotos} />);
+  await later();
+  await user.click(screen.getByRole('button', { name: '2020-01-01' }));
+  await user.click(await screen.findByRole('button', { name: 'Add photos' }));
+  expect(onPhotos).toHaveBeenCalled(); expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
+});
+
 it('colours events by what they are, and filters by colour (founder, 23 Dec)', async () => {
   api.fetchAllPlans.mockResolvedValue([plan('h1', 'Hosted dinner'), { ...plan('h2', 'Snow trip'), date: '2099-12-18', end_date: '2099-12-21' }]);
   const user = userEvent.setup();

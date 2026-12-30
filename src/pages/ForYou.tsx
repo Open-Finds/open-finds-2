@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Bookmark, History, MapPin, Search, SlidersHorizontal, Tag, X, Zap } from 'lucide-react';
+import { Bookmark, History, MapPin, Search, SlidersHorizontal, Tag, X } from 'lucide-react';
 import { FindHead, type DiscoverSide } from '../components/DiscoverHead';
 import { EmptySide, PlacesToCome } from '../components/EmptySide';
 import { LoadError } from '../components/LoadError';
@@ -8,6 +8,7 @@ import { PickPage } from '../components/PickPage';
 import { PlaceFilter, WhereWindow } from '../components/PlaceFilter';
 import { PlacePost, type Social } from '../components/PlacePost';
 import { Choice } from '../components/QuickFind';
+import { regionOf } from '../lib/regions';
 import { useLook } from '../components/ThemeProvider';
 import { VenueDetails } from '../components/VenueDetails';
 import { useAuth } from '../context/AuthContext';
@@ -21,7 +22,7 @@ import { NOTHING_ASKED, forgetSearches, isSuburb, placeGuesses, recentSearches, 
 import { usePicks, type Pick } from '../lib/picks';
 import { savedCandidate, type PlannerVenue } from '../lib/planner';
 import { saveSharedVenue } from '../lib/aiSave';
-import { SYDNEY as START, googleVenuePage, kmFrom, madeBySave, markSeen, placeKey, planFromGoogle, readPlace, rememberPlace, roughOrigin, shortPlace, toSave, type QuickView } from '../lib/quickFind';
+import { SYDNEY as START, googleVenuePage, kmFrom, madeBySave, markSeen, placeKey, planFromGoogle, readPlace, rememberPlace, roughOrigin, shortPlace, toSave } from '../lib/quickFind';
 import { venueShareUrl } from '../lib/venuePage';
 import { suburbOf } from '../lib/shortPlace';
 import { locateFromSaves, suburbsOf } from '../lib/suburbs';
@@ -66,9 +67,8 @@ const FeedHeading = ({ title, text }: { title: string; text?: string }) => <li c
  * that finds few places is filled up from Google (founder, 30 Dec 2026, `useSearchTopUp`). The search reads normal sentences ("ramen in
  * Newtown", `lib/plainSearch.ts`); a suburb in one counts for that search only.
  */
-export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
+export function ForYouPage({ visit, onSide, onPlan }: {
   /** Changes when Discover is tapped in the menu again. */ visit: number; onSide: (side: DiscoverSide) => void; onPlan: (venue: PlannerVenue) => void;
-  /** New places from Google, for what was being looked for. */ onQuickFind: (start?: QuickView) => void;
 }) {
   const { session, dietaryPreferences: needs } = useAuth(), userId = session?.user.id, { look } = useLook(), who = `${userId}:${visit}`;
   if (kept.who !== who) kept = start(who, userId);
@@ -85,8 +85,14 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   kept.search = query; kept.choices = choices; kept.at = at; kept.list = list;
 
   const km = choices.km ?? query.km, wanted = useMemo(() => askFor(asked, choices), [asked, choices]);
-  const ask = useCallback((shown: string[]) => fetchForYou(roughOrigin(where.coord), { ...wanted, km, mine: !plain, shown, seen: plain ? kept.seen : [] }), [where.coord, wanted, km, plain]);
-  const countDraft = useCallback((draft: Choices) => countForYou(roughOrigin(where.coord), { ...askFor(asked, draft), km: draft.km ?? query.km, mine: true, shown: [] }), [where.coord, asked, query.km]);
+  // Never mine here: my own that fit are listed first, from the phone, and counting them twice made the filter's number wrong (founder, 30 Dec 2026).
+  const ask = useCallback((shown: string[]) => fetchForYou(roughOrigin(where.coord), { ...wanted, km, mine: false, shown, seen: plain ? kept.seen : [] }), [where.coord, wanted, km, plain]);
+  /** My own places that fit what is searched and chosen, nearest first, whether or not anybody else has them. */
+  const ownThatFit = useCallback((picked: Choices, within: number | null) => saved.filter((v) => v.user_id === userId && fitsSearch(v, asked, picked) && (kmFrom(where.coord, v) ?? (within ? Infinity : 0)) <= (within ?? 50))
+    // One with no spot on the map is mine all the same: last, and only while no distance is chosen.
+    .sort((a, b) => (kmFrom(where.coord, a) ?? Infinity) - (kmFrom(where.coord, b) ?? Infinity)), [saved, userId, asked, where.coord]);
+  // The same sum as the page shows once it is chosen: other people's, and my own.
+  const countDraft = useCallback(async (draft: Choices) => { const within = draft.km ?? query.km; return await countForYou(roughOrigin(where.coord), { ...askFor(asked, draft), km: within, mine: false, shown: [] }) + ownThatFit(draft, within).length; }, [where.coord, asked, query.km, ownThatFit]);
   const load = useCallback(async () => {
     const mine = ++run.current;
     setFailed(null); setLoadingMore(false);
@@ -151,14 +157,14 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   const mineToo = useMemo(() => {
     if (plain || !list) return [];
     const listed = new Set(list.rows.flatMap((r) => [r.place_id, placeKey(r)]));
-    return saved.filter((v) => v.user_id === userId && !listed.has(placeKey(v)) && !(v.venue_id && listed.has(v.venue_id)) && fitsSearch(v, asked, choices) && (kmFrom(where.coord, v) ?? (km ? Infinity : 0)) <= (km ?? 50))
-      // One with no spot on the map is mine all the same: last, and only while no distance is chosen.
-      .sort((a, b) => (kmFrom(where.coord, a) ?? Infinity) - (kmFrom(where.coord, b) ?? Infinity));
-  }, [plain, list, saved, userId, asked, choices, km, where.coord]);
+    return ownThatFit(choices, km).filter((v) => !listed.has(placeKey(v)) && !(v.venue_id && listed.has(v.venue_id)));
+  }, [plain, list, ownThatFit, choices, km]);
   // Nobody at Google says what is gluten free, so a dietary need is never filled up.
-  const few = !plain && !!list && !list.more && !failed && !wanted.diets.length && list.rows.length + mineToo.length < ENOUGH_PLACES;
+  const few = !plain && !!list && !list.more && !failed && !wanted.diets.length && Math.max(list.rows.length, list.rows[0]?.total ?? 0) + mineToo.length < ENOUGH_PLACES;
   const extra = useSearchTopUp({ userId, coord: where.coord, view: few ? onGoogle(asked, choices) ?? null : null, km: choices.km ?? (query.km && Math.max(query.km, WIDER[0])), saved, avoid });
-  const fromGoogle = extra.places.filter((g) => !extra.isOwn(g) || added[placeKey(g.place)]).filter((g) => !list?.rows.some((r) => placeKey(r) === placeKey(g.place)));
+  const fromGoogle = extra.places.filter((g) => !extra.isOwn(g) || added[placeKey(g.place)]).filter((g) => !list?.rows.some((r) => placeKey(r) === placeKey(g.place)))
+    // Asked for a suburb or for near them: the closest first.
+    .sort((a, b) => query.area && query.area.label !== 'Sydney' ? (kmFrom(where.coord, a.place) ?? Infinity) - (kmFrom(where.coord, b.place) ?? Infinity) : 0);
 
   const goTo = (next: Where) => { setHome(next); lookups.current++; if (query.area) { const what = whatOf(asked) ?? ''; setQuery(what ? { ...query, text: what, area: null, km: null } : NO_SEARCH); setTyped(what); } setOpen(null); setWhereError(''); setSearching(false); fresh(); };
   const here = async () => {
@@ -184,6 +190,8 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
     if (nearMe) return { coord: await locateUser(), label: 'Near you', known: true };
     if (!place) return null;
     if (/^sydney( cbd)?$/i.test(place)) return { ...SYDNEY, label: 'Sydney' };
+    const region = regionOf(place);
+    if (region) return { coord: region.coord, label: region.name, known: true };
     const free = mySuburbs.find((s) => s.toLowerCase() === place.toLowerCase()), coord = free && locateFromSaves(free, saved);
     if (coord) return { coord, label: free, known: true };
     const found = await lookupSuburb(userId, place, async () => await quietLocation() ?? roughOrigin(home.coord));
@@ -206,7 +214,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
       if (mine !== lookups.current) return;
     }
     rememberSearch(words);
-    setQuery({ text: words, asked: means, area, km: area && (means.nearMe ? WIDER[0] : area.label === 'Sydney' ? CITY_KM : SUBURB_KM) });
+    setQuery({ text: words, asked: means, area, km: area && (means.nearMe ? WIDER[0] : area.label === 'Sydney' ? CITY_KM : regionOf(area.label)?.km ?? SUBURB_KM) });
   };
   /** One thing taken off what was searched. What is left stays, with its area. */
   const without = (less: Partial<Asked>) => {
@@ -265,12 +273,12 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   const tags = wanted.tags, from = where.known ? where.coord : null, near = where.label === 'Near you' ? 'near you' : `near ${where.label}`;
   const items = useMemo(() => withPicks(list?.rows ?? [], picksFor(picks, where.coord, !!text, choices)), [list, picks, where.coord, text, choices]);
   const guesses = useMemo(() => searching ? placeGuesses(typed, mySuburbs) : [], [searching, typed, mySuburbs]), [recent, setRecent] = useState<string[]>([]);
-  const words = typed.trim(), total = (list?.rows[0]?.total ?? 0) + mineToo.length;
+  const words = typed.trim(), total = (list?.rows[0]?.total ?? 0) + mineToo.length, /** With Google's, which are on the page too. */ all = total + fromGoogle.length;
   const active = [...(asked.name ? [{ label: `“${asked.name}”`, off: () => without({ name: null }) }] : []), ...(asked.tag ? [{ label: tagLabel(asked.tag), off: () => without({ tag: null }) }] : []),
     ...(asked.kindLabel ? [{ label: asked.kindLabel, off: () => without({ kinds: [], kindLabel: null }) }] : []), ...asked.diets.map((d) => ({ label: dietLabel(d), off: () => without({ diets: asked.diets.filter((x) => x !== d) }) })),
     ...choices.diets.map((d) => ({ label: dietLabel(d), off: () => choose({ ...choices, diets: choices.diets.filter((x) => x !== d) }) })),
     ...choices.categories.map((c) => ({ label: CATEGORY_LABELS[c], off: () => choose({ ...choices, categories: choices.categories.filter((x) => x !== c) }) })), ...(choices.km ? [{ label: `${choices.km} km`, off: () => choose({ ...choices, km: null }) }] : [])];
-  // Only a suburb was searched: Quick Find would look near home, so the suburb takes its place too.
+  // Only a suburb was searched: it can be taken off too.
   if (!active.length && query.area) active.push({ label: query.area.label, off: () => { void search(''); } });
   const clear = () => { lookups.current++; setTyped(''); setQuery(NO_SEARCH); choose(NO_CHOICES); };
   /** The end of a search: a little further first, then the same words on TikTok, and what they find there comes back through Share. */
@@ -278,8 +286,8 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   const widen = wider && <button type="button" className="btn-primary" onClick={() => { setQuery({ ...query, km: wider }); fresh(); }}><MapPin size={18} aria-hidden />Look within {wider} km</button>;
   const onTikTok = text && <><a className="btn-ai-soft h-12" href={tiktokSearch(text)} target="_blank" rel="noopener noreferrer"><Search size={18} aria-hidden />Search TikTok instead</a>
     <p className="text-small text-muted-foreground">Found one there? Share it to The Unsaved and we’ll save the place.</p></>;
-  const google = <div className="grid justify-items-center gap-1.5"><button type="button" className={count ? 'btn-ai-soft h-12' : 'btn-primary'} onClick={() => onQuickFind(onGoogle(asked, choices))}><Zap size={18} aria-hidden />Quick Find</button>
-    <p className="text-small text-muted-foreground">Swipe through new places from Google</p></div>;
+  /** The end of what we know here. It searches Google by itself now, so there is no other page to go to (Quick Find, founder, 30 Dec 2026). */
+  const elsewhere = <button type="button" className="btn-ai-soft h-12" onClick={() => setOpen('where')}><MapPin size={18} aria-hidden />Look somewhere else</button>;
 
   const googlePost = (g: FeedGoogle) => { const { venue } = googleVenuePage(g.place, g.category, null);
     return <li key={venue.id} className="min-w-0"><PlacePost venue={venue} about={about(venue, from)} google photoWanted loadPhoto={() => top.photoOf(g)} saved={isSaved(venue)} onSeen={() => markSeen(userId, venue)}
@@ -293,7 +301,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
     {!top.finding && top.mine.length > 0 && <><FeedHeading title="Saved, not visited yet" text="Pick one and make it a plan." />
       {top.mine.map(minePost)}</>}
     {oldFrom && !top.finding && (top.google.length + top.mine.length > 0 ? <FeedHeading title="You’ve seen these before" />
-      : <li className="grid justify-items-center gap-3 rounded-lg bg-muted px-4 py-6 text-center"><div><p className="text-heading">You’ve seen everything {near}</p><p className="mt-1 text-small text-muted-foreground">Look for new places, or keep going for ones you’ve seen before.</p></div>{google}</li>)}
+      : <li className="grid justify-items-center gap-3 rounded-lg bg-muted px-4 py-6 text-center"><div><p className="text-heading">You’ve seen everything {near}</p><p className="mt-1 text-small text-muted-foreground">Look for new places, or keep going for ones you’ve seen before.</p></div>{elsewhere}</li>)}
   </>;
   const filled = running && (top.finding || !top.done || top.google.length + top.mine.length > 0) || mineToo.length > 0 || extra.finding || fromGoogle.length > 0;
 
@@ -326,15 +334,15 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
       {/* On a search or filter, what is chosen takes Quick Find's place, so the first photo stays high. */}
       <div className="mb-3 mt-1 flex items-start gap-2">
         {active.length ? <div className="flex min-w-0 flex-1 flex-wrap gap-2">{active.map((a) => <button key={a.label} type="button" onClick={a.off} aria-label={`Take off ${a.label}`} className="btn-ai-soft min-w-0 max-w-full px-4"><span className="truncate">{a.label}</span><X size={16} className="shrink-0" aria-hidden /></button>)}</div>
-          : <button type="button" className="btn-ai-soft flex-1" onClick={() => onQuickFind()}><Zap size={18} aria-hidden />Quick Find</button>}
+          : null}
         <button type="button" className={active.length ? 'btn-ai-soft shrink-0' : 'btn-ai-soft flex-1'} aria-label={howMany(choices) ? `Filter, ${howMany(choices)} on` : 'Filter'} onClick={() => setOpen('filter')}><SlidersHorizontal size={18} aria-hidden />Filter</button>
       </div>
-      <h2 role={plain ? undefined : 'status'} className={plain ? 'sr-only' : 'mb-2 text-label'}>{!plain && total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'Places'} {near}</h2>
+      <h2 role={plain ? undefined : 'status'} className={plain ? 'sr-only' : 'mb-2 text-label'}>{!plain && all ? `${all} ${all === 1 ? 'place' : 'places'}` : 'Places'} {near}</h2>
       {asked.missed.length > 0 && <p className="-mt-1 mb-3 text-small text-muted-foreground">We can’t check “{asked.missed.join('”, “')}” yet.</p>}
 
       {!list && failed !== 'all' ? <FeedSkeleton label="Finding places…" /> : !count && !filled ? failed ? <LoadError onRetry={() => void load()} />
         : <EmptySide picture={<PlacesToCome />} title={query.area ? `No ${asked.name ? what : what?.toLowerCase() ?? 'places'} ${near} yet` : !plain ? 'Nothing like that yet' : `Nothing saved ${near} yet`} text={!plain ? wanted.diets.length ? `Nobody has marked one ${wanted.diets.map((d) => dietLabel(d).toLowerCase()).join(' and ')} ${near} yet.` : `Nobody on The Unsaved has saved one ${near}.` : 'Look somewhere else, or be the first to find something here.'}>
-          {widen || (text && (asked.name || query.area) ? <button type="button" className="btn-primary" onClick={clear}>{howMany(choices) ? 'Clear search and filter' : 'Clear search'}</button> : google)}{text && !howMany(choices) ? onTikTok : !plain ? <button type="button" className="btn-ai-soft h-12" onClick={clear}>Clear search and filter</button> : <button type="button" className="btn-ai-soft h-12" onClick={() => setOpen('where')}><MapPin size={18} aria-hidden />Look somewhere else</button>}</EmptySide>
+          {widen || (text && (asked.name || query.area) ? <button type="button" className="btn-primary" onClick={clear}>{howMany(choices) ? 'Clear search and filter' : 'Clear search'}</button> : null)}{text && !howMany(choices) ? onTikTok : !plain ? <button type="button" className="btn-ai-soft h-12" onClick={clear}>Clear search and filter</button> : <button type="button" className="btn-ai-soft h-12" onClick={() => setOpen('where')}><MapPin size={18} aria-hidden />Look somewhere else</button>}</EmptySide>
       : <><ul ref={shelf} aria-label="Places for you" className={`place-feed grid gap-7 ${plain ? '' : 'place-feed-found'}`}>
         {mineToo.length > 0 && <><FeedHeading title="In your places" />{mineToo.map(minePost)}{count > 0 && <FeedHeading title={`More ${near}`} />}</>}
         {items.map((item) => {
@@ -352,7 +360,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
       <div ref={end} className="mt-8 grid justify-items-center gap-3 text-center">
         {failed ? <><p role="alert" className="text-small">{failed === 'more' ? 'More places could not be loaded.' : 'These could not be refreshed.'} Check your connection.</p><button type="button" className="btn-ai-soft" onClick={() => void (failed === 'more' ? loadMore() : load())}>Try again</button></>
           : more ? <button type="button" className="btn-ai-soft" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Finding more…' : 'Show more'}</button>
-          : <><img src={quokkaArt(look.id, 'wave')} alt="" className="h-24 w-auto" /><p className="text-label">{what && !asked.name ? `That’s all the ${what.toLowerCase()} we know ${near}` : `That’s every place ${near}`}</p>{text ? <div className="grid w-full max-w-sm gap-2">{widen || (!query.area && google)}{onTikTok}</div> : google}</>}
+          : <><img src={quokkaArt(look.id, 'wave')} alt="" className="h-24 w-auto" /><p className="text-label">{what && !asked.name ? `That’s all the ${what.toLowerCase()} we know ${near}` : `That’s every place ${near}`}</p>{text ? <div className="grid w-full max-w-sm gap-2">{widen}{onTikTok}</div> : elsewhere}</>}
       </div></>}
     </>}
 

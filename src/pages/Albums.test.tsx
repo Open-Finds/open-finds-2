@@ -151,7 +151,7 @@ it('a photo can be cropped or left out before it goes in (founder, 25 Dec)', asy
   expect(await within(look).findByRole('alert')).toBeInTheDocument();
   await userEvent.click(within(look).getByRole('button', { name: 'Add it to the album' }));
   await waitFor(() => expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/c.jpg']));
-  expect(photos.uploadPostPhotos).toHaveBeenLastCalledWith('me', [small]);
+  expect(photos.uploadPostPhotos).toHaveBeenLastCalledWith('me', [small], undefined, expect.any(Function));
 });
 
 it('loves a photo, takes it back when it can’t be saved, and moves mine to its place', async () => {

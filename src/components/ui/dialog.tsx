@@ -33,8 +33,9 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { /** The X, where the window needs another look for it: over a photo. */ closeClassName?: string }
 >(({ className, closeClassName, children, onOpenAutoFocus, onFocus, onPointerDownOutside, onInteractOutside, ...props }, ref) => (
   <DialogPortal>
-    <DialogOverlay className="overflow-y-auto overscroll-contain">
-    <div className="dialog-room grid min-h-full grid-cols-1 place-items-center p-4 pt-[max(1rem,env(safe-area-inset-top,0px))]">
+    {/* The phone's own bars are clear edges of the dark area: a long window scrolls between them, never under them (founder, 30 Dec 2026). */}
+    <DialogOverlay className="overflow-y-auto overscroll-contain border-0 border-solid border-transparent [border-bottom-width:env(safe-area-inset-bottom,0px)] [border-top-width:env(safe-area-inset-top,0px)]">
+    <div className="dialog-room grid min-h-full grid-cols-1 place-items-center p-4">
     <DialogPrimitive.Content
       ref={ref}
       // The keyboard only opens when someone taps a box (founder, 8 Dec): focus the pop-up itself, not
@@ -65,7 +66,7 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {/* Sticks to the top corner, so the X is still there after scrolling down a long window. */}
-      <div className="sticky top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-10 -mb-4 h-0 self-end">
+      <div className="sticky top-3 z-10 -mb-4 h-0 self-end">
         <DialogPrimitive.Close className={cn('-mr-3 -mt-3 flex size-11 items-center justify-center rounded-full bg-popover text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none', closeClassName)}>
           <X className="size-5" />
           <span className="sr-only">Close</span>

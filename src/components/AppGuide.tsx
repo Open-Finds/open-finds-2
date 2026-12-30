@@ -3,9 +3,9 @@ import { ArrowRight } from 'lucide-react';
 import { GUIDE, type GuidePage } from '../lib/guide';
 import { FullPage } from './FullPage';
 import { SettingsRow } from './SettingsRows';
-import { CalendarDays, CalendarPlus, Compass, Home, Images, MapPin, Ticket, Zap, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Compass, Home, Images, MapPin, Ticket, type LucideIcon } from 'lucide-react';
 
-const ICONS: Record<GuidePage, LucideIcon> = { home: Home, discover: Compass, saved: MapPin, quickfind: Zap, planner: CalendarPlus, events: CalendarDays, friends: Images, settings: Home };
+const ICONS: Record<GuidePage, LucideIcon> = { home: Home, discover: Compass, saved: MapPin, planner: CalendarPlus, events: CalendarDays, friends: Images, settings: Home };
 
 /** How the app works (founder, 17 Dec): the whole app, one sentence for each thing, each page on its own. */
 export function AppGuide({ onBack, onOpenPage }: { onBack: () => void; onOpenPage: (page: GuidePage) => void }) {
