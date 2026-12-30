@@ -34,6 +34,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${authScheme}" android:host="e" />
+                <!-- A venue link's: place/<id>, and venue/<id> for a place Google has not confirmed. -->
+                <data android:scheme="${authScheme}" android:host="place" />
+                <data android:scheme="${authScheme}" android:host="venue" />
             </intent-filter>
         </activity>
 

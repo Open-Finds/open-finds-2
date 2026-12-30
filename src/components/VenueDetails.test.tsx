@@ -266,3 +266,11 @@ it('shows Visited at once and takes it back when it could not be saved (29 Dec)'
   expect(await screen.findByRole('button', { name: 'Mark visited' })).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('alert')).toHaveTextContent('could not be saved');
 });
+
+it('has its own way to Google Maps, apart from Directions (founder, 30 Dec: "still didnt show me what i wanted to see")', () => {
+  render(<VenueDetails venue={someoneElses} owned={false} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
+  const maps = new URL(screen.getByRole('link', { name: /See it on Google Maps/ }).getAttribute('href')!);
+  expect(maps.pathname).toBe('/maps/search/');
+  expect(maps.searchParams.get('query')).toBe('Hercules Cafe, 1 Test St, Ashfield NSW 2131');
+  expect(screen.getByRole('link', { name: 'Directions' }).getAttribute('href')).toContain('/maps/dir/');
+});

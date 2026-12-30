@@ -25,10 +25,10 @@ export function GuestEventBar({ children }: { children: ReactNode }) {
 }
 
 /**
- * On an Android phone's browser: a window offering to open the event in the app, like TikTok's.
+ * On an Android phone's browser: a window offering to open the event, or the venue (`place`, its path in the app), in the app, like TikTok's.
  * "Not now" hides it on this phone. Without the app installed, the tap comes back to this page.
  */
-export function OpenInAppPrompt({ planId, show = offersApp() }: { planId: string; show?: boolean }) {
+export function OpenInAppPrompt({ planId, place, show = offersApp() }: { planId?: string; place?: string; show?: boolean }) {
   const [open, setOpen] = useState(() => show && shouldOfferApp());
   if (!open) return null;
   const notNow = () => { dismissAppOffer(); setOpen(false); };
@@ -37,9 +37,9 @@ export function OpenInAppPrompt({ planId, show = offersApp() }: { planId: string
       <DialogHeader className="items-center pr-0 text-center">
         <BrandLogo size={56} withName={false} />
         <DialogTitle className="mt-2 text-heading">Open in The Unsaved?</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">See this event in the app, where you're signed in.</DialogDescription>
+        <DialogDescription className="text-body text-muted-foreground">See this {place ? 'place' : 'event'} in the app, where you're signed in.</DialogDescription>
       </DialogHeader>
-      <a className="btn-primary mt-2 w-full" href={appLink(planId, window.location.href)}
+      <a className="btn-primary mt-2 w-full" href={appLink(place ? place.replace(/^\//, '') : `e/${planId}`, window.location.href)}
         onClick={() => { markAppTried(); setOpen(false); }}>Open in app</a>
       <button type="button" className="btn-ghost w-full" onClick={notNow}>Not now</button>
     </DialogContent>

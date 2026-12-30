@@ -60,16 +60,19 @@ public class UnsavedSharePlugin extends Plugin {
         return true;
     }
 
-    /** An event link that opened the app (<scheme>://e/<id>), until the app takes it. */
+    /** What a link may open: an event (e) or a venue (place, venue). The app checks the rest (pageFromAppLink). */
+    private static final java.util.List<String> LINK_HOSTS = java.util.Arrays.asList("e", "place", "venue");
+
+    /** An event or venue link that opened the app (<scheme>://e/<id>), until the app takes it. */
     private static final AtomicReference<String> pendingLink = new AtomicReference<>();
 
     private boolean rememberLink(Intent intent) {
         if (getActivity() instanceof ShareActivity || intent == null || intent.getData() == null
-                || !Intent.ACTION_VIEW.equals(intent.getAction()) || !"e".equals(intent.getData().getHost())) return false;
+                || !Intent.ACTION_VIEW.equals(intent.getAction()) || !LINK_HOSTS.contains(String.valueOf(intent.getData().getHost()))) return false;
         String value = intent.getData().toString();
         // Taken once: a restarted screen must not open the same event again.
         intent.setData(null);
-        if (value.length() > 200) return false;
+        if (value.length() > 300) return false;
         pendingLink.set(value);
         return true;
     }

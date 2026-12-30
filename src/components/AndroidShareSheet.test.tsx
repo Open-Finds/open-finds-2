@@ -165,7 +165,7 @@ it('registers the Android send intent on the translucent activity and keeps laun
   const activity = (name: string) => [...manifest.getElementsByTagName('activity')].find(node => node.getAttributeNS(ns, 'name') === name);
   const actions = (name: string) => [...activity(name)!.getElementsByTagName('action')].map(node => node.getAttributeNS(ns, 'name'));
   expect(actions('.MainActivity')).toEqual(['android.intent.action.MAIN', 'android.intent.action.VIEW', 'android.intent.action.VIEW'] /* VIEW: Google sign-in coming back, and an event link's Open in app */);
-  expect([...activity('.MainActivity')!.getElementsByTagName('data')].map(node => node.getAttributeNS(ns, 'host'))).toEqual(['auth', 'e']);
+  expect([...activity('.MainActivity')!.getElementsByTagName('data')].map(node => node.getAttributeNS(ns, 'host'))).toEqual(['auth', 'e', 'place', 'venue']);
   // Links (text), and screenshots: one picture or several.
   expect(actions('.ShareActivity')).toEqual(['android.intent.action.SEND', 'android.intent.action.SEND', 'android.intent.action.SEND_MULTIPLE']);
   expect(activity('.ShareActivity')?.getAttributeNS(ns, 'theme')).toBe('@style/AppTheme.Share');
