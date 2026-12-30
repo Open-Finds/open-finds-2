@@ -177,6 +177,9 @@ it('signed-in guests of a public event can invite in-app friends', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   expect(await screen.findByRole('button', { name: 'Invite friends' })).toBeInTheDocument();
   expect(screen.getByText(/Answering as/)).toHaveTextContent('Sam');
+  // The orange button at the end says so too, and opens the same window (founder, 30 Dec 2026).
+  expect(screen.queryByRole('button', { name: /Share this plan/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Invite friends' })); expect(screen.getByText('Invite', { selector: 'p' })).toBeInTheDocument();
 });
 
 it('only the host chooses public or private, and it saves', async () => {

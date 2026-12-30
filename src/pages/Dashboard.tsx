@@ -340,7 +340,7 @@ export function DashboardPage({
             <h2 className="text-heading text-foreground">{after ? 'Who went' : 'RSVP'}</h2>
             {!after && <div className="flex shrink-0 items-center gap-1">
               <span className="text-label text-foreground tabular-nums">{confirmedCount}/{rsvps.length} confirmed</span>
-              {canInviteInApp && <button type="button" className="btn-ai-soft btn-sm ml-2" onClick={() => setInviteOpen(true)} aria-label="Invite friends"><UserPlus size={16} aria-hidden />Invite</button>}
+              {canInviteInApp && <button type="button" className="btn-ai-soft btn-sm ml-2" onClick={() => setInviteOpen(true)}><UserPlus size={16} aria-hidden />Invite</button>}
             </div>}
           </div>
           {after && !canRemoveGuests ? confirmedCount === 0 ? <p className="text-small text-muted-foreground">Nobody said yes in the app.</p>
@@ -464,15 +464,16 @@ export function DashboardPage({
           {/* A guest who said yes has it on their answer. */}
           {!undecided && !after && (isHost || !saidYes) && <AddToCalendar plan={plan} stops={stops} tone="purple" />}
           {canShare && !plan.canceled && <button
-            onClick={() => setShareOpen(true)}
+            onClick={() => (canInviteInApp && !after ? setInviteOpen(true) : setShareOpen(true))}
             className="btn-primary w-full"
           >
-            <Share2 size={18} /> {runsIt ? 'Share your plan' : 'Share this plan'}
+            {/* Before the day it is about who comes: the same window as Invite beside the RSVPs, with the link in it too (founder, 30 Dec 2026). */}
+            {canInviteInApp && !after ? <><UserPlus size={18} aria-hidden /> Invite friends</> : <><Share2 size={18} aria-hidden /> {runsIt ? 'Share your plan' : 'Share this plan'}</>}
           </button>}
         </div>
       </div>
 
-      {canInviteInApp && <InviteFriendsModal open={inviteOpen || justMade} justMade={justMade} onClose={() => { setInviteOpen(false); setJustMade(false); }} planId={id}
+      {canInviteInApp && <InviteFriendsModal note={isPublic ? undefined : 'Private event: with only the link, people need the event password too.'} open={inviteOpen || justMade} justMade={justMade} onClose={() => { setInviteOpen(false); setJustMade(false); }} planId={id}
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
       {canEdit && <ResendLinkDialog why={resend} names={withoutApp(rsvps)} onSend={sendAgain} onClose={() => setResend(null)} />}
       {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => { setAskPassword(false); if (askWho.current) { askWho.current = false; setJustMade(true); } }} />}

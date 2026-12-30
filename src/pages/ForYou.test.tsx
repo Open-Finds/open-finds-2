@@ -377,7 +377,7 @@ describe('a search that finds little (founder, 30 Dec 2026)', () => {
     api.fetchForYou.mockImplementation(async (_: unknown, a: { categories: string[] }) => a.categories.length ? [1, 2].map((n) => place(n, { category: 'cafe', total: 2 })) : [place(1)]);
     open(); await card('Place 1'); await userEvent.click(screen.getByRole('button', { name: 'Filter' }));
     const box = within(await screen.findByRole('dialog', { name: 'Filter' })); await userEvent.click(box.getByRole('button', { name: 'Cafe' }));
-    await userEvent.click(await box.findByRole('button', { name: 'Show 5 places' }));
+    await userEvent.click(await box.findByRole('button', { name: 'Show 5+ places' }));
     expect(await screen.findByText('5 places near Sydney')).toBeInTheDocument();
   });
 });
