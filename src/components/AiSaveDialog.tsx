@@ -1,6 +1,6 @@
 import { TalkingQuokka } from './Quokka';
 import { DrawnTick } from './DrawnTick';
-import { linkSteps, type AiSaveStep } from '../lib/aiSaveSteps';
+import { linkSteps, type AiSaveStep, PICTURE_NOTE } from '../lib/aiSaveSteps';
 import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ImagePlus } from 'lucide-react';
@@ -654,7 +654,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
     if (!rows || !row || !place) return;
     const next = [...rows];
     next[index] = {
-      ...row, verified: true, suggestion: undefined,
+      ...row, verified: true, suggestion: undefined, fromPicture: undefined,
       venue: { ...row.venue, name: place.name, address: place.address, type: place.type ?? row.venue.type, lat: place.lat, lon: place.lon, venueToken: place.venueToken },
     };
     setRows(next);
@@ -889,7 +889,7 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
               <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, row.venue, value)}>
                 {!done && warning ? <WarningNote text={warning} /> : <span className="block text-xs text-muted-foreground">{done ? (sharedRows.has(index) ? 'Saved and shared' : 'Saved to My Venues')
                   : row.verified ? 'Confirmed on Google Maps'
-                  : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}</span>}
+                  : hasAddress ? unverifiedNote(row.venue) : 'This venue cannot be saved without an address.'}{!done && row.fromPicture && <span className="block">{PICTURE_NOTE}</span>}</span>}
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => startSharing(index)}>Quick Share</Button>

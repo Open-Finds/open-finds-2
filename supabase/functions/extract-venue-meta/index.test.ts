@@ -89,6 +89,39 @@ describe('extract-venue-meta TikTok captions', () => {
   });
 });
 
+describe('extract-venue-meta Facebook captions', () => {
+  const share = 'https://www.facebook.com/share/r/1T47MiZ6xN/';
+  const full = 'Save these 10 Vietnam trips for 2027! Vietnam is full of places. 1. Ha Giang Loop 2. Ta Xua';
+  const page = '<meta property="og:title" content="10K views | Save these 10 Vietnam trips | Vietnam Express Sapa" />' +
+    '<meta property="og:description" content="Save these 10 Vietnam trips for 2027! Vietnam is full of..." />' +
+    `<script>{"message":{"text":${JSON.stringify(full)}}}</script>`;
+
+  // 29 Dec 2026: the summary stopped before the list, so a reel of ten places found nothing.
+  it('returns the whole caption, from one page opened once', async () => {
+    await boot();
+    answer({ 'facebook.com/share/r/': () => html(page) });
+    expect(await (await request(share)).json()).toMatchObject({
+      platform: 'facebook', ogTitle: 'Vietnam Express Sapa', ogDescription: full, metaDescription: null, handle: null, fetched: true,
+    });
+    expect(fetched()).toEqual([share]);
+  });
+
+  it('keeps the short summary when the page has no full caption', async () => {
+    await boot();
+    answer({ 'facebook.com/share/r/': () => html(page.split('<script>')[0]) });
+    expect(await (await request(share)).json()).toMatchObject({ ogDescription: 'Save these 10 Vietnam trips for 2027! Vietnam is full of...' });
+  });
+
+  it('on staging, reads a Facebook page over 512 KB but still refuses any other page that big', async () => {
+    await boot(STAGING_ENV);
+    const big = 'x'.repeat(600_000);
+    answer({ 'facebook.com/share/r/': () => html(big + page), 'example.com': () => html(big + page) });
+    const ask = async (url: string) => (await request(url, { Origin: 'https://app.test' })).json();
+    expect(await ask(share)).toMatchObject({ ogDescription: full });
+    expect((await ask('https://example.com/a')).ogDescription ?? null).toBeNull();
+  });
+});
+
 describe('extract-venue-meta', () => {
   beforeEach(() => boot());
 

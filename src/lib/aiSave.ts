@@ -141,6 +141,8 @@ export type VenueRow = {
   venue: SharedVenue; verified: boolean; /** false: the post never names this venue. */ mentioned?: boolean;
   /** Google's closest place when it did not confirm this venue. Offered as "Is this it?", never ticked for the user. */
   suggestion?: GooglePlaceChoice;
+  /** The name was read off a picture (a slide or a screenshot), not from words the creator typed. */
+  fromPicture?: boolean;
 };
 
 /**

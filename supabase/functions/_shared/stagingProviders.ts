@@ -190,6 +190,9 @@ function abortable<T>(promise: Promise<T> | T, signal: AbortSignal): Promise<T> 
   });
 }
 
+/** Facebook's public pages are 0.7 to 4 MB, with the caption half a megabyte in (30 Dec 2026): any other page stays at 512 KB. */
+const isFacebook = (url: URL) => /(?:^|\.)facebook\.com$/.test(url.hostname);
+
 async function boundedBody(body: ReadableStream<Uint8Array> | null, maximum: number, signal: AbortSignal): Promise<Uint8Array> {
   const reader = body?.getReader();
   if (!reader) return new Uint8Array();
@@ -598,7 +601,7 @@ export async function providerFetch(input: string, init: RequestInit = {}): Prom
         void res.body?.cancel().catch(() => {});
         throw failure(502, "provider_unavailable");
       }
-      const bytes = await boundedBody(res.body, kind === "metadata" ? 524288 : 262144, signal);
+      const bytes = await boundedBody(res.body, kind !== "metadata" ? 262144 : isFacebook(url) ? 5_000_000 : 524288, signal);
       if (signal.aborted) throw failure(504, "provider_timeout");
       if (kind !== "metadata") {
         let data: { error?: unknown; status?: string };
