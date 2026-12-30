@@ -1,3 +1,4 @@
+import { SIGN_IN_BACK } from './signInWait';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 
 /**
@@ -159,8 +160,8 @@ export function useOnline(): boolean {
 }
 
 /**
- * Loads again, quietly, when the connection comes back or the app is opened
- * again, at most once every 30 seconds.
+ * Loads again, quietly, when the connection or the sign-in comes back or the
+ * app is opened again, at most once every 30 seconds.
  */
 export function useRefreshOnReturn(refresh: () => void, minGapMs = 30_000) {
   const last = useRef(Date.now());
@@ -175,9 +176,21 @@ export function useRefreshOnReturn(refresh: () => void, minGapMs = 30_000) {
     const onOnline = () => go(true);
     const onVisible = () => { if (document.visibilityState === 'visible') go(false); };
     window.addEventListener('online', onOnline);
+    window.addEventListener(SIGN_IN_BACK, onOnline);
     document.addEventListener('visibilitychange', onVisible);
-    return () => { window.removeEventListener('online', onOnline); document.removeEventListener('visibilitychange', onVisible); };
+    return () => { window.removeEventListener('online', onOnline); window.removeEventListener(SIGN_IN_BACK, onOnline); document.removeEventListener('visibilitychange', onVisible); };
   }, [minGapMs]);
+}
+
+/** Loads again when a sign-in that could not be renewed is back (see signInWait), for a screen that does not refresh on every return. */
+export function useSignInBack(refresh: () => void) {
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    const go = () => latest.current();
+    window.addEventListener(SIGN_IN_BACK, go);
+    return () => window.removeEventListener(SIGN_IN_BACK, go);
+  }, []);
 }
 
 /** For tests: forget everything, including what was read from the phone. */

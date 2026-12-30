@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchFriends, type FriendWithProfile } from './supabase';
-import { hasCached, useCachedState } from './cache';
+import { hasCached, useCachedState, useSignInBack } from './cache';
 
 /** My friends and friend requests. Remembered between visits; the fresh list loads behind it. */
 export function useFriends() {
@@ -13,5 +13,6 @@ export function useFriends() {
     try { setFriends(await fetchFriends()); } catch { setFailed(true); } finally { setLoading(false); }
   }, [setFriends]);
   useEffect(() => { void reload(); }, [reload]);
+  useSignInBack(() => { void reload(); });
   return { friends, loading, failed, reload };
 }
