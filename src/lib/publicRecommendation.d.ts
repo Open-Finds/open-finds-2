@@ -6,6 +6,8 @@ export function validRecommendationId(id: unknown): id is string;
 export function recommendationPath(id: string, staging: boolean): string;
 export function publicPostLink(value: unknown): string | null;
 export function placePath(id: string, post?: string | null): string;
+export function shortPlacePath(name: unknown, code: string): string;
+export function placeCode(value: unknown): string | null;
 export function postFromParam(value: unknown): string | null;
 export function publicVenueLink(value: unknown): string | null;
 export function cleanVenueName(value: unknown): string;

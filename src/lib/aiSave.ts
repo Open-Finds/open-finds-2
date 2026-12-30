@@ -9,11 +9,12 @@ import { edgeAuthHeaders } from './edgeAuth';
 import { categoryOf } from './taxonomy';
 import { captionFromShare, captionPlainText, extractVenuesFromLink, forgetPostRead, hasSourceAddress, mentionedInSource, readPostCaption, type ExtractedVenueItem, type VenueExtractionProgress } from './openai';
 import { knownVenueLookup, noteHandles, rememberHandles, saveKnownVenue, typeForCategory, venuesForHandles, venuesForNames, type KnownVenue } from './knownVenues';
+import { sharedPlacePath } from './placeLinks';
 import { openSharedVenue, supabase, updateSavedVenue, type SavedVenue, type VenueType } from './supabase';
 import { shareOrCopy, shareTextOnly } from './invite';
 import { ProviderUnavailableError, type ProviderReason } from './providerErrors';
 import { attemptIdFor, forgetAttempt } from './attemptId';
-import { placePath, recommendationPath, stagingSupabase } from './publicRecommendation.js';
+import { recommendationPath, stagingSupabase } from './publicRecommendation.js';
 import { venueNameKey } from './venueNameKey';
 import { shareRecommendationOrigin } from './shareOrigin';
 
@@ -672,7 +673,7 @@ async function sharedPage(venue: PublicVenue & Pick<SharedVenue, 'venueToken' | 
   if (!page) return null;
   // Before the link goes out, so the chat app's preview has the photo. The same lookup the sharer's own venue card makes.
   if (!page.photo_url && own && own.venue_id === page.id && !own.photo_checked_at) await lookUpPhoto({ venue_id: own.id });
-  return placePath(page.id, venue.link);
+  return sharedPlacePath({ id: page.id, name: page.name ?? venue.name }, venue.link);
 }
 
 /**

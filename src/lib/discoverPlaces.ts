@@ -4,7 +4,7 @@ import type { Pick } from './picks';
 import { distanceLabel, kmFrom, type QuickView } from './quickFind';
 import { suburbOf } from './shortPlace';
 import type { ForYouPlace, SavedVenue } from './supabase';
-import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, displayTags, normalizeTags, tagLabel, type Category } from './taxonomy';
+import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, normalizeTags, tagLabel, tagsOf, type Category } from './taxonomy';
 
 /**
  * Discover's For you: places chosen for this person from what everyone saves, to scroll through, search and filter (founder, 27 Dec
@@ -26,15 +26,16 @@ export function searchFor(text: string): { tags: string[] | null; words: string 
   const [family, name] = tag.split(':');
   // "Noodle soup" finds pho and ramen too.
   const narrower = family === 'specialty' ? Object.keys(SPECIALTY_PARENTS).filter((k) => SPECIALTY_PARENTS[k] === name).map((k) => `specialty:${k}`) : [];
-  return { tags: [tag, ...narrower], words };
+  // In the words a name would use: "kbbq" also finds "Seoul Korean BBQ".
+  return { tags: [tag, ...narrower], words: tagLabel(tag).toLowerCase() };
 }
 
 /** Whether one of my own places is what is looked for: the same rules as the search itself, for a place nobody else has. */
 export function fitsSearch(v: SavedVenue, text: string, { categories, diets }: Choices): boolean {
   if (categories.length && !categories.includes(categoryOf(v))) return false;
-  const { tags, words } = searchFor(text), own = normalizeTags(v.tags ?? []), name = ` ${v.name.toLowerCase()}`;
-  if (tags && !tags.some((t) => own.includes(t)) && !name.includes(` ${tagLabel(tags[0]).toLowerCase()}`)) return false;
-  if (words && !name.includes(` ${words.toLowerCase()}`)) return false;
+  const { tags, words } = searchFor(text), own = tagsOf(v), name = ` ${v.name.toLowerCase()}`;
+  // A tag or the name is enough, as in the search itself.
+  if (words && !tags?.some((t) => own.includes(t)) && !name.includes(` ${words.toLowerCase()}`)) return false;
   return !diets.length || passesFilter(v, { ...noFilter(), dietary: diets }, null);
 }
 
@@ -76,7 +77,7 @@ export function markPlaceSeen(userId: string | undefined, id: string): void {
 export const kindAndPlace = (venue: { type: string; tags?: string[] | null; name?: string; address: string }) => [CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address)].filter(Boolean).join(' · ');
 /** The same in For you, with the food itself when we know it, and how far: "Matcha · Newtown · 1.2 km". No distance when we don't know where they are. */
 export function about(venue: SavedVenue, from: Coord | null, asked?: string[] | null): string {
-  const tags = displayTags(venue.tags ?? []).filter((t) => /^(specialty|cuisine):/.test(t)).sort((a, b) => Number(!!asked?.includes(b)) - Number(!!asked?.includes(a)) || Number(b.startsWith('s')) - Number(a.startsWith('s')));
+  const tags = tagsOf(venue).filter((t) => /^(specialty|cuisine):/.test(t)).sort((a, b) => Number(!!asked?.includes(b)) - Number(!!asked?.includes(a)) || Number(b.startsWith('s')) - Number(a.startsWith('s')));
   return [tags[0] ? tagLabel(tags[0]) : CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address), distanceLabel(kmFrom(from, venue))].filter(Boolean).join(' · ');
 }
 
