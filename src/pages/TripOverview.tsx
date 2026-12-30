@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   CalendarDays,
   MapPin,
+  Navigation,
   Clock,
   Share2,
   UserPlus,
@@ -286,7 +287,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
             rel="noopener noreferrer"
             className="btn-outline w-full"
           >
-            <MapPin size={18} /> View All Stops in Maps
+            <Navigation size={18} aria-hidden /> Directions
           </a>
           <button onClick={handleInvite} className="btn-primary w-full">
             <UserPlus size={18} /> Invite Friends

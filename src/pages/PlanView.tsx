@@ -3,6 +3,7 @@ import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { navigate } from '../lib/router';
+import { mapsDirectionsUrl, mapsPlace } from '../lib/maps';
 import {
   fetchPlan,
   fetchStops,
@@ -14,7 +15,7 @@ import {
 } from '../lib/supabase';
 import { Timeline, RsvpList, BackButton } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
-import { CalendarDays, MapPin, Send, LayoutDashboard, Smartphone, Share2, UserPlus } from 'lucide-react';
+import { CalendarDays, MapPin, Navigation, Send, LayoutDashboard, Smartphone, Share2, UserPlus } from 'lucide-react';
 import { getShareUrl, buildInviteMessage, shareOrCopy } from '../lib/invite';
 import { QuokkaLoading } from '../components/Quokka';
 
@@ -67,9 +68,7 @@ export function PlanViewPage({ id }: { id: string }) {
   }
 
   const confirmedCount = rsvps.filter((r) => r.status === 'in').length;
-  const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-    stops.map((s) => s.address).join(' | ') || (plan.location ?? '')
-  )}`;
+  const mapsUrl = mapsDirectionsUrl(stops.map(mapsPlace), plan.location) ?? undefined;
 
   const handleInviteFriend = async () => {
     const message = buildInviteMessage(plan);
@@ -131,7 +130,7 @@ export function PlanViewPage({ id }: { id: string }) {
           rel="noopener noreferrer"
           className="btn-outline w-full"
         >
-          <MapPin size={18} /> Open in Google Maps
+          <Navigation size={18} aria-hidden /> Directions
         </a>
         <button
           onClick={() => setShowInviteModal(true)}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { MapPin, Pencil, Save, Trash2 } from 'lucide-react';
+import { MapPin, MoreHorizontal, Save, Trash2 } from 'lucide-react';
 import { updateStop, type Plan, type Stop } from '../lib/supabase';
 import { moveStopToDate, stopDateOf } from '../lib/mdStopDate';
 import type { StopEnd } from '../lib/mdPlanExtras';
@@ -108,13 +108,13 @@ export function StopCard({
       </div>
       {canEdit ? <button
         onClick={startEdit}
-        aria-label="Edit stop"
-        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-primary-text transition-all hover:bg-primary-soft"
+        aria-label={`More for ${stop.name}`} aria-haspopup="dialog"
+        className="grid size-11 shrink-0 place-items-center rounded-full text-foreground hover:bg-muted"
       >
-        <Pencil size={13} strokeWidth={2.5} />
+        <MoreHorizontal size={20} aria-hidden />
       </button> : <span />}
 
-      {/* The pencil opens a window, not a drop-down in the row (founder, 17 Dec). */}
+      {/* The dots open a window, not a drop-down in the row (founder, 17 Dec). */}
       <Dialog open={editing} onOpenChange={(open) => { if (!open && !saving) setEditing(false); }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

@@ -4,7 +4,7 @@ import { matchesDietary, matchesVenueSearch } from '../lib/venueSearch';
 import { type ReactNode, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBackHandler } from '../lib/back';
 import { EmptySide, PlacesToCome } from '../components/EmptySide';
-import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, PencilLine, Share2, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
+import { Compass, Search, Plus, X, Loader2, Link2, Sparkles, MapPin, PencilLine, UserPlus, Users, UserMinus, Crown, LocateFixed } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { RemoveVenueDialog } from '../components/ConfirmDialog';
 import { CollectionChooser } from '../components/MdShareExtras';
@@ -858,7 +858,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
             )}
             {openCollection.user_id === myId ? (
               <button onClick={() => setShareTarget(openCollection)} className="btn-outline btn-sm">
-                <Share2 size={16} /> Share
+                <UserPlus size={16} aria-hidden /> Add friends
               </button>
             ) : (
               <button

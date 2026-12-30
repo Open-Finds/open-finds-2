@@ -252,7 +252,7 @@ export function VenueRow({ venue, distance, onOpen, readOnly, onEdit, onRemove }
         {distance && <span className="shrink-0 text-small font-medium tabular-nums text-foreground">{distance}</span>}
         {!actions && <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />}
       </button>
-      <VenueMenu venue={venue} onEdit={onEdit} onRemove={onRemove} className="text-muted-foreground transition-colors hover:bg-muted" />
+      <VenueMenu venue={venue} onEdit={onEdit} onRemove={onRemove} className="transition-colors hover:bg-muted" />
     </li>
   );
 }

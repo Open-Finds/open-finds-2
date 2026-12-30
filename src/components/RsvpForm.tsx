@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, HelpCircle, PartyPopper, X } from 'lucide-react';
-import { changeRsvp, GuestRemovedError, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan, type Stop } from '../lib/supabase';
+import { changeRsvp, GuestRemovedError, insertRsvp, sendGuestRsvpPushNotification, setGuestName, type Plan, type Rsvp, type Stop } from '../lib/supabase';
 import { forgetMyRsvp, planKey, readMyRsvp, saveMyRsvp, type MyRsvp } from '../lib/myRsvp';
 import { isUndecided } from '../lib/noDate';
 import { AddToCalendar } from './AddToCalendar';
@@ -11,8 +11,11 @@ import { Confetti } from './Confetti';
  * the RSVP list updates for everyone. No separate invite or confirmation pages.
  * The phone remembers its answer, so changing it later edits the same RSVP.
  */
-export function RsvpForm({ plan, stops = [], signedInName, onAnswered, confirmIds = [] }: { plan: Plan; /** For the calendar, once they are in. */ stops?: Stop[]; signedInName?: string; onAnswered: () => void; confirmIds?: string[] }) {
-  const [mine, setMine] = useState<MyRsvp | null>(() => readMyRsvp(plan.id));
+export function RsvpForm({ plan, stops = [], signedInName, account, onAnswered, confirmIds = [] }: { plan: Plan; /** For the calendar, once they are in. */ stops?: Stop[]; signedInName?: string; /** What this account answered before, on any phone. */ account?: Rsvp; onAnswered: () => void; confirmIds?: string[] }) {
+  const [given, setMine] = useState<MyRsvp | null>(null);
+  const [kept] = useState<MyRsvp | null>(() => readMyRsvp(plan.id));
+  // The account's own answer before what this phone remembers: answering on a second phone changes it, and never adds them twice.
+  const mine = given ?? (account && account.status !== 'pending' ? { id: account.id, key: planKey(plan.id), name: account.name, status: account.status } : account ? null : kept);
   const [changing, setChanging] = useState(false);
   const [name, setName] = useState(signedInName ?? '');
   const [declining, setDeclining] = useState(false);
@@ -35,9 +38,10 @@ export function RsvpForm({ plan, stops = [], signedInName, onAnswered, confirmId
     setSending(status); setError('');
     try {
       let saved: MyRsvp;
-      if (mine) {
-        await changeRsvp(mine.id, mine.key, status, status === 'declined' ? reason.trim() : undefined);
-        saved = { ...mine, status };
+      const before = mine ?? (account && { id: account.id, key: planKey(plan.id), name: account.name, status });
+      if (before) {
+        await changeRsvp(before.id, before.key, status, status === 'declined' ? reason.trim() : undefined);
+        saved = { ...before, status };
       } else {
         // The same key as a private event's password pass, so removing the guest also locks this phone out.
         const key = planKey(plan.id);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseLocalDate } from '../lib/time';
 import {
   fetchPlan,
@@ -30,7 +30,8 @@ import { localDate } from '../lib/planner';
 import { PlanAlbum } from '../components/PlanAlbum';
 import { Face } from '../components/Face';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
-import { CalendarDays, ChevronLeft, Check, X, Clock3, Navigation, Share2, Star, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Navigation, Share2, Star, Pencil, Plus, UserMinus, UserPlus, Users } from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { StopCard } from '../components/StopCard';
 import { DayPager } from '../components/TripDays';
 import { EventDetailsEditor } from '../components/EventDetailsEditor';
@@ -59,7 +60,8 @@ import { ALL_DAY_END, eventStart, isAllDay, isUntimed } from '../lib/allDay';
 import { endDayNote } from '../lib/eventTiming';
 import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { AddToCalendar } from '../components/AddToCalendar';
-import { HostBadge } from '../components/Shared';
+import { RsvpList } from '../components/Shared';
+import { onePerPerson, samePerson } from '../lib/guestList';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { EventShareSheet } from '../components/EventShareSheet';
 import { useAuth } from '../context/AuthContext';
@@ -138,12 +140,12 @@ export function DashboardPage({
   // Locked private event: null, or whether a password would open it.
   const [privateEvent, setPrivateEvent] = useState<{ hasPassword: boolean } | null>(null);
   const [reload, setReload] = useState(0);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [guestError, setGuestError] = useState('');
+  const [removing, setRemoving] = useState<Rsvp | null>(null);
   const [removedCount, setRemovedCount] = useState(0);
   const [plan, setPlan] = useState<Plan | null>(kept?.plan ?? null);
   const [stops, setStops] = useState<Stop[]>(kept?.stops ?? []);
-  const [rsvps, setRsvps] = useState<Rsvp[]>(kept?.rsvps ?? []);
+  const [answers, setRsvps] = useState<Rsvp[]>(kept?.rsvps ?? []);
+  const rsvps = useMemo(() => onePerPerson(answers), [answers]);
   const [loading, setLoading] = useState(!kept);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -308,9 +310,9 @@ export function DashboardPage({
   // Private events: the host or a co-host can remove a guest, which also takes away their access (founder, 8 Dec).
   const canRemoveGuests = canEdit && !isPublic;
   const removeGuest = async (r: Rsvp) => {
-    if (removing !== r.id) { setRemoving(r.id); setGuestError(''); return; }
-    try { await removePlanGuest(r.id); setRsvps((list) => list.filter((x) => x.id !== r.id)); setRemoving(null); setRemovedCount((n) => n + 1); }
-    catch (e) { setGuestError(e instanceof Error ? e.message : 'Could not remove this guest.'); }
+    // Every answer they gave, or an older one would come back.
+    for (const one of answers.filter((x) => samePerson(x, r))) { await removePlanGuest(one.id); setRsvps((list) => list.filter((x) => x.id !== one.id)); }
+    setRemovedCount((n) => n + 1);
   };
   const setPublic = async (value: boolean) => {
     setPrivacyError('');
@@ -410,54 +412,15 @@ export function DashboardPage({
           {after && !canRemoveGuests ? confirmedCount === 0 ? <p className="text-small text-muted-foreground">Nobody said yes in the app.</p>
             : <ul className="flex flex-wrap gap-2">{rsvps.filter((r) => r.status === 'in').map((r) => <li key={r.id} className="flex min-h-11 max-w-full items-center gap-2 rounded-full border border-border bg-card py-1 pl-1.5 pr-4 text-small font-semibold">
               <Face name={r.name} className="size-8 shrink-0 text-small" /><span className="min-w-0 truncate">{r.name}</span></li>)}</ul>
-          : rsvps.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No RSVPs yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {rsvps.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex items-center justify-between rounded-xl border border-border bg-background px-4 py-3"
-                >
-                  <div>
-                    <span className="font-medium text-foreground">{r.name}</span>
-                    {r.is_host && <HostBadge />}
-                    {r.status === 'declined' && r.decline_reason && (
-                      <p className="text-xs text-muted-foreground">"{r.decline_reason}"</p>
-                    )}
-                  </div>
-                  {r.status === 'in' && (
-                    <span className="inline-flex items-center gap-1 text-sm font-medium text-success">
-                      <Check size={16} /> In
-                    </span>
-                  )}
-                  {r.status === 'declined' && (
-                    <span className="inline-flex items-center gap-1 text-sm font-medium text-destructive-text">
-                      <X size={16} /> Can't make it
-                    </span>
-                  )}
-                  {r.status === 'maybe' && <span className="text-sm font-medium text-muted-foreground">Maybe</span>}
-                  {r.status === 'pending' && (
-                    <span className="inline-flex items-center gap-1 text-sm font-medium text-warning">
-                      <Clock3 size={16} /> Pending
-                    </span>
-                  )}
-                  {canRemoveGuests && !r.is_host && (removing === r.id
-                    ? <span className="ml-2 flex shrink-0 gap-1">
-                      <button className="btn-destructive btn-sm" onClick={() => void removeGuest(r)}>Remove</button>
-                      <button className="btn-ghost btn-sm" onClick={() => setRemoving(null)}>Keep</button>
-                    </span>
-                    : <button className="btn-ghost ml-1 size-11 shrink-0 p-0 text-destructive-text" aria-label={`Remove ${r.name} from this event`} onClick={() => void removeGuest(r)}><Trash2 size={16} /></button>)}
-                </li>
-              ))}
-            </ul>
-          )}
+          : <RsvpList rsvps={rsvps} actions={canRemoveGuests ? (r) => [{ label: 'Remove from this event', icon: UserMinus, danger: true, onChoose: () => setRemoving(r) }] : undefined} />}
           {canEdit && !after && <JoinRequests planId={plan.id} />}
           {canRemoveGuests && <RemovedGuests planId={plan.id} refreshKey={removedCount} />}
           <ShareLinkStep share={linkShare} className="mt-3" />
-          {guestError && <p role="alert" className="mt-2 text-small text-destructive-text">{guestError}</p>}
+          <ConfirmDialog open={!!removing} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={removing ? `Remove ${removing.name}?` : ''}
+            body="They can no longer open this event. You can let them back in under Removed, below the guests." confirm="Remove from this event"
+            onConfirm={async () => { if (removing) await removeGuest(removing); }} />
           {/* Guests answer right here; the list above updates for everyone. */}
-          {!isHost && !after && <RsvpForm plan={plan} stops={stops} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
+          {!isHost && !after && <RsvpForm plan={plan} account={mine} stops={stops} signedInName={session ? displayName || undefined : undefined} onAnswered={reloadRsvps} confirmIds={rsvps.filter((r) => r.confirm_needed).map((r) => r.id)} />}
           {session && !after && !plan.canceled && !undecided && (runsIt || cameAlong || readMyRsvp(plan.id)?.status === 'in') && <PlanReminders planId={plan.id} timed={!allDay} />}
           {!runsIt && !plan.canceled && !after && <SavePlanButton planId={plan.id} signedIn={!!session} />}
         </div>
@@ -496,7 +459,7 @@ export function DashboardPage({
       {onBack && <button
         onClick={onBack}
         aria-label="Back"
-        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 page-round shadow-1 lg:left-[calc(16rem+1rem)]"
+        className="fixed left-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-30 photo-round photo-chip lg:left-[calc(16rem+1rem)]"
       >
         <ChevronLeft size={24} aria-hidden />
       </button>}
@@ -516,9 +479,9 @@ export function DashboardPage({
         {editingDetails ? <EventDetailsEditor keepStopTimes={keepStopTimes} plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
           onSaved={(r) => { setResend(resendFor(plan, r.plan, rsvps)); setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
         <div className="relative rounded-lg border border-border bg-card p-5">
-          {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
+          {canEdit && <button type="button" className="btn-ai-soft btn-sm absolute right-4 top-4" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} aria-hidden />Edit</button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
-          <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <p className={`text-heading text-foreground ${canEdit ? 'pr-24' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
           {undecided && canEdit && waiting > 0 && <p className="mt-1 text-small text-muted-foreground">{waiting === 1 ? '1 person is in and waiting for a date.' : `${waiting} people are in and waiting for a date.`}</p>}
           {undecided && canEdit && <button type="button" className={`${waiting ? 'btn-ai-soft' : 'btn-outline'} btn-sm mt-3`} onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
           {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && (plan.end_time.startsWith(ALL_DAY_END) ? endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day') : ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`)}</>}</p>}
@@ -571,7 +534,7 @@ export function DashboardPage({
             rel="noopener noreferrer"
             className="btn-outline w-full"
           >
-            <Navigation size={18} /> Open in Maps
+            <Navigation size={18} aria-hidden /> Directions
           </a>}
           {/* A guest who said yes has it on their answer. */}
           {!undecided && !after && (isHost || !saidYes) && <AddToCalendar plan={plan} stops={stops} tone="purple" items={calendarItems} format={calendarFormat} ends={ends ?? undefined} />}

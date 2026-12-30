@@ -13,7 +13,7 @@ import { useActivitySharing } from '../lib/activitySharing';
 import { addressUnchecked } from '../lib/venuePage';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  AlertTriangle, ArrowLeftRight, Bookmark, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Pencil, Share2, Star, Tag, Trash2,
+  AlertTriangle, ArrowLeftRight, Bookmark, Check, LogIn, ChevronLeft, ExternalLink, MapPin, Navigation, Share2, Star, Tag,
 } from 'lucide-react';
 import { fetchVenueBranches, updateSavedVenue, type Collection, type SavedVenue } from '../lib/supabase';
 import { RemoveVenueDialog } from './ConfirmDialog';
@@ -26,6 +26,7 @@ import { CATEGORY_SHORT, categoryOf, tagLabel } from '../lib/taxonomy';
 import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
 import { NotificationBell } from './NotificationBell';
+import { VenueMenu } from './VenuePhotoCard';
 import { VenueThumb } from './VenueThumb';
 import { PhotoCredit, fromGoogle } from './PhotoCredit';
 import { SaveVenueSheet } from './SaveVenueSheet';
@@ -267,16 +268,13 @@ export function VenueDetails({
               <DialogPrimitive.Title className="page-title mt-5 text-[clamp(28px,8vw,40px)] leading-[1.2]">
                 {venue.name}
               </DialogPrimitive.Title>
-              {/* The icons keep their place at the end of the line: a long suburb wraps beside them, never under. */}
+              {/* The dots keep their place at the end of the line: a long suburb wraps beside them, never under. */}
               <div className="mt-2 flex items-start gap-2">
                 <p className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold">
                   <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin size={19} className="shrink-0 text-info" aria-hidden /><span>{area}<span aria-hidden>{' ·'}</span></span></span>
                   <span className="inline-flex items-center gap-1.5"><CategoryIcon size={19} className="shrink-0 text-info" aria-hidden />{CATEGORY_SHORT[category]}</span>
                 </p>
-                {owned && <div className="-mr-2 flex shrink-0 items-center">
-                  <button type="button" aria-label="Edit" title="Edit" onClick={() => setEditing(true)} className="grid size-11 place-items-center rounded-full text-info hover:bg-info-soft"><Pencil size={19} aria-hidden /></button>
-                  {onDeleted && <button type="button" aria-label="Remove" title="Remove" onClick={() => setRemoving(true)} className="grid size-11 place-items-center rounded-full text-destructive-text hover:bg-destructive-soft"><Trash2 size={19} aria-hidden /></button>}
-                </div>}
+                {owned && <VenueMenu venue={venue} onEdit={() => setEditing(true)} onRemove={onDeleted ? () => setRemoving(true) : undefined} className="-mr-3 hover:bg-muted" />}
               </div>
               <p className="text-small text-muted-foreground">{displayAddress(venue.name, venue.address)}</p>
               {onOpenVenue && switchable.length > 0 && (

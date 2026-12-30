@@ -13,7 +13,7 @@ it('the pencil opens a window that changes only the time (founder, 7 and 17 Dec)
   mocks.update.mockResolvedValue({ ...stop, time: '18:00:00' });
   const saved = vi.fn(); const user = userEvent.setup();
   render(<StopCard stop={stop} index={0} onSaved={saved} />);
-  await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  await user.click(screen.getByRole('button', { name: /^More for/ }));
   expect(screen.getByRole('dialog', { name: 'Pho Vien' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -27,7 +27,7 @@ it('the pencil opens a window that changes only the time (founder, 7 and 17 Dec)
 it('removes a stop after asking once', async () => {
   const remove = vi.fn().mockResolvedValue(undefined); const user = userEvent.setup();
   render(<StopCard stop={stop} index={0} onSaved={vi.fn()} onRemove={remove} />);
-  await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  await user.click(screen.getByRole('button', { name: /^More for/ }));
   await user.click(screen.getByRole('button', { name: /Remove stop/ }));
   expect(remove).not.toHaveBeenCalled();
   expect(screen.getByText('Remove Pho Vien from this plan?')).toBeInTheDocument();
@@ -39,23 +39,23 @@ it('shows the venue photo with the stop number, like the planner rows (founder, 
   const { container, rerender } = render(<StopCard stop={{ ...stop, photo_url: 'https://lh3.googleusercontent.com/x' }} index={1} onSaved={vi.fn()} canEdit={false} />);
   expect(container.querySelector('img')).toHaveAttribute('src', 'https://lh3.googleusercontent.com/x');
   expect(screen.getByText('2')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Edit stop' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^More for/ })).not.toBeInTheDocument();
   rerender(<StopCard stop={stop} index={1} onSaved={vi.fn()} />);
   expect(container.querySelector('img')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Edit stop' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^More for/ })).toBeInTheDocument();
 });
 
 it('a stop nobody gave a time shows none, opens blank, and a time can be cleared again (founder, 17 Dec)', async () => {
   mocks.update.mockReset().mockResolvedValue(stop); const user = userEvent.setup();
   const { rerender } = render(<StopCard stop={stop} index={0} onSaved={vi.fn()} untimed />);
   expect(screen.queryByText('7:00 PM')).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  await user.click(screen.getByRole('button', { name: /^More for/ }));
   expect(screen.getByLabelText(/^Time/)).toHaveValue('');
   await user.click(screen.getByRole('button', { name: /Save/ }));
   expect(mocks.update).not.toHaveBeenCalled();
   rerender(<StopCard stop={stop} index={0} onSaved={vi.fn()} />);
   expect(screen.getByText('7:00 PM')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Edit stop' }));
+  await user.click(screen.getByRole('button', { name: /^More for/ }));
   await user.click(screen.getByRole('button', { name: 'Clear time' }));
   await user.click(screen.getByRole('button', { name: /Save/ }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('s1', { time_set: false }));

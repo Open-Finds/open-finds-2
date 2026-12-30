@@ -96,7 +96,6 @@ html.android-share-window body {
 .ux-page textarea { min-height:88px; }
 .ux-next { display:flex; align-items:center; gap:16px; padding:18px; border:1px solid hsl(var(--border)); border-radius:16px; background:hsl(var(--card)); }
 .ux-stat { display:flex; flex-direction:column; gap:4px; padding:18px; border:1px solid hsl(var(--border)); border-radius:16px; background:hsl(var(--card)); }
-.ux-icon { display:inline-flex; min-width:44px; min-height:44px; align-items:center; justify-content:center; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); }
 .ux-progress { height:7px; border:0; border-radius:99px; overflow:hidden; background:hsl(var(--ai-soft)); accent-color:hsl(var(--primary)); }
 .ux-progress::-webkit-progress-bar { background:hsl(var(--ai-soft)); }
 .ux-progress::-webkit-progress-value { background:hsl(var(--primary)); border-radius:99px; }
@@ -175,8 +174,7 @@ button.adventure-card:active { transform:scale(.99); }
 .ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:12px; font-weight:600; border-bottom:2px solid transparent; }
 .ux-tab[aria-current=page] >span:last-child { border-bottom-color:currentColor; }
 .ux-tab[aria-current=page] >span:first-child:not(.ux-plan-button) { border-radius:12px; background:hsl(var(--primary-soft)); min-width:42px; }
-.ux-icon,.ux-tab,.ux-sidebar button { transition:background-color 150ms ease,color 150ms ease,transform 150ms ease; }
-.ux-icon:active { transform:scale(.96); }
+.ux-tab,.ux-sidebar button { transition:background-color 150ms ease,color 150ms ease,transform 150ms ease; }
 [role=dialog][data-state] { animation-duration:180ms !important; transition-duration:180ms !important; }
 [role=dialog] >button:last-child { min-width:44px; min-height:44px; }
 /* Event page (founder, 8 Dec): the cover sits flush at the top and stays put while the page scrolls under it. */
@@ -195,7 +193,7 @@ button.adventure-card:active { transform:scale(.99); }
 @media(min-width:1024px) { .ux-page { padding-top:36px; } }
 /* The bell and menu float at the top right: pages start below them so nothing sits under or beside them (founder, 7 Dec). */
 .app-main[data-floating-actions="true"] .ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 76px); }
-@media(prefers-reduced-motion:reduce) { .adventure-card,.ux-icon,.ux-tab,.ux-sidebar button { transition:none; transform:none !important; } [role=dialog][data-state] { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+@media(prefers-reduced-motion:reduce) { .adventure-card,.ux-tab,.ux-sidebar button { transition:none; transform:none !important; } [role=dialog][data-state] { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 /* Planner shortcuts sit above the app navigation and yield to editing/overlays. */
 .planner-page { padding-bottom:200px; }
 .planner-page .plan-section { margin-bottom:48px; }

@@ -52,7 +52,7 @@ beforeEach(() => {
 
 it('the event page has no checklist while its toggle is off', async () => {
   render(<DashboardPage id="p1" />);
-  await screen.findAllByRole('button', { name: 'Edit stop' });
+  await screen.findAllByRole('button', { name: /^More for/ });
   expect(screen.queryByRole('button', { name: /checklist/i })).not.toBeInTheDocument();
   expect(mocks.extras).not.toHaveBeenCalled();
 });
