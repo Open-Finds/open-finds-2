@@ -24,6 +24,13 @@ export function buildInviteMessage(plan: Plan, opts: { includeUrl?: boolean; tim
   return url ? [body, url].join('\n') : body;
 }
 
+/** The link again, once there is a date or something changed: what is new, and that it can go in a calendar (founder, 30 Dec 2026). */
+export function buildResendMessage(plan: Plan, why: 'date' | 'change', time?: string | null): string {
+  const date = new Date(`${plan.date}T00:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
+  const meet = plan.location?.trim();
+  return [`${plan.title}: ${why === 'date' ? 'we have a date' : 'the plan changed'} 📅`, time ? `${date} · ${formatTime(time)}` : date, ...(meet ? [`Meet at ${meet}`] : []), 'Add it to your calendar here 👇'].join('\n');
+}
+
 /** The app's real address, which links people are sent should always use. */
 export const APP_URL = 'https://theunsaved.app';
 

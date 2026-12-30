@@ -44,7 +44,9 @@ import { startAfterStops } from '../lib/eventEdit';
 import { EventPasswordDialog } from '../components/EventPassword';
 import { JoinRequests } from '../components/JoinRequests';
 import { RemovedGuests } from '../components/RemovedGuests';
-import { buildInviteMessage, getShareUrl } from '../lib/invite';
+import { buildInviteMessage, buildResendMessage, getShareUrl } from '../lib/invite';
+import { ResendLinkDialog } from '../components/ResendLink';
+import { resendFor, withoutApp, type Resend } from '../lib/resend';
 import { useTwoStepShare } from '../lib/twoStepShare';
 import { ShareLinkStep } from '../components/ShareLinkStep';
 import { formatTime } from '../lib/time';
@@ -116,6 +118,8 @@ export function DashboardPage({
   const [sponsored, setSponsored] = useState<SponsoredVenue[]>([]);
   const [reviewing, setReviewing] = useState<SponsoredVenue | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
+  /** The date was picked or changed a moment ago: people without the app need the link again. */
+  const [resend, setResend] = useState<Resend | null>(null);
   const [cohosts, setCohosts] = useState<PlanCohost[]>(kept?.cohosts ?? []);
   const [askPassword, setAskPassword] = useState(false);
   /** The plan was made a moment ago: its first question is who is coming. After the password, for a private one. */
@@ -270,9 +274,14 @@ export function DashboardPage({
     setInviteOpen(false); setJustMade(false);
     void linkShare.start({ title: plan.title, text: buildInviteMessage(plan, { time: isAllDay(plan, stops) ? null : eventStart(plan, stops) }), url: getShareUrl(plan.id) });
   };
+  const sendAgain = () => {
+    if (!resend) return;
+    setResend(null);
+    void linkShare.start({ title: plan.title, text: buildResendMessage(plan, resend, isAllDay(plan, stops) ? null : eventStart(plan, stops)), url: getShareUrl(plan.id) });
+  };
   const allDay = isAllDay(plan, stops);
   // No date yet: no countdown, nothing to put in a calendar.
-  const undecided = isUndecided(plan);
+  const undecided = isUndecided(plan), waiting = rsvps.filter((r) => r.status === 'in' && !r.is_host).length;
   const mine = rsvps.find((r) => !!session && r.auth_uid === session.user.id), cameAlong = mine?.status === 'in', saidYes = readMyRsvp(plan.id)?.status === 'in';
   const after = isOver && !undecided && !plan.canceled;
   answersFirst.current ??= !runsIt && !plan.canceled && (!mine || mine.status === 'pending' || !!mine.confirm_needed);
@@ -297,7 +306,7 @@ export function DashboardPage({
   /** The plan starts when its first place does, until the host chooses another start. */
   const followStart = async (next: Stop[]) => {
     const change = startAfterStops(plan, stops, next);
-    if (change) await updatePlan(plan.id, change).then(setPlan, () => {});
+    if (change) await updatePlan(plan.id, change).then((now) => { setPlan(now); setResend(resendFor(plan, now, rsvps)); }, () => {});
   };
   const handleStopSaved = (updated: Stop) => {
     const next = stops.map((s) => (s.id === updated.id ? updated : s));
@@ -434,12 +443,13 @@ export function DashboardPage({
         <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
         {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
         {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
-          onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
+          onSaved={(r) => { setResend(resendFor(plan, r.plan, rsvps)); setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
         <div className="relative rounded-lg border border-border bg-card p-5">
           {canEdit && <button className="ux-icon absolute right-3 top-3 text-primary-text" onClick={() => setEditingDetails(true)} aria-label="Edit date and time"><Pencil size={16} /></button>}
           {/* Date on top, a little bigger than the time (founder, 8 Dec); the name is on the cover. */}
           <p className={`text-heading text-foreground ${canEdit ? 'pr-12' : ''}`}>{undecided ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          {undecided && canEdit && <button type="button" className="btn-outline btn-sm mt-3" onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
+          {undecided && canEdit && waiting > 0 && <p className="mt-1 text-small text-muted-foreground">{waiting === 1 ? '1 person is in and waiting for a date.' : `${waiting} people are in and waiting for a date.`}</p>}
+          {undecided && canEdit && <button type="button" className={`${waiting ? 'btn-ai-soft' : 'btn-outline'} btn-sm mt-3`} onClick={() => setEditingDetails(true)}><CalendarDays size={16} aria-hidden />Pick a date</button>}
           {!(undecided && allDay) && <p className="mt-1 text-body text-primary-text tabular-nums">{allDay ? `All day${endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day')}` : <>{eventStart(plan, stops) ? formatTime(eventStart(plan, stops)!) : 'Time to be agreed'}{plan.end_time && (plan.end_time.startsWith(ALL_DAY_END) ? endDayNote(plan.date, plan.end_date).replace(/^ \((.*)\)$/, ' to $1').replace('next day', 'the next day') : ` – ${formatTime(plan.end_time)}${endDayNote(plan.date, plan.end_date)}`)}</>}</p>}
           {toGo && <p className="mt-1 text-label">{toGo}</p>}
           {plan.host_name && <p className="mt-1 text-small text-muted-foreground">Hosted by <span className="font-semibold text-foreground">{plan.host_name}</span></p>}
@@ -501,6 +511,7 @@ export function DashboardPage({
 
       {canInviteInApp && <InviteFriendsModal open={inviteOpen || justMade} justMade={justMade} onClose={() => { setInviteOpen(false); setJustMade(false); }} planId={id}
         onShareLink={canShare && !plan.canceled ? shareLink : undefined} />}
+      {canEdit && <ResendLinkDialog why={resend} names={withoutApp(rsvps)} onSend={sendAgain} onClose={() => setResend(null)} />}
       {isHost && <EventPasswordDialog planId={plan.id} open={askPassword} onClose={() => { setAskPassword(false); if (askWho.current) { askWho.current = false; setJustMade(true); } }} />}
       {canShare && <EventShareSheet open={shareOpen} onClose={() => setShareOpen(false)} plan={plan} stops={stops} allowInvite={canInviteInApp} />}
     </div>
