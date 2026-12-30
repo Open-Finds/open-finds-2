@@ -14,7 +14,7 @@ export type LegalDoc = { title: string; about: string; updated: string; parts: L
 export const BUSINESS_NAME = '[business name]';
 export const CONTACT_EMAIL = '[contact email]';
 export const DRAFT_NOTE = 'This is a draft. It still needs our business name and contact email, and a check by someone who knows the law.';
-const UPDATED = '29 December 2026';
+const UPDATED = '30 December 2026';
 
 export const LEGAL: Record<LegalId, LegalDoc> = {
   privacy: {
@@ -48,7 +48,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
         'Firebase (Google) and your browser’s maker: deliver notifications.',
         'Vercel: hosts the website.',
         'Sentry: gets a technical report when the app crashes, if we have switched it on. It has your account number but not your name or email.',
-        'TikTok, Instagram, Facebook and other sites: when you share a link, our server or your phone opens that public page to read it.',
+        'TikTok, Instagram, Facebook and other sites: when you share a link, our server or your phone opens that public page to read it. Search TikTok, in Discover, opens TikTok with the words you searched for, only when you tap it.',
       ] },
       { heading: 'What we do not do', text: ['We do not sell your information. We do not show ads from ad networks or follow you on other websites. A venue that pays to be shown always says “Sponsored”, and it is told how many people saw or visited it, never who.'] },
       { heading: 'How long we keep it', text: ['Until you delete it, or delete your account. Copies in our database’s safety backups go when those backups expire. Payment records are kept by Stripe for as long as the law asks.'] },
