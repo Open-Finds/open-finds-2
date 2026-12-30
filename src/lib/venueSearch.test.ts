@@ -28,3 +28,12 @@ describe('matchesDietary (Saved page dietary buttons, 12 Dec)', () => {
     expect(matchesDietary(null, [])).toBe(true);
   });
 });
+
+it('KBBQ, K-BBQ and Korean barbecue all find each other, by name or by tag (regression: Myung Jang, 30 Dec)', () => {
+  const byName = { name: 'MYUNG JANG KOREAN BBQ & POCHA', address: '363A Pitt St, Sydney NSW 2000', type: 'food', tags: [] };
+  const byTag = { ...byName, name: 'Seoul Garden', tags: ['specialty:korean_bbq'] }, short = { ...byName, name: 'K-BBQ House' };
+  for (const place of [byName, byTag, short]) for (const words of ['kbbq', 'K-BBQ', 'k bbq', 'korean bbq', 'Korean barbecue', 'korean barbeque', 'bbq']) {
+    expect(matchesVenueSearch(place, words), `${place.name}: ${words}`).toBe(true);
+  }
+  expect(matchesVenueSearch({ ...byName, name: 'Texas BBQ' }, 'kbbq')).toBe(false);
+});

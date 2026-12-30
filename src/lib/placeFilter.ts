@@ -2,7 +2,7 @@ import { DIETARY_OPTIONS } from './dietary';
 import type { Coord } from './geolocation';
 import { distanceKm } from './planner';
 import type { SavedVenue } from './supabase';
-import { normalizeTags, tagLabel } from './taxonomy';
+import { normalizeTags, tagLabel, tagsOf } from './taxonomy';
 import { matchesDietary, plainWords, searchWords } from './venueSearch';
 
 /** Sort and filter for the Saved places page in Create plan (founder, 22 Dec 2026). Sorting orders; filtering hides. */
@@ -32,14 +32,14 @@ const hasDiet = (tags: string[], key: string) => {
   return matchesDietary(dashed, [key]) || (key.endsWith('-allergy') && matchesDietary(dashed, [key.replace('-allergy', '-free')]));
 };
 
-type Place = Pick<SavedVenue, 'name' | 'created_at' | 'lat' | 'lon' | 'tags' | 'visited' | 'rating'>;
+type Place = Pick<SavedVenue, 'name' | 'created_at' | 'lat' | 'lon' | 'tags' | 'visited' | 'rating'> & { type?: string };
 export const kmFrom = (at: Coord | null, v: { lat: number | null; lon: number | null }): number | null =>
   (at && v.lat != null && v.lon != null ? distanceKm(at, { lat: v.lat, lon: v.lon }) : null);
 
 /** The cuisines these venues are tagged with, most used first. */
-export function cuisinesOf(venues: { tags: string[] | null }[]): { key: string; label: string }[] {
+export function cuisinesOf(venues: { tags: string[] | null; name?: string; type?: string }[]): { key: string; label: string }[] {
   const n = new Map<string, number>();
-  for (const v of venues) for (const t of normalizeTags(v.tags ?? [])) if (t.startsWith('cuisine:')) n.set(t, (n.get(t) ?? 0) + 1);
+  for (const v of venues) for (const t of tagsOf({ ...v, type: v.type ?? 'activity' })) if (t.startsWith('cuisine:')) n.set(t, (n.get(t) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([key]) => ({ key, label: tagLabel(key) }));
 }
 
@@ -49,7 +49,7 @@ export function passesFilter(v: Place, f: PlaceFilter, at: Coord | null): boolea
   if (f.been !== null && !!v.visited !== f.been) return false;
   if (f.mine && (v.rating ?? 0) < f.mine) return false;
   if (!f.cuisine.length && !f.goodFor.length && !f.dietary.length) return true;
-  const tags = normalizeTags(v.tags ?? []);
+  const tags = tagsOf({ ...v, type: v.type ?? 'activity' });
   return (!f.cuisine.length || f.cuisine.some((c) => tags.includes(c))) && f.goodFor.every((g) => tags.includes(`attribute:${g}`)) && f.dietary.every((d) => hasDiet(tags, d));
 }
 

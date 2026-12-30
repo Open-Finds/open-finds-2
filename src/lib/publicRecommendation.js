@@ -45,6 +45,25 @@ export function placePath(id, post) {
   return '/place/' + id + (link ? '?post=' + link.slice('https://'.length) : '');
 }
 
+/** A short link's code: no 0, 1, i, l or o, which are easily misread. The same rule as the database's (place_links). */
+const PLACE_CODE = /^[a-hjkmnp-z2-9]{5,8}$/;
+
+/**
+ * The path of a short venue link: /p/myung-jang-korean-bbq-x7k2m (founder, 30 Dec 2026). The words are only for people to read,
+ * four at most; the code at the end finds the place, and the post it was shared from.
+ */
+export function shortPlacePath(name, code) {
+  const words = String(name ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').replace(/['’]/g, '').toLowerCase()
+    .split(/[^a-z0-9]+/).filter(Boolean).slice(0, 4).join('-').slice(0, 40).replace(/-+$/, '');
+  return '/p/' + (words ? words + '-' : '') + code;
+}
+
+/** The code in a short link, or null when it can't be one. */
+export function placeCode(value) {
+  const code = typeof value === 'string' && value.length <= 80 ? value.toLowerCase().split('-').pop() : '';
+  return PLACE_CODE.test(code) ? code : null;
+}
+
 /** The post in a venue page's link (`?post=`), checked again because anyone can type a link. */
 export function postFromParam(value) {
   return typeof value === 'string' ? publicPostLink('https://' + value) : null;

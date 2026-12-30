@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, CATEGORY_LABELS, categoriesOf, categoryOf, categoryStorage, classifyVenue, displayTags, matchesTaxonomy, matchesVibes, normalizeTags, supportedExtractionTags, tagLabel, tagsFromText } from './taxonomy';
+import { CATEGORIES, CATEGORY_LABELS, categoriesOf, categoryOf, categoryStorage, classifyVenue, displayTags, matchesTaxonomy, matchesVibes, normalizeTags, supportedExtractionTags, shownTags, tagLabel, tagsFromText, tagsOf } from './taxonomy';
 describe('compatible six-category taxonomy', () => {
   it('keeps legacy Activity distinct from Outdoors and outdoor seating', () => {
     expect(CATEGORIES).toHaveLength(7);
@@ -58,4 +58,19 @@ it('writes BBQ as people do', () => expect(tagLabel('specialty:korean_bbq')).toB
 it('a place is a bar and nightlife only when its details say both', () => {
   expect(categoriesOf({ type: 'bar', tags: [] })).toEqual(['bar']);
   expect(categoriesOf({ type: 'bar', tags: ['category:bar', 'category:nightlife'] })).toEqual(['bar', 'nightlife']);
+});
+
+describe('the tags on a venue’s page', () => {
+  it('reads the food in its name, and leaves out the general one', () => {
+    expect(shownTags({ type: 'food', tags: [], name: 'MYUNG JANG KOREAN BBQ & POCHA' })).toEqual(['specialty:korean_bbq', 'cuisine:korean']);
+    expect(shownTags({ type: 'food', tags: ['bbq'], name: 'Texas Joe' })).toEqual(['specialty:bbq']);
+  });
+  it('five at most, the person’s own first, then dish, cuisine and the rest', () => {
+    expect(shownTags({ type: 'food', name: 'X', tags: ['date night', 'thai', 'favourite', 'category:food', 'vegan', 'curry', 'seafood', 'brunch'] }))
+      .toEqual(['vegan', 'specialty:curry', 'specialty:seafood', 'specialty:brunch', 'cuisine:thai']);
+  });
+  it('never reads food into a place that is not for eating', () => {
+    expect(tagsOf({ type: 'activity', tags: [], name: 'Chinese Garden of Friendship' })).toEqual([]);
+    expect(tagsOf({ type: 'food', tags: ['category:outdoors'], name: 'Coffee Beach' })).toEqual(['category:outdoors']);
+  });
 });

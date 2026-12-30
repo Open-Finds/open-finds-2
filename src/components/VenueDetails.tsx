@@ -20,9 +20,10 @@ import { RemoveVenueDialog } from './ConfirmDialog';
 import { SavedVenueCard } from './SavedVenueCard';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { linkHref } from '../lib/links';
-import { mapsDirectionsUrl } from '../lib/maps';
+import { mapsVenueDirectionsUrl, mapsVenueUrl } from '../lib/maps';
+import { googlePlaceId } from '../lib/placeLinks';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
-import { CATEGORY_SHORT, categoryOf, tagLabel } from '../lib/taxonomy';
+import { CATEGORY_SHORT, categoryOf, shownTags, tagLabel } from '../lib/taxonomy';
 import { shareOrCopy } from '../lib/invite';
 import { BrandWordmark } from './BrandWordmark';
 import { NotificationBell } from './NotificationBell';
@@ -112,7 +113,6 @@ export function VenueDetails({
   const CategoryIcon = CATEGORY_ICONS[category];
   const source = linkHref(venue.link);
   const origin = source ? sourceOf(source) : null;
-  const directions = mapsDirectionsUrl([venue.address], venue.name);
   const area = suburbOf(venue.address);
   // Other saved branches of this chain, nearest first (founder, 21 Dec 2026). Your own saves only, for now.
   const branches = useMemo(() => otherBranches(venue, related), [venue, related]);
@@ -131,7 +131,7 @@ export function VenueDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venue.id, venue.name, venue.address]);
   const switchable = useMemo(() => switchableBranches(venue, related, publicBranches), [venue, related, publicBranches]);
-  const tags = (venue.tags ?? []).filter((t) => !/^favourite$/i.test(t.trim()) && !t.startsWith('category:'));
+  const tags = shownTags(venue);
 
   // Likes and reviews are on the shared venue, so only a place Google confirmed has them. A Quick Share copy has an id of its own.
   const [social, setSocial] = useState<PlaceSocial | null>(null), sharedId = venue.venue_id === undefined || venue.venue_id ? venue.venue_id ?? venue.id : null;
@@ -142,6 +142,16 @@ export function VenueDetails({
     fetchPlaceSocial(sharedId).then((now) => { if (live) setSocial(now); }, () => {});
     return () => { live = false; };
   }, [sharedId]);
+  // Google's id for this very place, so Maps never opens another branch or just the street address.
+  const [onGoogle, setOnGoogle] = useState<{ of: string; id: string | null } | null>(null);
+  useEffect(() => {
+    if (!sharedId || venue.id.startsWith('quickfind:')) return;
+    let live = true;
+    void googlePlaceId(sharedId).then((id) => { if (live) setOnGoogle({ of: sharedId, id }); });
+    return () => { live = false; };
+  }, [sharedId, venue.id]);
+  const googleId = onGoogle && onGoogle.of === sharedId ? onGoogle.id : null;
+  const directions = mapsVenueDirectionsUrl(venue, googleId);
   const note = useUndoNote();
   const socialChanged = (to: Partial<PlaceSocial>) => { setSocial((now) => now && { ...now, ...to }); onSocial?.(to); };
 
@@ -289,6 +299,13 @@ export function VenueDetails({
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted" /><span aria-hidden className="h-7 bg-border" /></>}
                 <button type="button" onClick={share} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md font-semibold hover:bg-muted"><Share2 size={19} aria-hidden />{shared ? 'Copied' : 'Share'}</button>
               </div>
+
+              {/* Google's own page of the place: what Directions never showed (founder, 30 Dec 2026). */}
+              <a href={mapsVenueUrl(venue, googleId)} target="_blank" rel="noopener noreferrer" className={`${panel} mt-3 flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+                <span className="min-w-0 flex-1"><span className="block text-label">See it on <span translate="no">Google Maps</span></span>
+                  <span className="block text-small text-muted-foreground">Reviews, more photos and opening hours</span></span>
+                <ExternalLink size={19} className="shrink-0 text-info" aria-hidden />
+              </a>
 
               {friendsSaid}
 

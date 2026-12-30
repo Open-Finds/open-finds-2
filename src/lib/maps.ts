@@ -27,6 +27,32 @@ export function mapsDirectionsUrl(addresses: string[], fallback?: string | null)
 }
 
 /**
+ * A venue's own page on Google Maps, with its reviews, photos and hours (founder, 30 Dec 2026). `googleId` is Google's id for
+ * the place; without it Maps searches for the name and address. A link costs nothing.
+ */
+export function mapsVenueUrl({ name, address }: { name: string; address: string }, googleId?: string | null): string {
+  const params = new URLSearchParams({ api: '1', query: namedPlace(name, address) });
+  if (googleId) params.set('query_place_id', googleId);
+  return `https://www.google.com/maps/search/?${params.toString()}`;
+}
+
+/**
+ * Directions to one venue: to the venue itself when Google's id for it is known. The name alone is not safe: "Pho Vien" at one
+ * address went to another branch, and "Dinner at mums" to a restaurant (tested 30 Dec 2026). Without the id, the address.
+ */
+export function mapsVenueDirectionsUrl({ name, address }: { name: string; address: string }, googleId?: string | null): string | null {
+  if (!googleId) return mapsDirectionsUrl([address], name);
+  const params = new URLSearchParams({ api: '1', destination: namedPlace(name, address), destination_place_id: googleId });
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
+/** "Name, address", without the name twice. */
+function namedPlace(name: string, address: string): string {
+  const [called, place] = [name.trim(), address.trim()];
+  return !place ? called : !called || place.toLowerCase().startsWith(called.toLowerCase()) ? place : `${called}, ${place}`;
+}
+
+/**
  * What to ask Google Maps for: the street address when there is one, else the name with whatever is known of the
  * address. A park or a typed name often has no street address, and was left out of the route (founder, 22 Dec).
  */

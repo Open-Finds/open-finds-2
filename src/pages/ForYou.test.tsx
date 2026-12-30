@@ -254,7 +254,7 @@ it('matcha is looked for as a food, and taken off again with one tap', async () 
   open(); await card('Place 1');
   await userEvent.type(screen.getByRole('textbox'), 'mat');
   await userEvent.click(screen.getByRole('button', { name: /^Matcha/ }));
-  await waitFor(() => expect(asked()).toMatchObject({ tags: ['specialty:matcha'], words: 'Matcha', mine: true }));
+  await waitFor(() => expect(asked()).toMatchObject({ tags: ['specialty:matcha'], words: 'matcha', mine: true }));
   await card('Place 1');
   expect(screen.getByText('1 place near Sydney')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Take off Matcha' }));
