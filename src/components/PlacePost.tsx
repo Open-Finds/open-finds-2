@@ -66,7 +66,7 @@ export function PlacePost({ venue, label, about, credit, photoWanted, loadPhoto,
     ...(onHide ? [{ label: 'Not for me', hint: 'It won’t come up again, and we learn from it', icon: EyeOff, onChoose: onHide }] : []),
     ...(onProblem ? [{ label: 'Something’s wrong here', hint: 'Wrong kind, closed, or not a real place', icon: Flag, onChoose: () => setAsking(true) }] : [])];
   return <article ref={whole} aria-label={venue.name} className="min-w-0">
-    <PhotoTile className="h-[min(84vw,348px)]" large plain={!url} sticker={label} icon={<Icon size={56} strokeWidth={1.5} />} name={venue.name} lines={[rated]} label={`Open ${[venue.name, label, social?.stars && `${social.stars} stars`, about].filter(Boolean).join(', ')}`} onClick={onOpen} onHold={actions.length ? () => setHeld(true) : undefined}
+    <PhotoTile className="place-photo" large plain={!url} sticker={label} icon={<Icon size={56} strokeWidth={1.5} />} name={venue.name} lines={[rated]} label={`Open ${[venue.name, label, social?.stars && `${social.stars} stars`, about].filter(Boolean).join(', ')}`} onClick={onOpen} onHold={actions.length ? () => setHeld(true) : undefined}
       action={<MoreMenu label={`More for ${venue.name}`} title={venue.name} actions={actions} className="photo-round photo-chip absolute right-2 top-2 size-10 after:absolute after:-inset-0.5 after:content-['']" />}><Cover url={url} onBroken={broken} /></PhotoTile>
     {(by || google || fromGoogle(url)) && <PhotoCredit credit={by ?? null} className="mt-1 px-1" />}
     <div ref={row} className="mt-1.5 flex items-center">

@@ -317,7 +317,7 @@ it('with nothing like that, it leads to Quick Find for the same thing', async ()
   api.fetchForYou.mockResolvedValue([]);
   await userEvent.type(screen.getByRole('textbox'), 'pho{Enter}');
   await screen.findByText('Nothing like that yet');
-  await userEvent.click(screen.getAllByRole('button', { name: 'Quick Find' })[1]);
+  await userEvent.click(screen.getByRole('button', { name: 'Quick Find' }));
   expect(does.onQuickFind).toHaveBeenCalledWith({ kind: 'tag', tag: 'specialty:pho' });
 });
 
@@ -363,5 +363,86 @@ describe('a search that finds little (founder, 30 Dec 2026)', () => {
     open(); await userEvent.type(await screen.findByRole('textbox'), 'matcha'); api.fetchForYou.mockResolvedValue([1, 2, 3, 4, 5].map((n) => place(n)));
     await userEvent.click(await screen.findByRole('button', { name: /^Matcha/ }));
     expect(await card('Place 5')).toBeInTheDocument(); expect(feed.discoverPlaces).not.toHaveBeenCalled();
+  });
+});
+
+describe('search in normal sentences (founder, 30 Dec 2026)', () => {
+  const type = async (text: string) => { await userEvent.clear(await screen.findByRole('textbox')); await userEvent.type(screen.getByRole('textbox'), text); };
+  const near = () => api.fetchForYou.mock.calls.slice(-1)[0][0];
+  const newtown = () => google.mockResolvedValue([{ name: 'Newtown', address: 'Newtown NSW 2042', lat: -33.9, lon: 151.18 }]);
+
+  it('“food in sydney” finds food, not a venue with that name (regression), and asks nobody where Sydney is', async () => {
+    api.fetchForYou.mockResolvedValue(Array.from({ length: 6 }, (_, i) => place(i, { total: 96 })));
+    open(); await card('Place 1'); await type('food in sydney{Enter}');
+    await waitFor(() => expect(asked()).toMatchObject({ categories: ['food', 'cafe', 'dessert'], tags: null, words: null, km: 30, mine: true }));
+    expect(await screen.findByText('96 places near Sydney')).toBeInTheDocument(); expect(screen.getByRole('button', { name: 'Take off Food' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quick Find' })).toBeNull(); expect(google).not.toHaveBeenCalled(); expect(feed.discoverPlaces).not.toHaveBeenCalled();
+  });
+
+  it('a suburb counts for this search only, and is looked up once', async () => {
+    newtown(); api.fetchForYou.mockResolvedValue([1, 2, 3, 4, 5].map((n) => place(n)));
+    open(); await card('Place 1'); await type('best ramen newtown{Enter}');
+    await waitFor(() => expect(asked()).toMatchObject({ tags: ['specialty:ramen'], km: 3 })); expect(near()).toEqual({ lat: -33.9, lon: 151.18 });
+    expect(await screen.findByRole('button', { name: 'Where: Newtown. Change' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    await waitFor(() => expect(asked()).toMatchObject({ tags: null, km: null, mine: false })); expect(screen.getByRole('button', { name: 'Where: Sydney. Change' })).toBeInTheDocument();
+    await type('ramen in newtown{Enter}'); await waitFor(() => expect(asked().tags).toEqual(['specialty:ramen'])); expect(google).toHaveBeenCalledTimes(1);
+  });
+
+  it('taking off the food keeps the suburb, with no Quick Find for somewhere else', async () => {
+    newtown(); open(); await card('Place 1'); await type('ramen in newtown{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Take off Ramen' }));
+    await waitFor(() => expect(asked()).toMatchObject({ tags: null, words: null, km: 3 })); expect(screen.getByRole('textbox')).toHaveValue('Newtown');
+    expect(screen.getByRole('button', { name: 'Take off Newtown' })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Quick Find' })).toBeNull();
+  });
+
+  it('a place that does not exist means it was a name', async () => {
+    google.mockResolvedValue([]); open(); await card('Place 1'); await type('breakfast at tiffany{Enter}');
+    await waitFor(() => expect(asked()).toMatchObject({ tags: null, words: 'breakfast at tiffany', km: null }));
+  });
+
+  it('says so when the suburb could not be looked up, and still finds the food', async () => {
+    google.mockRejectedValue(new Error('offline')); open(); await card('Place 1'); await type('ramen in newtown{Enter}');
+    expect(await screen.findByText('Couldn’t look up Newtown just now. Showing Sydney')).toBeInTheDocument(); await waitFor(() => expect(asked()).toMatchObject({ tags: ['specialty:ramen'], km: null }));
+  });
+
+  it('a suburb we know is never read as a name, also when the lookup finds nothing', async () => {
+    google.mockResolvedValue([]); open(); await card('Place 1'); await type('ramen in newtown{Enter}');
+    await waitFor(() => expect(asked()).toMatchObject({ tags: ['specialty:ramen'], km: null })); expect(screen.getByRole('button', { name: 'Where: Sydney. Change' })).toBeInTheDocument();
+  });
+
+  it('offers the sentence while they type, and the same words as a name', async () => {
+    newtown(); open(); await card('Place 1'); await type('ramen in newt');
+    expect(screen.getByRole('button', { name: /^Everything in Newtown/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Ramen in Newtown/ })); await waitFor(() => expect(asked().tags).toEqual(['specialty:ramen']));
+    await type('thai'); await userEvent.click(await screen.findByRole('button', { name: /^Places called “thai”/ })); await waitFor(() => expect(asked()).toMatchObject({ tags: null, words: 'thai' }));
+  });
+
+  it('at the end it looks further first, then on TikTok with the same words', async () => {
+    newtown(); open(); await card('Place 1'); await type('ramen in newtown{Enter}');
+    expect(await screen.findByRole('link', { name: 'Search TikTok instead' })).toHaveAttribute('href', 'https://www.tiktok.com/search?q=ramen%20in%20newtown');
+    await userEvent.click(screen.getByRole('button', { name: 'Look within 10 km' })); await waitFor(() => expect(asked().km).toBe(10));
+    await userEvent.click(await screen.findByRole('button', { name: 'Look within 25 km' })); await waitFor(() => expect(asked().km).toBe(25));
+    await card('Place 1'); expect(screen.queryByRole('button', { name: /Look within/ })).toBeNull();
+  });
+
+  it('says what it can’t check, and says plainly when there is nothing', async () => {
+    api.fetchForYou.mockResolvedValue([]); open(); await screen.findByText('Nothing saved near Sydney yet'); await type('raves in sydney tonight{Enter}');
+    expect(await screen.findByText('We can’t check “tonight” yet.')).toBeInTheDocument(); expect(await screen.findByText('No nightlife near Sydney yet')).toBeInTheDocument();
+  });
+
+  it('a filter counts inside what was typed', async () => {
+    open(); await card('Place 1'); await type('food in sydney{Enter}'); await screen.findByRole('button', { name: 'Take off Food' });
+    await userEvent.click(screen.getByRole('button', { name: 'Filter' })); const box = within(await screen.findByRole('dialog', { name: 'Filter' }));
+    await userEvent.click(box.getByRole('button', { name: 'Cafe' })); await userEvent.click(await box.findByRole('button', { name: 'Show 23 places' }));
+    await waitFor(() => expect(asked().categories).toEqual(['cafe']));
+  });
+
+  it('shows ideas and what was searched lately, which can be cleared', async () => {
+    open(); await card('Place 1'); await userEvent.click(screen.getByRole('textbox')); expect(screen.queryByText('Lately')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cheap eats' })); await waitFor(() => expect(asked().tags).toEqual(['attribute:budget_friendly']));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' })); await userEvent.click(screen.getByRole('textbox'));
+    expect(screen.getByRole('heading', { name: 'Lately' })).toBeInTheDocument(); expect(screen.getAllByRole('button', { name: 'Cheap eats' })).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' })); expect(screen.queryByText('Lately')).toBeNull();
   });
 });
