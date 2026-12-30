@@ -12,7 +12,8 @@ const COUNT_WAIT_MS = 250;
 const avoidable = (family: string) => AVOIDABLE.filter((tag) => tag.startsWith(family)).map((key) => ({ key, label: tagLabel(key) }));
 
 /** Discover's filter: one button for what was a row of them (founder, 27 Dec 2026). Nothing behind it changes until Show. */
-export function PlaceFilter({ choices, near, needs, avoid, count, onClose, onDone }: {
+export function PlaceFilter({ choices, near, needs, avoid, count, filledUnder = 0, onClose, onDone }: {
+  /** Fewer than this and the page adds some from Google, which nobody can count before asking: then the button says "2+". */ filledUnder?: number;
   choices: Choices; /** "Newtown". */ near: string; /** Their dietary needs, from Settings. */ needs: string[]; /** What they never want. Null: it could not be read, so it can't be changed now. */ avoid: string[] | null;
   /** How many places these would show. Free. */ count: (choices: Choices) => Promise<number>; onClose: () => void; onDone: (choices: Choices, avoid: string[] | null) => void;
 }) {
@@ -26,6 +27,7 @@ export function PlaceFilter({ choices, near, needs, avoid, count, onClose, onDon
     const timer = window.setTimeout(() => { count(draft).then((n) => { if (live) setFound(n); }, () => {}); }, COUNT_WAIT_MS);
     return () => { live = false; window.clearTimeout(timer); };
   }, [draft, some, sameNever, count]);
+  const more = (n: number) => n < filledUnder && !draft.diets.length;
   // Their own needs first.
   const diets = [...DIETS].sort((a, b) => Number(needs.includes(b.key)) - Number(needs.includes(a.key))).map((d) => ({ ...d, hint: needs.includes(d.key) ? 'From your settings' : undefined }));
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -44,7 +46,7 @@ export function PlaceFilter({ choices, near, needs, avoid, count, onClose, onDon
           <OptionLine icon={Leaf} title="Dietary needs" value={draft.diets.map(dietLabel).join(', ') || 'Any'} set={!!draft.diets.length} onClick={() => setList('diets')} />
           {avoid && <OptionLine icon={EyeOff} title="Never show me" value={never.map(tagLabel).join(', ') || 'Nothing hidden'} set={!!never.length} onClick={() => setList('never')} />}
         </div>
-        <div className="-mt-4 [&>div]:border-t-0"><FilterEnd clearable={some} onClear={() => setDraft(NO_CHOICES)} onShow={() => onDone(draft, avoid && never)}><span role="status">{found === null ? 'Show places' : `Show ${found} ${found === 1 ? 'place' : 'places'}`}</span></FilterEnd></div>
+        <div className="-mt-4 [&>div]:border-t-0"><FilterEnd clearable={some} onClear={() => setDraft(NO_CHOICES)} onShow={() => onDone(draft, avoid && never)}><span role="status">{found === null || (!found && more(found)) ? 'Show places' : `Show ${found}${more(found) ? '+' : ''} ${found === 1 && !more(found) ? 'place' : 'places'}`}</span></FilterEnd></div>
       </div>}
     </DialogContent>
   </Dialog>;

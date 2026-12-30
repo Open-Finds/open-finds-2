@@ -364,7 +364,7 @@ export function ForYouPage({ visit, onSide, onPlan }: {
       </div></>}
     </>}
 
-    {open === 'filter' && <PlaceFilter choices={choices} near={where.label === 'Near you' ? 'you' : where.label} needs={needs} avoid={avoid} count={countDraft} onClose={() => setOpen(null)} onDone={(next, never) => void filtered(next, never)} />}
+    {open === 'filter' && <PlaceFilter choices={choices} near={where.label === 'Near you' ? 'you' : where.label} needs={needs} avoid={avoid} count={countDraft} filledUnder={ENOUGH_PLACES} onClose={() => setOpen(null)} onDone={(next, never) => void filtered(next, never)} />}
     {open === 'where' && <WhereWindow busy={finding} error={whereError} onClose={() => setOpen(null)} onHere={() => void here()} onSuburb={(t) => void suburb(t)} />}
     {pick && <PickPage pick={pick} saved={isSaved(pick.venue)} onBack={() => setPick(null)} onSave={() => void keep(pick.venue)} onPlan={() => onPlan(savedCandidate(pick.venue))} />}
     {detail && <VenueDetails venue={detail.venue} owned={detail.owned} photoCredit={detail.credit} checkAddress={detail.owned} {...(detail.google ? { saveVenue: () => saveGoogle(detail.google!), shareLink: async () => toSave(detail.google!.place, detail.google!.category).link } : {})} onClose={() => setDetail(null)} onSocial={(to) => { const id = detail.venue.venue_id; if (id) change(id, to); }} onPlan={() => onPlan(detail.google ? planFromGoogle(detail.google.place, detail.google.category) : savedCandidate(detail.venue))}

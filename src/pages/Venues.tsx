@@ -838,7 +838,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
           onShowAll={() => setAllCollectionsOpen(true)}
         /></>}
 
-        {!openCollection && <ToConfirm items={toCheck ?? []} onOpen={(item) => onCheck?.(item)} />}
+        {!openCollection && <ToConfirm items={toCheck ?? []} saved={venues} onOpen={(item) => onCheck?.(item)} />}
 
         {/* Who is in it, then what to do with it: two rows that always line up (founder, 30 Dec 2026). */}
         {openCollection && <div className="mt-3 grid gap-2">

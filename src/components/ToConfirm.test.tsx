@@ -14,6 +14,8 @@ it('Places reminds me of the ones not confirmed yet, and opens them (founder, 30
   expect(onOpen).toHaveBeenCalledWith(one);
 });
 it('says nothing when all are saved, still searching, or nothing was found', () => {
-  expect([item({ doneAt: 2 }), item({ finished: false }), item({ result: { candidates: [] } })].map(toConfirm)).toEqual([0, 0, 0]);
+  expect([item({ doneAt: 2 }), item({ finished: false }), item({ result: { candidates: [] } })].map((i) => toConfirm(i))).toEqual([0, 0, 0]);
+  // Saved already, on another phone.
+  render(<ToConfirm items={[item()]} saved={[{ name: 'Lang Biang', address: '' }]} onOpen={vi.fn()} />); expect(screen.getByRole('button', { name: /1 place to confirm.*Ha Giang/ })).toBeInTheDocument();
   const { container } = render(<ToConfirm items={[item({ doneAt: 2 })]} onOpen={vi.fn()} />); expect(container).toBeEmptyDOMElement();
 });
