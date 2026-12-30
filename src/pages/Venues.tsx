@@ -54,7 +54,7 @@ import { DuplicateVenueDialog, type PendingDuplicate } from '../components/Dupli
 import { findSimilarVenues } from '../lib/venueMatch';
 import { useAuth } from '../context/AuthContext';
 import { TRIPS_ENABLED } from '../lib/features';
-import { hasCached, useCachedState } from '../lib/cache';
+import { hasCached, useCachedState, useSignInBack } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
@@ -256,6 +256,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   useEffect(() => {
     loadAll();
   }, [loadAll, saveVersion]);
+  useSignInBack(() => { void loadAll(); });
 
   const collectionMap = useMemo(() => {
     const map: Record<string, Collection> = {};

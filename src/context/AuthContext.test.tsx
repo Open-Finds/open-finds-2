@@ -13,6 +13,7 @@ vi.mock('../lib/supabase', () => ({
 vi.mock('../lib/monitoring', () => ({ setMonitoringUser: vi.fn() }));
 import { AuthProvider, useAuth } from './AuthContext';
 import { flushCache, resetCacheForTests, setCacheOwner, writeCached } from '../lib/cache';
+import { SIGN_IN_BACK, signInNotReady } from '../lib/signInWait';
 
 const session = { access_token: 'a', refresh_token: 'r', user: { id: 'me' } } as Session;
 const profile = { display_name: 'Robin', username: 'robin', dietary_preferences: [], role: 'user' };
@@ -106,4 +107,20 @@ it('an answer that arrives after someone else signed in is dropped', async () =>
   expect(await screen.findByText('Someone Else')).toBeInTheDocument();
   await act(async () => { late(profile); });
   expect(screen.getByText('Someone Else')).toBeInTheDocument();
+});
+
+it('a sign-in renewed late loads the person and tells the screens that had to wait (30 Dec)', async () => {
+  usedBefore();
+  api.getSession.mockResolvedValue({ data: { session: null }, error: new AuthRetryableFetchError('offline', 0) });
+  open();
+  await act(async () => { api.change.current('INITIAL_SESSION', null); });
+  expect(api.fetchProfile).not.toHaveBeenCalled();
+  const told = vi.fn(); window.addEventListener(SIGN_IN_BACK, told); signInNotReady();
+  await act(async () => { api.change.current('TOKEN_REFRESHED', session); });
+  await waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+  expect(api.fetchProfile).toHaveBeenCalledTimes(1);
+  // An ordinary renewal later on changes nothing.
+  await act(async () => { api.change.current('TOKEN_REFRESHED', session); });
+  expect(api.fetchProfile).toHaveBeenCalledTimes(1);
+  window.removeEventListener(SIGN_IN_BACK, told);
 });

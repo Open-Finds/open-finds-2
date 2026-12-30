@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase, fetchProfile, fetchPremiumUnlocked, claimDeviceRows, arrivedFromPasswordReset, keptSession, type AppRole, type SubscriptionTier } from '../lib/supabase';
 import { setMonitoringUser } from '../lib/monitoring';
+import { signInBack } from '../lib/signInWait';
 import { cacheOwner, clearCache, readCached, setCacheOwner, writeCached } from '../lib/cache';
 
 type AuthContextType = {
@@ -176,12 +177,14 @@ export function AuthProvider({ children, compact = false }: { children: ReactNod
       if (event === 'SIGNED_OUT') setPasswordRecovery(false);
       setSession(s);
       setMonitoringUser(s?.user.id ?? null);
+      if (s) signInBack();
       if (!s?.user.id) { wanted.current = null; opening.current = null; opened.current = null; claimed.current = null; }
       // Signing out empties the copy kept on the phone; a new account replaces it.
       if (event === 'SIGNED_OUT') clearCache(); else setCacheOwner(s?.user.id ?? null);
       // The same person again (a refreshed sign-in when coming back to the app) keeps the screen as it is.
       const samePerson = !!s?.user.id && s.user.id === profileUser.current;
-      if (samePerson && event === 'TOKEN_REFRESHED') return;
+      // Unless only the kept copy has been shown so far: then this is the first time they can really be loaded.
+      if (samePerson && event === 'TOKEN_REFRESHED' && opened.current === s?.user.id) return;
       if (!samePerson) setProfileLoaded(false);
       if (!s?.user.id) profileUser.current = null;
       if (s?.user.id && !compact) {

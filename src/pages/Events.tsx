@@ -177,8 +177,8 @@ export function EventsPage({
       // Signed-in users already get hosted + invited plans; guest-name RSVP
       // matching is only for anonymous RSVP discovery.
       const { data: { session } } = await supabase.auth.getSession();
-      setSignedIn(!!session);
       if (session) {
+        setSignedIn(true);
         const edits = colorEdits.current;
         // Not worth holding up the list, or failing it.
         void fetchEventColors().then((mine) => { if (mine && edits === colorEdits.current) setColors(mine); }, () => {});
@@ -194,6 +194,8 @@ export function EventsPage({
         fetchSavedPlanIds(),
         session ? Promise.resolve<string[]>([]) : fetchConfirmedPlanIds(getGuestName()),
       ]);
+      // Only now: with a sign-in that could not be renewed yet, the lines above have already stopped.
+      setSignedIn(!!session);
 
       const hostedIds = new Set([...hostedActive, ...hostedCanceled].map((p) => p.id));
       const guestOnlyIds = confirmedIds.filter((id) => !hostedIds.has(id));

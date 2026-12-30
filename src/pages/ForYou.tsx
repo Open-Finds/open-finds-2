@@ -11,7 +11,7 @@ import { Choice } from '../components/QuickFind';
 import { useLook } from '../components/ThemeProvider';
 import { VenueDetails } from '../components/VenueDetails';
 import { useAuth } from '../context/AuthContext';
-import { readCached, useCachedState, writeCached } from '../lib/cache';
+import { readCached, useCachedState, useSignInBack, writeCached } from '../lib/cache';
 import { IDEAS, NO_CHOICES, about, askFor, dietLabel, fitsSearch, howMany, labelOf, markPlaceSeen, onGoogle, picksFor, placeVenue, placesSeen, withPicks, type Choices } from '../lib/discoverPlaces';
 import { lookupSuburb, searchFailure, tidyLocationError } from '../lib/findSuburb';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
@@ -107,6 +107,7 @@ export function ForYouPage({ visit, onSide, onPlan, onQuickFind }: {
   /** Something else was asked for: the old answer goes, so nobody reads it as the new one. */
   const fresh = () => { setList(null); window.scrollTo?.({ top: 0, behavior: 'instant' }); };
 
+  useSignInBack(() => { if (failed) void load(); });
   const loadMore = async () => {
     if (!list?.more || loadingMore) return;
     const mine = run.current;
