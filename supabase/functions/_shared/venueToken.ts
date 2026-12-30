@@ -149,11 +149,30 @@ const NOT_AN_OUTING = new Set(["school", "primary_school", "secondary_school", "
   "accounting", "finance", "insurance_agency", "lawyer", "real_estate_agency", "corporate_office", "consultant", "employment_agency", "funeral_home", "cemetery",
   "police", "fire_station", "post_office", "courthouse", "local_government_office", "government_office", "embassy", "gas_station", "parking", "car_repair",
   "car_dealer", "car_wash", "car_rental", "storage", "moving_company", "plumber", "electrician", "roofing_contractor", "painter", "locksmith", "laundry",
-  "apartment_building", "apartment_complex", "condominium_complex", "housing_complex", "mobile_home_park", "street_address", "premise", "subpremise"]);
+  "apartment_building", "apartment_complex", "condominium_complex", "housing_complex", "mobile_home_park", "street_address", "premise", "subpremise",
+  "marketing_consultant", "business_center", "telecommunications_service_provider", "general_contractor", "general_hospital", "foot_care", "auto_parts_store", "tire_shop",
+  "truck_dealer", "courier_service", "shipping_service", "parking_lot", "parking_garage", "park_and_ride", "neighborhood_police_station"]);
 /** `types` starts with Google's main type, or null when it named none: then only a place with no kind of ours counts. */
 export function notAnOuting(types: (string | null | undefined)[]): boolean {
   if (types[0]) return NOT_AN_OUTING.has(types[0]);
   return categoryFromGoogle(types) === null && types.some((type) => !!type && NOT_AN_OUTING.has(type));
+}
+
+/** Worth going out to, though none of our seven kinds: shops to browse, sights, markets, somewhere to swim. */
+const ALSO_AN_OUTING = new Set(["market", "farmers_market", "flea_market", "shopping_mall", "department_store", "book_store", "gift_shop", "thrift_store", "toy_store",
+  "clothing_store", "womens_clothing_store", "shoe_store", "jewelry_store", "florist", "garden_center", "tea_store", "library", "cultural_center", "cultural_landmark",
+  "historical_landmark", "historical_place", "history_museum", "art_museum", "art_studio", "monument", "sculpture", "fountain", "landmark", "castle", "bridge", "plaza",
+  "town_square", "visitor_center", "observation_deck", "planetarium", "natural_feature", "city_park", "dog_park", "playground", "indoor_playground", "barbecue_area",
+  "cycling_park", "marina", "fishing_pier", "fishing_charter", "wildlife_park", "wildlife_refuge", "farm", "vineyard", "comedy_club", "opera_house", "philharmonic_hall",
+  "amphitheatre", "auditorium", "arena", "ferris_wheel", "roller_coaster", "adventure_sports_center", "sports_activity_location", "off_roading_area", "indoor_golf_course",
+  "race_course", "ski_resort", "stable", "tennis_court", "swimming_pool", "public_bath", "sauna", "massage_spa", "wellness_center", "yoga_studio", "hotel", "resort_hotel",
+  "buddhist_temple", "hindu_temple", "shinto_shrine", "church", "mosque", "synagogue"]);
+/**
+ * Somewhere to go out to, as far as Google says. For words somebody typed, which can find any business: "Share value" filled Discover with
+ * share brokers (founder, 30 Dec 2026). A place Google gives no kind for is not one.
+ */
+export function isOuting(types: (string | null | undefined)[]): boolean {
+  return !notAnOuting(types) && (categoryFromGoogle(types) !== null || types.some((type) => !!type && ALSO_AN_OUTING.has(type)));
 }
 
 /** Too wide to say what a place is by themselves. */
