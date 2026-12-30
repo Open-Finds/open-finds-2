@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Capacitor } from '@capacitor/core';
-import { buildInviteMessage, getShareUrl, shareOrCopy, shareTextOnly } from './invite';
+import { buildInviteMessage, buildResendMessage, getShareUrl, shareOrCopy, shareTextOnly } from './invite';
 import type { Plan } from './supabase';
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('./nativeShare', () => ({ nativeShare: { send } }));
@@ -71,4 +71,10 @@ it('live links use theunsaved.app without www', async () => {
   const { recommendationOrigin } = await import('./publicRecommendation.js');
   expect(APP_URL).toBe('https://theunsaved.app');
   expect(recommendationOrigin(false, undefined, undefined)).toBe('https://theunsaved.app');
+});
+
+it('the link sent again says the date and that it can go in a calendar (30 Dec 2026)', () => {
+  const plan = { title: 'Dinner', date: '2027-01-09', location: 'Town Hall steps' } as Plan;
+  expect(buildResendMessage(plan, 'date', '18:30')).toBe('Dinner: we have a date 📅\nSat 9 Jan · 6:30 PM\nMeet at Town Hall steps\nAdd it to your calendar here 👇');
+  expect(buildResendMessage({ ...plan, location: null } as Plan, 'change')).toBe('Dinner: the plan changed 📅\nSat 9 Jan\nAdd it to your calendar here 👇');
 });

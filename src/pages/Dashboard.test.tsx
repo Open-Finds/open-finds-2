@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], stops: null as unknown[] | null, removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), open: undefined as boolean | undefined, shown: false, requests: [] as { user_id: string; name: string; created_at: string }[], answer: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
@@ -460,4 +460,38 @@ it('an answer that comes in while the page is open shows by itself', async () =>
   // Coming back to the page reads it at once; while it stays open it is every 15 seconds.
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
   expect(await screen.findByText('Maybe')).toBeInTheDocument();
+});
+
+describe('people without the app only hear through the link (founder, 30 Dec 2026)', () => {
+  const guest = { id: 'g', plan_id: 'p1', name: 'Mia', status: 'in', auth_uid: null }, friend = { id: 'f', plan_id: 'p1', name: 'Robin', status: 'in', auth_uid: 'robin' };
+  const pickDay = async (day: string, open: string) => {
+    render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />); const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: open }));
+    fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: day } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updatePlan).toHaveBeenCalled());
+    return user;
+  };
+  beforeEach(() => { mocks.updatePlan.mockImplementation(async (_id, u) => ({ id: 'p1', owner_id: 'host', title: 'Out', date: mocks.date, location: 'Melbourne', end_time: null, end_date: null, ...u })); });
+
+  it('the host sees who waits for a date, and picking one offers the link again', async () => {
+    mocks.date = '2099-12-31'; mocks.rsvps = [guest, friend];
+    const user = await pickDay('2026-12-12', 'Pick a date');
+    const ask = within(await screen.findByRole('dialog', { name: 'Date set. Send the link again?' }));
+    expect(ask.getByText(/Mia answered without it/)).toBeInTheDocument(); expect(ask.queryByText(/Robin/)).toBeNull();
+    await user.click(ask.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('dialog', { name: /Send the link again/ })).toBeNull();
+  });
+  it('moving a plan asks only when somebody answered without the app', async () => {
+    mocks.rsvps = [friend]; await pickDay('2026-12-12', 'Edit date and time');
+    await screen.findByText('Saturday 12 December 2026'); expect(screen.queryByRole('dialog', { name: 'Send the link again?' })).toBeNull();
+  });
+  it('and then it names them', async () => {
+    mocks.rsvps = [friend, guest]; await pickDay('2026-12-12', 'Edit date and time');
+    expect(await screen.findByRole('dialog', { name: 'Send the link again?' })).toHaveTextContent('Mia answered without it');
+  });
+  it('says how many are waiting', async () => {
+    mocks.date = '2099-12-31'; mocks.rsvps = [guest, friend]; render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+    expect(await screen.findByText('2 people are in and waiting for a date.')).toBeInTheDocument();
+  });
 });
