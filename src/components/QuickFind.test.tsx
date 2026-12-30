@@ -851,7 +851,7 @@ describe('Quick Find', () => {
       await type('Closer Diner');
       await press(/^Find a place called/);
       expect(await cardNamed('Closer Diner')).toBeInTheDocument();
-      expect(mocks.search).toHaveBeenLastCalledWith('Closer Diner', 'attempt-0', { lat: -33.87, lon: 151.21 }, 5);
+      expect(mocks.search).toHaveBeenLastCalledWith('Closer Diner', 'attempt-0', { lat: -33.87, lon: 151.21 }, 5, true);
     });
 
     it('says so when a suburb cannot be found, and keeps the cards', async () => {

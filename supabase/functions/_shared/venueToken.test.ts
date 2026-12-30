@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  categoryFromGoogle, notAnOuting, signVenueToken, suburbFromGoogle, VENUE_TOKEN_TTL_SECONDS, verifyPhotoToken, verifyVenueToken, type StampedPlace,
+  categoryFromGoogle, isOuting, notAnOuting, signVenueToken, suburbFromGoogle, VENUE_TOKEN_TTL_SECONDS, verifyPhotoToken, verifyVenueToken, type StampedPlace,
 } from './venueToken';
 
 const env: Record<string, string> = {};
@@ -102,6 +102,12 @@ describe('Google details for the shared venue', () => {
     [['finance', 'point_of_interest'], true], [['primary_school'], true], [[null, 'hospital'], true],
     [['korean_restaurant', 'store'], false], [['cafe', 'laundry'], false], [[null, 'parking', 'park'], false], [['point_of_interest'], false],
   ])('%j is not an outing: %s', (types, no) => { expect(notAnOuting(types)).toBe(no); });
+
+  it.each([
+    [['finance', 'point_of_interest', 'establishment'], false], [[null, 'finance', 'establishment'], false], [[null, 'point_of_interest', 'establishment'], false],
+    [['marketing_consultant', 'service'], false], [['corporate_office'], false], [['service', 'establishment'], false], [[], false],
+    [['cafe', 'food'], true], [['book_store', 'store'], true], [['swimming_pool'], true], [[null, 'tourist_attraction'], true], [['hotel', 'bar'], true],
+  ])('%j is somewhere to go out to: %s', (types, yes) => { expect(isOuting(types)).toBe(yes); });
 
   it('reads the suburb from the address parts', () => {
     expect(suburbFromGoogle([

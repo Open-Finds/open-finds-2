@@ -26,3 +26,11 @@ it('replaces a spent attempt once, and keeps an id it was given', async () => {
   await searchGooglePlaces('machi machi', 'mine');
   expect(ids()[2]).toBe('mine');
 });
+
+it('says when only places to go out to are wanted, and not otherwise', async () => {
+  fetched.mockImplementation(async () => reply(200, { candidates: [] }));
+  await searchGooglePlaces('share value', undefined, null, 5, true);
+  await searchGooglePlaces('share value', undefined, null, 5);
+  const sent = fetched.mock.calls.map(([, init]) => JSON.parse(init.body));
+  expect(sent[0]).toMatchObject({ outings: true }); expect(sent[1]).not.toHaveProperty('outings');
+});

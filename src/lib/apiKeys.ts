@@ -346,16 +346,16 @@ export async function verifyVenuePlace(
  * "Change location": Google places matching what the user typed. Nothing is
  * verified or saved by this; the user picks one place and then confirms the save.
  */
-export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null, limit?: number): Promise<GooglePlaceChoice[]> {
+export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null, limit?: number, /** Only places to go out to: for Discover and Quick Find, never for saving. */ outings = false): Promise<GooglePlaceChoice[]> {
   // Staging refuses a search without an attempt id, so a search box that has none gets one here.
-  if (!attemptId) return inAttempt('place-search', (id) => searchGooglePlaces(query, id, near, limit));
+  if (!attemptId) return inAttempt('place-search', (id) => searchGooglePlaces(query, id, near, limit, outings));
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
       // `near`: the phone's rough position, only to rank nearby places first.
-      body: JSON.stringify({ search: true, query, ...(near ? { near } : {}), ...(attemptId ? { attempt_id: attemptId } : {}), ...(limit ? { limit } : {}) }),
+      body: JSON.stringify({ search: true, query, ...(near ? { near } : {}), ...(attemptId ? { attempt_id: attemptId } : {}), ...(limit ? { limit } : {}), ...(outings ? { outings } : {}) }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {
