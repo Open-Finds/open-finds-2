@@ -45,7 +45,7 @@ export function useSearchTopUp({ userId, coord, view, km, saved, avoid }: {
     if (!id || !view || fresh || asking === id || failed === id) return;
     setAsking(id);
     const near = roughOrigin(coord), { query } = viewSearch(view);
-    const found = view.kind === 'name' ? searchGooglePlaces(query, undefined, near, 5) : inAttempt('quick-find', (attempt) => discoverPlaces(query, attempt, near)).then((r) => r.places);
+    const found = view.kind === 'name' ? searchGooglePlaces(query, undefined, near, 5, true) : inAttempt('quick-find', (attempt) => discoverPlaces(query, attempt, near)).then((r) => r.places);
     found.then((rows) => { searched.set(id, { when: Date.now(), places: rows.map((place) => ({ place, category: cardCategory(view, place) })) }); }, () => setFailed(id))
       .finally(() => setAsking((now) => now === id ? null : now));
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps

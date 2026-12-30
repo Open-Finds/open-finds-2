@@ -446,6 +446,34 @@ describe('resolve-place Phase 4 verification', () => {
     });
   });
 
+  describe('only places to go out to (founder, 30 Dec 2026: "Share value" showed share brokers)', () => {
+    const near = { lat: -33.87, lon: 151.21 };
+    const office = (id: string, primaryType: string | undefined, types: string[]) => place({ id, displayName: { text: id }, primaryType, types });
+    const names = async (body: object) => (await (await request({ search: true, query: 'Share value', near, ...body })).json()).candidates.map((c: { name: string }) => c.name);
+    const mixed = () => places(office('Broker', 'finance', ['finance']), office('No kind', undefined, ['point_of_interest', 'establishment']),
+      office('Consultant', 'marketing_consultant', ['service']), office('Books', 'book_store', ['book_store', 'store']), place());
+
+    it('leaves the rest out of a typed Discover search, and asks for more so they use up no room', async () => {
+      mixed();
+      expect(await names({ limit: 5, outings: true })).toEqual(['Books', 'Test Cafe']);
+      expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ pageSize: 20 });
+      places(...Array.from({ length: 9 }, (_, i) => place({ id: `c${i}` })));
+      expect(await names({ limit: 5, outings: true })).toHaveLength(5);
+    });
+    it('answers with nothing rather than a wrong place', async () => {
+      places(office('Broker', 'finance', ['finance']));
+      expect(await names({ limit: 5, outings: true })).toEqual([]);
+    });
+    it('still finds any place for saving and planning', async () => {
+      mixed();
+      expect(await names({ limit: 5 })).toHaveLength(5);
+    });
+    it('browsing keeps a walk Google has no kind for, but no office', async () => {
+      places(office('Broker', 'finance', ['finance']), office('A walk', undefined, ['point_of_interest', 'establishment']));
+      expect(await names({ limit: 20, discover: true })).toEqual(['A walk']);
+    });
+  });
+
   it('asks for photo names only for Quick Find, and never sends them outside the stamp', async () => {
     const mask = () => new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('X-Goog-FieldMask');
     const withPhoto = () => places(park({ photos: [{ name: 'places/p/photos/one', authorAttributions: [{ displayName: 'Sam' }] }] }));

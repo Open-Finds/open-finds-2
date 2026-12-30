@@ -353,6 +353,12 @@ describe('a search that finds little (founder, 30 Dec 2026)', () => {
     await look();
     expect(await screen.findByText('Nothing like that yet')).toBeInTheDocument(); expect(feed.discoverPlaces).toHaveBeenCalledTimes(1);
   });
+  it('asks only for places to go out to when words were typed, and says so when there are none', async () => {
+    google.mockResolvedValue([]); open(); await userEvent.type(await screen.findByRole('textbox'), 'share value'); api.fetchForYou.mockResolvedValue([]);
+    await userEvent.click(await screen.findByRole('button', { name: /Places called/ }));
+    expect(await screen.findByText('Nothing like that yet')).toBeInTheDocument();
+    expect(google).toHaveBeenCalledWith('share value', undefined, expect.anything(), 5, true);
+  });
   it('does not ask Google when there is enough', async () => {
     open(); await userEvent.type(await screen.findByRole('textbox'), 'matcha'); api.fetchForYou.mockResolvedValue([1, 2, 3, 4, 5].map((n) => place(n)));
     await userEvent.click(await screen.findByRole('button', { name: /^Matcha/ }));

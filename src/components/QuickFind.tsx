@@ -51,7 +51,7 @@ const LEAD = 'lead';
 
 const inAttempt = <T,>(ask: (attempt: string) => Promise<T>) => inOneAttempt('quick-find', ask);
 const googleSearch = (query: string, near?: Coord, limit?: number): Promise<GooglePlaceChoice[]> =>
-  inAttempt((attempt) => searchGooglePlaces(query, attempt, near, limit));
+  inAttempt((attempt) => searchGooglePlaces(query, attempt, near, limit, true));
 /** Places other people have saved near here. Free, and only an extra: slow or failing, the cards go on without them. */
 const sharedNear = (view: QuickView, near: Coord): Promise<SavedVenue[]> => view.kind !== 'category' ? Promise.resolve([]) : Promise.race([
   fetchSuggestedVenues(near, view.id).then((rows) => rows.map(asVenue)).catch(() => []),
