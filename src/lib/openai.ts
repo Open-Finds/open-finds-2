@@ -277,7 +277,8 @@ function extractionMessages(meta: MetaResult | null, link: string, caption?: Cap
     ['Location tag set by the creator (unverified)', meta?.location ? [meta.location.name, meta.location.address].filter(Boolean).join(', ') : '', 200],
     ['Page keywords (unverified)', meta?.keywords, 300],
     ['Source title', meta?.ogTitle || meta?.pageTitle, 260],
-    ['Caption or description', descriptions[0] && decodeCaption(descriptions[0]), 1250],
+    // A Facebook list often runs long, and its last places are as much a part of it as the first.
+    ['Caption or description', descriptions[0] && decodeCaption(descriptions[0]), meta?.platform === 'facebook' ? 2500 : 1250],
     ['Article excerpt', meta?.platform === 'website' ? articleExcerpt : '', 3200],
     ['Additional caption context', descriptions[1] && decodeCaption(descriptions[1]), 650],
     ['Structured data', meta?.jsonLd, 650],

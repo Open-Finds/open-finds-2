@@ -355,3 +355,8 @@ button.adventure-card:active { transform:scale(.99); }
 /* Where the two quokkas stand (EventCover): the harbour by day, and by night in dark (founder, 30 Dec 2026). Flat colour, no black lines, so the quokkas stay in front. */
 .quokka-scene { --scene-sun:#ffb01f; --scene-city:#d5c8f7; --scene-bridge:#8440f0; --scene-water:#a9dfe6; --scene-sail:#fdfbf6; --scene-grass:#a5cf7f; --scene-blade:#7fae5a; --scene-shade:#8bb967; background:#ebe4fc; }
 .dark .quokka-scene { --scene-sun:#f8d9aa; --scene-city:#43316f; --scene-bridge:#a277ff; --scene-water:#1d4257; --scene-sail:#d6caef; --scene-grass:#3f6e45; --scene-blade:#5b8f5a; --scene-shade:#315838; background:#2a1d47; }
+/* One place nearly fills the screen in For you (founder, 30 Dec 2026), with Plan and Save above the menu and the next one just showing.
+   The first is shorter: the search and the buttons are over it. */
+.place-photo { height:clamp(280px, min(125vw, calc(100dvh - 296px)), 540px); }
+.place-feed > li:first-child .place-photo { height:clamp(280px, min(125vw, calc(100dvh - 356px)), 540px); }
+.place-feed-found > li:first-child .place-photo { height:clamp(280px, min(125vw, calc(100dvh - 392px)), 540px); }

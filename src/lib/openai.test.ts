@@ -140,6 +140,16 @@ describe('a social post with no readable caption', () => {
   });
 });
 
+it('sends the AI the end of a long Facebook list, not only its start', async () => {
+  const link = 'https://www.facebook.com/share/r/1T47MiZ6xN/';
+  const list = Array.from({ length: 10 }, (_, i) => `${i + 1}. Place number ${i + 1}: ${'worth the trip '.repeat(12)}`).join('\n');
+  vi.mocked(fetch).mockClear();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ platform: 'facebook', contentType: 'profile', url: link, fetched: true, ogDescription: list }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"venues":[]}' } }] }));
+  await extractVenuesFromLink(link, { verifySeparately: true, search: false });
+  expect(String(vi.mocked(fetch).mock.calls[1][1]?.body)).toContain('10. Place number 10');
+});
+
 /**
  * When you share a TikTok to The Unsaved, TikTok puts the caption beside the link. That text comes from the phone, so it is
  * there even when TikTok turns our server away.

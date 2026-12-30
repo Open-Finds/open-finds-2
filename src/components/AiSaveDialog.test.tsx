@@ -758,6 +758,16 @@ describe('A post that names several venues', () => {
     expect(screen.getByText("This looks like a street, not a venue. Tap Edit to add the venue's name.")).toBeInTheDocument();
   });
 
+  it('says to check a name read from a slide, only under that venue, and not once Google\'s place is chosen', async () => {
+    const place = { name: 'Beta Bar', address: '2 Test St, Sydney NSW 2000', lat: -33.8, lon: 151.2, type: 'food' as const };
+    const slide = { venue: { ...venue, name: 'Beta', address: '', lat: null, lon: null }, verified: false, fromPicture: true, suggestion: place };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, slide], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(screen.getAllByText('Read from a picture, so check the name.')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, use this: Beta Bar' }));
+    expect(screen.queryByText('Read from a picture, so check the name.')).not.toBeInTheDocument();
+  });
+
   // Update 14: Google's closest place for a venue it did not confirm was found and then thrown away (I2, 25 Nov).
   it('offers Google\'s closest place as "Is this it?", unticked, and uses it only when the user says yes', async () => {
     const place = { name: 'Brothers Ben Cafe', address: '1 Crystal St, Petersham NSW 2049', lat: -33.89, lon: 151.15, type: 'food' as const };

@@ -1,6 +1,6 @@
 import { TalkingQuokka } from './Quokka';
 import { DrawnTick } from './DrawnTick';
-import { screenshotSteps } from '../lib/aiSaveSteps';
+import { screenshotSteps, PICTURE_NOTE } from '../lib/aiSaveSteps';
 import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
@@ -304,7 +304,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
             </div>
             <AiSaveFeedback venueName={rows[0].venue.name} value={ratings[0]} onRate={value => rate(0, value)}>
               <p className="flex items-start gap-1 text-sm">{!rows[0].verified && <UnconfirmedAddressMark />}<span>{rows[0].venue.address}</span></p>
-              <p className="text-xs text-muted-foreground">{rows[0].verified ? 'Confirmed on Google Maps' : uncheckedNote}</p>
+              <p className="text-xs text-muted-foreground">{rows[0].verified ? 'Confirmed on Google Maps' : uncheckedNote}{!isSaved(0) && rows[0].fromPicture && <span className="block">{PICTURE_NOTE}</span>}</p>
             </AiSaveFeedback>
           </div>
           <div className="grid grid-cols-2 gap-2 [&>button]:px-2 [&>button]:text-sm">
@@ -337,7 +337,7 @@ export function ScreenshotSaveDialog({ count, loadImages, onClose, onPlan, link,
               </button>
               <AiSaveFeedback venueName={row.venue.name} value={ratings[index]} onRate={value => rate(index, value)}>
                 <span className="block text-xs text-muted-foreground">{done ? (sharedRows.has(index) ? 'Saved and shared' : 'Saved to My Venues')
-                  : row.verified ? 'Confirmed on Google Maps' : hasAddress ? uncheckedNote : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}</span>
+                  : row.verified ? 'Confirmed on Google Maps' : hasAddress ? uncheckedNote : suggestion ? 'Check the closest match below.' : 'Search for it below to save it.'}{!done && row.fromPicture && <span className="block">{PICTURE_NOTE}</span>}</span>
               </AiSaveFeedback>
               {done && <div className="relative mt-2 grid grid-cols-2 gap-2 [&>button]:px-2">
                 <Button variant="ai-outline" size="sm" aria-label={`Quick Share ${row.venue.name}`} onClick={() => setSharing(index)}>Quick Share</Button>
