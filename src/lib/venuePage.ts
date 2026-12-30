@@ -1,4 +1,5 @@
 import { shareRecommendationOrigin } from './shareOrigin';
+import { sharedPlacePath } from './placeLinks';
 import { openSharedVenue } from './supabase';
 import { placePath, recommendationPath, stagingSupabase } from './publicRecommendation.js';
 
@@ -49,7 +50,7 @@ export const venuePageUrl = (id: string, post?: string | null) => (shareRecommen
  */
 export async function venueShareUrl(venue: { id: string; venue_id?: string | null; link?: string | null }): Promise<string> {
   const shared = await openSharedVenue(venue.venue_id);
-  return shared ? venuePageUrl(shared.id, venue.link) : venuePageUrl(venue.id);
+  return shared ? (shareRecommendationOrigin() ?? window.location.origin) + await sharedPlacePath(shared, venue.link) : venuePageUrl(venue.id);
 }
 
 /** A Quick Share link again, for passing on from its own page. */

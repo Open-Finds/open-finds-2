@@ -19,11 +19,11 @@ import { LeaveDialog } from './components/LeaveDialog';
 import { SHARE_RECEIVED, takeSharedLink } from './lib/shareTarget';
 import { nativeShare, type AndroidShare } from './lib/nativeShare';
 import type { PlanVenues } from './components/PlanVenuesDialog';
-import { eventFromAppLink } from './lib/openInApp';
+import { pageFromAppLink } from './lib/openInApp';
 import { Capacitor } from '@capacitor/core';
 import { startPhonePush } from './lib/phonePush';
 import { fetchNotificationSettings } from './lib/notificationSettings';
-import { stagingSupabase } from './lib/publicRecommendation.js';
+import { placePath, stagingSupabase } from './lib/publicRecommendation.js';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
 import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan } from './lib/supabase';
@@ -121,6 +121,8 @@ function Shell({
 function AppInner() {
   const { route } = useRouter();
   const { session, loading: authLoading } = useAuth(), me = session?.user.id;
+  /** The venue page the website was opened on, if any: that visitor is offered the app. */
+  const [landedOn] = useState(() => (route.name === 'venue-page' ? route.id : null));
   // Back from another app after Android cleared this one from memory: reopen the tab the user was on,
   // unless the app was opened on a link to somewhere in particular.
   const [restored] = useState(() => (route.name === 'home' ? placeToRestore() : null));
@@ -273,11 +275,11 @@ function AppInner() {
     }
   }, [route]);
 
-  // The app opened from an event link's "Open in app" (theunsaved://e/<id>): show that event.
+  // The app opened from a link's "Open in app" (theunsaved://e/<id>, place/<id>): show that event or venue.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const open = () => nativeShare.takeLink()
-      .then(({ value }) => { const id = eventFromAppLink(value); if (id) navigate(`/plan/${id}`); })
+      .then(({ value }) => { const page = pageFromAppLink(value); if (page) navigate(page); })
       // Apps built before this can't take links.
       .catch(() => {});
     void open();
@@ -362,9 +364,13 @@ function AppInner() {
     return <PageSkeleton />;
   }
 
+  // Only the venue a link opened the website on, never one found by browsing.
+  const offerVenue = route.name === 'venue-page' && landedOn === route.id
+    ? <OpenInAppPrompt place={route.quickShare ? `/venue/${route.id}${route.unverified ? '?u=1' : ''}` : placePath(route.id, route.post)} /> : null;
+
   // A venue's page from a shared link: open to everyone.
   if (route.name === 'venue-page' && !session) {
-    return <VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn={false} onClose={() => navigate('/')} />;
+    return <><VenuePage key={route.id} id={route.id} quickShare={route.quickShare} unverified={route.unverified} post={route.post} signedIn={false} onClose={() => navigate('/')} />{offerVenue}</>;
   }
 
   // Not authenticated — show landing / login screen
@@ -560,6 +566,7 @@ function AppInner() {
           // A Quick Share venue isn't a saved one, so it joins the planner as a shared venue.
           onPlan={(v) => route.quickShare ? planFromShare({ name: v.name, address: v.address, type: v.type, link: v.link ?? null }) : startPlanner('saved', savedCandidate(v))}
           unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
+        {offerVenue}
       </Shell>
     );
   }
