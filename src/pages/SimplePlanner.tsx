@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBackHandler } from '../lib/back';
-import { useStartOver } from '../lib/useStartOver';
 import { PageHead } from '../components/PageHead';
 import { LeaveDialog } from '../components/LeaveDialog';
 import { SavingButton } from '../components/DrawnTick';
@@ -8,8 +7,9 @@ import { CalendarDays, Check, ChevronRight, Clock, Minus, Plane, Plus, Sun } fro
 import { fetchSavedVenues, fetchAllCollectionMemberships, fetchPlan, fetchStops, nightKey, sortStopsForNight, canEditPlan, fetchPlannerSixStopSupport, fetchPlannerTimingSupport, fetchPlannerDaysSupport, fetchCollections, fetchEventInfoSupport, hasPremium, updatePlan, type Collection, type SavedVenue } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { plannerReducer, savedCandidate, venueKey,
-  readPlannerDraft, persistPlannerDraft, localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace,
+  localDate, emptyDraft, emptyDetails, draftFromStops, NO_PLACE, ownPlace,
   type PlannerDraft, type PlannerVenue, type PlannerMode, type DraftStop, type MeetFirst, type PlanDetails, type PlanFlow } from '../lib/planner';
+import { draftDate, dropDraft, hasOwnPlace, isWorthKeeping, keepDraft, newDraftId, readDrafts, suggestedName, type KeptDraft } from '../lib/planDrafts';
 import { confirmPlannerEvent, savePlannerEdits } from '../lib/plannerApi';
 import { fetchPickedPlace } from '../lib/apiKeys';
 import { locateUser, quietLocation, type Coord } from '../lib/geolocation';
@@ -70,17 +70,14 @@ const span = (from: string, days: number) => {
 const locatedKey = (owner: string) => `unsaved:plan-located:${owner}`;
 const wasLocated = (owner: string) => { try { return localStorage.getItem(locatedKey(owner)) === '1'; } catch { return false; } };
 
-function startDraft(owner: string, seed: PlannerVenue[], collectionId: string): PlannerDraft {
-  let d = readPlannerDraft(owner);
-  const unfinished = stopTotal(allDays(d)) > 0 || !!d.eventInfo?.trim() || !!d.flow?.ways?.includes('own');
-  // A fresh plan must not carry over a name, date or answers from an earlier one.
-  if (!unfinished) d = { ...setDayCount(d, 1), details: undefined, name: '', flow: undefined, meet: undefined, mode: 'random' };
-  if (d.mode !== 'random' && d.mode !== 'saved' && d.mode !== 'own') d = { ...d, mode: 'random' };
-  // A kept plan whose date has passed asks for the date again.
-  if (d.details?.date && d.details.date !== NO_DATE && d.details.date < localDate()) d = { ...d, details: { ...d.details, date: '', endDate: '' }, flow: { ...d.flow, when: false } };
-  if (seed.length || collectionId) d = { ...d, mode: 'saved' };
+/** The kept draft that was opened, or a plan of its own: never mixed into an earlier one (founder, 30 Dec 2026). */
+function startDraft(owner: string, draftId: string | undefined, seed: PlannerVenue[], collectionId: string, date: string | undefined, forFriends: boolean): KeptDraft {
+  const kept = draftId && readDrafts(owner).find((d) => d.draftId === draftId);
+  if (kept) return kept.mode === 'random' || kept.mode === 'saved' || kept.mode === 'own' ? kept : { ...kept, mode: 'random' };
+  let d: PlannerDraft = { ...emptyDraft(), mode: seed.length || collectionId ? 'saved' : 'random', ...(forFriends ? { forFriends } : {}),
+    ...(date ? { details: { ...emptyDetails(), date }, flow: { when: true } } : {}) };
   // More than fit on one day: spread over as many days as they need.
-  if (seed.length > MAX_STOPS) d = setDayCount(d, Math.max(allDays(d).length, Math.ceil(seed.length / MAX_STOPS)));
+  if (seed.length > MAX_STOPS) d = setDayCount(d, Math.ceil(seed.length / MAX_STOPS));
   for (const venue of seed) {
     if (d.stops.length >= MAX_STOPS && d.days) { const room = allDays(d).findIndex((x) => x.stops.length < MAX_STOPS); if (room >= 0) d = openDay(d, room); }
     d = plannerReducer(d, { type: 'add', venue });
@@ -88,33 +85,36 @@ function startDraft(owner: string, seed: PlannerVenue[], collectionId: string): 
   if (seed.length > MAX_STOPS) d = openDay(d, 0);
   // Venues to plan with: straight to the date, with no "a day, or a few?".
   if (seed.length) d = { ...d, flow: { ...d.flow, span: true } };
-  return d;
+  return { ...d, draftId: newDraftId() };
 }
 
-export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, startOver = 0, forMates = false, onDone, onCancel, onDirty, distances = false, startPrivacy }: {
+export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, date, draftId, forMates: startForMates = false, onDone, onCancel, onKept, distances = false, startPrivacy }: {
   /** MD's Settings, tracker 22. */
   distances?: boolean;
   /** MD's Settings, tracker 27. Every stop now has its own time (founder, 20 Dec), so this changes nothing. */
   ownStopTime?: boolean;
   /** MD's Settings, tracker 26: how a new plan starts. Left out, as usual: public, or private with a place from the map. */
   startPrivacy?: PlanPrivacy;
-  /** Rises when Create plans is tapped in the menu while already here: back to the first card. */
-  startOver?: number;
+  /** The unfinished plan to carry on with; without it, a new one. */
+  draftId?: string;
   /** The calendar day the plan was started from. */
   date?: string;
   mode?: PlannerMode; seed?: PlannerVenue[]; collectionId?: string; editPlanId?: string;
   /** Started as an open event: mates see it in Discover once it is made, unless it is private (a typed-in address starts that way). */
   forMates?: boolean;
   /** `hidden`: it was meant for mates, but could not be shown to them. */
-  onDone: (id: string, hidden?: boolean) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
+  onDone: (id: string, hidden?: boolean) => void; onCancel: () => void;
+  /** The draft as the phone has it now, or null when there is nothing worth keeping. */
+  onKept?: (draft: { id: string; date: string } | null) => void;
 }) {
   const { session, displayName, subscriptionTier, premiumUnlocked } = useAuth();
   const { look } = useLook();
   const owner = session?.user.id ?? 'anonymous';
-  const [draft, dispatch] = useReducer(plannerReducer, undefined, () => editPlanId ? { ...emptyDraft(), editPlanId, mode: 'saved' as const } : startDraft(owner, seed, collectionId));
+  const [draft, dispatch] = useReducer(plannerReducer, undefined, () => editPlanId ? { ...emptyDraft(), editPlanId, mode: 'saved' as const } : startDraft(owner, draftId, seed, collectionId, date, startForMates));
   // Null until the switch is used. A home address shouldn't be open to anyone with the link, so a plan with a place
   // from Search on Maps starts private.
-  const [publicChoice, setPublicChoice] = useState<boolean | null>(null);
+  const publicChoice = draft.isPublic ?? null, setPublicChoice = (isPublic: boolean) => dispatch({ type: 'patch', patch: { isPublic } });
+  const forMates = !!draft.forFriends;
   const [askingPrivacy, setAskingPrivacy] = useState(false);
   const [distanceFrom, setDistanceFrom] = useState<DistanceFrom | null>(null);
   const [measure, setMeasure] = useState<'start' | 'previous'>('start');
@@ -177,10 +177,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // The window that changes how long the plan is and when, once both are answered.
   const [basics, setBasics] = useState<{ days: number; date: string } | null>(null);
   // Details: blank means the default (all day, suggested name). Kept with the draft.
-  const [details, setDetails] = useState<PlanDetails>(() => {
-    const start = draft.details ?? { ...emptyDetails(), name: draft.name };
-    return { ...start, ...(date ? { date, endDate: start.endDate > date ? start.endDate : '' } : {}) };
-  });
+  const [details, setDetails] = useState<PlanDetails>(() => draft.details ?? { ...emptyDetails(), name: draft.name });
   useEffect(() => { if (!editPlanId) dispatch({ type: 'patch', patch: { details } }); }, [details, editPlanId]);
   const pendingPlanId = useRef<string | undefined>(draft.pendingPlanId);
   const finished = useRef(false);
@@ -194,7 +191,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // "Decide the place later" was chosen, so the plan can be made with no place yet.
   const placeLater = !!flow.ways?.includes('own');
   const spanDone = !!editPlanId || !!flow.span || daysSupported === false;
-  const whenDone = !!editPlanId || !!date || !!flow.when;
+  const whenDone = !!editPlanId || !!flow.when;
   const dateChosen = !!details.date && details.date !== NO_DATE;
   const tripDate = dateChosen ? details.date : null;
   const ready = !!editPlanId || (spanDone && whenDone);
@@ -216,16 +213,19 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   };
   const openPage = (to: Way | 'finish') => { showToast(null); setPage(to); };
   const closePage = () => { if (page === 'finish') setError(''); setPage(null); setMapsQuery(''); window.scrollTo?.({ top: 0 }); };
-  const dirty = total > 0 || !!editPlanId || placeLater || !!draft.eventInfo?.trim();
   // Editing has no address of its own, so the phone's Back would move the page underneath: ask first instead.
   useBackHandler(!!editPlanId && !page, () => setLeaving(true));
   /** One question at a time. Back goes to the one before, then leaves. */
   const asking = !spanDone || opened === 'span' ? 'span' : 'when', askSpan = () => { setOpened('span'); setFew(multi); setDayCountChoice(Math.max(2, days.length)); };
   const hasEarlier = !ready && asking === 'when' && daysSupported !== false;
   useBackHandler(hasEarlier && !page, askSpan);
-  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   // A new plan's draft is kept on the phone; edits to a saved plan are not.
-  useEffect(() => { if (!finished.current && !editPlanId) persistPlannerDraft(owner, draft); }, [draft, owner, editPlanId]);
+  useEffect(() => {
+    if (finished.current || editPlanId || !draft.draftId) return;
+    const id = draft.draftId, worth = isWorthKeeping(draft);
+    if (!worth) dropDraft(owner, id);
+    onKept?.(worth && keepDraft(owner, { ...draft, draftId: id, pendingPlanId: pendingPlanId.current }) ? { id, date: draftDate(draft) } : null);
+  }, [draft, owner, editPlanId, onKept]);
   useEffect(() => {
     let live = true;
     const savedRequest = fetchSavedVenues();
@@ -261,22 +261,14 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   // Distances are from the last stop: this day's, else the day before's, else where the phone is.
   const lastStop = days.slice(0, day + 1).reverse().flatMap((x) => [...x.stops].reverse()).find((s) => s.lat != null && s.lon != null);
   const at: Coord | null = useMemo(() => (lastStop ? { lat: lastStop.lat!, lon: lastStop.lon! } : here), [lastStop, here]);
-  // Places typed in or found on the map may be someone's home.
-  const anyOwn = days.some((x) => x.stops.some((s) => s.addedFrom === 'own' && s.name !== NO_PLACE)) || (placeLater && !total);
+  const anyOwn = hasOwnPlace(draft);
   const isPublic = publicChoice ?? (!anyOwn && startPrivacy !== 'private');
   // Tracker 22: from the place entered, or from the last stop chosen.
   const entered = distances && distanceFrom && !(measure === 'previous' && lastStop) ? distanceFrom : null;
-  const suggestedName = multi ? `${days.length}-day trip` : anyOwn && !stops.some((s) => s.source !== 'external') ? (stops[0] ? `Plan at ${stops[0].name}` : 'My plan') : stops[0] ? `Out with ${stops[0].name}` : 'A little adventure';
+  const defaultName = suggestedName(draft);
   // A stop keeps the time typed on it; the rest have none (founder, 20 Dec).
   const withTimes = (list: DraftStop[], start: string) => list.map((s) => (s.timeSet && s.time ? { ...s, timeSet: true } : { ...s, time: start, timeSet: false }));
 
-  useStartOver(startOver, () => {
-    setLeaving(false); setOpened(null); setFew(false); setPage(null); setNext(null); setBasics(null); setMenu(null); setOrdering(null); showToast(null);
-    dispatch({ type: 'reset', draft: { ...draft, flow: { ...flow, span: false, when: false } } });
-    // The date is asked again, so it starts blank (a calendar day stays).
-    if (!date) setDetails((now) => ({ ...now, date: '', endDate: '' }));
-    window.scrollTo?.({ top: 0, behavior: 'smooth' });
-  });
   // What is saved: the "to be confirmed" stand-in only while the plan has no real place at all.
   const finalStops = (): DraftStop[][] => {
     const byDay = days.map((x) => x.stops.filter((s) => s.name !== NO_PLACE));
@@ -346,7 +338,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       // Left out for a plan of saved places whose switch wasn't touched: the usual privacy.
       const visible = editPlanId || (publicChoice === null && !startPrivacy && !forMates && !list.some((s) => s.addedFrom === 'own')) ? undefined : visibility ?? isPublic;
       const final: PlannerDraft = {
-        ...draft, name: d.name.trim() || suggestedName, date: d.date, startTime: start,
+        ...draft, name: d.name.trim() || defaultName, date: d.date, startTime: start,
         endTime: end, endDate: end ? settled.endDate : '', endNextDay: endsNextDay(settled), pendingPlanId: pendingPlanId.current,
         days: undefined, flow: undefined, stops: byDay.flatMap((l, i) => withTimes(l, start).map((s) => ({ ...s, day: i + 1 }))),
         ...(draft.meet ? { location: draft.meet.place } : {}), isPublic: visible, eventInfo: infoSupported ? draft.eventInfo : undefined,
@@ -355,12 +347,12 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
       const legacyLimit = hasPremium(subscriptionTier, premiumUnlocked) ? 5 : 2;
       if (Math.max(...byDay.map((l) => l.length)) > legacyLimit && !await fetchPlannerSixStopSupport()) throw new Error(`This server still allows ${legacyLimit} stops. Remove some stops to finalise.`);
       const id = editPlanId ? await savePlannerEdits(final, owner) : await confirmPlannerEvent(final, displayName || 'You', (created) => {
-        pendingPlanId.current = created; persistPlannerDraft(owner, { ...draft, pendingPlanId: created });
+        pendingPlanId.current = created; if (draft.draftId) keepDraft(owner, { ...draft, draftId: draft.draftId, pendingPlanId: created });
       });
       if (visible === false) requestPasswordPrompt(id);
       if (!editPlanId) requestInvitePrompt(id);
       keepEarlierPlaces(owner, list);
-      finished.current = true; if (!editPlanId) persistPlannerDraft(owner, null); onDirty(false);
+      finished.current = true; if (!editPlanId && draft.draftId) { dropDraft(owner, draft.draftId); onKept?.(null); }
       const open = forMates && (visibility ?? isPublic) && !editPlanId;
       const hidden = open && !await updatePlan(id, { show_to_friends: true, open_to_friends: true }).then(() => true, () => false);
       const go = () => { if (hidden) onDone(id, true); else onDone(id); };
@@ -435,7 +427,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
     {problem}
     <p className="mb-4 text-muted-foreground">{whenText}, {total ? `${total} ${total === 1 ? 'place' : 'places'}` : 'place to be confirmed'}{draft.meet && <span className="block">Meet first: {draft.meet.place}{draft.meet.time && `, ${formatTime(draft.meet.time)}`}</span>}</p>
     <label className="block text-label" htmlFor="plan-name">Name your plan <span className="text-small font-normal text-muted-foreground">· optional</span></label>
-    <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={suggestedName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
+    <input id="plan-name" className="ux-field mt-2 w-full" value={details.name} maxLength={120} placeholder={defaultName} onChange={(e) => setDetails((now) => ({ ...now, name: e.target.value }))} />
     {infoSupported && <div className="mt-6"><EventInfoField id="event-info" value={draft.eventInfo ?? ''} onChange={(eventInfo) => dispatch({ type: 'patch', patch: { eventInfo } })} /></div>}
     {startPrivacy !== 'ask' && <div className="mt-6 flex items-center justify-between gap-3">
       <p className="min-w-0 text-small text-muted-foreground">{isPublic ? forMates ? 'Your friends see this plan in Discover and can ask to join.' : 'Anyone with the link can see this plan.' : forMates ? 'Private, so your friends will not see this plan in Discover.' : 'Only people you invite, or give the password to, can see this plan.'}</p>
@@ -450,7 +442,7 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
   </PlanPage>;
 
   return <main className="ux-page ux-narrow planner-page" data-bar={!!editPlanId}>
-    <PageHead title={editPlanId ? 'Edit stops' : 'Create plan'} onBack={() => hasEarlier ? askSpan() : dirty ? setLeaving(true) : onCancel()} bell={!editPlanId} />
+    <PageHead title={editPlanId ? 'Edit stops' : 'Create plan'} onBack={() => hasEarlier ? askSpan() : editPlanId ? setLeaving(true) : onCancel()} bell={!editPlanId} />
 
     {hasEarlier && <AnswerLine label="How long" answer={multi ? `${days.length} days` : 'Just one day'} icon={multi ? Plane : Sun} onChange={askSpan} />}
     {!ready && <div className="mb-3 flex items-end gap-2">
@@ -537,13 +529,6 @@ export function SimplePlanner({ mode, seed = [], collectionId = '', editPlanId, 
         {basics.date ? <TextButton onClick={() => setBasics({ ...basics, date: '' })}>Decide the date later</TextButton> : <p className="mt-2 text-small text-muted-foreground">No date yet. You can add one any time.</p>}</div>
       <button type="button" className="btn-primary w-full" disabled={!!basics.date && basics.date < localDate()} onClick={saveBasics}>Save</button>
     </DialogContent>}</Dialog>
-    <LeaveDialog open={leaving && !!editPlanId} text="Your changes will be lost. The plan stays as it was." onStay={() => setLeaving(false)} onLeave={() => { finished.current = true; onDirty(false); onCancel(); }} />
-    <Dialog open={leaving && !editPlanId} onOpenChange={setLeaving}><DialogContent>
-      <DialogHeader><DialogTitle>Leave this plan for now?</DialogTitle>
-      <DialogDescription>Keep it to pick up later, or discard it.</DialogDescription></DialogHeader>
-      <button className="btn-primary" onClick={onCancel}>Keep and leave</button>
-      <button className="btn-ai-soft" onClick={() => setLeaving(false)}>Keep planning</button>
-      <button className="btn-ghost text-destructive-text" onClick={() => { finished.current = true; persistPlannerDraft(owner, null); onDirty(false); onCancel(); }}>Discard</button>
-    </DialogContent></Dialog>
+    <LeaveDialog open={leaving} text="Your changes will be lost. The plan stays as it was." onStay={() => setLeaving(false)} onLeave={() => { finished.current = true; onCancel(); }} />
   </main>;
 }

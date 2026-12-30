@@ -112,7 +112,7 @@ describe('tracker 21: checklist', () => {
 
 it('tracker 22: distances from the place entered, then from the previous stop', async () => {
   const user = userEvent.setup();
-  render(<SimplePlanner distances onDone={vi.fn()} onCancel={vi.fn()} onDirty={vi.fn()} />);
+  render(<SimplePlanner distances onDone={vi.fn()} onCancel={vi.fn()} />);
   await user.click(await screen.findByRole('button', { name: /^Just one day/ }));
   await user.click(screen.getByRole('button', { name: /^Decide later/ }));
   await user.click(screen.getByRole('button', { name: /^My saved places/ }));

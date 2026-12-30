@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { EventsPage } from './Events';
 import { resetCacheForTests } from '../lib/cache';
-import { localDate } from '../lib/planner';
+import { keepDraft, readDrafts, type KeptDraft } from '../lib/planDrafts';
+import { emptyDetails, emptyDraft, localDate } from '../lib/planner';
 
 const api = vi.hoisted(() => ({
   fetchAllPlans: vi.fn(), fetchCanceledPlans: vi.fn(), fetchRsvps: vi.fn(), fetchStops: vi.fn(),
@@ -374,4 +375,30 @@ it('a birthday opens its own window, not an event, and can start a plan on the d
   expect(await screen.findByRole('dialog', { name: "Mia's birthday" })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Plan something' }));
   expect(onPlan).toHaveBeenCalledWith(expect.stringMatching(/-10-17$/));
+});
+
+const draft = (draftId: string, name: string, date = ''): KeptDraft => ({ ...emptyDraft(), draftId, details: { ...emptyDetails(), name, date }, flow: { span: true, when: true } });
+it('an unfinished plan shows on the date picked for it, and opens to be finished (founder, 30 Dec 2026)', async () => {
+  keepDraft('me', draft('a', 'Half a night out', '2099-12-19')); keepDraft('me', draft('b', 'Some day')); keepDraft('someone-else', draft('c', 'Not mine', '2099-12-19'));
+  const user = userEvent.setup(), onDraft = vi.fn();
+  render(<EventsPage owner="me" onDraft={onDraft} onOpenPlan={vi.fn()} onPlan={vi.fn()} />);
+  expect((await later()).getByText('Half a night out')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: 'Date to be decided' })).getByText('Some day')).toBeInTheDocument();
+  expect(screen.queryByText('Not mine')).toBeNull();
+  expect(screen.getByText(/^dots:/)).toHaveTextContent('2099-12-19');
+  await user.click(screen.getByRole('button', { name: '2099-12-19' }));
+  expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Finish plan' }));
+  expect(onDraft).toHaveBeenCalledWith('a');
+});
+
+it('discards a draft, and Undo brings it back', async () => {
+  keepDraft('me', draft('a', 'Half a night out', '2099-12-19'));
+  const user = userEvent.setup();
+  render(<EventsPage owner="me" onOpenPlan={vi.fn()} />);
+  await user.click(await screen.findByRole('button', { name: 'Options for the draft Half a night out' }));
+  await user.click(screen.getByRole('button', { name: /^Discard/ }));
+  expect(screen.queryByText('Half a night out')).toBeNull(); expect(readDrafts('me')).toEqual([]);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await screen.findByText('Half a night out')).toBeInTheDocument(); expect(readDrafts('me')).toHaveLength(1);
 });

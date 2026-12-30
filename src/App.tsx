@@ -37,6 +37,9 @@ import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan } from './lib/supabase';
 import { NotificationBell } from './components/NotificationBell';
 import { pendingVenueAction } from './lib/pendingVenue';
+import { eventDay } from './components/EventCard';
+import { NO_DATE } from './lib/noDate';
+import { useUndoNote } from './lib/undoNote';
 import { placeToRestore, rememberPlace } from './lib/lastPlace';
 import { PageSkeleton } from './components/PageSkeleton';
 
@@ -161,7 +164,20 @@ function AppInner() {
   const [plannerDate, setPlannerDate] = useState<string | undefined>();
   const [plannerSeed, setPlannerSeed] = useState<PlannerVenue[]>([]);
   const [plannerCollection, setPlannerCollection] = useState('');
-  const [plannerDirty, setPlannerDirty] = useState(false);
+  /** The unfinished plan open in Create plan. It opens again after notifications, or once Android has cleared the app from memory. */
+  const [plannerDraft, setPlannerDraft] = useState<string | undefined>(() => placeToRestore()?.draftId);
+  /** The page Create plan was opened from: Back returns to it. */
+  const [plannerBack, setPlannerBack] = useState<View>('home');
+  /** That plan as the phone has it, to say so once they leave it. */
+  const kept = useRef<{ id: string; date: string } | null>(null);
+  const { floating: keptNote, say: sayKept } = useUndoNote();
+  const onKept = useCallback((draft: { id: string; date: string } | null) => { kept.current = draft; setPlannerDraft(draft?.id); }, []);
+  const tellKept = useCallback(() => {
+    if (kept.current) sayKept(kept.current.date === NO_DATE ? 'Draft kept in Plans' : `Draft kept on ${eventDay(kept.current.date)}`);
+    kept.current = null;
+  }, [sayKept]);
+  const lastView = useRef(view);
+  useEffect(() => { if (lastView.current === 'planner' && view !== 'planner') tellKept(); lastView.current = view; }, [view, tellKept]);
   const [pendingView, setPendingView] = useState<View | null>(null);
   const [pendingPlannerVenues, setPendingPlannerVenues] = useState<PlannerVenue[]>();
   const [openSave, setOpenSave] = useState(false);
@@ -271,12 +287,12 @@ function AppInner() {
 
   // Keep the current tab, and refresh the time as the user leaves, so coming back soon reopens it.
   useEffect(() => {
-    const keep = () => rememberPlace({ view, dashboardId });
+    const keep = () => rememberPlace({ view, dashboardId, ...(view === 'planner' && plannerDraft ? { draftId: plannerDraft } : {}) });
     keep();
     const onHide = () => { if (document.visibilityState === 'hidden') keep(); };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
-  }, [view, dashboardId]);
+  }, [view, dashboardId, plannerDraft]);
 
   useEffect(() => {
     // Any navigation (including a notification tap) leaves the notifications list.
@@ -469,6 +485,8 @@ function AppInner() {
       setPlannerDate(undefined);
       setPlannerSeed([]);
       setPlannerCollection('');
+      setPlannerDraft(undefined);
+      setPlannerBack(view === 'events' ? 'events' : 'home');
     }
     if (v === 'home') {
       // Remount Home to refresh its statistics; planner drafts remain saved.
@@ -476,14 +494,17 @@ function AppInner() {
       navigate('/');
     } else navigate(`/${v}`);
   };
-  /** `then`: what to open there. It waits with the page if an unsaved plan has to be left first. */
+  /** `then`: what to open there. It waits with the page if changes to a plan have to be left first; a new plan is kept as a draft instead. */
   const switchView = (v: View, then?: () => void) => {
-    if (editPlanId || (plannerDirty && (view === 'planner' || view === 'discover') && v !== view)) { afterLeaving.current = then; setPendingView(v); return; }
+    if (editPlanId) { afterLeaving.current = then; setPendingView(v); return; }
     applyView(v);
     then?.();
   };
-  const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue | PlannerVenue[], collection = '', date?: string) => {
+  /** A new plan, or with `draft` one to carry on with. */
+  const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue | PlannerVenue[], collection = '', date?: string, draft?: string) => {
+    if (view === 'planner') tellKept();
     applyView('planner');
+    setPlannerDraft(draft);
     setPlannerDate(date);
     setPlannerMode(mode); setPlannerSeed(Array.isArray(seed) ? seed : seed ? [seed] : []); setPlannerCollection(collection);
     setHomeResetKey((k) => k + 1);
@@ -497,7 +518,7 @@ function AppInner() {
   const planFromShare: PlanVenues = (venue, more = []) => {
     const stops = [venue, ...more].map(asStop);
     setIncomingShare(null);
-    if (editPlanId || plannerDirty) {
+    if (editPlanId) {
       setPendingPlannerVenues(stops);
       setPendingView('planner');
       return;
@@ -562,6 +583,7 @@ function AppInner() {
     addOpen: adding,
     addFace: middle.length ? quickButtonFace(middle) : undefined,
     guard: <>
+      {keptNote()}
       {testing && <MdUpdateGuide key={testing.id} update={testing} onClose={() => setTesting(null)} />}
       {!incomingShare && !openAiSave && <MdNewSettings owner={session.user.id} />}
       <MdAskCollection enabled={isOn(mdSettings, 'collectionEverywhere')} plan={isOn(mdSettings, 'planAfterSave')} onPlan={venue => { setCards(null); planFromShare(venue); }} />
@@ -571,14 +593,13 @@ function AppInner() {
       {(quickFind || cards || foundOnce.current) && <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
         onPlan={venue => startPlanner('saved', venue)}
         unreadCount={bellCount} onNotifications={openNotifications} />}
-      <LeaveDialog open={pendingView !== null} text={editPlanId ? 'What you changed is not saved yet.' : 'Your new plan is kept on this device. You can carry on with it later.'} onStay={closePlannerGuard} onLeave={() => {
+      <LeaveDialog open={pendingView !== null} onStay={closePlannerGuard} onLeave={() => {
         const then = afterLeaving.current;
         closePlannerGuard();
-        setPlannerDirty(false);
         if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
         else if (pendingView) { applyView(pendingView); then?.(); }
       }} />
-      {adding && <AddWindow onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner')}
+      {adding && <AddWindow onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner', () => startPlanner())}
         onNewAlbum={() => startAlbum()} onPhotos={addPhotos} />}
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
         closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
@@ -599,7 +620,6 @@ function AppInner() {
         <SimplePlanner {...mdPlanner} key={editPlanId}
           editPlanId={editPlanId}
           onDone={finishEditing}
-          onDirty={setPlannerDirty}
           onCancel={() => {
             setEditPlanId(null);
             setDashboardId(editPlanId);
@@ -681,9 +701,9 @@ function AppInner() {
         ) : view === 'planner' || view === 'discover' ? (
           // Founder (6 Dec): the simplified Create plan (Random night or From your saves); editing a plan uses it too.
           <SimplePlanner {...mdPlanner} key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
-            date={view === 'discover' ? undefined : plannerDate} startOver={startOver} forMates={forMates} onDirty={setPlannerDirty} onDone={(id, hidden) => { setPlannerDirty(false); setNotShown(hidden ? id : null); openDashboard(id); }} onCancel={() => { setPlannerDirty(false); applyView('home'); }} />
+            date={view === 'discover' ? undefined : plannerDate} draftId={plannerDraft} onKept={onKept} forMates={forMates} onDone={(id, hidden) => { setNotShown(hidden ? id : null); openDashboard(id); }} onCancel={() => applyView(plannerBack)} />
         ) : view === 'events' ? (
-          <EventsPage onOpenPlan={openDashboard} onAlbum={(id) => openAlbum(id)} onPlan={(date) => startPlanner(undefined, undefined, '', date)} currentFirst={isOn(mdSettings, 'currentEvents')} />
+          <EventsPage owner={session.user.id} onDraft={(id) => startPlanner(undefined, undefined, '', undefined, id)} onOpenPlan={openDashboard} onAlbum={(id) => openAlbum(id)} onPlan={(date) => startPlanner(undefined, undefined, '', date)} currentFirst={isOn(mdSettings, 'currentEvents')} />
         ) : view === 'friends' && side === 'places' ? (
           <VenuesPage key={savedSearch ?? ''} head={<YouHead {...you} />} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} pickCollections={isOn(mdSettings, 'collectionEverywhere')} multiFilter={isOn(mdSettings, 'multiFilter')} multiActions={isOn(mdSettings, 'multiActions')} initialAdd={openSave} onSaveLink={setIncomingShare} onFind={() => openFind()} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}
