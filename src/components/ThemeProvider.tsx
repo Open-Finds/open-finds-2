@@ -37,6 +37,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
 export const useLook = () => useContext(LookContext);
 
+/** Which of the two is showing now, whether chosen, the device's own, or the only one the look has. */
+export const useMode = (): 'light' | 'dark' => {
+  const { forcedTheme, resolvedTheme } = useTheme();
+  return (forcedTheme ?? resolvedTheme) === 'dark' ? 'dark' : 'light';
+};
+
 const OPTIONS = [
   { value: 'light', label: 'Light', icon: Sun },
   { value: 'dark', label: 'Dark', icon: Moon },

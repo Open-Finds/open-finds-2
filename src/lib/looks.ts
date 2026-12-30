@@ -6,6 +6,8 @@
  * Simple is what everyone starts on (founder, 26 Dec 2026): plain backgrounds, orange as the one colour, and photos for the rest.
  * Only Simple and Graffiti have light and dark; every other look has one fixed mode, which index.html also lists.
  */
+import { THEMES_ENABLED } from './features';
+
 export type LookId = 'simple' | 'graffiti' | 'paper' | 'comic' | 'collage' | 'poster' | 'cartoon' | 'pixel';
 export type Look = {
   id: LookId; name: string; hint: string;
@@ -28,8 +30,8 @@ export const LOOKS: Look[] = [
 
 export const LOOK_STORAGE_KEY = 'the-unsaved-look';
 
-/** The look to show for a stored id: Simple when it is unknown. */
-export const lookFor = (id: string | null | undefined): Look => LOOKS.find(look => look.id === id) ?? LOOKS[0];
+/** The look to show for a stored id: Simple when it is unknown, and always while the themes are off. */
+export const lookFor = (id: string | null | undefined): Look => (THEMES_ENABLED && LOOKS.find(look => look.id === id)) || LOOKS[0];
 
 /** Light or dark when the look has only one; undefined when the person's own switch decides. */
 export const fixedMode = (look: Look): 'light' | 'dark' | undefined => look.mode === 'both' ? undefined : look.mode;

@@ -431,7 +431,7 @@ export function DashboardPage({
           <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setReload((n) => n + 1)}>Try again</button>
         </div>}
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
-        <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
+        <EventCover plan={plan} stops={stops} canEdit={canEdit} onChange={setPlan} />
         {plan.canceled && <p role="status" className="mb-4 rounded-md bg-destructive-soft px-4 py-3 text-center font-semibold text-destructive-text">This event has been canceled by the host.</p>}
         {editingDetails ? <EventDetailsEditor plan={plan} stops={stops} onCancel={() => setEditingDetails(false)} passwordPlanId={isHost && !isPublic ? plan.id : undefined}
           onSaved={(r) => { setPlan(r.plan); setEditingDetails(false); void saveOrder(r.stops); }} /> :
