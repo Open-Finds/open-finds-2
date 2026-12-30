@@ -147,6 +147,17 @@ html.android-share-window[data-look] body { background:transparent; }
 [data-look]:not([data-look='graffiti'],[data-look='simple']) .reference-home::before { content:''; position:absolute; z-index:-1; pointer-events:none; top:0; left:50%; width:100vw; height:calc(83.4vw + env(safe-area-inset-top, 0px) - 14px); margin-left:-50vw; background:var(--look-scene,none) bottom center / 100% auto no-repeat; }
 [data-look]:not([data-look='graffiti'],[data-look='simple']) .reference-home::before { background-color:var(--look-sky-colour); -webkit-mask-image:linear-gradient(#000 86%,transparent); mask-image:linear-gradient(#000 86%,transparent); }
 @media(min-width:600px) { [data-look]:not([data-look='graffiti'],[data-look='simple']) .reference-home::before { left:0; width:100%; margin-left:0; height:320px; background-size:cover; background-position:center 78%; } }
+/* Behind the two quokkas (EventCover): the theme's own harbour, with grass in its colours. */
+[data-look]:not([data-look='graffiti'],[data-look='simple']) .quokka-scene { background:var(--look-sky-colour); }
+[data-look]:not([data-look='graffiti'],[data-look='simple']) .quokka-scene::before { content:''; position:absolute; inset:0 0 3.75rem; background:var(--look-scene,none) bottom center / cover no-repeat; }
+@media(min-width:600px) { [data-look]:not([data-look='graffiti'],[data-look='simple']) .quokka-scene::before { background-position:center 68%; } }
+[data-look]:not([data-look='graffiti'],[data-look='simple']) .scene-far { display:none; }
+[data-look='paper'] .quokka-scene { --scene-grass:#c3d3a0; --scene-blade:#9db67a; --scene-shade:#acc188; }
+[data-look='comic'] .quokka-scene { --scene-grass:#6fcf57; --scene-blade:#23801f; --scene-shade:#4fae3b; }
+[data-look='collage'] .quokka-scene { --scene-grass:#a9b97c; --scene-blade:#7d8f50; --scene-shade:#8fa163; }
+[data-look='poster'] .quokka-scene { --scene-grass:#7f9458; --scene-blade:#5a6d3a; --scene-shade:#697d46; }
+[data-look='cartoon'] .quokka-scene { --scene-grass:#2f6b62; --scene-blade:#4c9384; --scene-shade:#24564f; }
+[data-look='pixel'] .quokka-scene { --scene-grass:#2c5546; --scene-blade:#4a8069; --scene-shade:#214336; }
 /* Cards and pop-ups. A chosen card keeps its own coloured edge. */
 [data-look]:not([data-look='graffiti'],[data-look='simple']) :is(.card,.reference-panel,.flow-box,.adventure-card,.adventure-intro,.ux-next,.ux-stat,.plan-section article,.ux-action-bar,.rounded-lg.border.bg-card,.rounded-xl.border.bg-card,.rounded-3xl.border.bg-card,.rounded-\[19px\].border.bg-card,[role='dialog'].bg-popover):not(.border-primary,.border-ai,[aria-pressed='true']) { border-color:var(--look-line); border-radius:var(--look-radius); box-shadow:var(--look-shadow); }
 :is([data-look='paper'],[data-look='poster']) :is(.card,.reference-panel,.flow-box,.adventure-card,.ux-next,.ux-stat,.rounded-lg.border.bg-card,[role='dialog'].bg-popover) { background-image:var(--look-grain); background-size:240px 240px; }

@@ -8,7 +8,7 @@ import { MD_FEATURES } from '../lib/mdSettings';
 type Entry = { label: string; words: string; /** The heading or button on the page that says this. */ find?: RegExp; /** Or the control's ID in MD's Settings. */ md?: string };
 
 const ENTRIES: Entry[] = [
-  { label: 'Appearance and themes', words: 'dark light system mode look colour color theme font comic', find: /^appearance/i },
+  { label: 'Appearance', words: 'dark light system mode look colour color theme font comic', find: /^appearance/i },
   { label: 'Edit Home', words: 'tiles widgets move resize', find: /^edit home/i },
   { label: 'Notifications', words: 'alerts push bell browser reminders', find: /^notifications/i },
   { label: 'What friends see', words: 'private privacy sharing saves visits', find: /^what friends see/i },

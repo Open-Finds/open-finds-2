@@ -498,7 +498,7 @@ export function DashboardPage({
           <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setReload((n) => n + 1)}>Try again</button>
         </div>}
         {/* Header. Everything below is edited in place by the host (founder, 7 Dec): no separate edit page. */}
-        <EventCover plan={plan} canEdit={canEdit} onChange={setPlan} />
+        <EventCover plan={plan} stops={stops} canEdit={canEdit} onChange={setPlan} />
         {offline && <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-md bg-warning-soft px-4 py-3 text-small text-foreground">
           <span className="min-w-0">Couldn't refresh. This is the copy saved on your phone. Check your internet.</span>
           <button type="button" className="btn-outline btn-sm shrink-0" onClick={() => setReload((n) => n + 1)}>Retry</button>

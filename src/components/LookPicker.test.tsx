@@ -1,10 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { fixedMode, LOOK_STORAGE_KEY, LOOKS, lookFor } from '../lib/looks';
 import { LookPicker } from './LookPicker';
 import { QuokkaLoading } from './Quokka';
 import { ThemeProvider, ThemeSwitch } from './ThemeProvider';
+
+// The themes are off for now (lib/features). These keep them working for when they return.
+vi.mock('../lib/features', async (original) => ({ ...await original<typeof import('../lib/features')>(), THEMES_ENABLED: true }));
 
 beforeEach(() => localStorage.clear());
 const picker = () => render(<ThemeProvider><LookPicker /><ThemeSwitch /><QuokkaLoading /></ThemeProvider>);

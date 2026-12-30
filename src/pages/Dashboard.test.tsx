@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ cohosts: [] as { user_id: string; display_name: string }[], user: 'host', date: '2026-12-07', isPublic: true, privateEvent: false, rsvps: [] as unknown[], stops: null as unknown[] | null, removed: [] as { id: string; name: string; removed_at: string }[], letIn: vi.fn(), removeGuest: vi.fn(), setPassword: vi.fn(), updatePlan: vi.fn(), open: undefined as boolean | undefined, shown: false, requests: [] as { user_id: string; name: string; created_at: string }[], answer: vi.fn(), updateStop: vi.fn(), reorder: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: mocks.user ? { user: { id: mocks.user } } : null, displayName: 'Sam' }) }));
@@ -118,15 +118,35 @@ it('the RSVP line holds the confirmed count and the invite envelope; no separate
 
 it('shows the default photo with the event name, and the host can add their own', async () => {
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
-  expect(await screen.findByRole('img', { name: 'Friends getting together' })).toBeInTheDocument();
+  expect(await screen.findByRole('img', { name: 'Two quokkas out together by the harbour' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: /Out with Pho Vien/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Add event photo' })).toBeInTheDocument();
+});
+
+it('a plan without its own photo shows the first photo among its places, as Home does, with the credit Google asks for (founder, 30 Dec 2026)', async () => {
+  const google = (n: number) => `https://lh3.googleusercontent.com/${n}`;
+  mocks.stops = [{ id: 'a', name: 'Pho Vien', address: 'Ashfield', time: '18:00:00', sort_order: 0, vibe_link: null, photo_url: null },
+    { id: 'b', name: 'Pork Roll', address: 'Dulwich Hill', time: '19:00:00', sort_order: 1, vibe_link: null, photo_url: google(1) },
+    { id: 'c', name: 'Abra Grillz', address: 'Ingleburn', time: '20:00:00', sort_order: 2, vibe_link: null, photo_url: google(2) }];
+  const { container } = render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
+  await screen.findByRole('heading', { level: 1, name: /Out with Pho Vien/ });
+  const cover = () => container.querySelector<HTMLElement>('.event-cover')!, photo = () => cover().querySelector('img')!;
+  expect(photo()).toHaveAttribute('src', google(1));
+  expect(within(cover()).getByText('Google Maps')).toBeInTheDocument();
+  // It isn't theirs, so there is nothing to remove.
+  expect(screen.queryByRole('button', { name: 'Remove event photo' })).not.toBeInTheDocument();
+  // An address that stopped working: the next place's photo, and then the quokkas, without a credit.
+  fireEvent.error(photo());
+  expect(photo()).toHaveAttribute('src', google(2));
+  fireEvent.error(photo());
+  expect(screen.getByRole('img', { name: 'Two quokkas out together by the harbour' })).toBeInTheDocument();
+  expect(within(cover()).queryByText('Google Maps')).not.toBeInTheDocument();
 });
 
 it('guests cannot change the photo', async () => {
   mocks.user = 'guest';
   render(<DashboardPage id="p1" onBack={vi.fn()} onEditPlan={editPlan} />);
-  await screen.findByRole('img', { name: 'Friends getting together' });
+  await screen.findByRole('img', { name: 'Two quokkas out together by the harbour' });
   expect(screen.queryByRole('button', { name: /event photo/ })).not.toBeInTheDocument();
 });
 

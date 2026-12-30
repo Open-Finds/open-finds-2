@@ -1,4 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { brandAssets } from '../lib/brand';
+import { useMode } from './ThemeProvider';
 import { CalendarDays, Compass, Home, Plus, Settings, type LucideIcon } from 'lucide-react';
 import type { PlanIcon } from './PlanIcon';
 import { useKeyboardOpen } from '../lib/keyboard';
@@ -60,6 +62,7 @@ function Arc({ view, onChange, onAdd, addOpen, addFace }: Props) {
 
 export function MainNavigation(props: Props) {
   useKeyboardOpen();
+  const mode = useMode();
   const { view, onChange, onAdd, addOpen, addFace } = props, AddIcon = addFace?.Icon ?? Plus;
   const row = (id: AppView, label: string, Icon?: LucideIcon) => {
     const current = id === (view === 'settings' ? view : homeOf(view));
@@ -70,7 +73,7 @@ export function MainNavigation(props: Props) {
     <Arc {...props} />
     <aside className="ux-sidebar" onMouseDown={(event) => event.preventDefault()}>
       <div className="mb-10 px-3">
-        <img src="/brand/orbit-standalone-sticker.webp" alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
+        <img src={brandAssets[mode].mark} alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
       <nav aria-label="Desktop primary" className="flex flex-1 flex-col gap-2">
         <button type="button" className="btn-primary mb-4 w-full" aria-haspopup="dialog" aria-expanded={!!addOpen} onClick={onAdd}><AddIcon size={20} aria-hidden />{addFace?.label ?? 'Add'}</button>
