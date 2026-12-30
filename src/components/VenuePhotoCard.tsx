@@ -1,41 +1,24 @@
-import { useState, type ReactNode } from 'react';
-import { CheckCircle2, MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { CheckCircle2, Pencil, Star, Trash2 } from 'lucide-react';
 import type { SavedVenue } from '../lib/supabase';
 import { categoryOf } from '../lib/taxonomy';
 import { CATEGORY_ICONS } from '../lib/categoryIcons';
 import { shortPlace } from '../lib/shortPlace';
 import { cn } from '../lib/utils';
 import { CheckItOut } from './CheckItOut';
+import { MoreMenu } from './MoreMenu';
 import { UnconfirmedAddressMark } from './UnconfirmedAddressMark';
 import { VenueThumb } from './VenueThumb';
 import { VenueWords } from './VenueWords';
 import { kindAndPlace } from '../lib/discoverPlaces';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /** The "⋯" on a saved venue (founder, 24 Dec): edit or remove it, in a window like the Calendar's. */
 export function VenueMenu({ venue, onEdit, onRemove, className }: {
   venue: SavedVenue; onEdit?: () => void; onRemove?: () => void; className?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  if (!onEdit && !onRemove) return null;
-  const choose = (action: () => void) => () => { setOpen(false); action(); };
-  const row = 'flex min-h-14 w-full items-center gap-3 rounded-md px-2 text-left text-body transition-colors hover:bg-muted';
-  return <>
-    <button type="button" aria-label={`More for ${venue.name}`} aria-haspopup="dialog" onClick={() => setOpen(true)}
-      className={cn('grid size-11 shrink-0 place-items-center rounded-full', className)}><MoreHorizontal size={20} aria-hidden /></button>
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{venue.name}</DialogTitle>
-          <DialogDescription>{shortPlace(venue.address)}</DialogDescription>
-        </DialogHeader>
-        <ul className="-mx-2 divide-y divide-border">
-          {onEdit && <li><button type="button" className={row} onClick={choose(onEdit)}><Pencil size={20} aria-hidden className="shrink-0 text-info" />Edit venue</button></li>}
-          {onRemove && <li><button type="button" className={cn(row, 'text-destructive-text')} onClick={choose(onRemove)}><Trash2 size={20} aria-hidden className="shrink-0" />Remove venue</button></li>}
-        </ul>
-      </DialogContent>
-    </Dialog>
-  </>;
+  return <MoreMenu label={`More for ${venue.name}`} title={venue.name} about={shortPlace(venue.address) || undefined} className={className} actions={[
+    ...(onEdit ? [{ label: 'Edit venue', icon: Pencil, onChoose: onEdit }] : []),
+    ...(onRemove ? [{ label: 'Remove venue', icon: Trash2, danger: true, onChoose: onRemove }] : [])]} />;
 }
 
 /** A venue's name on a label: two lines before it is cut (founder, 26 Dec 2026). */
@@ -80,7 +63,7 @@ export function VenuePhotoCard({ venue, small = false, canFetch = true, distance
         {!small && canFetch && venue.visited && <span className={chip}><CheckCircle2 size={13} aria-hidden />Visited</span>}
         {!small && canFetch && venue.rating && <span className={chip}><Star size={13} fill="currentColor" aria-hidden />{venue.rating}/5</span>}
       </div>
-      <VenueMenu venue={venue} onEdit={onEdit} onRemove={onRemove} className={cn('photo-chip absolute', small ? 'right-1 top-1 size-10' : 'right-2.5 top-2.5')} />
+      <VenueMenu venue={venue} onEdit={onEdit} onRemove={onRemove} className={cn("photo-round photo-chip absolute size-10 after:absolute after:-inset-0.5 after:content-['']", small ? 'right-1 top-1' : 'right-2 top-2')} />
       <div className={cn('pointer-events-none absolute', small ? 'inset-x-2 bottom-2' : 'inset-x-3.5 bottom-3.5')}>
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1"><VenueWords small={small} name={venue.name} line={<>{small && distance ? distance : [kindAndPlace(venue), !small && distance].filter(Boolean).join(' · ')}{!small && (venue.lat == null || venue.lon == null) && <UnconfirmedAddressMark />}</>} /></div>

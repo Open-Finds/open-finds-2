@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Camera, Trash2 } from 'lucide-react';
 import { clearEventPhoto, setEventPhoto } from '../lib/eventPhoto';
 import { sortStops, updatePlan, type Plan, type Stop } from '../lib/supabase';
+import { ConfirmDialog } from './ConfirmDialog';
+import { MoreMenu } from './MoreMenu';
 import { PhotoCredit, fromGoogle } from './PhotoCredit';
 
 /**
@@ -12,6 +14,7 @@ export function EventCover({ plan, stops = [], canEdit, onChange }: { plan: Plan
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [removing, setRemoving] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState(plan.title);
   // Google's addresses stop working after about a month: the next place's photo is tried, never an empty cover.
@@ -51,12 +54,16 @@ export function EventCover({ plan, stops = [], canEdit, onChange }: { plan: Plan
         : <h1 className="reference-stroke max-w-full"><span className="brand-title block max-w-full truncate rounded-md bg-background/85 px-3 pb-2.5 pt-1 text-title text-foreground">{plan.title}</span></h1>}
       </div>
       {canEdit && <div className={`absolute right-3 flex gap-2 ${drawn ? 'bottom-3' : 'bottom-16'}`}>
-        {plan.cover_url && <button type="button" className="ux-icon bg-card/90 text-destructive-text" disabled={busy} aria-label="Remove event photo" onClick={() => void run(() => clearEventPhoto(plan))}><Trash2 size={16} /></button>}
-        <button type="button" className="ux-icon bg-card/90 text-primary-text" disabled={busy} aria-label={plan.cover_url ? 'Change event photo' : 'Add event photo'} onClick={() => input.current?.click()}><Camera size={18} /></button>
+        {plan.cover_url ? <MoreMenu label="More for the event photo" title="Event photo" disabled={busy} className="photo-round photo-chip size-10 after:absolute after:-inset-0.5 after:content-['']" actions={[
+          { label: 'Change photo', icon: Camera, onChoose: () => input.current?.click() },
+          { label: 'Remove photo', icon: Trash2, danger: true, onChoose: () => setRemoving(true) }]} />
+          : <button type="button" className="photo-round photo-chip" disabled={busy} aria-label="Add event photo" onClick={() => input.current?.click()}><Camera size={18} /></button>}
       </div>}
       {busy && <p role="status" className="absolute inset-x-0 top-[calc(env(safe-area-inset-top,0px)+5rem)] mx-auto w-fit rounded-full bg-card px-3 py-1 text-small">Saving photo…</p>}
     </div>
     {error && <p role="alert" className="event-cover-error mt-2 rounded-md bg-card px-3 py-2 text-small text-destructive-text">{error}</p>}
+    <ConfirmDialog open={removing} onOpenChange={setRemoving} title="Remove this photo?" body="It goes for everyone in the event." confirm="Remove photo"
+      onConfirm={() => run(() => clearEventPhoto(plan))} />
     <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true"
       onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(() => setEventPhoto(plan, file)); }} />
   </div>;

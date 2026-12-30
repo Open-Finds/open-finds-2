@@ -142,7 +142,8 @@ it('accepts a request, and asks before removing a friend', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Add friends, 1 waiting for an answer' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Accept Jordan Lee' }));
   expect(api.acceptFriendRequest).toHaveBeenCalledWith('fs2');
-  await userEvent.click(screen.getByRole('button', { name: 'Remove Mia Chen' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for Mia Chen' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove friend' }));
   expect(api.removeFriend).not.toHaveBeenCalled();
   await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove Mia Chen?' })).getByRole('button', { name: 'Remove friend' }));
   expect(api.removeFriend).toHaveBeenCalledWith('fs1');

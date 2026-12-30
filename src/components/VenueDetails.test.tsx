@@ -22,7 +22,7 @@ it('hides edit and visited actions for another user’s shared venue', () => {
   const venue = { id: 'v', name: 'Shared fixture', address: '1 Test St', type: 'food', tags: [], visited: false } as unknown as SavedVenue;
   render(<VenueDetails venue={venue} owned={false} onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} />);
   expect(screen.queryByRole('button', { name: 'Quick Share' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^More for/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Mark visited' })).not.toBeInTheDocument();
 });
 it('reads the suburb and the source platform for the venue page', async () => {
@@ -113,7 +113,8 @@ it('opens Edit as a pop-up over the venue page, without note, been-here or stars
   const venue = { id: 'e', name: 'Edit fixture', address: '1 Test St, Ashfield NSW 2131', type: 'food', tags: [], link: null, visited: false } as unknown as SavedVenue;
   const onClose = vi.fn();
   render(<VenueDetails venue={venue} owned onClose={onClose} onPlan={vi.fn()} onSaved={vi.fn()} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for Edit fixture' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit venue' }));
   const sheet = await screen.findByRole('dialog', { name: 'Edit venue' });
   expect(sheet).toHaveTextContent('Name');
   expect(sheet).not.toHaveTextContent('Personal note');
@@ -149,7 +150,8 @@ it('the venue page removes your venue only after the same confirmation window', 
   api.deleteSavedVenue.mockResolvedValue(undefined);
   const onDeleted = vi.fn();
   render(<VenueDetails venue={venue} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} onDeleted={onDeleted} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for Remove me' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove venue' }));
   const sure = within(await screen.findByRole('dialog', { name: 'Remove “Remove me”?' }));
   expect(api.deleteSavedVenue).not.toHaveBeenCalled();
   await userEvent.click(sure.getByRole('button', { name: 'Remove venue' }));
@@ -161,14 +163,10 @@ it('shows the venue name without the orange underline', () => {
   const title = screen.getByRole('heading', { name: 'Hercules Cafe' });
   expect(title.querySelector('.reference-stroke')).toBeNull();
 });
-it('keeps Edit and Remove as icons beside the suburb, not on a line of their own', () => {
+it('has one "…" beside the suburb, as in the Places list, not a pencil and a bin (founder, 30 Dec 2026)', () => {
   render(<VenueDetails venue={someoneElses} owned onClose={vi.fn()} onPlan={vi.fn()} onSaved={vi.fn()} onDeleted={vi.fn()} />);
-  const edit = screen.getByRole('button', { name: 'Edit' });
-  const remove = screen.getByRole('button', { name: 'Remove' });
-  expect(edit).toHaveTextContent('');
-  expect(remove).toHaveTextContent('');
-  expect(edit.parentElement).toBe(remove.parentElement);
-  expect(edit.parentElement?.previousElementSibling).toHaveTextContent('Ashfield, NSW');
+  expect(screen.queryByRole('button', { name: /^(Edit|Remove)/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'More for Hercules Cafe' }).previousElementSibling).toHaveTextContent('Ashfield, NSW');
 });
 const rated = { id: 'f', name: 'Rated place', address: '1 Test St, Ashfield NSW 2131', type: 'food', tags: [], link: null, visited: false, rating: 4 } as unknown as SavedVenue;
 const callbacks = () => ({ onClose: vi.fn(), onPlan: vi.fn(), onSaved: vi.fn() });

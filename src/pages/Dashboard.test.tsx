@@ -90,7 +90,7 @@ it('guests see no edit controls', async () => {
   await screen.findByRole('heading', { level: 1, name: 'Out with Pho Vien' });
   expect(screen.queryByRole('button', { name: 'Edit date and time' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Add or change stops/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Edit stop' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^More for/ })).not.toBeInTheDocument();
 });
 
 it('a co-host gets the edit controls but cannot manage co-hosts (founder, 7 Dec)', async () => {
@@ -134,7 +134,7 @@ it('a plan without its own photo shows the first photo among its places, as Home
   expect(photo()).toHaveAttribute('src', google(1));
   expect(within(cover()).getByText('Google Maps')).toBeInTheDocument();
   // It isn't theirs, so there is nothing to remove.
-  expect(screen.queryByRole('button', { name: 'Remove event photo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'More for the event photo' })).not.toBeInTheDocument();
   // An address that stopped working: the next place's photo, and then the quokkas, without a credit.
   fireEvent.error(photo());
   expect(photo()).toHaveAttribute('src', google(2));
@@ -224,10 +224,12 @@ it('on a private event, a co-host removes a guest after confirming (founder, 8 D
   const user = userEvent.setup();
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   expect(await screen.findByText('Kim')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Remove Robert from this event' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Remove Kim from this event' }));
+  expect(screen.queryByRole('button', { name: 'More for Robert' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'More for Kim' }));
+  await user.click(await screen.findByRole('button', { name: 'Remove from this event' }));
+  const sure = within(await screen.findByRole('dialog', { name: 'Remove Kim?' }));
   expect(mocks.removeGuest).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Remove' }));
+  await user.click(sure.getByRole('button', { name: 'Remove from this event' }));
   await waitFor(() => expect(mocks.removeGuest).toHaveBeenCalledWith('r1'));
   expect(screen.queryByText('Kim')).not.toBeInTheDocument();
   // Co-hosts never see the password.
@@ -235,16 +237,30 @@ it('on a private event, a co-host removes a guest after confirming (founder, 8 D
   expect(screen.queryByLabelText(/Event password/)).not.toBeInTheDocument();
 });
 
+it('lists somebody once who answered on two phones, and removes every answer they gave (founder, 30 Dec 2026)', async () => {
+  mocks.user = 'friend'; mocks.cohosts = [{ user_id: 'friend', display_name: 'Sam' }]; mocks.isPublic = false;
+  mocks.rsvps = [...guests(), { id: 'k1', plan_id: 'p1', name: 'Mel', status: 'maybe', auth_uid: 'mel', created_at: '2026-12-01' }, { id: 'k2', plan_id: 'p1', name: 'Mel', status: 'in', auth_uid: 'mel', created_at: '2026-12-02' }] as never;
+  const user = userEvent.setup();
+  render(<DashboardPage id="p1" onBack={vi.fn()} />);
+  expect(await screen.findByText('3/3 confirmed')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'More for Mel' }));
+  await user.click(await screen.findByRole('button', { name: 'Remove from this event' }));
+  await user.click(within(await screen.findByRole('dialog', { name: 'Remove Mel?' })).getByRole('button', { name: 'Remove from this event' }));
+  await waitFor(() => expect(mocks.removeGuest).toHaveBeenCalledWith('k2'));
+  expect(mocks.removeGuest).toHaveBeenCalledWith('k1');
+  expect(screen.queryByText('Mel')).not.toBeInTheDocument();
+});
+
 it('public events and guests have no remove buttons', async () => {
   mocks.rsvps = guests();
   const { unmount } = render(<DashboardPage id="p1" onBack={vi.fn()} />);
   await screen.findByText('Kim');
-  expect(screen.queryByRole('button', { name: /Remove Kim/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'More for Kim' })).not.toBeInTheDocument();
   unmount();
   mocks.user = 'guest'; mocks.isPublic = false;
   render(<DashboardPage id="p1" onBack={vi.fn()} />);
   await screen.findByText('Kim');
-  expect(screen.queryByRole('button', { name: /Remove Kim/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'More for Kim' })).not.toBeInTheDocument();
 });
 
 it("the host changes a private event's password from the date card's pencil, not on the page (founder, 8 Dec)", async () => {
@@ -375,7 +391,7 @@ it('a stop with a name but no address is still on the Maps route (regression, 22
   const stop = (name: string, address: string, sort_order: number) => ({ id: name, name, address, time: '00:00:00', time_set: false, day: 1, sort_order, vibe_link: null });
   mocks.stops = [stop('Wentworth park', '', 0), stop('23 Mitchell St', '23 Mitchell St, Glebe NSW 2037', 1)];
   render(<DashboardPage id="p1" onEditPlan={editPlan} />);
-  const params = new URL((await screen.findByRole('link', { name: /Open in Maps/ })).getAttribute('href')!).searchParams;
+  const params = new URL((await screen.findByRole('link', { name: 'Directions' })).getAttribute('href')!).searchParams;
   expect(params.get('origin')).toBeNull();
   expect(params.get('waypoints')).toBe('Wentworth park');
   expect(params.get('destination')).toBe('23 Mitchell St, Glebe NSW 2037');
