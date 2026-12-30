@@ -95,17 +95,17 @@ In Create plan the stop has no "…", so holding it opens the same window as a t
 - Colour has meaning, not decoration. Orange is the main action, and the frame round what is chosen. Purple is the second colour: second buttons, tiles without a photo, when the next plan is, and Visited (founder, 26 Dec 2026). Everything else is a plain background, black (or white) words and photos. Red: destructive. Blue only inside an album, for a ranking's letters, for people's initials and for calendar dots (founder, 26 Dec 2026). These are defaults: propose a better use if there is a reason, and apply it everywhere.
 - Never rely on colour alone. Add a word or an icon.
 - Use tokens from `src/theme.css` and `src/index.css`. No hex values, `text-white` or `bg-black`.
-- Simple is the theme everyone starts on. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
-- Eight themes live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
+- The app has one look, in light and dark (founder, 30 Dec 2026). It has no name in the app; in code it is `simple`. Appearance in Settings only offers light, dark or the phone's own setting. The brush font is only for the logo and album pages there; headings are Bricolage Grotesque.
+- The other seven themes are hidden, not deleted (`THEMES_ENABLED` in `src/lib/features.ts`). They live in `src/lib/looks.ts` and `src/looks.css`. A theme changes style, never layout. Each has one heading font, used for every heading; a heading that is not h1 to h4 needs `look-heading`.
 - The brush font is never on anything people use or scan: no buttons, menu words, dates or details.
-- Body text is Bricolage Grotesque. Keep the existing logo artwork: it is shown as a sticker with the quokka's white edge (`*-sticker.webp`), and drawn placeholders have the same edge (`.sticker-edge`). Not real photos or small line icons (founder, 28 Dec 2026).
+- Body text is Bricolage Grotesque. One art style (founder, 30 Dec 2026): the logo, the pin, the app icons, the quokka and every drawn placeholder are flat colour, never a colour fade, soft shading or blush. The only logo is the SVG set the founder supplied on 18 December 2026 (`BrandWordmark`, `BrandLogo`): on light, white letters with a black outline; on dark, black letters with a white edge; one orange for the pin and the underline, one purple ring. Every earlier logo is a prototype: never use one. The quokka has a black line, an orange backpack and its yellow bookmark. The quokka is a sticker on light and dark: a white edge with a thin black line round it. No drawn people: the quokka is the only character. A real photo always comes before a drawing. Not for real photos, small line icons, or the six themes that have their own quokka.
 - AI Save says what it is doing (`AiSaveSteps`): a step is ticked only when it has really passed, never on a timer; one that isn't needed is left out; if one fails the list stops there and names it. The quokka says a tip only when it is tapped (founder, 28 Dec 2026).
 
 ## Bringing it to life
 - Lead with people's own photos, faces and words. That is what makes it feel alive, more than effects.
 - Motion explains: where something came from, that a tap worked, that something was finished. 150 to 300ms, never blocking the next tap.
 - One celebration per journey, at the end. Everyday actions stay quick and quiet.
-- One quokka on screen at a time. It moves between spots, never jumps. Loops only while something loads.
+- One quokka on screen at a time. It moves between spots, never jumps. Loops only while something loads. The one exception is the cover of a plan with no photo of its own or of its places: two quokkas stand full body by the harbour, one winking and one waving, because a plan is about going together. Nothing covers them, and the background is a place, never a plain colour (`QuokkasTogether`, founder, 30 Dec 2026).
 - Respect reduced motion.
 - Empty states show what the page will become and offer one action.
 - If a lively idea makes a task slower or less clear, the task wins.
@@ -126,6 +126,7 @@ In Create plan the stop has no "…", so holding it opens the same window as a t
 - Save a place: the link is the orange button, then screenshots; typing it in by hand is one tap away (founder, 30 Dec 2026).
 - A birthday is a reminder, not an event: it comes back every year, opens a small window (Plan something, Send a message, Remind me, a private note), and nobody answers it. A person's own is shown to friends only when they switch it on (founder, 28 Dec 2026).
 - Reminders are each person's own, on the plan's page. Whoever made an album can change the day it was, in its options, unless it has a plan, whose date counts.
+- A plan's cover is its own photo, else the first photo among its places (with Google's credit), else the two quokkas (`EventCover`, founder, 30 Dec 2026). Home picks the same way.
 - A plan's page changes after the day: its album, who went and where you went come first. Plans shows what is over under Been and done.
 - The bell is top right on every main page, level with the top row. Settings is the gear on You; the photo is changed in Edit profile, at the top of Settings. The privacy policy, terms and how to delete an account are one text (`src/lib/legal.ts`) for the app and the public pages /privacy, /terms and /delete-account: change it when the app starts to store or send something new.
 - Home shows something live from every page, on one screen where it fits: invitations waiting, the next five plans, friends, the five places saved last, somewhere new, the latest album, how many places were visited and the latest ranking. Buttons on its tiles are round symbols, one in the top right corner, so words keep the full width; only an empty spot's one main action has words. No week: the event at the top is enough. Every tile shows real content, never just a link to a page. One label only, on the event at the top, with its date; other names are plain words on the photo (founder, 26 Dec 2026).
@@ -137,7 +138,7 @@ In Create plan the stop has no "…", so holding it opens the same window as a t
 Open the screen and look at it. Take screenshots. Do not report from code alone.
 1. **Phone sizes:** 360 and 412 wide, then a computer width. Nothing cut off, overlapping or scrolling sideways.
 2. **Real content:** empty, one item, many items, a very long name, no photo, slow or failed loading.
-3. **Themes:** Simple light and dark. All eight for a new page or a shared component.
+3. **Light and dark:** both, every time.
 4. **Beside its neighbours:** compare with the album page and the page before it in the journey. Same buttons, corners, gaps, back arrow, wording?
 5. **By someone new:** is the main action obvious in a few seconds? Can every mistake be undone?
 6. **Access:** labels on icon buttons, visible keyboard focus, larger phone text still works.

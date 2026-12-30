@@ -22,6 +22,7 @@ import { useChecklistOn } from '../lib/eventChecklist';
 import type { GuidePage } from '../lib/guide';
 import { CONTACT_EMAIL } from '../lib/legal';
 import { fixedMode } from '../lib/looks';
+import { THEMES_ENABLED } from '../lib/features';
 import { fetchNotificationSettings } from '../lib/notificationSettings';
 import { permissionWords, useLocationState, useNotificationState, type PermissionNow } from '../lib/permissionState';
 import { stagingSupabase } from '../lib/publicRecommendation.js';
@@ -58,7 +59,9 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
   // Signing out asks first: it is easy to hit by mistake at the end of a page.
   const [leaving, setLeaving] = useState(false);
   const plan = premiumUnlocked && subscriptionTier === 'free' ? 'Premium (free while testing)' : SUBSCRIPTION_PLANS[subscriptionTier].label;
-  const mode = fixedMode(look) ? '' : theme === 'light' || theme === 'dark' ? theme : 'automatic';
+  // One look in light and dark, so it has no name to show (founder, 30 Dec 2026).
+  const mode = fixedMode(look) ? '' : theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'Automatic';
+  const appearance = THEMES_ENABLED ? [look.name, mode.toLowerCase()].filter(Boolean).join(', ') : mode;
 
   return <div className="ux-page ux-narrow">
     <PageHead title="Settings" onBack={onBack} />
@@ -73,7 +76,7 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
         <SettingsRow icon={KeyRound} name="Login and security" onClick={() => setPage('security')} />
       </SettingsGroup>
       <SettingsGroup title="Your app">
-        <SettingsRow icon={Palette} name="Appearance" value={[look.name, mode].filter(Boolean).join(', ')} onClick={() => setPage('appearance')} />
+        <SettingsRow icon={Palette} name="Appearance" value={appearance} onClick={() => setPage('appearance')} />
         <SettingsRow icon={LayoutGrid} name="Edit Home" onClick={onEditHome} />
         <SettingsRow icon={Bell} name="Notifications" value={pushOn === null ? '' : pushOn ? 'On' : 'Off'} onClick={() => setPage('notifications')} />
       </SettingsGroup>
@@ -102,7 +105,7 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
     <ConfirmDialog open={leaving} onOpenChange={setLeaving} title="Sign out?" body="Only on this device. You need your email and password, or Google, to sign back in." confirm="Sign out" onConfirm={signOut} />
     {page === 'profile' && <EditProfile onBack={close} />}
     {page === 'security' && <LoginSecurity onBack={close} />}
-    {page === 'appearance' && <FullPage title="Appearance" onBack={close}><div className="mt-4 space-y-4"><LookPicker /><ThemeSwitch /></div></FullPage>}
+    {page === 'appearance' && <FullPage title="Appearance" onBack={close}><div className="mt-4 space-y-4">{THEMES_ENABLED && <LookPicker />}<ThemeSwitch /></div></FullPage>}
     {page === 'notifications' && userId && <FullPage title="Notifications" onBack={close}><div className="mt-4"><NotificationSwitches userId={userId} />{!native && <BrowserNotifications />}</div></FullPage>}
     {page === 'friends' && userId && <FullPage title="What friends see" onBack={close}><div className="mt-4"><ActivitySharing userId={userId} /></div>
       <h3 className="text-heading">Always</h3><p className={p}>Only friends you accepted can see any of this. They can see albums and posts you share with them, with their photos, likes and comments.</p>
