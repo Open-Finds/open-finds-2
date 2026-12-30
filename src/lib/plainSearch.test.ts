@@ -18,6 +18,7 @@ describe('a sentence is understood (founder, 30 Dec 2026)', () => {
     ['ramen restaurants', { tag: 'specialty:ramen' }],
     ['japanese dessert', { tag: 'cuisine:japanese', kindLabel: 'Dessert' }],
     ['burger', { tag: 'specialty:burgers' }], ['beaches', { tag: 'attribute:beach' }], ['cafes', { kindLabel: 'Cafe' }],
+    ['K-BBQ in Strathfield', { tag: 'specialty:korean_bbq', place: 'Strathfield' }], ['cheap korean barbecue', { tag: 'specialty:korean_bbq', missed: ['budget friendly'] }],
     ['vegan brunch near me', { tag: 'specialty:brunch', diets: ['vegan'], nearMe: true }],
     ['gluten-free pizza', { tag: 'specialty:pizza', diets: ['gluten-free'] }],
     ['things to do this weekend', { kindLabel: 'Things to do', missed: ['this weekend'] }],

@@ -5,7 +5,7 @@ import type { Asked } from './plainSearch';
 import { distanceLabel, kmFrom, type QuickView } from './quickFind';
 import { suburbOf } from './shortPlace';
 import type { ForYouPlace, SavedVenue } from './supabase';
-import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, displayTags, normalizeTags, tagLabel, type Category } from './taxonomy';
+import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, tagLabel, tagsOf, type Category } from './taxonomy';
 
 /**
  * Discover's For you: places chosen for this person from what everyone saves, to scroll through, search and filter (founder, 27 Dec
@@ -23,17 +23,18 @@ export function askFor(asked: Asked, { categories, diets }: Choices): { categori
   const [family, name] = asked.tag?.split(':') ?? [];
   // "Noodle soup" finds pho and ramen too.
   const narrower = family === 'specialty' ? Object.keys(SPECIALTY_PARENTS).filter((k) => SPECIALTY_PARENTS[k] === name).map((k) => `specialty:${k}`) : [];
-  // Kinds chosen in the filter count inside what was typed: "food" with Cafe chosen is cafes. With nothing in both, the filter was the later choice.
+  // In the words a name would use: "kbbq" also finds "Seoul Korean BBQ". Kinds chosen in the filter count inside what was typed: "food" with Cafe chosen is cafes. With nothing in both, the filter was the later choice.
   const both = asked.kinds.filter((k) => categories.includes(k)), kinds = both.length ? both : categories.length ? categories : asked.kinds;
-  return { categories: kinds, tags: asked.tag ? [asked.tag, ...narrower] : null, words: asked.tag ? tagLabel(asked.tag) : asked.name, diets: [...new Set([...asked.diets, ...diets])] };
+  return { categories: kinds, tags: asked.tag ? [asked.tag, ...narrower] : null, words: asked.tag ? tagLabel(asked.tag).toLowerCase() : asked.name, diets: [...new Set([...asked.diets, ...diets])] };
 }
 
 /** Whether one of my own places is what is looked for: the same rules as the search itself, for a place nobody else has. */
 export function fitsSearch(v: SavedVenue, asked: Asked, choices: Choices): boolean {
   const { categories, tags, words, diets } = askFor(asked, choices);
   if (categories.length && !categories.includes(categoryOf(v))) return false;
-  const own = normalizeTags(v.tags ?? []), named = !words || ` ${v.name.toLowerCase()}`.includes(` ${words.toLowerCase()}`);
-  if (tags ? !tags.some((t) => own.includes(t)) && !named : !named) return false;
+  const own = tagsOf(v), named = !words || ` ${v.name.toLowerCase()}`.includes(` ${words.toLowerCase()}`);
+  // A tag or the name is enough, as in the search itself.
+  if (!named && !tags?.some((t) => own.includes(t))) return false;
   return !diets.length || passesFilter(v, { ...noFilter(), dietary: diets }, null);
 }
 
@@ -75,7 +76,7 @@ export function markPlaceSeen(userId: string | undefined, id: string): void {
 export const kindAndPlace = (venue: { type: string; tags?: string[] | null; name?: string; address: string }) => [CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address)].filter(Boolean).join(' · ');
 /** The same in For you, with the food itself when we know it, and how far: "Matcha · Newtown · 1.2 km". No distance when we don't know where they are. */
 export function about(venue: SavedVenue, from: Coord | null, asked?: string[] | null): string {
-  const tags = displayTags(venue.tags ?? []).filter((t) => /^(specialty|cuisine):/.test(t)).sort((a, b) => Number(!!asked?.includes(b)) - Number(!!asked?.includes(a)) || Number(b.startsWith('s')) - Number(a.startsWith('s')));
+  const tags = tagsOf(venue).filter((t) => /^(specialty|cuisine):/.test(t)).sort((a, b) => Number(!!asked?.includes(b)) - Number(!!asked?.includes(a)) || Number(b.startsWith('s')) - Number(a.startsWith('s')));
   return [tags[0] ? tagLabel(tags[0]) : CATEGORY_LABELS[categoryOf(venue)], suburbOf(venue.address), distanceLabel(kmFrom(from, venue))].filter(Boolean).join(' · ');
 }
 

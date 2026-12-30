@@ -11,6 +11,8 @@ export interface LastPlace {
   view: AppView;
   /** The plan open on the Events tab, if any. */
   dashboardId: string | null;
+  /** The unfinished plan open in Create plan, if any (planDrafts.ts). */
+  draftId?: string;
 }
 
 const KEY = 'unsaved:last-place';
@@ -39,7 +41,8 @@ export function placeToRestore(now = Date.now()): LastPlace | null {
     if (typeof saved.at !== 'number' || now - saved.at > RESTORE_WINDOW_MS || now < saved.at) return null;
     if (!saved.view || !VIEWS.includes(saved.view) || saved.view === 'home') return null;
     const dashboardId = saved.view === 'events' && typeof saved.dashboardId === 'string' ? saved.dashboardId : null;
-    return { view: saved.view, dashboardId };
+    const draftId = saved.view === 'planner' && typeof saved.draftId === 'string' ? saved.draftId : undefined;
+    return { view: saved.view, dashboardId, ...(draftId ? { draftId } : {}) };
   } catch {
     return null;
   }

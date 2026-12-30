@@ -35,7 +35,7 @@ const KINDS: Record<string, Kind> = {
 const TAGS: Record<string, string> = {
   ...words('cheap, cheap eats, budget, affordable', 'attribute:budget_friendly'), ...words('romantic, date', 'attribute:date_night'),
   ...words('breakfast', 'specialty:brunch'), ...words('kid friendly, kids', 'attribute:family_friendly'), ...words('noodles', 'specialty:noodle_soup'),
-  ...words('fancy', 'attribute:fine_dining'), ...words('rooftop bar', 'attribute:rooftop'),
+  ...words('fancy', 'attribute:fine_dining'), ...words('rooftop bar', 'attribute:rooftop'), ...words('k bbq', 'specialty:korean_bbq'),
 };
 const DIET_WORDS: Record<string, string> = { ...Object.fromEntries(DIETS.flatMap((d) => [[plain(d.label), d.key], [plain(d.key), d.key]])), veggie: 'vegetarian' };
 const FILLERS = new Set('a an the some any best good great nice top cool new find me my for with and to go spot spots place places somewhere where'.split(' '));

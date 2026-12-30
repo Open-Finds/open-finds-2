@@ -1117,6 +1117,8 @@ describe('Quick Share sends the one shared page of a Google-confirmed venue', ()
   const origin = 'https://staging.example.test';
   const page = `${origin}/place/shared-1?post=www.instagram.com/reel/test`;
   const send = vi.fn();
+  /** Separate links made. Asking for the page's short link is not one. */
+  const published = () => mocks.rpc.mock.calls.filter(([name]) => name !== 'short_place_link');
   beforeEach(() => {
     vi.stubEnv('VITE_SUPABASE_URL', 'https://crpkzysdtnoomzimibhe.supabase.co');
     vi.stubEnv('VITE_STAGING_RECOMMENDATION_ORIGIN', origin);
@@ -1131,7 +1133,7 @@ describe('Quick Share sends the one shared page of a Google-confirmed venue', ()
 
   it('for a venue we already know, with no copy made and no server photo lookup', async () => {
     await expect(publishVenue({ ...venue, knownVenueId: 'shared-1' })).resolves.toBe(page);
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(published()).toEqual([]);
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -1149,14 +1151,14 @@ describe('Quick Share sends the one shared page of a Google-confirmed venue', ()
     expect(send.mock.calls[0][0]).toMatch(/\/save-verified-venue$/);
     // Never as venueToken: a server without this option would save the venue.
     expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ shareToken: 'stamp', category: 'food' });
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(published()).toEqual([]);
   });
 
   it('Quick Find gets the same page, or nothing at all, never a separate link', async () => {
     await expect(sharedPageLink({ ...venue, venueToken: 'stamp' })).resolves.toBe(page);
     mocks.openShared.mockResolvedValue(null);
     await expect(sharedPageLink({ ...venue, venueToken: 'stamp' })).resolves.toBeNull();
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(published()).toEqual([]);
   });
 
   it('never for an unverified venue, which keeps a link of its own', async () => {

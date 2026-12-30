@@ -50,7 +50,10 @@ import { localDate } from '../lib/planner';
 import { isUndecided } from '../lib/noDate';
 import { addDays, coversDay, datesOf, isUpcoming } from '../lib/planDays';
 import { groupEvents } from '../lib/eventGroups';
-import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Palette, Plus } from 'lucide-react';
+import { draftCard, dropDraft, keepDraft, placesSoFar, readDrafts, type DraftCard } from '../lib/planDrafts';
+import { useUndoNote } from '../lib/undoNote';
+import { MoreWindow } from '../components/MoreMenu';
+import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Palette, Pencil, Plus, Trash2 } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -88,8 +91,12 @@ const YEARS = [-3, -2, -1, 0, 1, 2, 3, 4, 5];
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function EventsPage({
-  onOpenPlan, onPlan, onAlbum,
+  onOpenPlan, onPlan, onAlbum, owner, onDraft,
 }: {
+  /** Whose unfinished plans to show. */
+  owner?: string;
+  /** Carries on with an unfinished plan. */
+  onDraft?: (id: string) => void;
   /** Opens an album that wasn't made from a plan. */
   onAlbum?: (id: string) => void;
   onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
@@ -127,6 +134,10 @@ export function EventsPage({
   const labelEdits = useRef(0);
   const readBirthdays = useCallback(() => { fetchBirthdays().then(setBirthdays, () => {}); }, [setBirthdays]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // Plans started and not finished, on this phone only (founder, 30 Dec 2026).
+  const readCards = useCallback(() => (owner ? readDrafts(owner).map(draftCard) : []), [owner]);
+  const [drafts, setDrafts] = useState<DraftCard[]>(readCards), [draftMenu, setDraftMenu] = useState<string | null>(null);
+  const { floating: draftNote, say } = useUndoNote();
 
   /*
     Start times and RSVPs for every event in two requests, not two per event
@@ -246,7 +257,7 @@ export function EventsPage({
     void load();
   }, [load]);
   // Quietly up to date when the signal comes back or the app is reopened.
-  useRefreshOnReturn(() => { void load(); });
+  useRefreshOnReturn(() => { void load(); setDrafts(readCards()); });
   const online = useOnline();
 
   /** The window stays open and says so when it could not be cancelled. */
@@ -297,6 +308,16 @@ export function EventsPage({
   const planIds = new Set(everyPlan.map((p) => p.id));
   const loose = active ? [] : outings.filter((o) => !(o.planId && planIds.has(o.planId)));
 
+  // Mine, so they go with the colour of what I host.
+  const hostCode = codeFor('host', null, labels), shownDrafts = !active || active === hostCode.key ? drafts : [];
+  const discard = (d: DraftCard) => {
+    const whole = owner && readDrafts(owner).find((x) => x.draftId === d.id);
+    if (!owner || !whole) return;
+    rememberPlaces();
+    dropDraft(owner, d.id); setDrafts(readCards());
+    say('Draft discarded', () => { keepDraft(owner, whole); setDrafts(readCards()); });
+  };
+
   // The big tile shows the chosen day's events, or the next five when there are none (founder, 27 Dec 2026).
   // Canceled ones stay under Canceled.
   const onDay = (p: PlanWithMeta, day: string) => !p.canceled && !isUndecided(p) && coversDay(p, day);
@@ -305,13 +326,15 @@ export function EventsPage({
   const chosenTrips = selectedDate ? shownTrips.filter((t) => tripOnDay(t, selectedDate)) : [];
   const chosenAlbums = selectedDate ? loose.filter((o) => o.day <= selectedDate && selectedDate <= (o.dayEnd ?? o.day)) : [];
   const chosenBirthdays = selectedDate ? shownBirthdays.filter((b) => birthdayIn(b, Number(selectedDate.slice(0, 4))) === selectedDate) : [];
-  const chosenIds = new Set([...chosen, ...chosenTrips, ...chosenAlbums, ...chosenBirthdays].map((p) => p.id));
+  const chosenDrafts = selectedDate ? shownDrafts.filter((d) => d.dates.includes(selectedDate)) : [];
+  const chosenIds = new Set([...chosenDrafts, ...chosen, ...chosenTrips, ...chosenAlbums, ...chosenBirthdays].map((p) => p.id));
 
   // Nothing on that day: offer to start one, above the next five.
   const emptyDay = !loading && !!selectedDate && chosenIds.size === 0;
-  const hiddenByFilter = emptyDay && (everyPlan.some((p) => !isOut(p) && onDay(p, selectedDate)) || trips.some((t) => tripOnDay(t, selectedDate)) || birthdays.some((b) => birthdayIn(b, Number(selectedDate.slice(0, 4))) === selectedDate));
+  const hiddenByFilter = emptyDay && (everyPlan.some((p) => !isOut(p) && onDay(p, selectedDate)) || trips.some((t) => tripOnDay(t, selectedDate)) || birthdays.some((b) => birthdayIn(b, Number(selectedDate.slice(0, 4))) === selectedDate) || drafts.some((d) => d.dates.includes(selectedDate)));
 
   const marks = [
+    ...shownDrafts.filter((d) => d.dates.length).map((d) => ({ id: d.id, dates: d.dates, token: hostCode.token, draft: true })),
     ...[...shownUpcoming, ...shownPast].filter((p) => !isUndecided(p) && !p.canceled).map((p) => ({ id: p.id, dates: datesOf(p), token: codeOf(p).token, open: isOpen(p) })),
     // Every year: some behind, and as far ahead as anyone turns the pages.
     ...shownBirthdays.map((b) => ({ id: b.id, dates: YEARS.map((n) => birthdayIn(b, Number(today.slice(0, 4)) + n)), token: birthdayCode.token, birthday: true })),
@@ -363,6 +386,7 @@ export function EventsPage({
   const openPerson = windowOpen && typeof windowOpen === 'object' ? birthdays.find((b) => b.id === windowOpen.person) : undefined;
   const menuPlan = everyPlan.find((p) => p.id === menuId);
 
+  const menuDraft = drafts.find((d) => d.id === draftMenu);
   const confirmPlan = upcoming.find((p) => p.id === confirmId);
 
 
@@ -402,6 +426,12 @@ export function EventsPage({
       </button>
     </div>
   );
+
+  const draftMore = (d: DraftCard, className: string, size: number) => <button type="button" aria-label={`Options for the draft ${d.title}`} onClick={() => setDraftMenu(d.id)} className={className}><MoreHorizontal size={size} aria-hidden /></button>;
+  const renderDraftCard = (d: DraftCard) => <div key={d.id} data-glide={d.id} className="relative">
+    <EventCard compact hasAction token="--muted-foreground" icon={<Pencil size={20} aria-hidden />} onClick={() => onDraft?.(d.id)} badge={d.date === today || isUndecided(d) ? undefined : eventDay(d.date)} tags={tag('Draft')} title={d.title} meta={placesSoFar(d.places)} />
+    {draftMore(d, 'absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-info transition-colors hover:bg-muted', 22)}
+  </div>;
 
   const open = (p: PlanWithMeta) => (p.isGuest ? navigate(`/plan/${p.id}`) : onOpenPlan(p.id));
   const more = (p: PlanWithMeta) => <button type="button" aria-label={`Options for ${p.title}`} onClick={() => setMenuId(p.id)} className="photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']"><MoreHorizontal size={20} aria-hidden /></button>;
@@ -443,6 +473,10 @@ export function EventsPage({
   const heading = 'text-sm font-semibold uppercase tracking-wide text-muted-foreground';
   /** What the big tile swipes through (founder, 27 Dec 2026), like Home's: everything on the chosen day, else the next five. */
   const dayTiles: { id: string; card: (many: boolean, first: boolean) => ReactNode }[] = [
+    // First, as Finish plan above is about it.
+    ...chosenDrafts.map((d) => ({ id: d.id, card: (many: boolean, first: boolean) => <div key={d.id} data-glide={first ? d.id : undefined}><PhotoTile {...tall(many)} plain tag="Draft" name={d.title} label={`Finish your draft, ${d.title}, ${placesSoFar(d.places)}`}
+      lines={[placesSoFar(d.places), 'Only you can see this']} icon={<Pencil size={44} strokeWidth={1.5} />} onClick={() => onDraft?.(d.id)} onHold={() => setDraftMenu(d.id)}
+      action={<span className="absolute left-2.5 top-2.5">{draftMore(d, "photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']", 20)}</span>} /></div> })),
     ...chosen.map((p) => ({ id: p.id, card: (many: boolean, first: boolean) => isUpcoming(p, today) ? renderNext(p, first ? 0 : 1, many, true) : renderDone({ day: selectedDate!, plan: p, album: albumOf.get(p.id) }, { many, first }) })),
     ...chosenTrips.map((t) => ({ id: t.id, card: (many: boolean, first: boolean) => <div key={t.id} data-glide={first ? t.id : undefined}><PhotoTile {...tall(many)} plain tag="Trip" name={t.name} label={`Trip, ${t.name}, ${tripDates(t)}`} lines={[tripDates(t), tripAbout(t)]} icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => navigate(`/trip/${t.id}`)} /></div> })),
     ...chosenBirthdays.map((b) => ({ id: b.id, card: (many: boolean) => <PhotoTile key={b.id} {...tall(many)} plain tag="Birthday" name={`${possessive(b.name)} birthday`} label={[`${possessive(b.name)} birthday`, turning(b, selectedDate!)].filter(Boolean).join(', ')}
@@ -456,6 +490,7 @@ export function EventsPage({
   const bigTile = tiles.length > 0 && <SwipeTile key={tiles.map((t) => t.id).join()} label={dayTiles.length ? 'Events on this day' : 'Your next plans'} next={dayTiles.length ? 'Next event' : 'Next plan'}>{tiles.map((t, i) => () => t.card(tiles.length > 1, !i))}</SwipeTile>;
   // Only the tile's first card leaves the list: the others stay, so nothing is only behind a swipe.
   const inList = (p: { id: string }) => p.id !== tiles[0]?.id;
+  const comingUp = [...shownUpcoming, ...shownDrafts].filter(inList).sort((a, b) => a.date.localeCompare(b.date));
   const doneList: Done[] = [...shownPast.filter(inList).map((p) => ({ day: p.date, plan: p, album: albumOf.get(p.id) })), ...loose.filter((o) => o.day <= today && inList(o)).map((o) => ({ day: o.day, album: o }))]
     .sort((a, b) => b.day.localeCompare(a.day));
   /** The next three, and the way to everyone's. */
@@ -471,13 +506,15 @@ export function EventsPage({
 
   /** Under a chosen day, planned or not. Any other plan starts from Add. */
   const canPlanDay = !!onPlan && !!selectedDate && selectedDate >= today;
+  /** One unfinished plan on that day: that is what they came back for. Another one starts from Add. */
+  const toFinish = chosenDrafts.length === 1 ? chosenDrafts[0] : undefined;
   /** Right under the calendar, so a tap on a date and a tap here starts a plan, without scrolling (founder, 28 Dec 2026). */
   const dayNote = !emptyDay ? '' : hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate! >= today ? 'Nothing planned yet.' : 'This day has passed. Plans start from today.';
   const dayBar = selectedDate && <section aria-label="The chosen day" className="relative z-10 mb-4">
     <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
     {dayNote && <p className="mb-2 text-small text-muted-foreground">{dayNote}</p>}
     <div className="flex gap-2">
-      {canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Create plan</button>}
+      {toFinish ? <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onDraft?.(toFinish.id)}><Pencil size={17} className="shrink-0" aria-hidden />Finish plan</button> : canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Create plan</button>}
       {signedIn && <button type="button" className="btn-ai-soft min-w-0 flex-1 px-3" aria-label="Add a birthday" onClick={() => setWindowOpen('add-birthday')}><Cake size={17} className="shrink-0" aria-hidden />{canPlanDay ? 'Birthday' : 'Add a birthday'}</button>}
     </div>
   </section>;
@@ -508,14 +545,14 @@ export function EventsPage({
           {bigTile}
         </section>}
 
-        {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
+        {!loading && (!online || failed) && (upcoming.length > 0 || canceled.length > 0 || trips.length > 0 || drafts.length > 0) && <OfflineNote offline={!online} onRetry={() => { void load(); }} />}
         {loading ? (
           <QuokkaLoading />
-        ) : failed && upcoming.length === 0 && canceled.length === 0 ? (
+        ) : failed && upcoming.length === 0 && canceled.length === 0 && !drafts.length ? (
           <LoadError onRetry={load} />
         ) : (
           <>
-            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 && loose.length === 0 ? !emptyDay && (
+            {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 && loose.length === 0 && !drafts.length ? !emptyDay && (
               <div className="rounded-lg border border-border bg-card p-8 text-center">
                 <p className="text-sm text-muted-foreground">
                   Your next good night starts here.
@@ -526,16 +563,16 @@ export function EventsPage({
             ) : (
               <div className="space-y-6">
                 {!dayTiles.length && bigTile && <section aria-label="Next up">{bigTile}</section>}
-                {groupEvents(shownUpcoming.filter(inList)).map((group) => (
+                {groupEvents(comingUp).map((group) => (
                   <section key={group.label} aria-label={group.label}>
                     <h2 className={`mb-2 ${heading}`}>{group.label}</h2>
-                    <div className="listing-grid">{group.events.map((p) => renderPlanCard(p))}</div>
+                    <div className="listing-grid">{group.events.map((p) => ('draft' in p ? renderDraftCard(p) : renderPlanCard(p)))}</div>
                   </section>
                 ))}
 
                 {signedIn && (!active || active === birthdayCode.key) && birthdaySection}
 
-                {shownUpcoming.length === 0 && shownTrips.length === 0 && active !== birthdayCode.key && !(emptyDay && canPlanDay) && (
+                {shownUpcoming.length === 0 && shownTrips.length === 0 && !shownDrafts.length && active !== birthdayCode.key && !(emptyDay && canPlanDay) && (
                   <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p>
                     {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}</div>
                 )}
@@ -583,6 +620,10 @@ export function EventsPage({
         </div>
       </div>
 
+      {draftNote()}
+      {menuDraft && <MoreWindow title={menuDraft.title} about={`Draft · ${eventDay(menuDraft.date)}`} onClose={() => setDraftMenu(null)} actions={[
+        { label: 'Finish plan', icon: Pencil, onChoose: () => onDraft?.(menuDraft.id) },
+        { label: 'Discard', hint: 'Take it off your calendar', icon: Trash2, danger: true, onChoose: () => discard(menuDraft) }]} />}
       {windowOpen === 'colours' && <CalendarColours labels={labels} onChange={(next) => { labelEdits.current++; setLabels(next); }} onClose={() => setWindowOpen(null)} />}
       {(windowOpen === 'birthdays' || windowOpen === 'add-birthday') && <BirthdaysWindow adding={windowOpen === 'add-birthday'} on={selectedDate} people={nextBirthdays} today={today} onOpen={(b) => setWindowOpen({ person: b.id })} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
       {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
