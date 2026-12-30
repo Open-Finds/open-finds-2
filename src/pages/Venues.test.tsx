@@ -2,14 +2,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), positions: vi.fn(), savePositions: vi.fn(), rename: vi.fn(), del: vi.fn(), leave: vi.fn(), members: vi.fn(), deleteVenue: vi.fn(), create: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), collections: vi.fn(), memberships: vi.fn(), added: vi.fn(), positions: vi.fn(), savePositions: vi.fn(), rename: vi.fn(), del: vi.fn(), leave: vi.fn(), members: vi.fn(), deleteVenue: vi.fn(), create: vi.fn(), add: vi.fn(), geocode: vi.fn(), locate: vi.fn() }));
 vi.mock('../lib/apiKeys', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('../lib/geolocation', async (real) => ({ ...(await real<typeof import('../lib/geolocation')>()), locateUser: mocks.locate }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, subscriptionTier: 'free', premiumUnlocked: false }) }));
 vi.mock('../lib/supabase', () => ({
   fetchSavedVenues: mocks.saved, fetchCollections: mocks.collections, fetchAllCollectionMemberships: mocks.memberships, fetchCollectionLastAdded: mocks.added, fetchCollectionPositions: mocks.positions, saveCollectionPositions: mocks.savePositions,
   createCollection: mocks.create, renameCollection: mocks.rename, deleteCollection: mocks.del,
-  addVenueToCollection: vi.fn(), removeVenueFromCollection: vi.fn(),
+  addVenueToCollection: mocks.add, removeVenueFromCollection: vi.fn(),
   fetchCollectionVenues: async () => [], fetchCollectionMembers: mocks.members, removeCollectionMember: mocks.leave,
   insertSavedVenue: vi.fn(), updateSavedVenueCoords: vi.fn(), updateSavedVenue: vi.fn(), deleteSavedVenue: mocks.deleteVenue, hasPremium: () => false,
 }));
@@ -287,8 +287,27 @@ it('with nothing saved there is no search or filter, only what to do first (foun
   render(<VenuesPage onFind={onFind} onSaveLink={vi.fn()} onPlanSaved={vi.fn()} saveVersion={0} />);
   expect(await screen.findByRole('heading', { name: 'Nothing saved yet' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'Search saved venues' })).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Look in Quick Find' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Look in Discover' }));
   expect(onFind).toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
   expect(await screen.findByRole('dialog')).toBeInTheDocument();
+});
+
+it('an empty collection offers my places to tick, several at once, and then a plan from them (founder, 30 Dec 2026)', async () => {
+  mocks.memberships.mockResolvedValue({}); mocks.add.mockReset().mockResolvedValue(undefined);
+  const plan = vi.fn();
+  render(<VenuesPage onSaveLink={vi.fn()} onPlanSaved={vi.fn()} onPlanCollection={plan} saveVersion={0} />);
+  await userEvent.click(await screen.findByRole('button', { name: /^Date nights/ }));
+  expect(await screen.findByText('Nothing in this collection yet')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Create plan/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Add places' }));
+  for (const name of [/City Pho/, /Mystery Bar/]) await userEvent.click(screen.getByRole('checkbox', { name }));
+  // One of them fails: it stays ticked, and the other is in.
+  mocks.add.mockImplementation(async (_: string, id: string) => { if (id === 'c') throw new Error('offline'); });
+  await userEvent.click(screen.getByRole('button', { name: 'Add 2 places' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('1 could not be added');
+  mocks.add.mockResolvedValue(undefined);
+  await userEvent.click(screen.getByRole('button', { name: 'Add 1 place' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Create plan from this collection' }));
+  expect(plan).toHaveBeenCalledWith('col1');
 });

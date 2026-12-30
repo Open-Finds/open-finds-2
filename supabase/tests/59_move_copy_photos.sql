@@ -60,10 +60,10 @@ SELECT rep('W15 not of someone else''s photo, not with someone else''s file, not
   AND pg_temp.try(format('SELECT copy_album_photos(%L::uuid[], %L::text[], %L)', ARRAY[pg_temp.shot(1)], ARRAY[pg_temp.file(1, 1)], pg_temp.al('A'))) = '23505');
 SELECT add_memory_photos(pg_temp.al('B'), ARRAY(SELECT pg_temp.file(1, k) FROM generate_series(20, 66) k));
 SELECT rep('W16 fifty in an album, moved or copied', pg_temp.move(ARRAY[2], 'B') = 'P0001' AND pg_temp.try(format('SELECT copy_album_photos(%L::uuid[], %L::text[], %L)', ARRAY[pg_temp.shot(2)], ARRAY[pg_temp.file(1, 12)], pg_temp.al('B'))) = 'P0001');
-INSERT INTO t SELECT 'C', create_memory('Clips', '', false, ARRAY(SELECT pg_temp.file(1, k, 'mp4') FROM generate_series(71, 75) k), '[]', '{}');
-SELECT add_memory_photos(pg_temp.al('A'), ARRAY[pg_temp.file(1, 76, 'mp4')]);
-INSERT INTO shots SELECT 76, a.id FROM album_photos(pg_temp.al('A')) a WHERE a.photo = pg_temp.file(1, 76, 'mp4');
-SELECT rep('W17 five videos of mine; a photo still fits', pg_temp.move(ARRAY[76], 'C') = 'P0001' AND pg_temp.move(ARRAY[2], 'C') = 'ok');
+INSERT INTO t SELECT 'C', create_memory('Clips', '', false, ARRAY(SELECT pg_temp.file(1, k, 'mp4') FROM generate_series(70, 79) k), '[]', '{}');
+SELECT add_memory_photos(pg_temp.al('A'), ARRAY[pg_temp.file(1, 86, 'mp4')]);
+INSERT INTO shots SELECT 86, a.id FROM album_photos(pg_temp.al('A')) a WHERE a.photo = pg_temp.file(1, 86, 'mp4');
+SELECT rep('W17 ten videos of mine; a photo still fits', pg_temp.move(ARRAY[86], 'C') = 'P0001' AND pg_temp.move(ARRAY[2], 'C') = 'ok');
 SELECT rep('W18 the helper is not for the app', pg_temp.try(format('SELECT place_in_album(%L, %L)', pg_temp.al('A'), pg_temp.shop('X'))) = '42501');
 RESET ROLE;
 SET LOCAL ROLE anon;

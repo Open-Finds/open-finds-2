@@ -4,6 +4,7 @@ import type { Coord } from '../../lib/geolocation';
 import type { MeetFirst } from '../../lib/planner';
 import { formatTime } from '../../lib/time';
 import { AddressInput } from '../AddressInput';
+import { ClearTime } from '../ClearTime';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 
 /** The place to meet before the first stop, at the top of the plan's first day (founder, 30 Dec 2026). Nothing about it has to be filled in. */
@@ -30,8 +31,9 @@ export function MeetWindow({ meet, near, onSave, onClose }: {
     <DialogHeader><DialogTitle className="plain-title">Meet first</DialogTitle><DialogDescription>Somewhere to find each other before the first place.</DialogDescription></DialogHeader>
     <div><label htmlFor="meet-place" className="block text-label">Where</label>
       <div className="mt-2"><AddressInput id="meet-place" value={place} near={near} onChange={(v) => { setPlace(v); setError(''); }} placeholder="Town Hall steps, my place" className="ux-field w-full" /></div></div>
-    <label className="block text-label">Time <span className="text-small font-normal text-muted-foreground">· optional</span>
-      <input type="time" className="ux-field mt-2 w-full" value={time} onChange={(e) => { setTime(e.target.value); setError(''); }} /></label>
+    <div className="relative"><label className="block text-label">Time <span className="text-small font-normal text-muted-foreground">· optional</span>
+      <input type="time" className={`ux-field mt-2 w-full ${time ? 'pr-12' : ''}`} value={time} onChange={(e) => { setTime(e.target.value); setError(''); }} /></label>
+      {time && <ClearTime onClick={() => { setTime(''); setError(''); }} />}</div>
     {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
     <button type="button" className="btn-primary w-full" onClick={save}>Save</button>
     {meet && <button type="button" className="btn-ghost w-full text-destructive-text" onClick={() => { onSave(undefined); onClose(); }}><Trash2 size={18} aria-hidden />Don&apos;t meet first</button>}

@@ -1,5 +1,6 @@
 import { readCached, writeCached } from './cache';
 import { DIETS } from './placeFilter';
+import { REGION_NAMES, REGIONS, regionOf } from './regions';
 import { SYDNEY_SUBURBS } from './sydneySuburbs';
 import { CATEGORY_LABELS, normalizeTags, tagLabel, type Category } from './taxonomy';
 
@@ -28,7 +29,8 @@ const KINDS: Record<string, Kind> = {
   ...words('dessert, sweets, sweet treats', kind(['dessert'])), ...words('cafe', kind(['cafe'])),
   ...words('bar, pub', kind(['bar'])), ...words('drinks', kind(['bar', 'nightlife'], 'Drinks')),
   ...words('club, nightclub, clubbing, rave, party', kind(['nightlife'])),
-  ...words('things to do, stuff to do, activities, activity, fun', kind(['activity', 'outdoors'], 'Things to do')),
+  // "Activity" is the kind itself, without parks and walks (founder, 30 Dec 2026: Tumbalong Park is not an activity).
+  ...words('activity, activities', kind(['activity'])), ...words('things to do, stuff to do, fun', kind(['activity', 'outdoors'], 'Things to do')),
   ...words('nature, park', kind(['outdoors'])),
 };
 /** Other ways to say a tag the app has. */
@@ -82,14 +84,14 @@ function read(tokens: string[]): Read {
 }
 
 /** The name in `known`, spelt properly, for words typed any way. */
-const nameOf = (typed: string, known: string[]) => known.find((s) => plain(s) === typed) ?? null;
+const nameOf = (typed: string, known: string[]) => { const as = known.find((s) => plain(s) === typed); return as ? regionOf(as)?.name ?? as : null; };
 
 /** A suburb we know the name of, so words with it are never a venue's name. */
-export const isSuburb = (place: string, mine: string[] = []) => !!nameOf(plain(place), ['Sydney', 'Sydney CBD', ...SYDNEY_SUBURBS, ...mine]);
+export const isSuburb = (place: string, mine: string[] = []) => !!nameOf(plain(place), ['Sydney', 'Sydney CBD', ...REGION_NAMES, ...SYDNEY_SUBURBS, ...mine]);
 
 /** What a typed sentence asks for. `mine`: suburbs this person has places in, besides Sydney's own. */
 export function understand(text: string, mine: string[] = []): Asked {
-  const whole = text.trim(), byName = { ...NOTHING_ASKED, name: whole || null }, known = ['Sydney', 'Sydney CBD', ...SYDNEY_SUBURBS, ...mine];
+  const whole = text.trim(), byName = { ...NOTHING_ASKED, name: whole || null }, known = ['Sydney', 'Sydney CBD', ...REGION_NAMES, ...SYDNEY_SUBURBS, ...mine];
   if (!plain(whole)) return byName;
   const near = NEAR_ME.test(plain(whole)), tokens = plain(whole).replace(NEAR_ME, ' ').trim().split(' ').filter(Boolean);
   const answer = (r: Read, over: Partial<Asked> = {}): Asked => ({ ...NOTHING_ASKED, tag: r.tag, kinds: r.kinds, kindLabel: r.kindLabel, diets: r.diets, missed: r.missed, nearMe: near, ...over });
@@ -129,7 +131,7 @@ export function placeGuesses(text: string, mine: string[] = [], most = 2): { tex
   if (at < 0) return [];
   const start = typed.slice(at), front = read(typed.slice(0, at).trim().split(' ').slice(0, -1));
   if (!start || !front.all || !front.some) return [];
-  return [...new Set(['Sydney', ...mine, ...SYDNEY_SUBURBS])].filter((s) => plain(s).startsWith(start)).slice(0, most).map((place) => {
+  return [...new Set(['Sydney', ...mine, ...SYDNEY_SUBURBS, ...REGIONS.map((r) => r.name)])].filter((s) => plain(s).startsWith(start)).slice(0, most).map((place) => {
     const what = whatOf({ ...NOTHING_ASKED, ...front });
     return { text: `${typed.slice(0, at)}${place}`, what, place };
   });

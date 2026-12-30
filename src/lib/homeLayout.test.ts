@@ -31,6 +31,8 @@ it('a small one fills the gap a wide one left, and nothing ever overlaps', () =>
   }
 });
 it('The Unsaved is never the small size: its words and two ways to swipe would not fit', () => {
+  // The ranking somebody chose for Home (founder, 30 Dec 2026).
+  expect(readTiles(['ranks:wide:11111111-1111-4111-8111-111111111111', 'places:wide:x'])).toEqual([{ id: 'ranks', size: 'wide', of: '11111111-1111-4111-8111-111111111111' }, { id: 'places', size: 'wide' }]);
   expect(readTiles(['find:small'])).toEqual([{ id: 'find', size: 'tall' }]);
 });
 it('leaves out what it does not know, and anything twice', () => {

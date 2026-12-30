@@ -4,6 +4,7 @@ import { linkSteps, type AiSaveStep, PICTURE_NOTE } from '../lib/aiSaveSteps';
 import { AiSaveSteps } from './AiSaveSteps';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ImagePlus } from 'lucide-react';
+import { nameList } from '../lib/friendActivity';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -793,6 +794,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
   /** The first venue in the list with no card, offered through "Search by name" instead. */
   const unsureIndex = rows?.findIndex((row, index) => !hasCard(row, index)) ?? -1;
   const unsureRow = unsureIndex >= 0 ? unsureIndex : undefined;
+  /** Read in the post, and nowhere on Google: named, so nothing goes missing without a word (founder, 30 Dec 2026: "only 9 found?"). */
+  const unsureNames = (rows ?? []).filter((row, index) => !hasCard(row, index)).map(row => row.venue.name).filter(Boolean);
   /** Once anything in the list is saved, "Search by name" is no longer offered (founder, 3 Dec 2026). */
   const anySaved = Object.keys(savedRows).length > 0;
   /** The venue Quick Share sends: one of the list, or the only one. */
@@ -914,8 +917,8 @@ export function AiSaveDialog({ link, sharedText, onClose, onPlan, compact = fals
         </div>
         {searchingRow !== undefined ? <div className="rounded-lg border border-border bg-card p-3">
           <VenueRowEditor row={rows[searchingRow]} attemptId={progress.current.attemptId} onDone={next => editRow(searchingRow, next)} onCancel={() => setEditingRow(undefined)} />
-        </div> : unsureRow !== undefined && !anySaved && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border p-3">
-          <p className="min-w-0 text-small text-muted-foreground">We're unsure of the rest of the venues, try searching by name.</p>
+        </div> : unsureRow !== undefined && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border p-3">
+          <p className="min-w-0 text-small text-muted-foreground">{unsureNames.length ? `We couldn't find ${nameList(unsureNames.map(name => ({ name })))} on Google Maps. Try searching by name.` : "We're unsure of the rest of the venues, try searching by name."}</p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={saving} onClick={() => setEditingRow(unsureRow)}>Search by name</Button>
         </div>}
         {/* Quick Share is on each saved card only (founder, 23 Dec 2026), so with nothing left to save there is no button here. */}

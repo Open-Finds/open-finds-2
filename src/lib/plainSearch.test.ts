@@ -24,7 +24,8 @@ describe('a sentence is understood (founder, 30 Dec 2026)', () => {
     ['things to do this weekend', { kindLabel: 'Things to do', missed: ['this weekend'] }],
     ['raves in sydney tonight', { kindLabel: 'Nightlife', place: 'Sydney', missed: ['tonight'] }],
     ['late night ramen', { tag: 'specialty:ramen', missed: ['late night'] }],
-    ['sushi in wollongong', { tag: 'specialty:sushi', place: 'wollongong' }],
+    ['sushi in wollongong', { tag: 'specialty:sushi', place: 'Wollongong' }],
+    ['hike blue mountain', { tag: 'attribute:hike', place: 'Blue Mountains' }], ['blue mountains hikes', { tag: 'attribute:hike', place: 'Blue Mountains' }], ['activity near me', { kindLabel: 'Activity', nearMe: true }],
     ['messina in newtown', { name: 'messina', place: 'Newtown' }],
   ])('%s', (text, want) => expect(said(text)).toEqual(want));
 

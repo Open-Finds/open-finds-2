@@ -48,19 +48,55 @@ export async function readyMedia(file: File): Promise<Blob> {
   return file.type.startsWith('video/') ? readyVideo(file) : smallerPhoto(file);
 }
 
-/** Uploads them all to the person's own folder, or none. Returns their names, for the post. */
-export async function uploadPostPhotos(userId: string, photos: Blob[], bucket = BUCKET): Promise<string[]> {
-  const names = photos.map((photo) => `${userId}/${crypto.randomUUID()}.${KIND(photo) ?? 'jpg'}`);
-  const results: boolean[] = [];
-  // A few at a time: twenty at once is too much for a phone connection.
-  for (let i = 0; i < photos.length && !results.includes(false); i += 4) {
-    results.push(...await Promise.all(photos.slice(i, i + 4).map((photo, n) => supabase.storage.from(bucket)
-      .upload(names[i + n], photo, { contentType: KIND(photo) ? photo.type.split(';')[0] : 'image/jpeg', upsert: false }).then(({ error }) => !error, () => false))));
+/** A few at a time: twenty at once is too much for a phone connection. Each gets a few tries before it counts as failed. */
+const AT_A_TIME = 3, TRIES = 3;
+/** Files that arrived when others did not wait this long for Try again, then go. */
+const KEPT_MS = 10 * 60_000;
+/** Each file keeps its name until all of them are in, so trying again sends only the ones that are missing. */
+const under = new WeakMap<Blob, { name: string; bucket: string; there: boolean }>();
+
+async function sendOne(photo: Blob, name: string, bucket: string): Promise<boolean> {
+  for (let tried = 0; tried < TRIES; tried++) {
+    if (tried) await new Promise((r) => { setTimeout(r, 600 * tried); });
+    const error = await supabase.storage.from(bucket).upload(name, photo, { contentType: KIND(photo) ? photo.type.split(';')[0] : 'image/jpeg', upsert: false })
+      .then((r) => r.error as { message?: string; statusCode?: string | number } | null, (e: { message?: string }) => e);
+    // There already: it had arrived, and only the answer was lost.
+    if (!error || /already exists|duplicate/i.test(error.message ?? '')) return true;
+    // Too big or the wrong kind will not change by asking again.
+    if (['400', '413', '415'].includes(String((error as { statusCode?: string | number }).statusCode))) return false;
   }
-  if (results.includes(false)) {
-    await removePostPhotos(names.filter((_, i) => results[i]), bucket);
-    throw new Error('The photos could not be sent. Check your connection and try again.');
+  return false;
+}
+
+/**
+ * Uploads them all to the person's own folder. Returns their names, for the post. `onSent` says how many are in, for the screen (founder,
+ * 30 Dec 2026: 18 photos failed three times without a word, because one slow photo threw all of them away). When some can't be sent the rest
+ * stay for a while, and calling this again with the same photos sends only what is missing.
+ */
+export async function uploadPostPhotos(userId: string, photos: Blob[], bucket = BUCKET, onSent?: (sent: number, all: number) => void): Promise<string[]> {
+  const files = photos.map((photo) => {
+    const before = under.get(photo);
+    if (before?.bucket === bucket && before.name.startsWith(`${userId}/`)) return before;
+    const file = { name: `${userId}/${crypto.randomUUID()}.${KIND(photo) ?? 'jpg'}`, bucket, there: false };
+    under.set(photo, file);
+    return file;
+  });
+  const count = () => files.filter((f) => f.there).length, waiting = photos.map((_, i) => i).filter((i) => !files[i].there);
+  let stopped = false;
+  onSent?.(count(), files.length);
+  await Promise.all(Array.from({ length: AT_A_TIME }, async () => {
+    for (let i = waiting.shift(); i !== undefined && !stopped; i = waiting.shift()) {
+      files[i].there = await sendOne(photos[i], files[i].name, bucket);
+      if (files[i].there) onSent?.(count(), files.length); else stopped = true;
+    }
+  }));
+  const names = files.map((f) => f.name);
+  if (count() < files.length) {
+    // Nobody came back for them: a leftover can be seen by nobody else, but it takes up space.
+    setTimeout(() => { const left = photos.filter((p, i) => files[i].there && under.get(p) === files[i]); left.forEach((p) => under.delete(p)); void removePostPhotos(files.filter((_, i) => left.includes(photos[i])).map((f) => f.name), bucket); }, KEPT_MS);
+    throw new Error(count() ? `The photos could not all be sent: ${count()} of ${files.length} are in. Check your connection and try again, and only the rest are sent.` : 'The photos could not be sent. Check your connection and try again.');
   }
+  photos.forEach((photo) => under.delete(photo));
   // Mine play at once: they never have to come back down.
   photos.forEach((photo, i) => { if (KIND(photo)) void keepVideo(names[i], photo); });
   return names;

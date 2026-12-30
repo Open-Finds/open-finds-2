@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, Check, ChevronLeft, Gauge, Images, Bookmark, MinusCircle, Plus, RectangleHorizontal, RectangleVertical, RotateCcw, Square, Ticket, Trophy, Users, X, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, Check, ChevronLeft, Compass, Gauge, Images, Bookmark, MinusCircle, Plus, RectangleHorizontal, RectangleVertical, RotateCcw, Square, Ticket, Trophy, Users, X, type LucideIcon } from 'lucide-react';
 import { gridStyle, moveTile, ORIGINAL, placeTiles, sameTiles, spotProps, WIDGETS, type Size, type Tile, type WidgetId } from '../lib/homeLayout';
 import { useUndoNote } from '../lib/undoNote';
 import { HOLD, swallowNextClick } from '../lib/useHold';
@@ -8,7 +8,7 @@ import { MoreWindow, type MoreAction } from './MoreMenu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 
-const ICONS: Record<WidgetId, LucideIcon> = { ranks: Trophy, next: Ticket, places: Bookmark, find: Zap, albums: Images, friends: Users, week: CalendarDays, visited: Gauge };
+const ICONS: Record<WidgetId, LucideIcon> = { ranks: Trophy, next: Ticket, places: Bookmark, find: Compass, albums: Images, friends: Users, week: CalendarDays, visited: Gauge };
 const SIZES: Record<Size, { name: string; hint: string; icon: LucideIcon }> = {
   small: { name: 'Small', hint: 'Half as wide as the screen', icon: Square },
   tall: { name: 'Tall', hint: 'Half as wide, twice as high', icon: RectangleVertical },
@@ -28,11 +28,13 @@ type Drag = { id: WidgetId; tiles: Tile[] };
  * Edit Home (founder, 26 Dec 2026): hold and drag a tile to move it, tap it for every way to change it, or use its X and its size.
  * Every change is saved at once, with Undo. `render` draws a widget as Home does; here it can only be looked at.
  */
-export function HomeEdit({ tiles, loose, render, onChange, onBack, startAdding = false }: {
+export function HomeEdit({ tiles, loose, rankings = [], render, onChange, onBack, startAdding = false }: {
+  /** My albums with a ranking, newest first, for the Rankings widget. */ rankings?: { id: string; title: string }[];
   tiles: Tile[]; loose: WidgetId[]; render: (tile: Tile) => ReactNode; onChange: (tiles: Tile[]) => void; onBack: () => void; startAdding?: boolean;
 }) {
   const [adding, setAdding] = useState<'list' | WidgetId | null>(startAdding ? 'list' : null), [size, setSize] = useState<Size>('small');
   const [options, setOptions] = useState<WidgetId | null>(null), [drag, setDrag] = useState<Drag | null>(null), [added, setAdded] = useState<WidgetId | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const { node: note, say } = useUndoNote();
   // In state, not a ref: the page over Home is drawn a moment later than this.
   const [el, setEl] = useState<HTMLUListElement | null>(null);
@@ -133,6 +135,7 @@ export function HomeEdit({ tiles, loose, render, onChange, onBack, startAdding =
   const actionsFor = (id: WidgetId): MoreAction[] => {
     const at = tiles.findIndex((t) => t.id === id), now = tiles[at]?.size;
     return [
+      ...(id === 'ranks' && rankings.length > 1 ? [{ label: 'Choose the ranking', hint: rankings.find((r) => r.id === tiles[at]?.of)?.title ?? 'Always the newest', icon: Trophy, onChoose: () => setChoosing(true) }] : []),
       ...WIDGETS[id].sizes.filter((s) => s !== now).map((s) => ({ label: `Make it ${SIZES[s].name.toLowerCase()}`, hint: SIZES[s].hint, icon: SIZES[s].icon, onChoose: () => resize(id, s) })),
       ...(at > 0 ? [{ label: 'Move up', icon: ArrowUp, onChoose: () => change(`Moved ${WIDGETS[id].title}`, moveTile(tiles, id, at - 1)) }] : []),
       ...(at < tiles.length - 1 ? [{ label: 'Move down', icon: ArrowDown, onChoose: () => change(`Moved ${WIDGETS[id].title}`, moveTile(tiles, id, at + 1)) }] : []),
@@ -158,6 +161,8 @@ export function HomeEdit({ tiles, loose, render, onChange, onBack, startAdding =
     {!tiles.length && <p className="rounded-lg border-2 border-dashed border-border p-6 text-center text-body text-muted-foreground">Nothing on your Home yet. Add a widget to start.</p>}
 
     {options && isOn(options) && <MoreWindow title={WIDGETS[options].title} about={WIDGETS[options].about} actions={actionsFor(options)} onClose={() => setOptions(null)} />}
+    {choosing && <MoreWindow title="Which ranking?" about="It shows on your Home." onClose={() => setChoosing(false)} actions={[undefined, ...rankings].map((r): MoreAction => ({ label: r?.title ?? 'Always the newest', icon: tiles.find((t) => t.id === 'ranks')?.of === r?.id ? Check : Trophy,
+      onChoose: () => change(r ? `Home shows ${r.title}` : 'Home shows your newest ranking', tiles.map((t) => t.id === 'ranks' ? { id: t.id, size: t.size, ...(r ? { of: r.id } : {}) } : t)) }))} />}
     {adding && <Dialog open onOpenChange={(open) => { if (!open) setAdding(null); }}>
       {chosen && preview ? <DialogContent key="size" className="max-w-sm">
         <DialogHeader><div className="flex items-center gap-3"><button type="button" className="page-round" aria-label="All widgets" onClick={() => setAdding('list')}><ChevronLeft size={24} aria-hidden /></button><DialogTitle>{WIDGETS[chosen].title}</DialogTitle></div>

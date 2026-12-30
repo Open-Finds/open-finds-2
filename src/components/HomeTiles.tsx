@@ -53,7 +53,8 @@ export function PhotoTile({ title, sticker, tag, name, label, lines, people = []
       <span aria-hidden className={`absolute grid text-ai ${big ? `left-5 ${tag ? 'top-[3.75rem]' : 'top-5'}` : 'inset-x-0 bottom-20 top-9 place-items-center'}`}>{icon}</span>
       {children}
       {!plain && <span aria-hidden className={cn('home-fade absolute inset-0', !big && 'home-fade-small', stacked && 'home-fade-deep')} />}
-      {tag && <span className="venue-label album-tag look-heading home-tag"><span className="line-clamp-2">{tag}</span></span>}
+      {/* At the left, always: the round buttons are at the right on every tile (founder, 30 Dec 2026). */}
+      {tag && <span className={cn('venue-label album-tag look-heading home-tag', action && !stacked && 'home-tag-beside')}><span className="line-clamp-2">{tag}</span></span>}
       {sticker && <span className="absolute left-2 right-14 top-2"><span className="venue-label venue-label-small font-bold"><span className="line-clamp-2 text-balance">{sticker}</span></span></span>}
       {title && <span data-title className={cn(ink, 'absolute left-2.5 right-12 top-2 truncate text-label')}>{title}</span>}
       <span className={cn(ink, 'absolute flex items-end gap-2', big ? 'inset-x-3.5 bottom-3' : 'inset-x-2.5 bottom-2', stacked && 'bottom-[4.25rem]', lifted && (stacked ? 'bottom-[5.25rem]' : big ? 'bottom-6' : 'bottom-7'))}>

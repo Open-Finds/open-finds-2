@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from './ui/skeleton';
 
 /** Invites friends in the app to a plan. `onShareLink`: also a button to send its link (the event page, founder 8 Dec). */
-export function InviteFriendsModal({ open, onClose, planId, onShareLink, justMade = false }: { open: boolean; onClose: () => void; planId: string; onShareLink?: () => void; /** The plan was made a moment ago: this is its next step (founder, 30 Dec 2026). */ justMade?: boolean }) {
+export function InviteFriendsModal({ open, onClose, planId, onShareLink, note, justMade = false }: { /** What someone with only the link still needs. */ note?: string; open: boolean; onClose: () => void; planId: string; onShareLink?: () => void; /** The plan was made a moment ago: this is its next step (founder, 30 Dec 2026). */ justMade?: boolean }) {
   const { session } = useAuth(), userId = session?.user.id;
   const [friends, setFriends] = useState<FriendWithProfile[] | null>(null), [invited, setInvited] = useState<Set<string>>(new Set()), [chosen, setChosen] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [sent, saySent, clearSent] = useJustDone();
@@ -48,6 +48,7 @@ export function InviteFriendsModal({ open, onClose, planId, onShareLink, justMad
     {problem && <p role="alert" className="text-small text-destructive-text">{problem}</p>}
     {session && !!friends?.length && <SavingButton className={`${onShareLink ? 'btn-ai-soft' : 'btn-primary'} w-full`} busy={busy} done={sent} doneWords="Invitations sent" disabled={!chosen.size && !sent} onClick={() => void send()}><Send size={18} aria-hidden />{chosen.size ? `Send invitations (${chosen.size})` : 'Send invitations'}</SavingButton>}
     {onShareLink && <button type="button" className="btn-primary w-full" onClick={onShareLink}><Link2 size={18} aria-hidden />Share link</button>}
+    {onShareLink && note && <p className="-mt-2 text-center text-small text-muted-foreground">{note}</p>}
     {justMade && <button type="button" className="btn-ghost w-full" onClick={onClose}>{sent ? 'Done' : 'Not now'}</button>}
   </DialogContent></Dialog>;
 }

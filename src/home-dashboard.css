@@ -10,7 +10,9 @@
 .home-fade { background:linear-gradient(hsl(20 30% 6% / .35), hsl(20 30% 6% / 0) 32%, hsl(20 30% 6% / .12) 45%, hsl(20 30% 6% / .82) 88%); }
 .home-fade-small { background:linear-gradient(hsl(20 30% 6% / .68), hsl(20 30% 6% / .12) 38%, hsl(20 30% 6% / .3) 50%, hsl(20 30% 6% / .82) 85%); }
 .home-fade-deep { background:linear-gradient(hsl(20 30% 6% / .3), hsl(20 30% 6% / .2) 25%, hsl(20 30% 6% / .74) 55%, hsl(20 30% 6% / .86)); }
-.home-tag { font-size:clamp(17px, 5vw, 21px); line-height:1.25; max-width:90%; }
+.home-tag { left:12px; right:auto; transform-origin:left center; font-size:clamp(17px, 5vw, 21px); line-height:1.25; max-width:90%; }
+/* Room for two round buttons beside it. */
+.home-tag-beside { max-width:calc(100% - 118px); }
 .home-row { position:relative; display:flex; align-items:center; gap:10px; min-height:60px; padding-block:8px; padding-left:12px; }
 .home-row:not(.pr-16) { padding-right:8px; }
 /* Edit Home: the tiles are only to look at, so their own buttons go. */
@@ -107,7 +109,7 @@ ul.home-editing [inert] { isolation:isolate; }
 @media(min-width:1024px) { .arc-nav { display:none; } }
 /* Room for the menu under whatever it sits over. */
 @media(max-width:1023px) {
-  :root:not([data-keyboard]) body:has(.arc-nav) .dialog-room { padding-bottom:calc(104px + env(safe-area-inset-bottom,0px)); }
+  :root:not([data-keyboard]) body:has(.arc-nav) .dialog-room { padding-bottom:104px; }
   :root:not([data-keyboard]) body:has(.arc-nav) .venue-room { padding-bottom:calc(14rem + env(safe-area-inset-bottom,0px)); }
   :root:not([data-keyboard]) body:has(.arc-nav) :is(.venue-dock,.album-room) { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
 }

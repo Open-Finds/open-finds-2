@@ -4,6 +4,7 @@ import type { Coord } from './geolocation';
 import { inAttempt } from './inAttempt';
 import { cardCategory, deckKey, freshFirst, kmFrom, placeKey, recentlySeen, roughOrigin, viewSearch, type QuickView } from './quickFind';
 import type { SavedVenue } from './supabase';
+import { isSuburb } from './plainSearch';
 import type { Category } from './taxonomy';
 
 /** A place straight from Google. `photo`: undefined until it was asked for. */
@@ -27,8 +28,13 @@ const photoOf = async (g: FeedGoogle): Promise<PlacePhoto | null> => {
   return g.photo;
 };
 
-/** A search or filter with fewer places than this is filled up from Google. */
-export const ENOUGH_PLACES = 5;
+/**
+ * A search or filter with fewer places than this is filled up from Google: one page. It was five, so somebody with five matcha places of their
+ * own was never shown another one (founder, 30 Dec 2026).
+ */
+export const ENOUGH_PLACES = 20;
+/** "Darling Harbour" is a part of town, not somewhere to go: Google lists it among its attractions. */
+const isArea = (g: FeedGoogle) => isSuburb(g.place.name);
 const SEARCH_WITHIN_KM = 25;
 const searched = new Map<string, { when: number; places: FeedGoogle[] }>();
 /**
@@ -45,12 +51,12 @@ export function useSearchTopUp({ userId, coord, view, km, saved, avoid }: {
     if (!id || !view || fresh || asking === id || failed === id) return;
     setAsking(id);
     const near = roughOrigin(coord), { query } = viewSearch(view);
-    const found = view.kind === 'name' ? searchGooglePlaces(query, undefined, near, 5, true) : inAttempt('quick-find', (attempt) => discoverPlaces(query, attempt, near)).then((r) => r.places);
+    const found = view.kind === 'name' ? searchGooglePlaces(query, undefined, near, 5, true) : inAttempt('quick-find', (attempt) => discoverPlaces(query, attempt, near, view.kind === 'category' && view.id === 'activity' ? { only: 'activity' } : {})).then((r) => r.places);
     found.then((rows) => { searched.set(id, { when: Date.now(), places: rows.map((place) => ({ place, category: cardCategory(view, place) })) }); }, () => setFailed(id))
       .finally(() => setAsking((now) => now === id ? null : now));
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const own = useMemo(() => new Set(saved.map(placeKey)), [saved]);
-  const places = (fresh ? known.places : []).filter((g) => !avoid?.includes(`category:${g.category}`) && (kmFrom(coord, g.place) ?? Infinity) <= (km ?? SEARCH_WITHIN_KM));
+  const places = (fresh ? known.places : []).filter((g) => !isArea(g) && !avoid?.includes(`category:${g.category}`) && (kmFrom(coord, g.place) ?? Infinity) <= (km ?? SEARCH_WITHIN_KM));
   return { places: places.slice(0, TOP_UP_PLACES), isOwn: (g: FeedGoogle) => own.has(placeKey(g.place)), finding: !!id && !fresh && failed !== id, photoOf };
 }
 
@@ -87,7 +93,7 @@ export function useFeedTopUp({ userId, coord, wanted, saved, avoid, added }: {
     return () => watch.disconnect();
   }, [idle, ask]);
 
-  const google = useMemo(() => (places ?? []).filter((g) => !avoid?.includes(`category:${g.category}`)), [places, avoid]);
+  const google = useMemo(() => (places ?? []).filter((g) => !isArea(g) && !avoid?.includes(`category:${g.category}`)), [places, avoid]);
   const mine = useMemo(() => freshFirst(saved.filter((v) => v.user_id === userId && !v.visited && !added[placeKey(v)] && (kmFrom({ lat, lon }, v) ?? Infinity) <= OWN_WITHIN_KM)
     .sort((a, b) => kmFrom({ lat, lon }, a)! - kmFrom({ lat, lon }, b)!), seen).slice(0, OWN_PLACES), [saved, userId, added, lat, lon, seen]);
   return { end, google, mine, finding, done: done || typeof IntersectionObserver === 'undefined', photoOf };

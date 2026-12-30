@@ -14,6 +14,7 @@ import { navigate } from '../lib/router';
 import { useVideosAhead, useVideoStills } from '../lib/videoStill';
 import { useNameShops } from '../lib/nameShops';
 import type { Picked } from '../lib/pickedPhotos';
+import { ALBUM_VIDEOS_MAX } from '../lib/video';
 import { dropAt, takeOut as unrank, TIER_LOOK, type Ranked, type Who } from '../lib/ranking';
 import { drawRanking } from '../lib/rankingPicture';
 import { sharePicture } from '../lib/sharePicture';
@@ -208,11 +209,11 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
     if (!chosen.length) return;
     setError(''); setStatus(''); setWaiting(chosen);
   };
-  const addPhotos = async (chosen: Picked[], place: MemoryStop | null) => {
+  const addPhotos = async (chosen: Picked[], place: MemoryStop | null, onSent: (sent: number, all: number) => void) => {
     let why: string | null = null;
     const done = await change('photos', async () => {
       try {
-        const names = await uploadPostPhotos(userId, chosen.map((p) => p.blob));
+        const names = await uploadPostPhotos(userId, chosen.map((p) => p.blob), undefined, onSent);
         try { await addMemoryPhotos(item.item_id, names); } catch (problem) { void removePostPhotos(names); throw problem; }
         // They are in, even when this last part fails: then they show without a time and place.
         await describeAlbumPhotos(names, chosen.map((p) => p.taken), place?.id ?? null).catch(() => {});
@@ -334,7 +335,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
     {quick && lists && <QuickRank letters={lists.tiers} ids={quick} stops={stops} list={mine} photoOf={shopPhoto} onChange={(list) => void rank(list)} onDone={() => setQuick(null)} onBack={() => setQuick(null)} />}
     {naming && <AlbumTagPage ids={naming} shots={shots} stops={stops} fresh={fresh} link={link} notice={notice} onName={nameShop} onBack={() => setNaming(null)}
       onRank={canAdd && lists ? () => { setNaming(null); show('ranking'); } : undefined} />}
-    {waiting && <AddPhotosPage files={waiting} stops={stops} onAdd={addPhotos} onBack={() => setWaiting(null)} />}
+    {waiting && <AddPhotosPage files={waiting} stops={stops} room={MEMORY_PHOTOS_MAX - photos.length} videos={ALBUM_VIDEOS_MAX - album.filter((p) => p.photo.startsWith(`${userId}/`) && isVideo(p.photo)).length} onAdd={addPhotos} onBack={() => setWaiting(null)} />}
     {open === 'comments' && <AlbumComments shots={shots} link={link} talk={talk} onOpen={(id) => openPhoto(id, null, 'talk')} onClose={() => setOpen(null)} />}
     {open === 'who' && <AlbumWho people={people} shots={shots} on={on} link={link} canTag={canAdd} friends={friends} host={item.is_own ? null : item.display_name} onAddFriends={onAddFriends}
       onAdd={item.is_own ? async (ids) => { await setMemoryPeople(item.item_id, [...(item.people ?? []).map((p) => p.id), ...ids]); await Promise.all([onChanged(), tagging.reload()]).catch(() => setError('Saved, but the page could not refresh. Go back and open it again.')); } : undefined}
