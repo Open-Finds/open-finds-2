@@ -28,7 +28,7 @@ it('shows every setting in short groups, each with how it stands, and nothing fo
   const { container } = open();
   expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Account', 'Your app', 'Privacy', 'Help', 'More']);
   expect(await row(/^Notifications.*Off$/)).toBeInTheDocument();
-  expect(await row(/^Appearance.*Simple, automatic$/)).toBeInTheDocument();
+  expect(await row(/^Appearance.*Automatic$/)).toBeInTheDocument();
   expect(await row(/^What friends see.*Saves, visits$/)).toBeInTheDocument();
   expect(await row(/^Subscription and credits.*Free$/)).toBeInTheDocument();
   expect(container.querySelector('details')).toBeNull();

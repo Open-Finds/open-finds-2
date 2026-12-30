@@ -15,6 +15,12 @@ export const TRIPS_ENABLED = false;
 export const FRIENDS_FEED: boolean = false;
 
 /**
+ * The other seven themes (lib/looks.ts). The founder (30 Dec 2026) wants one look, in light and dark, and no name for it. Hidden, not deleted:
+ * a theme saved on a phone is ignored, not wiped. To bring them back, turn this on and list their modes in index.html again.
+ */
+export const THEMES_ENABLED: boolean = false;
+
+/**
  * Our picks: venues that pay to be seen in Discover's For you, one in every eight places at most (founder, 27 Dec 2026). Off until there are
  * real ones; the staging app shows the made-up venues (lib/samples.ts). Every one says "Sponsored".
  */

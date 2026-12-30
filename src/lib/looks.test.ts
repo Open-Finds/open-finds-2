@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fixedMode, LOOKS, quokkaArt } from './looks';
+import { LOOKS, lookFor, quokkaArt } from './looks';
 
 const read = (file: string) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const css = read('src/looks.css');
@@ -58,8 +58,7 @@ it('every picture the styles ask for exists', () => {
   expect(urls.filter(url => !existsSync(`public${url}`))).toEqual([]);
 });
 
-it('index.html knows each theme\u2019s one mode, so the app opens in the right colours', () => {
-  const listed = read('index.html').match(/var modes = \{([^}]+)\}/)![1];
-  const modes = Object.fromEntries([...listed.matchAll(/(\w+): '(\w+)'/g)].map(m => [m[1], m[2]]));
-  expect(modes).toEqual(Object.fromEntries(LOOKS.filter(fixedMode).map(look => [look.id, fixedMode(look)])));
+it('while the themes are off, one saved earlier is ignored, also before the first paint (founder, 30 Dec 2026)', () => {
+  expect(LOOKS.map(look => lookFor(look.id).id)).toEqual(LOOKS.map(() => 'simple'));
+  expect(read('index.html')).not.toContain('the-unsaved-look');
 });

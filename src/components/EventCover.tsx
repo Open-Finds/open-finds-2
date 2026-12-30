@@ -1,18 +1,24 @@
 import { useRef, useState } from 'react';
 import { Camera, Trash2 } from 'lucide-react';
 import { clearEventPhoto, setEventPhoto } from '../lib/eventPhoto';
-import { updatePlan, type Plan } from '../lib/supabase';
+import { sortStops, updatePlan, type Plan, type Stop } from '../lib/supabase';
+import { PhotoCredit, fromGoogle } from './PhotoCredit';
 
 /**
- * The event's photo with its name on it (founder, 7-8 Dec). Without one, a drawing of
- * friends around a table. The host or a co-host can add, change or remove it.
+ * The event's photo with its name on it (founder, 7-8 Dec). Without one, a photo of the first of its places that has one, as on Home,
+ * and only then a drawing (founder, 30 Dec 2026). The host or a co-host can add, change or remove their own.
  */
-export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: boolean; onChange: (plan: Plan) => void }) {
+export function EventCover({ plan, stops = [], canEdit, onChange }: { plan: Plan; stops?: Stop[]; canEdit: boolean; onChange: (plan: Plan) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState(plan.title);
+  // Google's addresses stop working after about a month: the next place's photo is tried, never an empty cover.
+  const [dead, setDead] = useState<string[]>([]);
+  const placePhoto = plan.cover_url ? undefined : sortStops(stops).find((s) => s.photo_url && !dead.includes(s.photo_url))?.photo_url ?? undefined;
+  // On the drawing the camera sits on the grass beside the name, so it never covers the paw that waves.
+  const drawn = !plan.cover_url && !placePhoto;
   const run = async (task: () => Promise<Plan>) => {
     setBusy(true); setError('');
     try { onChange(await task()); } catch (e) { setError(e instanceof Error ? e.message : 'Could not change the photo.'); }
@@ -30,8 +36,10 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
   // The photo stays put at the top while the page scrolls under it (founder, 8 Dec).
   return <div className="event-cover sticky top-0 z-20 mb-4">
     <div className="relative h-[calc(env(safe-area-inset-top,0px)+13rem)] overflow-hidden rounded-b-lg border-b border-border bg-muted sm:h-[calc(env(safe-area-inset-top,0px)+15rem)]">
-      {plan.cover_url ? <img loading="lazy" src={plan.cover_url} alt="" className="absolute inset-0 size-full object-cover" /> : <FriendsTogether />}
-      <div className="absolute inset-x-3 bottom-3 flex">
+      {plan.cover_url ? <img loading="lazy" src={plan.cover_url} alt="" className="absolute inset-0 size-full object-cover" />
+        : placePhoto ? <img key={placePhoto} src={placePhoto} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={() => setDead((urls) => [...urls, placePhoto])} /> : <QuokkasTogether />}
+      <div className={`absolute bottom-3 left-3 flex flex-col items-start gap-1 ${drawn && canEdit ? 'right-[4.25rem]' : 'right-3'}`}>
+        {fromGoogle(placePhoto) && <PhotoCredit credit={null} className="rounded-sm bg-background/85 px-2 py-0.5 !text-foreground" />}
         {naming ? <form className="w-full" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
           <label className="sr-only" htmlFor="event-name-input">Event name</label>
           <input id="event-name-input" autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} onBlur={() => void saveName()}
@@ -42,7 +50,7 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
           onClick={() => { setName(plan.title); setNaming(true); }}>{plan.title}<span className="sr-only">, rename</span></button></h1>
         : <h1 className="reference-stroke max-w-full"><span className="brand-title block max-w-full truncate rounded-md bg-background/85 px-3 pb-2.5 pt-1 text-title text-foreground">{plan.title}</span></h1>}
       </div>
-      {canEdit && <div className="absolute bottom-16 right-3 flex gap-2">
+      {canEdit && <div className={`absolute right-3 flex gap-2 ${drawn ? 'bottom-3' : 'bottom-16'}`}>
         {plan.cover_url && <button type="button" className="ux-icon bg-card/90 text-destructive-text" disabled={busy} aria-label="Remove event photo" onClick={() => void run(() => clearEventPhoto(plan))}><Trash2 size={16} /></button>}
         <button type="button" className="ux-icon bg-card/90 text-primary-text" disabled={busy} aria-label={plan.cover_url ? 'Change event photo' : 'Add event photo'} onClick={() => input.current?.click()}><Camera size={18} /></button>
       </div>}
@@ -54,29 +62,30 @@ export function EventCover({ plan, canEdit, onChange }: { plan: Plan; canEdit: b
   </div>;
 }
 
-/** Default cover: four friends around a table under string lights, in the app's colours. */
-export function FriendsTogether() {
-  const lights = [30, 80, 130, 180, 230, 280, 330, 380];
-  const people = [
-    { x: 105, tone: 'fill-primary' }, { x: 170, tone: 'fill-info' },
-    { x: 235, tone: 'fill-ai' }, { x: 300, tone: 'fill-success' },
-  ];
-  return <svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full" role="img" aria-label="Friends getting together">
-    <path d="M0 18 Q100 48 200 22 T400 20" className="fill-none stroke-border" strokeWidth="2" />
-    {lights.map((x, i) => <circle key={x} cx={x} cy={18 + (i % 2 ? 14 : 8)} r="5" className={i % 2 ? 'fill-warning' : 'fill-primary'} />)}
-    {/* The people and their table have the quokka's white sticker edge (founder, 28 Dec 2026): the same shapes, drawn wider underneath. */}
-    {['sticker-edge', ''].map((edge) => <g key={edge} className={edge || undefined} strokeLinejoin="round">
-      {people.map((p) => <g key={p.x} className={edge ? undefined : p.tone}>
-        <circle cx={p.x} cy="82" r="17" />
-        <rect x={p.x - 26} y="104" width="52" height="46" rx="22" />
-      </g>)}
-      <rect x="70" y="142" width="10" height="38" className={edge ? undefined : 'fill-border'} />
-      <rect x="320" y="142" width="10" height="38" className={edge ? undefined : 'fill-border'} />
-      <rect x="60" y="128" width="280" height="14" rx="7" className={edge ? undefined : 'fill-card stroke-border'} strokeWidth={edge ? undefined : 2} />
-      {[138, 202, 268].map((x) => <g key={x}>
-        <rect x={x - 6} y="110" width="12" height="18" rx="3" className={edge ? undefined : 'fill-card stroke-foreground/40'} strokeWidth={edge ? undefined : 1.5} />
-        {!edge && <rect x={x - 5} y="116" width="10" height="11" rx="2" className="fill-warning/70" />}
-      </g>)}
-    </g>)}
-  </svg>;
+/**
+ * A plan with no photo of its own or of its places: two quokkas out together by the harbour, one winking and one waving
+ * (founder, 30 Dec 2026). The one exception to "one quokka at a time". They stand above the plan's name, so nothing covers them.
+ * The six drawn themes show their own harbour (looks.css) behind the same grass.
+ */
+export function QuokkasTogether() {
+  return <div className="quokka-scene absolute inset-0">
+    <div className="absolute inset-x-0 bottom-0 h-52 sm:h-60">
+      <svg aria-hidden viewBox="0 0 1200 208" className="absolute bottom-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2">
+        <g className="scene-far">
+          <circle cx="716" cy="56" r="25" fill="var(--scene-sun)" />
+          <path fill="var(--scene-city)" d="M0 126V96h34V84h26v18h30V74h22v26h36V88h28v14h34V80h24v20h40V92h30v10h36V78h24v22h34V90h26v36zM520 126V88h20V70h18v20h16V60h20v24h18V74h22v22h20v30z" />
+          <g fill="none" stroke="var(--scene-bridge)"><path strokeWidth="5" d="M690 114Q800 14 910 114" /><path strokeWidth="3" d="M690 122Q800 46 910 122" />
+            <path strokeWidth="2" d="M712 97v20M734 81v36M756 71v46M778 65v52M800 63v54M822 65v52M844 71v46M866 81v36M888 97v20" /></g>
+          <path fill="var(--scene-bridge)" d="M650 112h300v6H650zM680 90h13v38h-13zM907 90h13v38h-13z" />
+          <path fill="var(--scene-water)" d="M0 124h1200v60H0z" />
+          <path fill="var(--scene-sail)" d="M434 122q3-22 21-32q5 16 1 32zM456 122q3-29 24-41q7 21 1 41zM481 122q2-20 18-28q5 14 1 28zM430 121h76v6h-76z" />
+          <path fill="none" stroke="var(--scene-sail)" strokeWidth="2" strokeLinecap="round" opacity=".7" d="M446 134h22M702 133h26M744 138h16M300 134h26M860 136h24M980 133h20" />
+        </g>
+        <path fill="var(--scene-grass)" d="M0 158Q300 128 600 137T1200 152V208H0z" />
+        <path fill="none" stroke="var(--scene-blade)" strokeWidth="2.5" strokeLinecap="round" d="M446 147l-3-7M450 147v-9M454 147l3-7M494 145l-2-5M498 145l1-7M706 146l-3-7M710 146v-9M714 146l3-7M756 150l-2-5M760 150l1-7M330 149l-3-7M334 149v-9M880 152l-3-7M884 152v-9" />
+        <path fill="var(--scene-shade)" d="M524 147a35 4 0 1 0 70 0a35 4 0 1 0-70 0M597 148a35 4 0 1 0 70 0a35 4 0 1 0-70 0" />
+      </svg>
+      <img src="/brand/quokka/together.webp" alt="Two quokkas out together by the harbour" width="900" height="726" className="absolute bottom-[27.5%] left-1/2 h-[65%] w-auto max-w-none -translate-x-1/2" />
+    </div>
+  </div>;
 }

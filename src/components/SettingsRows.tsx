@@ -8,7 +8,7 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
 }
 
 /** One setting: what it is, how it stands now, and its own page behind it, with the same name. */
-export function SettingsRow({ icon: Icon, name, value, onClick }: { icon: LucideIcon; name: string; /** How it stands now, such as "Simple, light". */ value?: string; onClick: () => void }) {
+export function SettingsRow({ icon: Icon, name, value, onClick }: { icon: LucideIcon; name: string; /** How it stands now, such as "Light". */ value?: string; onClick: () => void }) {
   return <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
     <Icon size={20} className="shrink-0 text-muted-foreground" aria-hidden />
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3"><span className="text-label">{name}</span>{value && <span className="text-small text-muted-foreground">{value}</span>}</span>

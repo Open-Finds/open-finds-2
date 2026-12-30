@@ -1,4 +1,20 @@
-# Supplied brand artwork
+# Brand artwork
+
+## The logo: use only this one (founder, 30 December 2026)
+
+The logo is the SVG set the founder supplied on 18 December 2026, kept untouched in `supplied/2026-12-18/`. **Every earlier logo is a prototype. Never use one.** That means the other files in `supplied/`, and `home-wordmark`, `sidebar-orbit`, `orbit-standalone`, `wordmark-dark` and `wordmark-light` here. Nothing in the app points at them.
+
+- `logo-light.svg`, `logomark-light.svg`: for light backgrounds. White letters, black outline.
+- `logo-dark.svg`, `logomark-dark.svg`: for dark backgrounds. Black letters, white edge.
+- `logomark.svg`: the pin without the edge. The app icons, the Android opening screen and `the-unsaved-mark.png` are drawn from it.
+
+They are the supplied paths, unchanged. Colours: pin, star and underline `#ff620a`, ring `#8440f0`, letters white on light, black on dark. No colour fade.
+
+## Quokka in flat colour (30 December 2026)
+
+`quokka/wave.webp` and `quokka/search.webp` are the same drawings without soft shading, with a black line and an orange backpack. All three have a white edge with a thin black line round it. `quokka/together.webp` is two full-body poses from the founder's own sheet: the left one winks, the right one waves with both eyes open. The harbour behind them is drawn in `EventCover.tsx`.
+
+# Earlier notes (about the prototypes)
 
 Current local UI uses the user-supplied files under `supplied/`, copied byte-for-byte on 29 October 2026.
 
