@@ -4,7 +4,7 @@ import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { isAdmin } from "../_shared/admin.ts";
 import { stageLog } from "../_shared/stagelog.ts";
-import { categoryFromGoogle, notAnOuting, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
+import { categoryFromGoogle, isOuting, notAnOuting, signVenueToken, type StampedPhoto, suburbFromGoogle, type VenueCategory } from "../_shared/venueToken.ts";
 import { type Coord, geocodeAU, getGoogleMapsApiKey, logGoogleError } from "../_shared/maps.ts";
 import {
   configureStagingProviders, isStagingProviderTarget, providerFetch, RESOLVE_PLACE, withStagingProviderControls,
@@ -250,6 +250,8 @@ type Place = {
   category: VenueCategory | null;
   /** Not somewhere people go out to. */
   not_for_discover?: true;
+  /** Google says it is somewhere to go out to (isOuting). */
+  outing: boolean;
   /** Only when the search asked for photos. */
   photo?: StampedPhoto | null;
 };
@@ -324,6 +326,7 @@ async function searchPage(
     suburb: suburbFromGoogle(p.addressComponents),
     category: categoryFromGoogle([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
     ...(notAnOuting([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]) ? { not_for_discover: true as const } : {}),
+    outing: isOuting([p.primaryType, ...(Array.isArray(p.types) ? p.types : [])]),
     ...(withPhotos ? { photo: firstPhoto(p.photos) } : {}),
   })) };
 }
@@ -878,7 +881,7 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page, feed, turn } = await req.json();
+    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page, feed, turn, outings } = await req.json();
     // Verification and search gate what gets saved, so if the limit cannot be checked they fail closed.
     const gated = verify === true || search === true;
     const limit = await consumeRateLimit(
@@ -919,9 +922,15 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
         if (!counted.allowed) return json(req, { error: "Daily search limit reached", code: "daily_searches" }, 429, { "Retry-After": String(counted.retryAfter) });
         const found = await searchPage(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, true, true, page);
         stageLog("resolve-place", "discover", started, found.places.length ? "found" : "none", { count: found.places.length });
-        return json(req, { candidates: await stampAll(toCandidates(found.places, size), auth.user.id), next: found.next, left: counted.left }, 200, { "Cache-Control": "no-store" });
+        // The words are the app's own, so only what is plainly no outing goes: a walk or lookout often has no kind at Google.
+        const shown = found.places.filter((p) => !p.not_for_discover);
+        return json(req, { candidates: await stampAll(toCandidates(shown, size), auth.user.id), next: found.next, left: counted.left }, 200, { "Cache-Control": "no-store" });
       }
-      const places = await searchPlaces(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, quickFind);
+      // `outings`: Discover and Quick Find show only places to go out to. Google is asked for 20 (the same price), so what is left out
+      // doesn't use up the list. Saving, AI Save and planning don't send it: people can keep or meet at any place they like.
+      const onlyOutings = outings === true;
+      const all = await searchPlaces(query.trim(), hint, await resolverMapsKey(), onlyOutings ? 20 : size, hint ? null : "AU", 50_000, quickFind);
+      const places = onlyOutings ? all.filter((p) => p.outing) : all;
       stageLog("resolve-place", "search", started, places.length ? "found" : "none", { count: places.length });
       return json(req, { candidates: await stampAll(toCandidates(places, size), auth.user.id) }, 200, { "Cache-Control": "no-store" });
     }
