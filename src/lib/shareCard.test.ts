@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import jpeg from 'jpeg-js';
 
-const loaded = vi.hoisted(() => ({ load: vi.fn(), place: vi.fn() }));
+const loaded = vi.hoisted(() => ({ load: vi.fn(), place: vi.fn(), open: vi.fn() }));
 vi.mock('../../api/_recommendation.js', async (original) => ({
   ...(await original<object>()),
   loadRecommendation: loaded.load,
   loadPlace: loaded.place,
+  openPlaceLink: loaded.open,
   isUnverified: (req: { query?: { u?: string } }) => req.query?.u === '1',
 }));
 import venuePage from '../../api/venue.js';
@@ -24,7 +25,7 @@ function reply() {
   return res;
 }
 
-beforeEach(() => { loaded.load.mockReset(); loaded.place.mockReset(); vi.unstubAllGlobals(); });
+beforeEach(() => { loaded.load.mockReset(); loaded.place.mockReset(); loaded.open.mockReset(); vi.unstubAllGlobals(); });
 
 describe('share card image', () => {
   it('renders a small 1200 by 630 JPEG', async () => {
@@ -180,6 +181,30 @@ describe('venue photo previews', () => {
     expect(html).toContain(`<meta property="og:url" content="${origin}/place/${id}">`);
     expect(html).toContain(`location.replace("/#/place/${id}")`);
     expect(html).toContain('<meta property="og:image:width" content="1200">');
+  });
+
+  it('opens a short link on its venue and post, under the venue’s real name (founder, 30 Dec)', async () => {
+    loaded.open.mockResolvedValue({ id, post: 'https://www.instagram.com/reel/abc' });
+    loaded.place.mockResolvedValue(found({ name: 'Yee3', address: '385 Pitt St', type: 'dessert' }));
+    const res = reply();
+    await placePage({ query: { short: 'free-money-x7k2m' } }, res);
+    expect(loaded.open).toHaveBeenCalledWith('x7k2m');
+    expect(loaded.place).toHaveBeenCalledWith(id);
+    expect(String(res.body)).toContain(`location.replace("/#/place/${id}?post=www.instagram.com/reel/abc")`);
+    expect(String(res.body)).toContain(`<meta property="og:url" content="${origin}/p/yee3-x7k2m">`);
+    expect(String(res.body)).not.toContain('free-money');
+  });
+
+  it('says so when a short link is mistyped or gone', async () => {
+    const mistyped = reply();
+    await placePage({ query: { short: 'pho-"><script>' } }, mistyped);
+    expect(mistyped.code).toBe(404);
+    expect(loaded.open).not.toHaveBeenCalled();
+    loaded.open.mockResolvedValue({ error: { status: 404, message: 'Venue not found' } });
+    const gone = reply();
+    await placePage({ query: { short: 'pho-x7k2m' } }, gone);
+    expect(gone.code).toBe(404);
+    expect(loaded.place).not.toHaveBeenCalled();
   });
 
   it('passes the post a shared link carries on to the app, and nothing else', async () => {

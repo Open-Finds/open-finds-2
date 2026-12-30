@@ -12,6 +12,10 @@ const notFound = { error: { status: 404, message: 'Recommendation not found' } }
 /** Calls one of the two anonymous read functions. Returns { data, origin, staging } or { error }. */
 async function readPublic(fn, id, body = { p_id: id }) {
   if (!validId(id)) return notFound;
+  return callPublic(fn, body);
+}
+
+async function callPublic(fn, body) {
   const url = process.env.VITE_SUPABASE_URL;
   const key = process.env.VITE_SUPABASE_ANON_KEY;
   const staging = url === stagingSupabase;
@@ -47,6 +51,14 @@ export async function loadPlace(id) {
   if (error) return { error };
   const venue = Array.isArray(data) ? data[0] : null;
   return venue ? { venue, staging, origin } : { error: { status: 404, message: 'Venue not found' } };
+}
+
+/** The place and post behind a short link's checked code (/p/, open_place_link). Returns { id, post } or { error }. */
+export async function openPlaceLink(code) {
+  const { data, error } = await callPublic('open_place_link', { p_code: code });
+  if (error) return { error };
+  const link = Array.isArray(data) ? data[0] : null;
+  return validId(link?.venue_id) ? { id: link.venue_id, post: link.post ?? null } : { error: { status: 404, message: 'Venue not found' } };
 }
 
 /**

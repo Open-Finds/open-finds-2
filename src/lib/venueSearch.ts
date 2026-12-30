@@ -2,8 +2,12 @@ import { CATEGORY_LABELS, categoriesOf, matchesTaxonomy } from './taxonomy';
 
 type Searchable = { name: string; address: string; type: string; tags?: string[] | null; collection?: string | null };
 
-/** "take away", "take-away" and "takeaway" are one word; commas split words too (founder, 22 Dec). */
-export const plainWords = (text: string) => text.toLowerCase().replace(/[_-]/g, ' ').replace(/\btake aways?\b/g, 'takeaway');
+/**
+ * "take away", "take-away" and "takeaway" are one word; commas split words too (founder, 22 Dec). KBBQ, K-BBQ and Korean
+ * barbecue are all "korean bbq", so each finds the others in a name or a tag (founder, 30 Dec 2026).
+ */
+export const plainWords = (text: string) => text.toLowerCase().replace(/[_-]/g, ' ').replace(/\btake aways?\b/g, 'takeaway')
+  .replace(/\bbarbe[cq]ues?\b/g, 'bbq').replace(/\bk ?bbq\b/g, 'korean bbq');
 export const searchWords = (query: string) => plainWords(query).split(/[\s,]+/).filter(Boolean);
 
 /**
