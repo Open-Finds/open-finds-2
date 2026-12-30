@@ -16,6 +16,13 @@ describe('lastPlace', () => {
     expect(placeToRestore(2_000)).toEqual({ view: 'friends', dashboardId: null });
   });
 
+  it('keeps the unfinished plan open in Create plan, and only there', () => {
+    rememberPlace({ view: 'planner', dashboardId: null, draftId: 'd1' }, 1_000);
+    expect(placeToRestore(2_000)).toEqual({ view: 'planner', dashboardId: null, draftId: 'd1' });
+    rememberPlace({ view: 'venues', dashboardId: null, draftId: 'd1' }, 1_000);
+    expect(placeToRestore(2_000)?.draftId).toBeUndefined();
+  });
+
   it('starts on Home after a long break, for Home itself, or when nothing was kept', () => {
     expect(placeToRestore()).toBeNull();
     rememberPlace({ view: 'venues', dashboardId: null }, 1_000);

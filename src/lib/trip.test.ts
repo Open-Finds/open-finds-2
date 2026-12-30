@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyDraft, plannerReducer, persistPlannerDraft, readPlannerDraft, venueKey, type Category, type PlannerDraft, type PlannerVenue } from './planner';
+import { emptyDraft, plannerReducer, restoreDraft, venueKey, type Category, type PlannerDraft, type PlannerVenue } from './planner';
 import { allDays, moveToDay, openDay, randomiseDays, sameMixEveryDay, setDayCount, stopTotal } from './trip';
 import { addDays, coversDay, datesOf, dayHeading, isUpcoming, planDays } from './planDays';
 
@@ -60,10 +60,9 @@ describe('days of a plan', () => {
 
   it('is kept on the phone, and a broken copy falls back to one day', () => {
     const d = openDay(setDayCount(add(emptyDraft(), 'A'), 2), 1);
-    persistPlannerDraft('u', d);
-    expect(names(readPlannerDraft('u'))).toEqual([['A'], []]);
-    persistPlannerDraft('u', { ...d, day: 9 });
-    expect(readPlannerDraft('u').days).toBeUndefined();
+    const stored = (x: PlannerDraft) => restoreDraft(JSON.parse(JSON.stringify(x)))!;
+    expect(names(stored(d))).toEqual([['A'], []]);
+    expect(stored({ ...d, day: 9 }).days).toBeUndefined();
   });
 });
 
