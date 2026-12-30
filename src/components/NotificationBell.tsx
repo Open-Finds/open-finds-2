@@ -10,7 +10,7 @@ export const CORNER_TOP = 'top-[calc(env(safe-area-inset-top,0px)+1rem)]';
 export function NotificationBell({ unreadCount = 0, onClick }: { unreadCount?: number; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className={`fixed right-4 z-50 flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary-text shadow-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-5 ${CORNER_TOP}`}
+      className={`fixed right-4 z-50 flex size-11 items-center justify-center rounded-full bg-accent text-foreground shadow-1 transition-[filter,transform] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-5 ${CORNER_TOP}`}
       aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
       <Bell size={20} />
       {unreadCount > 0 && (

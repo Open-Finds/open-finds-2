@@ -1,7 +1,7 @@
 import { CloseUpList } from '../CloseUpList';
 import { SwipeRow } from '../SwipeRow';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, GripVertical, Route, Search, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronRight, GripVertical, Navigation, Search, Shuffle, Trash2, type LucideIcon } from 'lucide-react';
 import { mapsDirectionsUrl, mapsPlace } from '../../lib/maps';
 import { NO_PLACE, venueKey, type DraftStop } from '../../lib/planner';
 import { dayHeading } from '../../lib/planDays';
@@ -88,7 +88,7 @@ export function PlanDays({ days, open, date, first: before, rawOf, onOpen, onWay
     const route = mapsDirectionsUrl(stops.map(mapsPlace));
     return <>
       <div className="flex min-h-11 items-center justify-between gap-3 text-small text-muted-foreground"><span className="tabular-nums">{stops.length} of {DAY_STOPS} places</span>
-        {route && <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-label text-info"><Route size={18} aria-hidden />Directions</a>}</div>
+        {route && <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-label text-info"><Navigation size={18} aria-hidden />Directions</a>}</div>
       {top}
       <CloseUpList ordered label="Itinerary stops">{stops.map(stopRow)}</CloseUpList>
       {stops.length < DAY_STOPS ? <><SectionTitle>Add more</SectionTitle>

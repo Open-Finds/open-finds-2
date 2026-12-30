@@ -50,14 +50,16 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | A screen over a page, with Back | `FullPage` |
 | The top of a page in the app's own frame, with Back | `PageHead` |
 | A small tool: edit, confirm, choose | `Dialog`: centred, with an X. Never a main page, never a sheet from the bottom. |
-| More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list |
+| More actions | `MoreMenu` ("…"), or `MoreWindow` when a hold opens the same list. A row in any list (a collection, a friend, a guest, a place) has "…" at its right, never a row of small icons and never a bin or a pencil by itself, also when there is only one action. A window that needs more than a list uses `MoreRow` for its lines. Removing somebody always asks first (`ConfirmDialog`). In Collections, a tap opens the collection, so in the Custom order it has the dots at the left and "…" at the right |
 | A choice between two or more big answers | `ChoiceTile` and `AnswerLine` (`src/components/PlanFlow.tsx`): one question at a time |
 | Several photos at once | `PhotoBar` and `usePhotoJobs` (`src/components/PhotoJobs.tsx`) |
 | Holding something | `useHold` (`src/lib/useHold.ts`), 0.4 seconds everywhere |
 | Just happened, with or without Undo | `useUndoNote`: a dark bubble over the page that goes by itself. `floating()` puts it above the menu. Never a line of words left on the page |
+| Opening Google Maps, for one place or a whole plan | "Directions" with the `Navigation` arrow, and `mapsDirectionsUrl`. Never "Open in Maps" or a pin (founder, 30 Dec 2026) |
 | Confirm something permanent | `ConfirmDialog` (`keep` names the way out where "Cancel" could be read as the thing itself: "Keep event") |
 | Leaving with something not saved | `LeaveDialog`: "Leave without saving?", Keep editing, Leave. The same words everywhere (founder, 28 Dec 2026) |
 | Something has worked | `SavingButton` or `DrawnTick` (`src/components/DrawnTick.tsx`): the tick draws itself in the button or line that was tapped, and the words change ("Saved"), only once it has really worked. For a place, a plan, invitations, a review, a setting, photos. Hearts keep their pop, confetti is only for "I'm in" (founder, 28 Dec 2026) |
+| Who is coming, with their answers | `RsvpList` (`src/components/Shared.tsx`): the name, the answer at the right, then "…". Each signed-in person once (`onePerPerson`), with their newest answer (founder, 30 Dec 2026) |
 | Several people together | `Faces` (`src/components/Face.tsx`): overlapping, the first on top, up to four and then a number. Never another version (founder, 28 Dec 2026) |
 | Settings | `SettingsGroup` and `SettingsRow` (`src/components/SettingsRows.tsx`): a row with an icon, a plain name, how it stands now and a chevron, which opens a `FullPage` with the same name. No fold-outs, no box inside a box (founder, 28 Dec 2026) |
 | Comments | `PostComments`: chat bubbles with a round Send, wherever they are |
@@ -70,6 +72,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Filtering a list | The parts in `src/components/FilterParts.tsx`, in a `Dialog` that fits one phone screen: kinds of place as icon tiles, a row for one choice, a line with a chevron for a long list (it opens a tick list in the same window), then Clear and a main button that counts ("Show 23 places"). For you and Places share it. Never a wall of chips (founder, 28 Dec 2026) |
 | Where a photo or place comes from | `PhotoCredit`: "Google Maps · Photo: Sam Lee", small, under or on the photo. Google requires it, untranslated, on its photos and on every place straight from Google, also without a photo. Never on people's own photos, and never a "From Google" label (founder, 28 Dec 2026). Google's addresses stop working after about a month: a photo that won't load asks for a new one (`renewPhoto`), never an empty tile |
 | Round button | `.photo-round` on a photo, `.page-round` on a page. 40px to look at, 44px to tap |
+| Seeing that it is a button | Never a white button on a white card with only a thin grey edge (founder, 30 Dec 2026). On a photo or a cover: the dark `.photo-round` with `.photo-chip`, Back too. On a page: `.page-round`. Editing a card: the small soft purple button with a pencil and the word "Edit" |
 | Name on a photo | `VenueLabel` / `.venue-label`: straight, two lines before it is cut. A label says something worth knowing ("2 friends saved this", "Next up"), never decoration. Only an album's own name leans |
 | Loading | `PageSkeleton`, or the searching quokka |
 | Failed to load | `LoadError`, with a way to try again |

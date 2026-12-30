@@ -15,6 +15,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { ConfirmDialog } from './ConfirmDialog';
+import { MoreMenu } from './MoreMenu';
 import { QuokkaLoading } from './Quokka';
 
 /**
@@ -40,6 +42,7 @@ export function ShareCollectionModal({
   const [members, setMembers] = useState<CollectionMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState<CollectionMember | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -113,7 +116,7 @@ export function ShareCollectionModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Share2 size={18} className="shrink-0 text-muted-foreground" /> Collab on “{collection.name}” with friends
+            Add friends to “{collection.name}”
           </DialogTitle>
           <DialogDescription>
             Everyone you add can see every venue in it, add their own, and save any of them to their own venues.
@@ -185,15 +188,8 @@ export function ShareCollectionModal({
                         <span className="block truncate text-sm font-semibold text-foreground">{m.display_name ?? 'Friend'}</span>
                         {m.username && <span className="block truncate text-xs text-muted-foreground">@{m.username}</span>}
                       </span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => remove(m.user_id)}
-                        aria-label={`Remove ${m.display_name ?? 'member'}`}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive-soft hover:text-destructive-text disabled:opacity-50"
-                      >
-                        <UserMinus size={16} />
-                      </button>
+                      <MoreMenu label={`More for ${m.display_name ?? 'this friend'}`} title={m.display_name ?? 'Friend'} disabled={busy} className="-mr-2"
+                        actions={[{ label: 'Remove from collection', icon: UserMinus, danger: true, onChoose: () => setRemoving(m) }]} />
                     </li>
                   ))}
                 </ul>
@@ -205,6 +201,9 @@ export function ShareCollectionModal({
         {notice && (
           <p role="status" className="text-center text-sm text-foreground">{notice}</p>
         )}
+        <ConfirmDialog open={!!removing} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`Remove ${removing?.display_name ?? 'this friend'}?`}
+          body="They stop seeing this collection. You can add them again." confirm="Remove from collection"
+          onConfirm={async () => { if (removing) await remove(removing.user_id); }} />
       </DialogContent>
     </Dialog>
   );
