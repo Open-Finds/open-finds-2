@@ -120,3 +120,48 @@ it('a plan not finished yet has a pencil on each of its days, never a line, and 
   expect(day.querySelector('.calendar-draft')).not.toBeNull();
   expect(day.parentElement!.querySelector('[data-trip-line]')).toBeNull();
 });
+
+/** One finger, from the middle of the calendar or the handle. Returns whether the page may still scroll with it. */
+const swipe = (x: number, y: number, on: Element = screen.getByRole('region', { name: 'Event calendar' })) => {
+  const at = (dx: number, dy: number) => ({ clientX: 200 + dx, clientY: 300 + dy });
+  fireEvent.touchStart(on, { touches: [at(0, 0)] });
+  const free = fireEvent.touchMove(on, { touches: [at(x / 2, y / 2)], cancelable: true });
+  fireEvent.touchMove(on, { touches: [at(x, y)], cancelable: true });
+  fireEvent.touchEnd(on, { touches: [], changedTouches: [at(x, y)] });
+  return free;
+};
+const scrolled = (y: number) => Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+
+it('swiping sideways changes the month, and up and down folds and opens it (founder, 30 Dec 2026)', () => {
+  const onSelect = vi.fn();
+  render(<EventCalendar marks={[]} selected={null} onSelect={onSelect} />);
+  expect(swipe(-120, 10)).toBe(false);
+  expect(screen.getByRole('button', { name: /January 2027/ })).toBeInTheDocument();
+  swipe(120, 10);
+  expect(screen.getByRole('button', { name: /December 2026/ })).toBeInTheDocument();
+  expect(onSelect).toHaveBeenLastCalledWith(null);
+  swipe(30, 0);
+  expect(screen.getByRole('button', { name: /December 2026/ })).toBeInTheDocument();
+  // Down does nothing to a whole month, so it can still reload the page.
+  expect(swipe(0, 100)).toBe(true);
+  expect(swipe(5, -100)).toBe(false);
+  expect(days()).toHaveLength(7);
+  swipe(-120, 0);
+  expect(days()[0]).toBe('14');
+  expect(swipe(0, -100)).toBe(true);
+  swipe(0, 100);
+  expect(days()).toHaveLength(31);
+});
+
+it('once the page has scrolled, up and down belong to the page, but the handle still folds', () => {
+  render(<EventCalendar marks={[]} selected={null} onSelect={vi.fn()} />);
+  scrolled(200);
+  try {
+    expect(swipe(0, -100)).toBe(true);
+    expect(days()).toHaveLength(31);
+    swipe(0, -100, screen.getByRole('button', { name: 'Fold to one week' }));
+    expect(days()).toHaveLength(7);
+    click('Open the whole month');
+    expect(days()).toHaveLength(31);
+  } finally { scrolled(0); }
+});

@@ -62,7 +62,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Leaving half way', 'It is kept as a draft in Plans, on this phone only.'],
   ] },
   { title: 'Plans', page: 'events', lines: [
-    ['Month at the top', 'Tap it to switch between one week and the whole month, and the arrows to move.'],
+    ['Month at the top', 'Swipe sideways to change month, up for one week, and down for all of it.'],
     ['A day', "Tap it to see that day's events in the big photo, or tap the orange circle to start one."],
     ['Pencil on a day', 'A plan you have not finished, which only you see.'],
     ['Next up', 'Swipe the big photo for your next five plans.'],
