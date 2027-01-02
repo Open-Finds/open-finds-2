@@ -442,6 +442,16 @@ it('a shop on the ranking that was the wrong one is changed there (founder, 25 D
   await waitFor(() => expect(screen.queryByText('Which shop should it be?')).toBeNull());
 });
 
+it('comments on the whole album are there at once, and a tap on one of my album can delete it (founder, 2 Jan 2027)', async () => {
+  api.fetchPostComments.mockResolvedValue([{ id: 'c1', user_id: 'mia', display_name: 'Mia Chen', body: 'So good', created_at: '2026-12-21T00:00:00Z', is_own: false, can_delete: true, edited: false }]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(within(page).getByRole('button', { name: /^Comments, / }));
+  await userEvent.click(await within(await screen.findByRole('dialog', { name: 'Comments' })).findByText('So good'));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete comment' }));
+  expect(await screen.findByRole('dialog', { name: 'Delete this comment?' })).toBeInTheDocument();
+});
+
 it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () => {
   const said = (id: string, is_own: boolean, body: string) => ({ id, user_id: is_own ? 'me' : 'mia', display_name: is_own ? 'Robin' : 'Mia Chen', body, created_at: '2026-12-21T00:00:00Z', is_own, can_delete: is_own, edited: false });
   api.fetchPostComments.mockResolvedValue([said('c1', false, 'So good'), said('c2', true, 'Best machta')]);

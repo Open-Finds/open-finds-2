@@ -50,7 +50,7 @@ export function EditProfile({ onBack }: { onBack: () => void }) {
   };
   const wrong = problem?.of === 'user' ? problem.text : free === false ? TAKEN : '';
   return <FullPage title="Edit profile" onBack={() => changed ? setLeaving(true) : onBack()}>
-    <ProfileButton className="mt-4 flex w-full items-center gap-4 rounded-lg text-left"><ProfilePicture className="size-20 text-title" /><span className="text-label text-info">Change photo</span></ProfileButton>
+    <ProfileButton className="mt-4 flex w-full items-center gap-4 rounded-lg text-left"><ProfilePicture className="!size-20 text-title" /><span className="text-label text-info">Change photo</span></ProfileButton>
     <form onSubmit={(e) => void save(e)} noValidate className="mt-6 grid gap-5">
       <div><label htmlFor="profile-name" className="text-label">Name</label>
         <Input id="profile-name" className="mt-2" value={name} maxLength={80} autoComplete="name" onChange={(e) => { setName(e.target.value); setProblem(null); clearSaved(); }} aria-invalid={problem?.of === 'name'} aria-describedby={problem?.of === 'name' ? 'profile-name-problem' : undefined} />
