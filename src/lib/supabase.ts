@@ -1703,6 +1703,10 @@ export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await me
 export const changeMemoryPlace = async (id: string, place: MemoryPlace) => (await memoryCall('change_memory_place', { p_place_id: id, p_place: placeCopy(place) })) as string;
 /** Whoever made the album: these photos, in this order. */
 export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
+/** The photos of an album whose size was chosen (20270127120000); the app arranges the rest. */
+export const fetchPhotoSizes = async (postId: string) => (await memoryCall('album_photo_sizes', { p_post_id: postId }) ?? []) as { photo_id: string; size: string }[];
+/** Whoever made the album: a size for each of these photos, or null to let the app arrange it. */
+export const savePhotoSizes = (postId: string, sizes: Record<string, string | null>) => memoryCall('set_photo_sizes', { p_post_id: postId, p_sizes: sizes });
 /** Which lists a ranked album shows, and everyone's own; null when it isn't ranked. */
 export type AlbumRankings = { tiers: boolean; numbers: boolean; lists: { id: string; list: { id: string; tier: 'S' | 'A' | 'B' | 'C' | 'D' }[] }[] };
 export const fetchAlbumRankings = async (postId: string) => (await memoryCall('album_rankings', { p_post_id: postId }) ?? null) as AlbumRankings | null;
