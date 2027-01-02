@@ -24,12 +24,12 @@ export function PlacesToCome() {
     <img src={quokkaArt(look.id, 'search')} alt="" className="absolute bottom-0 right-3 h-[72%] w-auto max-w-[36%] object-contain object-bottom" /></span>;
 }
 
-/** A side of You with nothing on it yet: a picture of what it becomes, and one thing to do (founder, 27 Dec 2026). */
-export function EmptySide({ picture, title, text, children }: { picture: ReactNode; title: string; text: string; children: ReactNode }) {
+/** A side of You with nothing on it yet: a picture of what it becomes, and what to do besides the page's circle, if anything (founder, 27 Dec 2026 and 2 Jan 2027). */
+export function EmptySide({ picture, title, text, children }: { picture: ReactNode; title: string; text: string; children?: ReactNode }) {
   return <section className="mt-3 text-center">
     <div className="relative h-52 overflow-hidden rounded-lg bg-ai-soft">{picture}</div>
     <h2 className="mt-5 text-heading">{title}</h2>
     <p className="mx-auto mt-1 max-w-sm text-small text-muted-foreground">{text}</p>
-    <div className="mx-auto mt-4 grid max-w-sm gap-2">{children}</div>
+    {children && <div className="mx-auto mt-4 grid max-w-sm gap-2">{children}</div>}
   </section>;
 }

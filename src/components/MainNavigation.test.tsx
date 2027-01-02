@@ -6,18 +6,18 @@ vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ displayName: 'Robin
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 import { MainNavigation, type AppView } from './MainNavigation';
 
-function setup(view: AppView = 'home', addOpen = false) {
-  const onChange = vi.fn(), onAdd = vi.fn();
-  render(<MainNavigation view={view} onChange={onChange} onAdd={onAdd} addOpen={addOpen} />);
-  return { user: userEvent.setup(), onChange, onAdd, phone: within(screen.getByRole('navigation', { name: 'Primary' })), side: within(screen.getByRole('navigation', { name: 'Desktop primary' })) };
+function setup(view: AppView = 'home') {
+  const onChange = vi.fn();
+  render(<MainNavigation view={view} onChange={onChange} />);
+  return { user: userEvent.setup(), onChange, phone: within(screen.getByRole('navigation', { name: 'Primary' })), side: within(screen.getByRole('navigation', { name: 'Desktop primary' })) };
 }
 const names = (menu: ReturnType<typeof setup>['phone']) => menu.getAllByRole('button').map((b) => b.querySelector('span:last-child:not([aria-hidden])')?.textContent ?? [...b.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join(''));
 
-it('has four pages that never move, with Add in the middle (founder, 26 Dec 2026)', () => {
+it('has four pages that never move, and nothing that makes things (founder, 26 Dec 2026 and 2 Jan 2027)', () => {
   for (const view of ['home', 'friends'] as const) {
     const { phone } = setup(view);
-    expect(names(phone)).toEqual(['Home', 'Discover', 'Add', 'Plans', 'You']);
-    const left = phone.getAllByRole('button').filter((b) => b.textContent !== 'Add').map((b) => parseFloat(b.style.left));
+    expect(names(phone)).toEqual(['Home', 'Discover', 'Plans', 'You']);
+    const left = phone.getAllByRole('button').map((b) => parseFloat(b.style.left));
     expect([...left].sort((a, b) => a - b)).toEqual(left);
     document.body.innerHTML = '';
   }
@@ -36,15 +36,6 @@ it('opens a page with one tap, and the page they are on again', async () => {
   expect(onChange.mock.calls).toEqual([['friends'], ['events']]);
 });
 
-it('Add says whether its window is open', async () => {
-  const { user, phone, onAdd, onChange } = setup('home', true);
-  const add = phone.getByRole('button', { name: 'Add' });
-  expect(add).toHaveAttribute('aria-expanded', 'true');
-  await user.click(add);
-  expect(onAdd).toHaveBeenCalledOnce();
-  expect(onChange).not.toHaveBeenCalled();
-});
-
 it('keeps the menu words upright (founder, 26 Dec 2026)', () => {
   const { phone } = setup();
   for (const button of phone.getAllByRole('button')) expect(button.style.transform).toBe('');
@@ -58,7 +49,7 @@ it.each([['home', 'Home', 'page'], ['venues', 'Discover', 'page'], ['planner', '
 
 it('has the same names on a computer, with Settings at the end', async () => {
   const { user, side, onChange } = setup('settings');
-  expect(names(side)).toEqual(['Add', 'Home', 'Discover', 'Plans', 'You', 'Settings']);
+  expect(names(side)).toEqual(['Home', 'Discover', 'Plans', 'You', 'Settings']);
   expect(side.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   expect(side.getByRole('button', { name: 'Home' })).not.toHaveAttribute('aria-current');
   await user.click(side.getByRole('button', { name: 'Discover' }));

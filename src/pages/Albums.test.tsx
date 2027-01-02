@@ -86,7 +86,7 @@ it('an album is one screen of photos and widgets, and each opens (founder, 26 De
   const about = await tapFor(page, /^About this album/, 'Late night Newtown'); expect(about).toHaveTextContent('Only after ten.'); await shut(about);
   const all = await every(page), list = within(all).getByRole('list', { name: 'Photos' });
   expect(within(list).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(7); expect(within(list).getAllByRole('button', { name: /no shop$/ })).toHaveLength(6);
-  expect(within(list).getByLabelText('Add photos and videos to this album')).toBeInTheDocument();
+  expect(within(all).getByLabelText('Add photos and videos to this album')).toBeInTheDocument();
   await userEvent.click(within(all).getByRole('button', { name: 'Back' }));
   await userEvent.click(within(await places(page)).getByRole('button', { name: /^Go again/ }));
   expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ramen Lane' }), [expect.objectContaining({ name: 'The Back Room' })]);
@@ -159,7 +159,7 @@ it('loves a photo, takes it back when it can’t be saved, and moves mine to its
   const page = await openAlbum();
   await userEvent.click(await within(page).findByRole('button', { name: /added by you/ }));
   // The words that came with the photo are on it; a tap clears them.
-  expect(await screen.findByText(/^You · Sun 20 Dec, /)).toBeInTheDocument();
+  expect(await screen.findByText(/^You · Sun 20 Dec( 2026)?, /)).toBeInTheDocument();
   api.setPhotoLiked.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(await screen.findByRole('button', { name: 'Love this photo, 0' }));
   expect(api.setPhotoLiked).toHaveBeenCalledWith('b', true);
@@ -618,7 +618,7 @@ it('the month with friends can be shared, and still works without the new databa
 it('with nothing yet, says how to start', async () => {
   api.fetchMyMemories.mockResolvedValue([]);
   open();
-  await userEvent.click(await screen.findByRole('button', { name: 'Start an album' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'New album' }));
   expect(await screen.findByRole('dialog', { name: 'New album' })).toBeInTheDocument();
 });
 
@@ -805,4 +805,14 @@ it('in an album, only photos I added can go to another album (founder, 26 Dec)',
   await userEvent.click(within(page).getByRole('button', { name: /^Choose photo 2/ }));
   expect(within(page).getByRole('button', { name: 'Move to album' })).toBeDisabled(); expect(within(page).getByRole('button', { name: 'Delete' })).toBeEnabled();
   expect(page).toHaveTextContent('Only photos you added can go to another album.');
+});
+
+it('has my name for Settings and my friends with words, with a request first (founder, 2 Jan 2027)', async () => {
+  const friend = { friendship_id: 'f', user_id: 'mia', display_name: 'Mia Chen', username: 'mia', status: 'accepted', direction: 'incoming', created_at: '2026-01-01' };
+  api.fetchFriends.mockResolvedValue([friend, { ...friend, friendship_id: 'g', user_id: 'tom', display_name: 'Tom', status: 'pending' }]);
+  open();
+  await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(you.onSettings).toHaveBeenCalled();
+  await userEvent.click(await screen.findByRole('button', { name: '1 friend, 1 request' }));
+  expect(await screen.findByRole('dialog', { name: /friends/i })).toBeInTheDocument();
 });

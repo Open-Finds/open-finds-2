@@ -51,7 +51,7 @@ it('someone new gets one thing to do, and a way to look around', async () => {
   const actions = props();
   render(<HomeDashboard {...actions} />);
   await screen.findByText('Save your first place');
-  await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Paste a link' }));
   await userEvent.click(screen.getByRole('button', { name: /The Unsaved/ }));
   expect(actions.onSave).toHaveBeenCalledOnce();
   expect(actions.onDiscover).toHaveBeenCalledOnce();
@@ -408,4 +408,17 @@ it('in Edit Home a tile held still opens its options, and one that is dragged do
   fireEvent.pointerUp(window);
   expect(document.querySelector('.home-ghost')).toBeNull();
   expect(await screen.findByRole('dialog', { name: 'Albums' })).toBeInTheDocument();
+});
+
+it('offers Paste a link until they have saved three places (founder, 2 Jan 2027)', async () => {
+  const some = (n: number) => Array.from({ length: n }, (_, i) => ({ ...venue, id: `v${i}`, name: `Place ${i}`, visited: false }));
+  api.fetchSavedVenues.mockResolvedValue(some(2));
+  const actions = props(), { unmount } = render(<HomeDashboard {...actions} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Paste a link' }));
+  expect(actions.onSave).toHaveBeenCalledOnce();
+  unmount(); resetCacheForTests();
+  api.fetchSavedVenues.mockResolvedValue(some(3));
+  render(<HomeDashboard {...props()} />);
+  await screen.findByRole('button', { name: /^Saved places, 3/ });
+  expect(screen.queryByRole('button', { name: 'Paste a link' })).toBeNull();
 });

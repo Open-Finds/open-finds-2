@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, MessageCircle } from 'lucide-react';
 import { mosaic, type Shot, type Span } from '../lib/albums';
@@ -15,7 +15,7 @@ const WIDE = { 1: '', 2: 'col-span-2', 3: 'col-span-3' }, HIGH = { 1: '', 2: 'ro
 const STILL = 10;
 /** This close to the top or bottom, a dragged photo scrolls the page. */
 const EDGE = 90;
-/** The photos' own spaces: `lead` has one too. */
+/** The photos' own spaces: */
 const spacesOf = (list: Element) => (Array.from(list.children) as HTMLElement[]).filter((li) => li.dataset.photo);
 const swapped = (ids: string[], a: number, b: number) => ids.map((id, i) => i === a ? ids[b] : i === b ? ids[a] : id);
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -39,8 +39,8 @@ export type Swapping = { first: string | null; onTap: (id: string) => void };
  * One rule for holding (founder, 26 Dec 2026): hold and let go for the photo's options (`onHold`), or keep holding and drag to move it
  * (`onSwap`, for whoever made the album). The others wiggle until it is let go, and it takes the shape of the space it is over (25 Dec).
  */
-export function PhotoMosaic({ shots, link, label, onOpen, onHold, onSwap, picking, swapping, noShop, lead, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** In the first small space, such as the button for more. */ lead?: ReactNode; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; onHold?: (id: string) => void; onSwap?: (a: string, b: string) => void; picking?: Picking; swapping?: Swapping }) {
-  const total = shots.length + (lead ? 1 : 0), every = even ? Array.from({ length: total }, (_, i): Span => ({ w: !i && total % 2 ? 2 : 1, h: 1 })) : mosaic(total), leadAt = lead ? Math.min(1, shots.length) : -1, sizes = every.filter((_, i) => i !== leadAt), ids = shots.map((s) => s.id);
+export function PhotoMosaic({ shots, link, label, onOpen, onHold, onSwap, picking, swapping, noShop, adders, even, shopOf }: { even?: boolean; /** Where it is from, on the purple label. */ shopOf?: (shot: Shot) => string | null | undefined; /** Everyone's photos together: a small face on each says whose it is. */ adders?: boolean; shots: Shot[]; /** Photos still waiting for their shop say so. */ noShop?: (shot: Shot) => boolean; link: (photo: string) => string | null | undefined; label: string; onOpen: (id: string) => void; onHold?: (id: string) => void; onSwap?: (a: string, b: string) => void; picking?: Picking; swapping?: Swapping }) {
+  const total = shots.length, sizes = even ? Array.from({ length: total }, (_, i): Span => ({ w: !i && total % 2 ? 2 : 1, h: 1 })) : mosaic(total), ids = shots.map((s) => s.id);
   const [drag, setDrag] = useState<{ id: string; w: number; h: number; fx: number; fy: number; to: number } | null>(null);
   const list = useRef<HTMLUListElement>(null), ghost = useRef<HTMLDivElement>(null), timer = useRef<number>();
   const down = useRef<{ id: string; x: number; y: number } | null>(null), held = useRef<Drag | null>(null);
@@ -158,9 +158,8 @@ export function PhotoMosaic({ shots, link, label, onOpen, onHold, onSwap, pickin
   const menu = (e: MouseEvent, id: string) => { if (!holds) return; e.preventDefault(); if (!held.current && !wasHeld.current) onHold?.(id); };
   const keys = (e: KeyboardEvent, id: string) => { if (holds && onHold && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); onHold(id); } };
   const lifted = drag && shots.find((s) => s.id === drag.id), liftedUrl = lifted && link(lifted.photo);
-  return <><ul ref={list} aria-label={label} className={`relative grid grid-flow-dense ${even ? 'auto-rows-[9.5rem] grid-cols-2 gap-1.5' : 'auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-cols-3 gap-1'} ${holds ? 'select-none' : ''}`}>{[...shown.slice(0, leadAt < 0 ? undefined : leadAt), ...(lead ? [null] : []), ...(leadAt < 0 ? [] : shown.slice(leadAt))].map((p) => {
-    if (!p) return <li key="lead" className={`min-w-0 ${WIDE[every[leadAt].w]} ${HIGH[every[leadAt].h]}`}>{lead}</li>;
-    const i = shown.indexOf(p), { w, h } = sizes[i], url = link(p.photo), video = isVideo(p.photo), what = video ? 'video' : 'photo';
+  return <><ul ref={list} aria-label={label} className={`relative grid grid-flow-dense ${even ? 'auto-rows-[9.5rem] grid-cols-2 gap-1.5' : 'auto-rows-[calc((min(100vw,42rem)-2.5rem)/3)] grid-cols-3 gap-1'} ${holds ? 'select-none' : ''}`}>{shown.map((p, i) => {
+    const { w, h } = sizes[i], url = link(p.photo), video = isVideo(p.photo), what = video ? 'video' : 'photo';
     // Room for the words only on a wide one.
     const quote = !adders && w > 1 && p.said, shop = shopOf?.(p), can = picking?.can?.(p.id) !== false, on = picking ? picking.has(p.id) : swapping?.first === p.id;
     return <li key={p.id} data-photo={p.id} className={`min-w-0 ${WIDE[w]} ${HIGH[h]}`}>

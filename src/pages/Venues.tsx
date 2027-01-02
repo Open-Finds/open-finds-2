@@ -69,6 +69,7 @@ import { VenueSavedDialog } from '../components/VenueSavedDialog';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
+import { CircleButton } from '../components/CircleButton';
 import { PickPlaces } from '../components/PickPlaces';
 import { ToConfirm } from '../components/ToConfirm';
 import type { AiSaveItem } from '../lib/aiSaveInbox';
@@ -800,6 +801,9 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         </DialogContent>
       </Dialog>
 
+      {/* In a collection it fills that one; while several are being chosen, the page has another job. */}
+      {!selected && (openCollection ? <CircleButton label="Add places" words={!loading && !inCollection} onClick={() => setPicking(true)} />
+        : <CircleButton label="Save a place" words={!loading && nothingSaved} onClick={() => { resetForm(); setShowAddForm(true); }} />)}
       {head}
       <div className="mx-auto w-full">
 
@@ -868,9 +872,8 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
             </button>}
           </div>
           {/* An empty one has nothing to plan: its own page offers the places. */}
-          {inCollection > 0 && <div className="grid grid-cols-2 gap-2">
+          {inCollection > 0 && <div className="grid gap-2">
             <button type="button" className="btn-primary min-w-0 px-3" aria-label="Create plan from this collection" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><PlanIcon size={18} />Create plan</button>
-            <button type="button" className="btn-ai-soft min-w-0 px-3" onClick={() => setPicking(true)}><Plus size={18} aria-hidden />Add places</button>
           </div>}
         </div>}
 
@@ -908,13 +911,10 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
             <LoadError onRetry={loadAll} />
           ) : nothingSaved ? (
             <EmptySide picture={<PlacesToCome />} title="Nothing saved yet" text="Seen somewhere good on TikTok or Instagram? Share it to The Unsaved and it lands here.">
-              <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-primary h-12"><Plus size={18} aria-hidden />Save a place</button>
               {onFind && <button type="button" onClick={onFind} className="btn-ai-soft"><Compass size={18} aria-hidden />Look in Discover</button>}
             </EmptySide>
           ) : openCollection && !hasFilters && filtered.length === 0 ? (
-            <EmptySide picture={<PlacesToCome />} title="Nothing in this collection yet" text="Tick the places you want from the ones you have saved.">
-              <button type="button" className="btn-primary h-12" onClick={() => setPicking(true)}><Plus size={18} aria-hidden />Add places</button>
-            </EmptySide>
+            <EmptySide picture={<PlacesToCome />} title="Nothing in this collection yet" text="Tick the places you want from the ones you have saved." />
           ) : filtered.length === 0 ? (
             <div className="rounded-md border border-border bg-background py-12 text-center">
               {hasFilters ? (

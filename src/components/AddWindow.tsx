@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, ChevronLeft, ChevronRight, Images, Loader2, Plus, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Plus, type LucideIcon } from 'lucide-react';
 import { MEMORY_PHOTOS_MAX, type FriendActivity } from '../lib/supabase';
 import { allAlbums } from '../lib/allAlbums';
 import { usePostPhotos } from '../lib/usePostPhotos';
@@ -16,26 +16,13 @@ export function BigRow({ icon: Icon, tone, title, hint, onClick }: Row) {
     <ChevronRight size={20} className="shrink-0 text-muted-foreground" aria-hidden /></button>;
 }
 
-/** The menu's plus (founder, 26 Dec 2026): everything that can be added, from any page. Photos ask which album, in the same window. */
-export function AddWindow({ start = 'what', onClose, onSave, onPlan, onNewAlbum, onPhotos }: {
-  /** 'album': straight to which album the photos go in. */ start?: 'what' | 'album';
-  onClose: () => void; onSave: () => void; onPlan: () => void; onNewAlbum: () => void; /** Photos for an album I am in. */ onPhotos: (album: string, files: File[]) => void;
-}) {
-  const [step, setStep] = useState<'what' | 'album'>(start);
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="max-w-sm">
-    {step === 'what' ? <>
-      <DialogHeader><DialogTitle>What are we adding?</DialogTitle><DialogDescription className="sr-only">Choose one.</DialogDescription></DialogHeader>
-      <div className="grid gap-2">
-        <BigRow icon={Bookmark} tone="bg-primary-soft text-primary-text" title="Save a place" hint="From a link, a screenshot or its name" onClick={onSave} />
-        <BigRow icon={PlanIcon} tone="bg-ai-soft text-ai" title="Create plan" hint="A night out, a day or a trip" onClick={onPlan} />
-        <BigRow icon={Images} tone="bg-info-soft text-info" title="Add photos" hint="To an album, or start a new one" onClick={() => setStep('album')} />
-      </div>
-    </> : <WhichAlbum onBack={() => { if (start === 'album') onClose(); else setStep('what'); }} onNewAlbum={onNewAlbum} onPhotos={onPhotos} />}
-  </DialogContent></Dialog>;
+/** Photos from a day on the calendar: which album do they go in? */
+export function AddWindow({ onClose, onNewAlbum, onPhotos }: { onClose: () => void; onNewAlbum: () => void; /** Photos for an album I am in. */ onPhotos: (album: string, files: File[]) => void }) {
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent className="max-w-sm"><WhichAlbum onNewAlbum={onNewAlbum} onPhotos={onPhotos} /></DialogContent></Dialog>;
 }
 
 /** Choose an album: for new photos (`onPhotos`, a tap opens the phone's own), or for something else (`onPick`, which says why it can't be). */
-export function WhichAlbum({ onBack, onNewAlbum, onPhotos, onPick }: { onBack: () => void; onNewAlbum: () => void; onPhotos?: (album: string, files: File[]) => void; onPick?: (album: FriendActivity) => Promise<string | null> }) {
+export function WhichAlbum({ onBack, onNewAlbum, onPhotos, onPick }: { /** Left out when it is the first thing asked. */ onBack?: () => void; onNewAlbum: () => void; onPhotos?: (album: string, files: File[]) => void; onPick?: (album: FriendActivity) => Promise<string | null> }) {
   const [picking, setPicking] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null);
   const pick = async (item: FriendActivity) => { if (picking) return; setPicking(item.item_id); setProblem(null); setProblem(await onPick!(item)); setPicking(null); };
   const [albums, setAlbums] = useState<FriendActivity[] | null>(null), [failed, setFailed] = useState(false), [again, setAgain] = useState(0);
@@ -48,7 +35,7 @@ export function WhichAlbum({ onBack, onNewAlbum, onPhotos, onPick }: { onBack: (
   }, [again]);
   const covers = (albums ?? []).flatMap((a) => a.album?.[0]?.photo ?? []), { links } = usePostPhotos(covers);
   return <>
-    <DialogHeader className="flex-row items-center gap-3 space-y-0 pr-10 text-left"><button type="button" className="page-round" aria-label="Back" onClick={onBack}><ChevronLeft size={24} aria-hidden /></button>
+    <DialogHeader className="flex-row items-center gap-3 space-y-0 pr-10 text-left">{onBack && <button type="button" className="page-round" aria-label="Back" onClick={onBack}><ChevronLeft size={24} aria-hidden /></button>}
       <span className="min-w-0"><DialogTitle>Which album?</DialogTitle><DialogDescription className="sr-only">{onPick ? 'Choose the album to rank.' : 'Choose an album, then your photos.'}</DialogDescription></span></DialogHeader>
     <button type="button" className={`${rowLook} !min-h-16 bg-primary-soft`} onClick={onNewAlbum}><span className="grid size-12 shrink-0 place-items-center rounded-sm text-primary-text"><Plus size={26} aria-hidden /></span><span className="text-label">New album</span></button>
     {problem && <p role="alert" className="text-small text-destructive-text">{problem}</p>}

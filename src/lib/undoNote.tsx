@@ -12,6 +12,6 @@ export function useUndoNote() {
   const node = note && <SwipeAway of={note} className="flex min-h-12 items-center gap-2 rounded-md bg-foreground py-1 pl-4 pr-1 text-small font-semibold text-background shadow-3">
     {note.worked && <DrawnTick />}<span role="status" className="min-w-0 flex-1 [overflow-wrap:anywhere]">{note.text}</span>
     {note.undo && <button type="button" className="min-h-11 shrink-0 rounded-md px-4 font-bold underline underline-offset-4" onClick={() => { note.undo!(); setNote(null); }}>Undo</button>}</SwipeAway>;
-  const floating = (bottom = 'bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))]') => node && <div className={`fixed inset-x-4 z-40 mx-auto max-w-xl ${bottom}`}>{node}</div>;
+  const floating = (bottom = 'note-spot') => node && <div className={`fixed inset-x-4 z-40 mx-auto max-w-xl ${bottom}`}>{node}</div>;
   return { node, floating, say, clear };
 }
