@@ -102,7 +102,8 @@ Creates a Supabase client with a custom `safeStorage` wrapper around `localStora
 
 | Function | Description |
 |---|---|
-| `signUp(email, password)` | Registers a new user via Supabase auth |
+| `sendSignInCode(email)` | Emails a sign-in code; a new address gets an account when the code is used |
+| `verifySignInCode(email, code)` | Signs in with the code from the email |
 | `signIn(email, password)` | Signs in with email/password |
 | `signOut()` | Signs out the current user |
 | `updateUserEmail(email)` | Updates the user's email via Supabase auth |

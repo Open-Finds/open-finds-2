@@ -46,7 +46,7 @@ export function LoginSecurity({ onBack }: { onBack: () => void }) {
       <form onSubmit={(e) => void savePassword(e)} noValidate className="mt-8">
         <label htmlFor="account-password" className="text-label">New password</label>
         <Input id="account-password" type="password" className="mt-2" value={password} autoComplete="new-password" onChange={(e) => { setPassword(e.target.value); setProblem(''); clearSaved(); }} aria-invalid={!!problem} aria-describedby="account-password-help" />
-        <p id="account-password-help" role={problem ? 'alert' : undefined} className={`mt-1 text-small ${problem ? 'text-destructive-text' : 'text-muted-foreground'}`}>{problem || `At least ${MIN_PASSWORD_LENGTH} characters.`}</p>
+        <p id="account-password-help" role={problem ? 'alert' : undefined} className={`mt-1 text-small ${problem ? 'text-destructive-text' : 'text-muted-foreground'}`}>{problem || `At least ${MIN_PASSWORD_LENGTH} characters. You can always sign in with a code from your email instead.`}</p>
         <SavingButton type="submit" className="btn-ai-soft mt-3 w-full" busy={busy} done={saved} doneWords="Password changed" disabled={!password && !saved}>Change password</SavingButton>
       </form></>
       : <section className="mt-4"><h3 className="text-label">You sign in with {through}</h3><p className="mt-1 text-body [overflow-wrap:anywhere]">{now}</p>

@@ -63,6 +63,7 @@ Reuse these. Do not write a new version. If one does not fit, improve the shared
 | Who is coming, with their answers | `RsvpList` (`src/components/Shared.tsx`): the name, the answer at the right, then "…". Each signed-in person once (`onePerPerson`), with their newest answer (founder, 30 Dec 2026) |
 | Several people together | `Faces` (`src/components/Face.tsx`): overlapping, the first on top, up to four and then a number. Never another version (founder, 28 Dec 2026) |
 | Settings | `SettingsGroup` and `SettingsRow` (`src/components/SettingsRows.tsx`): a row with an icon, a plain name, how it stands now and a chevron, which opens a `FullPage` with the same name. No fold-outs, no box inside a box (founder, 28 Dec 2026) |
+| Signing in | `LoginPage` (`src/pages/Login.tsx`): one page for new and returning people, never a choice between Sign In and Sign Up. Google, then an email address and a code from it; the older password is one tap away. The name and a suggested username are asked after (`ChooseUsername`). Always "Sign in", never "Log in" (founder, 2 Jan 2027) |
 | Comments | `PostComments`: chat bubbles with a round Send, wherever they are. A tap on the words opens the same window as the "…", and on my own album or post a line says any comment can be deleted (founder, 2 Jan 2027) |
 | A panel inside a window | `SlideUp`, with an X |
 | A list something can be taken out of | `CloseUpList` or `useCloseUp`: what is left slides together |

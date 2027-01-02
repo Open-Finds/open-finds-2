@@ -26,7 +26,7 @@ import { fetchNotificationSettings } from './lib/notificationSettings';
 import { placePath, stagingSupabase } from './lib/publicRecommendation.js';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
 import { CreditPrompt } from './components/CreditPrompt';
-import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan, type SavedVenue } from './lib/supabase';
+import { fetchUnreadNotificationCount, subscribeToPush, type ReadyPlan, type SavedVenue } from './lib/supabase';
 import { NotificationBell, SettingsButton } from './components/NotificationBell';
 import { PeopleContext } from './lib/people';
 import { planWith, takePlanWith } from './lib/planWith';
@@ -412,9 +412,9 @@ function AppInner() {
     return <PageSkeleton />;
   }
 
-  // Anyone without a username (a first Google sign-in, or an older email
-  // account) picks one, unless an email sign-up is saving it right now.
-  if (!username && !isSigningUp()) {
+  // Anyone without a username (somebody new, or an older email account)
+  // picks one.
+  if (!username) {
     return <ChooseUsernamePage />;
   }
 

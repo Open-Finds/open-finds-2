@@ -140,24 +140,18 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 /* ── Auth ── */
 
 /**
- * True from the start of an email sign-up until its name and username are
- * saved, so the app doesn't ask for a username it's about to get.
+ * Emails a sign-in code. One call for everybody: an address we don't know yet gets an account when its code is used.
+ * The email holds the code only if the "Magic link or OTP" and "Confirm sign up" templates in Supabase have {{ .Token }}.
  */
-let signingUp = false;
-export const isSigningUp = () => signingUp;
-export const setSigningUp = (on: boolean) => { signingUp = on; };
-
-export async function signUp(email: string, password: string, displayName: string, username: string) {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: stagingEmailRedirect,
-      data: { signup_display_name: displayName, signup_username: username },
-    },
-  });
+export async function sendSignInCode(email: string) {
+  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: stagingEmailRedirect } });
   if (error) throw error;
-  return data;
+}
+
+/** Signs in with the code from the email. */
+export async function verifySignInCode(email: string, token: string) {
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error) throw error;
 }
 
 export async function signIn(email: string, password: string) {
@@ -3497,7 +3491,7 @@ export async function fetchAddressCheck(venueId: string): Promise<AddressCheck |
 export const ADDRESS_CHECK_REFUSALS: Record<string, string> = {
   account_too_new: 'New accounts can answer after their first day.',
   already_confirmed: 'Google Maps has already confirmed this address.',
-  sign_in_required: 'Log in to answer.',
+  sign_in_required: 'Sign in to answer.',
 };
 
 /** Signed in only (answer_address_check). Answering again changes the earlier answer. */

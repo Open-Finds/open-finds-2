@@ -1,16 +1,18 @@
 import { BrandLogo } from '../components/BrandLogo';
 import { PageTitle } from '../components/PageTitle';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AtSign, Check, Loader2, User, X } from 'lucide-react';
 import { checkUsernameAvailable, upsertProfile } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { suggestUsername } from '../lib/suggestUsername';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 /**
- * Any account without a username (first Google sign-in, or an older email
- * account): usernames are how friends find each other. Asked once.
+ * Any account without a username (somebody new, or an older email account):
+ * usernames are how friends find each other. Asked once. One is suggested from
+ * the name, until the person types their own.
  */
 export function ChooseUsernamePage() {
   const { session, refreshProfile } = useAuth();
@@ -26,6 +28,25 @@ export function ChooseUsernamePage() {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const ownUsername = useRef(username !== '');
+  const suggestedFor = useRef('');
+
+  /** A free username from the name. What the person typed themselves is never replaced. */
+  const suggest = async (name: string) => {
+    if (ownUsername.current || !name.trim() || suggestedFor.current === name) return;
+    suggestedFor.current = name;
+    try {
+      const free = await suggestUsername(name, checkUsernameAvailable);
+      if (ownUsername.current || suggestedFor.current !== name || !free) return;
+      setUsername(free);
+      setAvailable(true);
+    } catch { suggestedFor.current = ''; /* they can type one */ }
+  };
+  const startName = useRef(displayName);
+  const suggestFirst = useRef(suggest);
+  // Google already told us the name.
+  useEffect(() => { void suggestFirst.current(startName.current); }, []);
 
   const check = async (name: string) => {
     if (!name) return;
@@ -83,8 +104,9 @@ export function ChooseUsernamePage() {
                 id="choose-display-name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
+                onBlur={() => void suggest(displayName)}
                 placeholder="Your display name"
-                autoComplete="off"
+                autoComplete="name"
                 className="pl-11"
               />
             </div>
@@ -97,6 +119,7 @@ export function ChooseUsernamePage() {
                 id="choose-username"
                 value={username}
                 onChange={(e) => {
+                  ownUsername.current = e.target.value !== '';
                   setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase());
                   setAvailable(null);
                 }}
