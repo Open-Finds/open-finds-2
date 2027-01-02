@@ -258,12 +258,48 @@ it('whoever made the album picks a size for a photo, and can go back to automati
   await userEvent.click(within(page).getByRole('button', { name: 'Done' })); expect(within(page).queryByRole('group', { name: 'Size' })).toBeNull(); expect(within(page).getByRole('button', { name: /^Open photo 1/ })).toBeInTheDocument();
 });
 
+it('the first size leaves the other photos alone, and a gap takes new photos or one of these (founder, 2 Jan)', async () => {
+  const all = ['a', 'b', 'c', 'd', 'e', 'f'], it = many(all, { ...own, stops: [], people: [] }); use(it);
+  api.fetchAlbumPhotos.mockResolvedValue(all.map((id) => photo(id, { is_own: true, can_remove: true, photo: `me/${id}.jpg` })));
+  let saved: Record<string, string | null> = {};
+  api.fetchPhotoSizes.mockImplementation(async () => Object.entries(saved).map(([photo_id, size]) => ({ photo_id, size })));
+  api.savePhotoSizes.mockImplementation(async (_: string, next: Record<string, string | null>) => { saved = { ...saved, ...next }; });
+  open();
+  const page = await every(await openAlbum());
+  await waitFor(() => expect(api.fetchPhotoSizes).toHaveBeenCalled());
+  expect(within(page).queryByRole('button', { name: /empty space/ })).toBeNull();
+  fireEvent.contextMenu(within(page).getByRole('button', { name: /^Open photo 4 of 6/ })); await userEvent.click(await screen.findByRole('button', { name: 'Change the size' }));
+  await userEvent.click(within(within(page).getByRole('group', { name: 'Size' })).getByRole('button', { name: 'Wide' }));
+  await waitFor(() => expect(saved).toEqual({ a: 'big', b: 'small', c: 'small', d: 'wide', e: 'small', f: 'small' }));
+  await userEvent.click(within(page).getByRole('button', { name: 'Done' }));
+  // One gap, after the last photo. Move the first small photo into it.
+  await userEvent.click(within(page).getByRole('button', { name: 'More for all photos' })); await userEvent.click(await screen.findByRole('button', { name: 'Rearrange photos' }));
+  const empty = () => within(page).getAllByRole('button', { name: 'Move it to this empty space' });
+  expect(empty()[0]).toBeDisabled();
+  await userEvent.click(within(page).getByRole('button', { name: 'Move photo 1 of 6' })); expect(empty()[0]).toBeDisabled();
+  await userEvent.click(within(page).getByRole('button', { name: 'Chosen photo 1 of 6' })); await userEvent.click(within(page).getByRole('button', { name: 'Move photo 2 of 6' })); await userEvent.click(empty()[0]);
+  await waitFor(() => expect(api.setAlbumOrder).toHaveBeenLastCalledWith('o1', ['a', 'c', 'd', 'e', 'f', 'b']));
+});
+
+it('new photos chosen in a gap go there', async () => {
+  const now = (ids: string[]) => { const it = many(ids, { ...own, stops: [], people: [] }); api.fetchMyMemories.mockResolvedValue([it]); api.fetchMemory.mockResolvedValue(it); api.fetchAlbumPhotos.mockResolvedValue(ids.map((id) => photo(id, { is_own: true, can_remove: true, photo: `me/${id}.jpg` }))); };
+  now(['a', 'b']); api.fetchPhotoSizes.mockResolvedValue([{ photo_id: 'a', size: 'big' }, { photo_id: 'b', size: 'wide' }]);
+  photos.uploadPostPhotos.mockResolvedValue(['me/new.jpg']); api.addMemoryPhotos.mockImplementation(async () => now(['a', 'b', 'new']));
+  open();
+  const page = await every(await openAlbum());
+  await userEvent.click(await within(page).findByRole('button', { name: 'Add photos in this empty space' }));
+  await userEvent.upload(within(page).getByLabelText('Photos for the empty space'), new File(['x'], 'x.jpg', { type: 'image/jpeg' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Add it to the album' }));
+  await waitFor(() => expect(api.setAlbumOrder).toHaveBeenCalledWith('o1', ['a', 'new', 'b']));
+});
+
 it('someone else in the album sees the sizes but is not offered to change them', async () => {
   api.fetchPhotoSizes.mockResolvedValue([{ photo_id: 'a', size: 'wide' }]); use(album({ stops: [] })); open();
   const page = await every(await openAlbum());
   await waitFor(() => expect(page.querySelector<HTMLElement>('[data-photo="a"]')!.style.gridRow).toBe('1 / span 2'));
   fireEvent.contextMenu(within(page).getByRole('button', { name: /^Open photo 2/ }));
   expect(await screen.findByRole('button', { name: 'Select' })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Change the size' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /empty space/ })).toBeNull();
 });
 
 it('ranks one at a time: a letter, then which was better (founder, 25 Dec)', async () => {
