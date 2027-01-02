@@ -84,28 +84,24 @@ ul.home-editing [inert] { isolation:isolate; }
 .reference-section-heading h2 { font-size:clamp(16px, 4.7vw, 25px); font-weight:800; line-height:1.15; letter-spacing:-.04em; }
 .reference-section-heading .reference-stroke::after { left:0; right:0; width:auto; transform:rotate(-1deg); height:6px; bottom:-7px; background:hsl(var(--ai)); }
 .reference-section-heading button { display:flex; align-items:center; gap:1px; flex:none; min-height:44px; color:hsl(var(--primary-text)); font-size:12px; font-weight:800; }
-/* Phones: the arc (founder, 11 Dec) with four pages that stay put and Add in the middle (26 Dec 2026). Hidden on computers. */
+/* Phones: the arc (founder, 11 Dec) with four pages that stay put (26 Dec 2026). Hidden on computers. */
 .arc-nav { position:fixed; inset:auto 0 0; z-index:65; /* over pop-ups, so it always works */ height:calc(90px + env(safe-area-inset-bottom)); pointer-events:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 .arc-nav button,.arc-fill { pointer-events:auto; }
 .arc-band { position:absolute; inset:0; width:100%; height:100%; }
 .arc-fill { fill:hsl(var(--card)); stroke:hsl(var(--border)); stroke-width:1.5; }
-.arc-item,.arc-add { -webkit-tap-highlight-color:transparent; position:absolute; font-size:12px; font-weight:600; line-height:16px; color:hsl(var(--foreground)); }
+.arc-item { -webkit-tap-highlight-color:transparent; position:absolute; font-size:12px; font-weight:600; line-height:16px; color:hsl(var(--foreground)); }
 .arc-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:60px; height:56px; margin:-24px 0 0 -30px; padding-top:11px; }
 .arc-item[aria-current] { color:hsl(var(--primary-text)); font-weight:700; }
 .arc-item[aria-current] > svg { stroke-width:2.6; }
 /* My own picture in the menu. The orange ring round it says I am there, clear of the word below. */
 .menu-face { background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); width:24px; height:24px; margin-block:-3px 1px; border-width:0; font-size:13px; }
 [aria-current] > .menu-face { outline:2px solid hsl(var(--primary)); outline-offset:1px; }
-.arc-item,.arc-circle { transition:color 150ms ease; }
-.arc-item:active > :is(svg,.menu-face),.arc-add:active .arc-circle { scale:.92; }
+.arc-item,.circle-button { transition:color 150ms ease; }
+.arc-item:active > :is(svg,.menu-face),.circle-look:active { scale:.92; }
 /* Slides along the arc to the page they chose. Its place is the middle of a button; the line is below the word. */
 .arc-line { position:absolute; width:22px; height:3px; margin:28px 0 0 -11px; transform-origin:50% -28px; border-radius:99px; background:hsl(var(--primary)); transition:left 200ms ease-out,top 200ms ease-out,transform 200ms ease-out; }
-.arc-add { left:50%; top:4px; width:68px; margin-left:-34px; display:grid; justify-items:center; gap:4px; }
-.arc-circle { display:grid; place-items:center; width:60px; height:60px; border-radius:50%; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); box-shadow:var(--shadow-2); }
-.arc-circle > svg { transition:rotate 200ms ease-out; }
-.arc-add[aria-expanded=true] .arc-circle > svg { rotate:45deg; }
 .arc-nav button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; border-radius:16px; }
-@media(prefers-reduced-motion:reduce) { .arc-line,.arc-circle > svg { transition:none; } }
+@media(prefers-reduced-motion:reduce) { .arc-line { transition:none; } }
 @media(min-width:1024px) { .arc-nav { display:none; } }
 /* Room for the menu under whatever it sits over. */
 @media(max-width:1023px) {
@@ -114,7 +110,17 @@ ul.home-editing [inert] { isolation:isolate; }
   :root:not([data-keyboard]) body:has(.arc-nav) :is(.venue-dock,.album-room) { padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
 }
 /* The little space above the keyboard is for what's being typed: no menu (founder, 17 Dec; lib/keyboard). */
-[data-keyboard] .arc-nav { display:none; }
+[data-keyboard] :is(.arc-nav,.circle-button) { display:none; }
+/* What this page makes: a circle at the bottom right, over the end of the arc (CircleButton; founder, 2 Jan 2027). */
+.circle-look { display:flex; align-items:center; justify-content:center; gap:6px; flex:none; width:60px; height:60px; border-radius:99px; background:var(--primary-gradient); color:hsl(var(--primary-foreground)); box-shadow:var(--shadow-3); font-weight:700; white-space:nowrap; cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+.circle-words { width:auto; padding:0 22px 0 16px; }
+.circle-button { position:fixed; z-index:40; right:16px; bottom:calc(64px + env(safe-area-inset-bottom,0px)); }
+.circle-look:is(:focus-visible,:focus-within) { outline:2px solid hsl(var(--ring)); outline-offset:3px; }
+/* A short message over the page stays clear of the menu, and of the circle. */
+.note-spot { bottom:calc(7.5rem + env(safe-area-inset-bottom,0px)); }
+body:has(.circle-button) .note-spot { bottom:calc(8.5rem + env(safe-area-inset-bottom,0px)); }
+body:has(.circle-button) .ux-page { padding-bottom:calc(152px + env(safe-area-inset-bottom,0px)); }
+@media(min-width:1024px) { .circle-button { right:32px; bottom:32px; } }
 .reference-home button:hover { filter:brightness(.95); }
 @media (min-width: 768px) {
   .reference-home { padding-inline:32px; }

@@ -21,7 +21,7 @@ it('leaves the menu working behind it (regression: a pop-up blocked it)', async 
   const onOpenChange = vi.fn();
   const onChange = vi.fn();
   render(<>
-    <MainNavigation view="planner" onChange={onChange} onAdd={vi.fn()} />
+    <MainNavigation view="planner" onChange={onChange} />
     <Dialog open onOpenChange={onOpenChange}><DialogContent aria-describedby={undefined}><DialogTitle>Start your plan</DialogTitle></DialogContent></Dialog>
   </>);
   await new Promise((resolve) => setTimeout(resolve, 10));

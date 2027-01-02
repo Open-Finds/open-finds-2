@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Plus, Shuffle } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Link2, Plus, Shuffle } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
 import { LoadError } from '../components/LoadError';
@@ -44,6 +44,8 @@ const CORNER = "photo-round photo-chip absolute right-1.5 top-1.5";
 const FEW_FINDS = 6;
 /** Cards to swipe in one tile: more than five and people stop looking. */
 const SWIPES = 5;
+/** With fewer saved places than this, Home offers Paste a link. */
+const FEW_PLACES = 3;
 
 const isMe = (r: Rsvp, userId?: string, name?: string | null) => r.auth_uid ? r.auth_uid === userId : !!name && r.name.trim().toLowerCase() === name.trim().toLowerCase();
 /** What I said to an invitation: on this phone, on another one, or (an older answer) by my name. Undefined: nothing yet. */
@@ -184,6 +186,8 @@ export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, o
   const toTry = venues.filter((venue) => !venue.visited && (!planPhoto || venue.photo_url !== planPhoto)), pictured = toTry.filter((venue) => venue.photo_url), pool = pictured.length ? pictured : toTry;
   const place = pool.length ? pool[(Math.floor(Date.parse(today) / 86_400_000) + another) % pool.length] : undefined;
   const hero = tiles.some((tile) => tile.id === 'next' && tile.size === 'wide') && !next ? place : undefined;
+  /** The big tile already asks for their first place. */
+  const firstPlace = !venues.length && !next && tiles.some((tile) => tile.id === 'next' && tile.size === 'wide');
   const placeTile = (shown: SavedVenue, big: boolean, lifted = false, onShow = true, small = false) => {
     const Icon = CATEGORY_ICONS[categoryOf(shown)], plan = () => onPlan('saved', shown);
     return <PhotoTile big={big} stacked={big} lifted={lifted} className="size-full" plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Saved places, ${venues.length}. Open ${shown.name}`}
@@ -282,7 +286,7 @@ export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, o
     return venues.length ? <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">You have been everywhere you saved</h2><p className="mt-1 text-small text-muted-foreground">Time for somewhere new.</p>
         <button type="button" className="btn-primary mt-3 w-full" onClick={() => onDiscover()}><Compass size={18} aria-hidden />Find somewhere new</button></div>
       : <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-title">Save your first place</h2><p className="mt-1 text-body text-muted-foreground">Seen somewhere good on TikTok or Instagram? Add the link and we’ll find it.</p>
-        <button type="button" className="btn-primary mt-4 w-full" onClick={onSave}><Plus size={18} aria-hidden />Save a place</button></div>;
+        <button type="button" className="btn-primary mt-4 w-full" onClick={onSave}><Link2 size={18} aria-hidden />Paste a link</button></div>;
   };
   const updateVenue = (updated: SavedVenue) => setVenues((all) => all.map((venue) => venue.id === updated.id ? updated : venue));
 
@@ -305,6 +309,10 @@ export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, o
       {state === 'loading' ? <QuokkaLoading leaves label="Getting your next good plan ready…" className="pt-24" />
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <div className="grid grid-cols-1 gap-2">
           {waiting.length > 0 && <InviteRow plans={waiting} today={today} onOpen={() => waiting.length > 1 ? onEvents() : onEvent(waiting[0].id)} />}
+
+          {/* Until they have a few: on an iPhone a link can't be shared into the app, so it is pasted (founder, 2 Jan 2027). */}
+          {venues.length < FEW_PLACES && !firstPlace && <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">Seen somewhere good?</h2><p className="mt-1 text-small text-muted-foreground">Paste a link from Instagram or TikTok and we’ll find the place.</p>
+            <button type="button" className="btn-primary mt-3 w-full" onClick={onSave}><Link2 size={18} aria-hidden />Paste a link</button></div>}
 
           {tiles.length ? <div className="home-grid select-none [-webkit-touch-callout:none]" style={gridStyle(rows)} onPointerDown={(e) => { if (inPage(e)) hold.onPointerDown(e); }} onContextMenu={(e) => { if (inPage(e)) hold.onContextMenu(e); }}
               onPointerMove={hold.onPointerMove} onPointerUp={hold.onPointerUp} onPointerLeave={hold.onPointerLeave} onPointerCancel={hold.onPointerCancel}>

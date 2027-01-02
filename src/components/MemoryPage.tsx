@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ArrowLeftRight, CalendarDays, CheckCircle2, Crown, ImagePlus, Loader2, MapPin, Plus, RotateCw, Share2, Tag, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, CheckCircle2, Crown, Loader2, MapPin, Plus, RotateCw, Share2, Tag, UserPlus } from 'lucide-react';
 import {
   addMemoryPhotos, addMemoryPlace, changeMemoryPlace, deleteFriendPost, describeAlbumPhotos, fetchAlbumPhotos, leaveMemory, MEMORY_PHOTOS_MAX, ALBUM_PLACES_MAX, removeMemoryItem, setAlbumOrder, setMemoryPeople,
   type AlbumFact, type AlbumPhoto, type FriendActivity, type FriendWithProfile, type MemoryPlace, type MemoryStop,
@@ -236,8 +236,8 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   };
   // "with Mia and you": me last, in small letters even when alone.
   const withWhom = nameList((item.people ?? []).map((p) => ({ name: p.id === userId ? 'you' : p.name })).sort((x, y) => Number(x.name === 'you') - Number(y.name === 'you')));
-  const addPhotosButton = (className: string) => canAdd && photos.length < MEMORY_PHOTOS_MAX && <label className={`${className} cursor-pointer focus-within:ring-2 focus-within:ring-ring ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-    {busy === 'photos' ? <Loader2 size={22} className="animate-spin" aria-hidden /> : <ImagePlus size={22} aria-hidden />}{busy === 'photos' ? 'Adding…' : 'Add photos'}
+  const addPhotosButton = (className = '') => canAdd && photos.length < MEMORY_PHOTOS_MAX && <label className={`circle-look ${photos.length ? '' : 'circle-words'} ${className} ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+    {busy === 'photos' ? <Loader2 size={22} className="animate-spin" aria-hidden /> : <Plus size={28} aria-hidden />}{!photos.length && (busy === 'photos' ? 'Adding…' : 'Add photos')}
     <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="sr-only" aria-label="Add photos and videos to this album" disabled={!!busy} onChange={choosePhotos} /></label>;
   const message = <>{error && <p role="alert" className="text-small text-destructive-text">{error}</p>}{status && <p role="status" className="text-small text-muted-foreground">{status}</p>}</>;
   // My order, or that of whoever is on show; the rest after it.
@@ -285,7 +285,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
       ranking={lists && (hasRanks || canAdd) ? { rankers, view, onView: lists.tiers && lists.numbers ? switchTo : undefined, photoOf: shopPhoto, nameOf: (id) => stops.find((s) => s.id === id)?.name ?? '', start: waitingShops.length ? 'Rank your shops' : 'Nothing ranked yet' } : null}
       places={stops.length || canAdd ? [...stops].sort((a, b) => spotOf(a.id) - spotOf(b.id)).map((s) => s.name) : null} comments={comments} talk={{ shot: talkShot ?? shots[1] ?? null, words }} shopOf={shopOf} on={tagging.tags && on} onWho={() => show('who')} said={talked ? { by: talked.said_by ?? '', text: talked.said! } : null}
       bars={<>{linksFailed && <button type="button" className="btn-outline btn-sm w-full shrink-0" onClick={retry}>Photos didn't load. Try again</button>}{!open && !allPhotos && message}{toName}</>}
-      add={addPhotosButton('btn-primary h-full min-w-0 rounded-lg')} onAbout={() => show('about')} onOptions={canAdd && !busy ? () => show('options') : undefined} onOpen={openPhoto}
+      add={addPhotosButton()} onAbout={() => show('about')} onOptions={canAdd && !busy ? () => show('options') : undefined} onOpen={openPhoto}
       onRanking={() => show('ranking')} onPlaces={() => show('places')} onPhotos={() => { show(null); setAllPhotos(true); }} onComments={() => show('comments')} />}>
 
     <Dialog open={open === 'ranking'} onOpenChange={(o) => { if (!o) show(null); }}><DialogContent className="max-w-md gap-3" aria-describedby={undefined}>
@@ -319,6 +319,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
         <MoreMenu label="More for all photos" title="All photos" actions={arrange} className="-mr-3" /></div>}
       mode={picked ? { words: picks.length ? `${picks.length} chosen` : 'Tap photos', stop: 'Stop choosing', action: <button type="button" className="btn-outline btn-sm" onClick={() => setPicked(allPicked ? [] : pickable.map((p) => p.id))}>{allPicked ? 'Clear' : 'Select all'}</button> }
         : swapping && { words: 'Rearrange', stop: 'Stop rearranging', action: <button type="button" className="btn-outline btn-sm" onClick={stopMode}>Done</button> }}
+      circle={!picked && !swapping && addPhotosButton('circle-button')}
       bar={picked && <PhotoBar shots={picks} onJob={(job) => jobs.start(job, picks)} />}>
       <div className="mt-3 grid gap-2">{message}{!picked && !swapping && toName}
         {withTags.length > 0 && !swapping && <div role="group" aria-label="Who is on it" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">{[null, ...withTags].map((p) => { const is = chosen === (p?.id ?? null);
@@ -327,8 +328,7 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
         {listedShots.length > 0 && !picked && <p className="text-center text-small text-muted-foreground">{swapping ? swapping.first ? 'Now tap the photo to swap it with.' : 'Tap two photos to swap them, or hold and drag one.' : canMove ? 'Hold for options, or hold and drag to move.' : 'Hold a photo for options.'}</p>}
         <PhotoMosaic shots={listedShots} shopOf={shopOf} link={link} label="Photos" adders={rankers.length > 1 || (item.people?.length ?? 0) > 0} onOpen={(id) => openPhoto(id, null, undefined, listedShots.map((p) => p.id))} onHold={swapping ? undefined : setHeld} onSwap={canMove ? swap : undefined}
           picking={picked ? { has: (id) => picked.includes(id), can: (id) => pickable.some((p) => p.id === id), onPick: (id) => setPicked((now) => now && (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])) } : undefined}
-          swapping={swapping ? { first: swapping.first, onTap: (id) => { if (swapping.first && swapping.first !== id) swap(swapping.first, id); setSwapping({ first: swapping.first ? null : id }); } } : undefined} noShop={picked || swapping || !stops.length ? undefined : (p) => p.can_remove && !placeOf(p)}
-          lead={!chosen && !picked && !swapping && addPhotosButton('grid size-full place-content-center justify-items-center gap-1 rounded-sm border-2 border-dashed border-input text-center text-small font-semibold text-info')} /></div>
+          swapping={swapping ? { first: swapping.first, onTap: (id) => { if (swapping.first && swapping.first !== id) swap(swapping.first, id); setSwapping({ first: swapping.first ? null : id }); } } : undefined} noShop={picked || swapping || !stops.length ? undefined : (p) => p.can_remove && !placeOf(p)} /></div>
       {it && <MoreWindow title={it.place_name ?? 'This photo'} about={it.is_own ? undefined : `Added by ${it.by_name}`} picture={itsLink && <Media name={it.photo} url={itsLink} className="size-full object-cover" />} actions={actions(it)} onClose={() => setHeld(null)} />}
     </FullPage>}
 

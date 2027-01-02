@@ -9,7 +9,7 @@ import { ignoreMenu } from '../lib/menuTouch';
  * The top stays while the page scrolls, so Back and Done are always there (founder, 26 Dec 2026).
  * `fit` draws all of it and fills the screen, so there is nothing to scroll (an album, founder, 26 Dec 2026).
  */
-export function FullPage({ title, onBack, cover, fit, action, mode, bar, note, footer, children }: {
+export function FullPage({ title, onBack, cover, fit, action, mode, bar, circle, note, footer, children }: {
   title: string; onBack: () => void;
   /** Instead of the title row: gets the title element to place over a picture. */
   cover?: (title: ReactNode) => ReactNode;
@@ -21,6 +21,8 @@ export function FullPage({ title, onBack, cover, fit, action, mode, bar, note, f
   mode?: { words: string; stop: string; action?: ReactNode } | null;
   /** What to do with what was chosen, floating above the menu. */
   bar?: ReactNode;
+  /** The orange circle at the bottom right (`.circle-button`), when this page makes something. */
+  circle?: ReactNode;
   /** A short message over the bottom of the page, such as one with Undo. */
   note?: ReactNode;
   /** Stays at the bottom, above the menu. */
@@ -53,7 +55,8 @@ export function FullPage({ title, onBack, cover, fit, action, mode, bar, note, f
           </div>}
         </div>
         {bar && <div className="pointer-events-none relative z-10 h-0 shrink-0"><div className="pointer-events-auto absolute inset-x-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] mx-auto max-w-xl">{bar}</div></div>}
-        {note && <div className="relative z-10 h-0 shrink-0"><div className={`absolute inset-x-4 mx-auto max-w-xl ${footer ? 'bottom-3' : 'bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))]'}`}>{note}</div></div>}
+        {circle}
+        {note && <div className="relative z-10 h-0 shrink-0"><div className={`absolute inset-x-4 mx-auto max-w-xl ${footer ? 'bottom-3' : 'note-spot'}`}>{note}</div></div>}
         {footer && <div className="venue-dock shrink-0 border-t border-border bg-background px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3"><div className="mx-auto max-w-2xl">{footer}</div></div>}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

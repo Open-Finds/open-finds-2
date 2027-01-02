@@ -89,8 +89,6 @@ function Shell({
   isEditingItinerary = false,
   guard,
   isHome = false,
-  onAdd,
-  addOpen,
 }: {
   children: React.ReactNode;
   view: View;
@@ -100,8 +98,6 @@ function Shell({
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
   isHome?: boolean;
-  onAdd: () => void;
-  addOpen: boolean;
 }) {
   return (
     <>
@@ -114,7 +110,7 @@ function Shell({
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[39] h-[env(safe-area-inset-top,0px)] bg-background" />
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
       {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
-      <MainNavigation view={view} onChange={onMenu} onAdd={onAdd} addOpen={addOpen} />
+      <MainNavigation view={view} onChange={onMenu} />
       {/* A window of its own: while one downloads, the page under it stays. */}
       <Suspense fallback={null}>{guard}</Suspense>
     </>
@@ -179,8 +175,8 @@ function AppInner() {
   const [discoverSide, setDiscoverSide] = useState<DiscoverSide>('find');
   /** The side of You on screen. It opens on Albums (founder, 27 Dec 2026), unless something asks for the other. */
   const [side, setSide] = useState<YouSide>('albums');
-  /** The menu's plus: what are we adding? */
-  const [adding, setAdding] = useState<false | 'what' | 'album'>(false);
+  /** Photos from a day on the calendar: which album? */
+  const [adding, setAdding] = useState(false);
   /** Albums opens on a new album: an empty one, or one of a plan that has just ended. */
   const [newAlbum, setNewAlbum] = useState<ReadyPlan | 'new' | null>(null);
   /** The album opens on its ranking. */
@@ -524,8 +520,6 @@ function AppInner() {
     onMenu: (v: View) => go(v),
     unreadCount: bellCount,
     onOpenNotifications: openNotifications,
-    onAdd: () => setAdding((open) => open ? false : 'what'),
-    addOpen: !!adding,
     guard: <>
       {keptNote()}
       {(quickFind || cards || foundOnce.current) && <QuickFind open={quickFind} start={cards?.start} startOver={startOver} head={<PageHead title="Quick Find" onBack={() => setCards(null)} />} onBack={() => setCards(null)} userId={session?.user.id} unlimited={role === 'admin'}
@@ -537,8 +531,7 @@ function AppInner() {
         if (pendingPlannerVenues) startPlanner('saved', pendingPlannerVenues);
         else if (pendingView) { applyView(pendingView); then?.(); }
       }} />
-      {adding && <AddWindow start={adding} onClose={() => setAdding(false)} onSave={savePlace} onPlan={() => go('planner', () => startPlanner())}
-        onNewAlbum={() => startAlbum()} onPhotos={addPhotos} />}
+      {adding && <AddWindow onClose={() => setAdding(false)} onNewAlbum={() => startAlbum()} onPhotos={addPhotos} />}
       {incomingShare && <AiSaveDialog key={incomingShare} link={incomingShare}
         closeRequest={leaveAiSave} onClose={() => setIncomingShare(null)} onPlan={planFromShare}
         onSaved={() => setVenueSaveVersion(version => version + 1)} />}
@@ -633,7 +626,7 @@ function AppInner() {
           <SimplePlanner key={`${view}-${homeResetKey}`} mode={view === 'discover' ? undefined : plannerMode} seed={view === 'discover' ? undefined : plannerSeed} collectionId={view === 'discover' ? undefined : plannerCollection}
             date={view === 'discover' ? undefined : plannerDate} draftId={plannerDraft} onKept={onKept} forMates={forMates} onDone={(id, hidden) => { setNotShown(hidden ? id : null); openDashboard(id); }} onCancel={() => applyView(plannerBack)} />
         ) : view === 'events' ? (
-          <EventsPage owner={session.user.id} onDraft={(id) => startPlanner(undefined, undefined, '', undefined, id)} onOpenPlan={openDashboard} onAlbum={(id) => openAlbum(id)} onPhotos={() => setAdding('album')} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
+          <EventsPage owner={session.user.id} onDraft={(id) => startPlanner(undefined, undefined, '', undefined, id)} onOpenPlan={openDashboard} onAlbum={(id) => openAlbum(id)} onPhotos={() => setAdding(true)} onPlan={(date) => startPlanner(undefined, undefined, '', date)} />
         ) : view === 'friends' && side === 'places' ? (
           <VenuesPage key={savedSearch ?? ''} head={<YouHead {...you} />} initialSearch={savedSearch ?? undefined} saveVersion={venueSaveVersion} initialAdd={openSave} onSaveLink={setIncomingShare} onFind={() => openForYou()} toCheck={toCheck} onCheck={setOpenAiSave} onPlan={(v) => startPlanner('saved', savedCandidate(v))}
             onPlanSaved={planFromShare}

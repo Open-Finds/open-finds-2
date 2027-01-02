@@ -53,7 +53,8 @@ import { groupEvents } from '../lib/eventGroups';
 import { draftCard, dropDraft, keepDraft, placesSoFar, readDrafts, type DraftCard } from '../lib/planDrafts';
 import { useUndoNote } from '../lib/undoNote';
 import { MoreWindow } from '../components/MoreMenu';
-import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Images, Lock, MoreHorizontal, Palette, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CircleButton } from '../components/CircleButton';
+import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Images, Lock, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -508,17 +509,17 @@ export function EventsPage({
   const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
   const dayName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
-  /** Under a chosen day, planned or not. Any other plan starts from Add. */
+  /** The circle starts a plan on the chosen day (founder, 2 Jan 2027); without one, the date is asked. Not on a day that has been: its photos are the main thing there. */
   const canPlanDay = !!onPlan && !!selectedDate && selectedDate >= today;
-  /** One unfinished plan on that day: that is what they came back for. Another one starts from Add. */
+  /** One unfinished plan on that day: that is what they came back for. Another one starts from the circle. */
   const toFinish = chosenDrafts.length === 1 ? chosenDrafts[0] : undefined;
-  /** Right under the calendar, so a tap on a date and a tap here starts a plan, without scrolling (founder, 28 Dec 2026). */
+  /** Right under the calendar: what the circle does not do. */
   const dayNote = !emptyDay ? '' : hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate! >= today ? 'Nothing planned yet.' : onPhotos ? 'This day has passed. Got photos from it?' : 'This day has passed. Plans start from today.';
   const dayBar = selectedDate && <section aria-label="The chosen day" className="relative z-10 mb-4">
     <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
     {dayNote && <p className="mb-2 text-small text-muted-foreground">{dayNote}</p>}
     <div className="flex gap-2">
-      {toFinish ? <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onDraft?.(toFinish.id)}><Pencil size={17} className="shrink-0" aria-hidden />Finish plan</button> : canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Create plan</button>}
+      {toFinish ? <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onDraft?.(toFinish.id)}><Pencil size={17} className="shrink-0" aria-hidden />Finish plan</button> : null}
       {/* A day that has been can't be planned, but it can still be kept (founder, 30 Dec 2026). */}
       {!toFinish && !canPlanDay && signedIn && onPhotos && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={onPhotos}><Images size={18} className="shrink-0" aria-hidden />Add photos</button>}
       {signedIn && <button type="button" className="btn-ai-soft min-w-0 flex-1 px-3" aria-label="Add a birthday" onClick={() => setWindowOpen('add-birthday')}><Cake size={17} className="shrink-0" aria-hidden />{canPlanDay || onPhotos ? 'Birthday' : 'Add a birthday'}</button>}
@@ -561,9 +562,8 @@ export function EventsPage({
             {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 && loose.length === 0 && !drafts.length ? !emptyDay && (
               <div className="rounded-lg border border-border bg-card p-8 text-center">
                 <p className="text-sm text-muted-foreground">
-                  Your next good night starts here.
+                  Your next good night starts here.{onPlan && ' Pick a day, then Create plan.'}
                 </p>
-                {onPlan && <button type="button" className="btn-primary mt-4" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}
                 {signedIn && <div className="mt-6 text-left">{birthdaySection}</div>}
               </div>
             ) : (
@@ -579,8 +579,7 @@ export function EventsPage({
                 {signedIn && (!active || active === birthdayCode.key) && birthdaySection}
 
                 {shownUpcoming.length === 0 && shownTrips.length === 0 && !shownDrafts.length && active !== birthdayCode.key && !(emptyDay && canPlanDay) && (
-                  <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p>
-                    {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}</div>
+                  <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p></div>
                 )}
 
                 {shownTrips.some(inList) && (
@@ -626,6 +625,7 @@ export function EventsPage({
         </div>
       </div>
 
+      {onPlan && (canPlanDay || !selectedDate) && <CircleButton label="Create plan" words={!loading && !failed && !upcoming.length && !canceled.length && !trips.length && !loose.length && !drafts.length} onClick={() => { if (selectedDate) onPlan(selectedDate); else onPlan(); }} />}
       {draftNote()}
       {menuDraft && <MoreWindow title={menuDraft.title} about={`Draft · ${eventDay(menuDraft.date)}`} onClose={() => setDraftMenu(null)} actions={[
         { label: 'Finish plan', icon: Pencil, onChoose: () => onDraft?.(menuDraft.id) },
