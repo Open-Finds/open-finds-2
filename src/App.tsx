@@ -26,9 +26,11 @@ import { fetchNotificationSettings } from './lib/notificationSettings';
 import { placePath, stagingSupabase } from './lib/publicRecommendation.js';
 import { categoryOf, savedCandidate, venueKey, type PlannerMode, type PlannerVenue } from './lib/planner';
 import { CreditPrompt } from './components/CreditPrompt';
-import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan } from './lib/supabase';
-import { NotificationBell } from './components/NotificationBell';
-import { pendingVenueAction } from './lib/pendingVenue';
+import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan, type SavedVenue } from './lib/supabase';
+import { NotificationBell, SettingsButton } from './components/NotificationBell';
+import { PeopleContext } from './lib/people';
+import { planWith } from './lib/planWith';
+import { pendingVenueAction, rememberVenueAction } from './lib/pendingVenue';
 import { eventDay } from './components/EventCard';
 import { NO_DATE } from './lib/noDate';
 import { useUndoNote } from './lib/undoNote';
@@ -56,6 +58,7 @@ const VenuePage = lazyPage(() => import('./pages/VenuePage').then((m) => m.Venue
 const rarely = { quietly: false };
 const LegalPage = lazyPage(() => import('./components/LegalPage').then((m) => m.LegalPage), rarely);
 const LoginPage = lazyPage(() => import('./pages/Login').then((m) => m.LoginPage), rarely);
+const AddFriendPage = lazyPage(() => import('./pages/AddFriend').then((m) => m.AddFriendPage), rarely);
 const FriendsPage = lazyPage(() => import('./pages/Friends').then((m) => m.FriendsPage), rarely);
 const AndroidShareSheet = lazyPage(() => import('./components/AndroidShareSheet').then((m) => m.AndroidShareSheet), rarely);
 const PendingAndroidSharePlan = lazyPage(() => import('./components/AndroidShareSheet').then((m) => m.PendingAndroidSharePlan), rarely);
@@ -86,6 +89,7 @@ function Shell({
   onMenu,
   unreadCount,
   onOpenNotifications,
+  onSettings,
   isEditingItinerary = false,
   guard,
   isHome = false,
@@ -95,6 +99,8 @@ function Shell({
   onMenu: (v: View) => void;
   unreadCount: number;
   onOpenNotifications: () => void;
+  /** Only on the menu's own pages. */
+  onSettings?: () => void;
   isEditingItinerary?: boolean;
   guard?: React.ReactNode;
   isHome?: boolean;
@@ -102,7 +108,7 @@ function Shell({
   return (
     <>
       {/* With the floating bell and menu, pages start below them (founder, 7 Dec). */}
-      <div className="app-main" data-floating-actions={!isEditingItinerary && !isHome}>
+      <div className="app-main" data-floating-actions={!isEditingItinerary && !isHome} data-settings-button={onSettings ? '' : undefined}>
         <div className="app-canvas"><Suspense fallback={<PageSkeleton />}>{children}</Suspense></div>
       </div>
 
@@ -110,6 +116,7 @@ function Shell({
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[39] h-[env(safe-area-inset-top,0px)] bg-background" />
       {/* Hidden while editing an itinerary: leaving would drop unsaved edits. */}
       {!isEditingItinerary && <NotificationBell unreadCount={unreadCount} onClick={onOpenNotifications} />}
+      {onSettings && <SettingsButton onClick={onSettings} />}
       <MainNavigation view={view} onChange={onMenu} />
       {/* A window of its own: while one downloads, the page under it stays. */}
       <Suspense fallback={null}>{guard}</Suspense>
@@ -175,6 +182,8 @@ function AppInner() {
   const [discoverSide, setDiscoverSide] = useState<DiscoverSide>('find');
   /** The side of You on screen. It opens on Albums (founder, 27 Dec 2026), unless something asks for the other. */
   const [side, setSide] = useState<YouSide>('albums');
+  /** The page Settings was opened from: Back returns to it. */
+  const [settingsFrom, setSettingsFrom] = useState<View>('friends');
   /** Photos from a day on the calendar: which album? */
   const [adding, setAdding] = useState(false);
   /** Albums opens on a new album: an empty one, or one of a plan that has just ended. */
@@ -303,7 +312,7 @@ function AppInner() {
   // Back from Google or Facebook sign-in (which returns to "/"), carry on
   // with the venue page they were on when asked to log in.
   useEffect(() => {
-    if (!session || !profileLoaded || !username || route.name === 'venue-page') return;
+    if (!session || !profileLoaded || !username || route.name === 'venue-page' || route.name === 'add-friend') return;
     const pending = pendingVenueAction();
     if (pending) navigate(pending.path ?? `/place/${pending.id}`);
   }, [session, profileLoaded, username, route.name]);
@@ -388,6 +397,8 @@ function AppInner() {
 
   // Not authenticated — show landing / login screen
   if (!session) {
+    // A friend's link carries on once they are in.
+    if (route.name === 'add-friend') rememberVenueAction(route.username, null, `/u/${route.username}`);
     return <LoginPage />;
   }
 
@@ -513,7 +524,11 @@ function AppInner() {
 
   // Kept once it has been opened, with the cards it had.
   if (quickFind || cards) foundOnce.current = true;
-  const you = { side, onSide: (next: YouSide) => { setSide(next); setOpenMemory(null); setOpenPeople(false); setNewAlbum(null); setOpenSave(false); }, onSettings: () => switchView('settings') };
+  const you = { side, onSide: (next: YouSide) => { setSide(next); setOpenMemory(null); setOpenPeople(false); setNewAlbum(null); setOpenSave(false); } };
+  /** From a friend's page, wherever it was opened. */
+  const people = { onPlanWith: (id: string) => { planWith(id); startPlanner(); }, onPlanPlace: (v: SavedVenue) => startPlanner('saved', savedCandidate(v)), onAlbum: (id: string) => openAlbum(id) };
+  const menuPage = view === 'home' || view === 'venues' || view === 'events' || view === 'friends';
+  const openSettings = () => { setSettingsFrom(view); switchView('settings'); };
 
   const shellProps = {
     view,
@@ -584,6 +599,10 @@ function AppInner() {
     );
   }
 
+  if (route.name === 'add-friend') {
+    return <Shell {...shellProps}><AddFriendPage key={route.username} username={route.username} onBack={() => navigate('/')} onFriends={() => { navigate('/friends'); switchView('friends', () => setOpenPeople(true)); }} /></Shell>;
+  }
+
   // Signed in: an invitation or RSVP page, inside the app with the menu.
   if (planPage) {
     return <Shell {...shellProps}>{isEventLink
@@ -610,7 +629,7 @@ function AppInner() {
   }
 
   return (
-    <Shell {...shellProps} isHome={view === 'home'}>
+    <PeopleContext.Provider value={people}><Shell {...shellProps} isHome={view === 'home'} onSettings={menuPage && !editHome ? openSettings : undefined}>
       {!incomingShare && !openAiSave && (view === 'home' || view === 'friends' || view === 'venues') && <ActivityNotice userId={session.user.id} />}
       <Suspense fallback={null}>{venueWaiting && <PendingVenuePlan onPlan={planFromShare} />}
       {Capacitor.getPlatform() === 'android' && <PendingAndroidSharePlan owner={session.user.id} onPlan={planFromShare} />}</Suspense>
@@ -638,7 +657,7 @@ function AppInner() {
         ) : view === 'friends' ? (
           <FriendsPage key={`${openMemory ?? ''}${openPeople}`} memory={openMemory} friendsFirst={openPeople} onPlan={planFromShare} onPlanDay={(date) => startPlanner(undefined, undefined, '', date)} onNewPlan={() => startPlanner()} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         ) : view === 'settings' ? (
-          <SettingsPage onBack={() => switchView('friends', () => setSide(side))} onEditHome={() => { applyView('home'); setEditHome(true); }}
+          <SettingsPage onBack={() => switchView(settingsFrom, () => { if (settingsFrom === 'friends') setSide(side); if (settingsFrom === 'venues') setDiscoverSide(discoverSide); })} onEditHome={() => { applyView('home'); setEditHome(true); }}
             onOpenPage={(page) => { if (page === 'saved') showSaved(); else if (page === 'friends') showAlbums(); else switchView(page === 'discover' ? 'venues' : page); }} />
         ) : discoverSide === 'find' ? <>{cards && <FindShown onShown={setQuickFind} />}
           <ForYouPage visit={startOver} onSide={setDiscoverSide} onPlan={(venue) => startPlanner('saved', venue)} /></> : (
@@ -646,7 +665,7 @@ function AppInner() {
             onRank={(album) => switchView('friends', () => { setSide('albums'); setOpenMemory(album); setOpenRanking(true); })} onEvent={() => switchView('planner', () => setForMates(true))} unreadCount={bellCount} onNotifications={shellProps.onOpenNotifications} />
         )}
       </div>
-    </Shell>
+    </Shell></PeopleContext.Provider>
   );
 }
 

@@ -10,6 +10,7 @@ export type Route =
   | { name: 'saved' }
   | { name: 'venues' }
   | { name: 'venue-page'; id: string; quickShare?: boolean; unverified?: boolean; /** The post a shared /place/ link came from. */ post?: string }
+  | { name: 'add-friend'; username: string }
   | { name: 'my-venues' }
   | { name: 'plan'; id: string }
   | { name: 'share'; id: string }
@@ -50,6 +51,8 @@ function parseHash(): Route {
     const post = postFromParam(new URLSearchParams(hash.split('?')[1] ?? '').get('post'));
     return { name: 'venue-page', id: parts[1], ...(post ? { post } : {}) };
   }
+  // A friend's link: who it is from.
+  if (parts[0] === 'u' && /^\w{1,30}$/.test(parts[1] ?? '')) return { name: 'add-friend', username: parts[1] };
   if (parts[0] === 'my-venues') return { name: 'my-venues' };
   if (parts[0] === 'plan' && parts[1]) {
     const id = parts[1];

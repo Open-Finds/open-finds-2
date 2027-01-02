@@ -76,11 +76,12 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
     setAnchor(day);
   };
 
-  const step = 'grid size-11 place-items-center rounded-full hover:bg-muted';
+  const step = 'grid h-11 w-9 place-items-center rounded-full hover:bg-muted min-[375px]:w-11';
   return <>
     <header className="page-head page-head-bell"><h1 className="sr-only">Plans</h1>
-      <h2 className="plain-title mr-auto min-w-0"><button type="button" className="page-tab flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-md" aria-expanded={open} onClick={toggle}>
-        {month.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
+      <h2 className="plain-title mr-auto min-w-0"><button type="button" className="page-tab flex min-h-11 max-w-full items-center gap-1.5 whitespace-nowrap rounded-md" aria-expanded={open} onClick={toggle}>
+        <span aria-hidden className="truncate">{month.getFullYear() === new Date().getFullYear() ? month.toLocaleDateString('en-AU', { month: 'long' }) : month.toLocaleDateString('en-AU', { month: 'short', year: 'numeric' })}</span>
+        <span className="sr-only">{month.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}</span>
         <ChevronDown size={18} aria-hidden className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
         <span className="sr-only">{open ? ', show one week' : ', show the whole month'}</span>
       </button></h2>

@@ -184,7 +184,7 @@ it('the friends page is only friends; shared collections stay on Saved (founder,
   // The bell is fixed in the top right corner: the row with Friends leaves it room.
   expect(friends.parentElement).toHaveClass('pr-14');
   await userEvent.click(friends);
-  const page = await screen.findByRole('dialog', { name: 'Your friends' });
+  const page = await screen.findByRole('dialog', { name: 'Friends' });
   expect(within(page).queryByRole('tab')).toBeNull();
   expect(api.fetchCollections).not.toHaveBeenCalled();
   await userEvent.click(within(page).getByRole('button', { name: 'Back' }));
@@ -662,5 +662,5 @@ it('news that comes while reading further down waits for a tap, so the list does
 
 it('a friend request opens the list of friends', async () => {
   open(vi.fn(), true);
-  expect(await screen.findByRole('dialog', { name: 'Your friends' })).toBeInTheDocument();
+  expect(await screen.findByRole('dialog', { name: 'Friends' })).toBeInTheDocument();
 });

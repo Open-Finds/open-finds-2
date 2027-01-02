@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Link2, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { fetchFriends, fetchInvitedUserIdsForPlan, inviteUserToPlan, type FriendWithProfile } from '../lib/supabase';
+import { takePlanWith } from '../lib/planWith';
 import { useJustDone } from '../lib/useJustDone';
 import { SavingButton } from './DrawnTick';
 import { Face } from './Face';
@@ -18,9 +19,12 @@ export function InviteFriendsModal({ open, onClose, planId, onShareLink, note, j
     setFailed(false);
     try {
       const [all, already] = await Promise.all([fetchFriends(), fetchInvitedUserIdsForPlan(planId)]);
-      setFriends(all.filter((f) => f.status === 'accepted')); setInvited(already);
+      const mine = all.filter((f) => f.status === 'accepted'); setFriends(mine); setInvited(already);
+      // Started from a friend's page: they are ticked already (founder, 2 Jan 2027).
+      const withWhom = justMade ? takePlanWith() : null;
+      if (withWhom && mine.some((f) => f.user_id === withWhom) && !already.has(withWhom)) setChosen(new Set([withWhom]));
     } catch { setFailed(true); }
-  }, [planId]);
+  }, [planId, justMade]);
   useEffect(() => { if (open && userId) { setChosen(new Set()); setProblem(''); clearSent(); void load(); } }, [open, userId, load, clearSent]);
 
   const toggle = (id: string) => { clearSent(); setProblem(''); setChosen((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; }); };
@@ -39,7 +43,7 @@ export function InviteFriendsModal({ open, onClose, planId, onShareLink, note, j
   return <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent>
     <DialogHeader><DialogTitle>{justMade ? "Who's coming?" : 'Invite friends'}</DialogTitle><DialogDescription>{justMade ? 'Your plan is ready. When a friend says yes, it goes in their Plans too.' : session ? 'They get a notification in the app.' : 'Sign in to invite friends in the app.'}</DialogDescription></DialogHeader>
     {!session ? null : failed ? <LoadError onRetry={() => void load()} /> : !friends ? <div role="status" className="space-y-2"><span className="sr-only">Loading your friends…</span><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>
-      : !friends.length ? <p className="text-body text-muted-foreground">No friends yet. Open You, then the person with a plus, to add some.</p> : <>
+      : !friends.length ? <p className="text-body text-muted-foreground">No friends yet. Open You, then Add friends.</p> : <>
         {free.length > 1 && <button type="button" className="-my-2 min-h-11 justify-self-start text-left text-small font-semibold text-info" onClick={() => { clearSent(); setChosen(all ? new Set() : new Set(free.map((f) => f.user_id))); }}>{all ? 'Clear' : 'Select all'}</button>}
         <ul aria-label="Friends" className="max-h-[46dvh] divide-y divide-border overflow-y-auto overscroll-contain">{friends.map((f) => { const already = invited.has(f.user_id), on = chosen.has(f.user_id);
           return <li key={f.user_id}><button type="button" role="checkbox" aria-checked={already || on} disabled={already} onClick={() => toggle(f.user_id)} className="flex min-h-14 w-full items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">

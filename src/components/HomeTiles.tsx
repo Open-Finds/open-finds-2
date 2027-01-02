@@ -12,13 +12,13 @@ import { addDays, coversDay } from '../lib/planDays';
 import { localDate } from '../lib/planner';
 import { isVideo } from '../lib/postPhotos';
 import { TIER_LOOK } from '../lib/ranking';
-import { fetchEventColors, type AlbumHighlight, type FriendActivity, type Plan } from '../lib/supabase';
+import { acceptFriendRequest, fetchEventColors, type AlbumHighlight, type FriendActivity, type Plan } from '../lib/supabase';
 import { useFriends } from '../lib/useFriends';
 import { useHold } from '../lib/useHold';
 import { usePostPhotos } from '../lib/usePostPhotos';
 import { cn } from '../lib/utils';
 import { eventDay } from './EventCard';
-import { Faces } from './Face';
+import { Face, Faces } from './Face';
 import { FriendsButton } from './FriendsButton';
 import { Media } from './Media';
 import { ShopPicture } from './ShopPicture';
@@ -83,6 +83,21 @@ export function InviteRow({ plans, today, onOpen }: { plans: Plan[]; today: stri
       <span className="line-clamp-2 text-small text-muted-foreground [overflow-wrap:anywhere]">{many ? `${plans.length} invites are waiting` : `${one.title} · ${whenOf(one, today)}`}</span></span>
     <span className="flex shrink-0 items-center text-small font-semibold text-info">Answer<ChevronRight size={18} aria-hidden /></span>
   </button>;
+}
+
+const LATER = 'home:requests-later';
+/** Somebody wants to be my friend: answered here, without looking for it (founder, 2 Jan 2027). Not now only hides it here; it stays in the friends list. */
+export function RequestRow({ tick, onAnswered }: { tick: number; onAnswered: () => void }) {
+  const { friends, reload } = useFriends(), [later, setLater] = useCachedState<string[]>(LATER, []), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  useEffect(() => { if (tick) void reload(); }, [tick, reload]);
+  const one = friends.find((f) => f.status === 'pending' && f.direction === 'incoming' && !later.includes(f.friendship_id));
+  if (!one) return null;
+  const accept = async () => { setBusy(true); setFailed(false); try { await acceptFriendRequest(one.friendship_id); await reload(); onAnswered(); } catch { setFailed(true); } setBusy(false); };
+  return <section aria-label="Friend request" className="rounded-lg border border-border bg-card p-3">
+    <div className="flex items-center gap-3"><Face name={one.display_name} className="size-11 text-label" /><p className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong className="block text-label">{one.display_name} wants to be friends</strong>{one.username && <span className="block text-small text-muted-foreground">@{one.username}</span>}</p></div>
+    {failed && <p role="alert" className="mt-2 text-small text-destructive-text">That did not work. Check your connection and try again.</p>}
+    <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className="btn-ai-soft" disabled={busy} onClick={() => setLater([...later, one.friendship_id])}>Not now</button><button type="button" className="btn-primary" disabled={busy} onClick={() => void accept()}>Accept</button></div>
+  </section>;
 }
 
 /** My friends, a request if one is waiting, and adding one. All of it opens the friends list. */
