@@ -10,7 +10,7 @@ import { useAlbumPeople, useLastWords } from '../lib/albumPeople';
 import { useAlbumRanks } from '../lib/albumRanks';
 import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { readCached, writeCached } from '../lib/cache';
-import { sizeShown, usePhotoSizes, type PhotoSize } from '../lib/photoSizes';
+import { sizeShown, sizesAsShown, usePhotoSizes, type PhotoSize } from '../lib/photoSizes';
 import { navigate } from '../lib/router';
 import { useVideosAhead, useVideoStills } from '../lib/videoStill';
 import { useNameShops } from '../lib/nameShops';
@@ -207,23 +207,35 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
   const comments = shots.reduce((n, p) => n + p.comments, 0) + (item.comment_count ?? 0);
   const startNaming = () => { setError(''); setStatus(''); setNaming(nameless.map((p) => p.id)); };
   const toName = nameless.length > 0 && <ToName count={nameless.length} picture={nameless.map(pictureOf).find(Boolean) ?? null} onClick={startNaming} />;
+  /** An empty space in All photos was tapped: what is chosen next goes in before this photo (null: at the end). */
+  const spaceInput = useRef<HTMLInputElement>(null), tapped = useRef<string | null>(null), into = useRef<{ before: string | null } | null>(null);
   const choosePhotos = (e: ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(e.target.files ?? []);
+    const chosen = Array.from(e.target.files ?? []), space = e.target === spaceInput.current;
     e.target.value = '';
     if (!chosen.length) return;
+    into.current = space ? { before: tapped.current } : null;
     setError(''); setStatus(''); setWaiting(chosen);
   };
+  /** New photos join at the end: these go where the empty space was. */
+  const putInSpace = async (names: string[], before: string | null) => {
+    await orders.current;
+    const now = await fetchAlbumPhotos(item.item_id), fresh = names.flatMap((name) => now.find((p) => p.photo === name)?.id ?? []);
+    const rest = orderNow.current.filter((id) => !fresh.includes(id)), at = before ? rest.indexOf(before) : -1;
+    // At the end already, or the photo after it is gone.
+    if (at >= 0) await setAlbumOrder(item.item_id, [...rest.slice(0, at), ...fresh, ...rest.slice(at)]);
+  };
   const addPhotos = async (chosen: Picked[], place: MemoryStop | null, onSent: (sent: number, all: number) => void) => {
-    let why: string | null = null;
+    let why: string | null = null, missed = false;
     const done = await change('photos', async () => {
       try {
         const names = await uploadPostPhotos(userId, chosen.map((p) => p.blob), undefined, onSent);
         try { await addMemoryPhotos(item.item_id, names); } catch (problem) { void removePostPhotos(names); throw problem; }
         // They are in, even when this last part fails: then they show without a time and place.
         await describeAlbumPhotos(names, chosen.map((p) => p.taken), place?.id ?? null).catch(() => {});
+        if (into.current) await putInSpace(names, into.current.before).catch(() => { missed = true; });
       } catch (problem) { why = memoryProblem(problem, 'They could not be added. Check your connection and try again.'); throw problem; }
     });
-    if (done) { setWaiting(null); setAllPhotos(true); say(chosen.length === 1 ? 'Photo added' : `${chosen.length} photos added`, undefined, true); } else setError('');
+    if (done) { setWaiting(null); into.current = null; setAllPhotos(true); say(missed ? 'Added at the end. Hold and drag to move it.' : chosen.length === 1 ? 'Photo added' : `${chosen.length} photos added`, undefined, true); } else setError('');
     return done ? null : why ?? 'Something else is still being saved. Try again in a moment.';
   };
   const addPlace = async (place: MemoryPlace) => {
@@ -338,14 +350,17 @@ export function MemoryPage({ item, opens = null, userId, friends, onBack, onPlac
         : sizing ? { words: 'Photo sizes', stop: 'Stop changing sizes', action: sized && <button type="button" className="btn-outline btn-sm" onClick={allAutomatic}>Automatic</button> }
         : swapping && { words: 'Rearrange', stop: 'Stop rearranging', action: <button type="button" className="btn-outline btn-sm" onClick={stopMode}>Done</button> }}
       circle={!picked && !swapping && !sizing && addPhotosButton('circle-button')}
-      footer={sizing && <PhotoSizePicker disabled={!sizingId} now={sizingId ? sizeShown(listedShots.map((p) => p.id), photoSizes.sizes, sizingId) : null} onPick={(size) => { note.clear(); void resize({ [sizingId!]: size }); }} onDone={stopMode} />}
+      footer={sizing && <PhotoSizePicker disabled={!sizingId} now={sizingId ? sizeShown(listedShots.map((p) => p.id), photoSizes.sizes, sizingId) : null} onPick={(size) => { note.clear(); void resize({ ...(sized ? {} : sizesAsShown(listedShots.map((p) => p.id))), [sizingId!]: size }); }} onDone={stopMode} />}
       bar={picked && <PhotoBar shots={picks} onJob={(job) => jobs.start(job, picks)} />}>
+      {canSize && <input ref={spaceInput} type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple className="hidden" aria-label="Photos for the empty space" onChange={choosePhotos} />}
       <div className="mt-3 grid gap-2">{message}{!picked && !swapping && !sizing && toName}
         {withTags.length > 0 && !swapping && !sizing && <div role="group" aria-label="Who is on it" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">{[null, ...withTags].map((p) => { const is = chosen === (p?.id ?? null);
           return <button key={p?.id ?? 'all'} type="button" aria-pressed={is} onClick={() => { setOnlyWith(p?.id ?? null); setPicked((now) => now && []); }} className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border text-small font-semibold ${p ? 'pl-1.5 pr-4' : 'px-4'} ${is ? 'border-ai bg-ai-soft text-ai-soft-foreground' : 'border-border bg-card'}`}>
             {p && <Face name={p.me ? 'You' : p.name} className="size-8 text-small" />}{!p ? 'Everyone' : p.me ? 'You' : p.name.trim().split(/\s+/)[0]}</button>; })}</div>}
         {listedShots.length > 0 && !picked && <p className="text-center text-small text-muted-foreground">{sizing ? sizingId ? 'Pick a size below, or tap another photo.' : 'Tap a photo, then pick its size.' : swapping ? swapping.first ? 'Now tap the photo to swap it with.' : 'Tap two photos to swap them, or hold and drag one.' : canMove ? 'Hold for options, or hold and drag to move.' : 'Hold a photo for options.'}</p>}
         <PhotoMosaic shots={listedShots} shopOf={shopOf} link={link} label="Photos" adders={rankers.length > 1 || (item.people?.length ?? 0) > 0} onOpen={(id) => openPhoto(id, null, undefined, listedShots.map((p) => p.id))} onHold={swapping || sizing ? undefined : setHeld} onSwap={canMove ? swap : undefined}
+          filling={canSize && !picked && !chosen ? { onMove: (next) => { if (swapping) setSwapping({ first: null }); if (next.join() !== orderNow.current.join()) arrangeAs(next); },
+            onAdd: !busy && photos.length < MEMORY_PHOTOS_MAX ? (before) => { tapped.current = before; spaceInput.current?.click(); } : undefined } : undefined}
           sizes={photoSizes.sizes} sizing={sizing ? { id: sizing.id, onTap: (id) => setSizing({ id }) } : undefined}
           picking={picked ? { has: (id) => picked.includes(id), can: (id) => pickable.some((p) => p.id === id), onPick: (id) => setPicked((now) => now && (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])) } : undefined}
           swapping={swapping ? { first: swapping.first, onTap: (id) => { if (swapping.first && swapping.first !== id) swap(swapping.first, id); setSwapping({ first: swapping.first ? null : id }); } } : undefined} noShop={picked || swapping || sizing || !stops.length ? undefined : (p) => p.can_remove && !placeOf(p)} /></div>

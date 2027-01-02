@@ -39,7 +39,7 @@ export function mosaic(n: number): Span[] {
   for (let row = 0; out.length < n; row++) {
     const left = n - out.length;
     if (left === 1) out.push({ w: 3, h: 2 });
-    else if (left === 2) out.push(big, { w: 1, h: 2 });
+    else if (left === 2) out.push({ w: 3, h: 2 }, { w: 3, h: 2 });
     else out.push(...(row % 2 ? [small, small, small] : row % 4 ? [small, big, small] : [big, small, small]));
   }
   return out;
