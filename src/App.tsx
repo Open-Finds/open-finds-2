@@ -29,7 +29,7 @@ import { CreditPrompt } from './components/CreditPrompt';
 import { fetchUnreadNotificationCount, subscribeToPush, isSigningUp, type ReadyPlan, type SavedVenue } from './lib/supabase';
 import { NotificationBell, SettingsButton } from './components/NotificationBell';
 import { PeopleContext } from './lib/people';
-import { planWith } from './lib/planWith';
+import { planWith, takePlanWith } from './lib/planWith';
 import { pendingVenueAction, rememberVenueAction } from './lib/pendingVenue';
 import { eventDay } from './components/EventCard';
 import { NO_DATE } from './lib/noDate';
@@ -463,6 +463,8 @@ function AppInner() {
   /** A new plan, or with `draft` one to carry on with. */
   const startPlanner = (mode?: PlannerMode, seed?: PlannerVenue | PlannerVenue[], collection = '', date?: string, draft?: string) => {
     if (view === 'planner') tellKept();
+    // Any other plan is not with the friend whose page was open before.
+    takePlanWith();
     applyView('planner');
     setPlannerDraft(draft);
     setPlannerDate(date);
@@ -526,7 +528,7 @@ function AppInner() {
   if (quickFind || cards) foundOnce.current = true;
   const you = { side, onSide: (next: YouSide) => { setSide(next); setOpenMemory(null); setOpenPeople(false); setNewAlbum(null); setOpenSave(false); } };
   /** From a friend's page, wherever it was opened. */
-  const people = { onPlanWith: (id: string) => { planWith(id); startPlanner(); }, onPlanPlace: (v: SavedVenue) => startPlanner('saved', savedCandidate(v)), onAlbum: (id: string) => openAlbum(id) };
+  const people = { onPlanWith: (id: string) => { startPlanner(); planWith(id); }, onPlanPlace: (v: SavedVenue) => startPlanner('saved', savedCandidate(v)), onAlbum: (id: string) => openAlbum(id) };
   const menuPage = view === 'home' || view === 'venues' || view === 'events' || view === 'friends';
   const openSettings = () => { setSettingsFrom(view); switchView('settings'); };
 

@@ -46,7 +46,7 @@ export function YouHead({ side, onSide, friends }: { side: YouSide; onSide: (sid
   return <>
     <header className="page-head page-head-bell"><h1 className="page-tab min-w-0 truncate">{displayName?.trim() || 'You'}</h1></header>
     <button type="button" aria-label={page.bio ? `Edit profile. About you: ${page.bio}` : 'Edit profile'} onClick={() => setOpen('edit')} className="mb-4 flex w-full items-center gap-3.5 rounded-lg text-left">
-      <ProfilePicture className="size-[72px] shrink-0 text-title" />
+      <ProfilePicture className="!size-[72px] shrink-0 text-title" />
       <span className="min-w-0"><span className={`line-clamp-3 text-body [overflow-wrap:anywhere] ${page.bio ? '' : 'text-muted-foreground'}`}>{page.bio || 'Add a line about you'}</span>
         <span className="mt-1.5 inline-flex min-h-7 items-center gap-1.5 rounded-full bg-ai-soft px-3 text-small font-semibold text-ai-soft-foreground"><Pencil size={14} aria-hidden />Edit</span></span></button>
     {friends ? <FriendsStrip {...friends} /> : <OwnFriends />}

@@ -67,7 +67,7 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
     <PageHead title="Settings" onBack={onBack} />
     <div>
       <button type="button" onClick={() => setPage('profile')} aria-label="Edit profile" className="mt-3 flex min-h-20 w-full items-center gap-4 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ProfilePicture className="size-16 text-title" />
+        <ProfilePicture className="!size-16 text-title" />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="look-heading block text-heading">{displayName?.trim() || 'Your profile'}</span>{username && <span className="block text-small text-muted-foreground">@{username}</span>}</span>
         <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />
       </button>
