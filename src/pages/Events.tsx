@@ -33,7 +33,8 @@ import { EventCalendar, type DayPicture } from '../components/EventCalendar';
 import { Cover, PhotoTile } from '../components/HomeTiles';
 import { SwipeTile } from '../components/SwipeTile';
 import { Media } from '../components/Media';
-import { BirthdaysWindow, BirthdayWindow } from '../components/Birthdays';
+import { BirthdayFace, BirthdaysWindow, BirthdayWindow } from '../components/Birthdays';
+import { useBirthdayPhotos } from '../lib/useBirthdayPhotos';
 import { CalendarColours } from '../components/CalendarColours';
 import { birthdayDay, birthdayIn, fetchBirthdays, fetchLabels, fetchMyAnswers, nextBirthday, NO_LABELS, outingDays, possessive, turning, type Answer, type Birthday, type Labels } from '../lib/sharedCalendar';
 import { readMyRsvp } from '../lib/myRsvp';
@@ -135,6 +136,7 @@ export function EventsPage({
   const [windowOpen, setWindowOpen] = useState<{ person: string } | 'birthdays' | 'add-birthday' | 'colours' | null>(null);
   const [notGoingOpen, setNotGoingOpen] = useState(false);
   const labelEdits = useRef(0);
+  const birthdayPhoto = useBirthdayPhotos(birthdays);
   const readBirthdays = useCallback(() => { fetchBirthdays().then(setBirthdays, () => {}); }, [setBirthdays]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   // Plans started and not finished, on this phone only (founder, 30 Dec 2026).
@@ -354,6 +356,8 @@ export function EventsPage({
     const album = albumOf.get(p.id), photo = album?.photos[i], url = i ? null : album?.placePhoto ?? p.cover_url;
     if (day <= done && (photo || (url && day < done))) pictures.set(day, { photo, url });
   });
+  // A birthday's photo is on its day every year, to come too: its cake says why. What was done that day comes first.
+  for (const b of shownBirthdays) if (b.photo) for (const n of YEARS) { const day = birthdayIn(b, Number(today.slice(0, 4)) + n); if (!pictures.has(day)) pictures.set(day, { photo: b.photo }); }
 
   const changeColor = async (id: string, color: EventColor | null) => {
     const before = colors[id];
@@ -484,8 +488,8 @@ export function EventsPage({
       action={<span className="absolute right-2.5 top-2.5">{draftMore(d, "photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']", 20)}</span>} /></div> })),
     ...chosen.map((p) => ({ id: p.id, card: (many: boolean, first: boolean) => isUpcoming(p, today) ? renderNext(p, first ? 0 : 1, many, true) : renderDone({ day: selectedDate!, plan: p, album: albumOf.get(p.id) }, { many, first }) })),
     ...chosenTrips.map((t) => ({ id: t.id, card: (many: boolean, first: boolean) => <div key={t.id} data-glide={first ? t.id : undefined}><PhotoTile {...tall(many)} plain tag="Trip" name={t.name} label={`Trip, ${t.name}, ${tripDates(t)}`} lines={[tripDates(t), tripAbout(t)]} icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => navigate(`/trip/${t.id}`)} /></div> })),
-    ...chosenBirthdays.map((b) => ({ id: b.id, card: (many: boolean) => <PhotoTile key={b.id} {...tall(many)} plain tag="Birthday" name={`${possessive(b.name)} birthday`} label={[`${possessive(b.name)} birthday`, turning(b, selectedDate!)].filter(Boolean).join(', ')}
-      lines={[turning(b, selectedDate!), b.note].filter(Boolean)} icon={<Cake size={48} strokeWidth={1.5} />} onClick={() => setWindowOpen({ person: b.id })} /> })),
+    ...chosenBirthdays.map((b) => ({ id: b.id, card: (many: boolean) => <PhotoTile key={b.id} {...tall(many)} plain={!birthdayPhoto(b)} tag="Birthday" name={`${possessive(b.name)} birthday`} label={[`${possessive(b.name)} birthday`, turning(b, selectedDate!)].filter(Boolean).join(', ')}
+      lines={[turning(b, selectedDate!), b.note].filter(Boolean)} icon={<Cake size={48} strokeWidth={1.5} />} onClick={() => setWindowOpen({ person: b.id })}><Cover url={birthdayPhoto(b)} /></PhotoTile> })),
     ...chosenAlbums.map((o) => ({ id: o.id, card: (many: boolean, first: boolean) => renderDone({ day: o.day, album: o }, { many, first }) })),
   ];
   const nextBirthdays = [...shownBirthdays].sort((a, b) => nextBirthday(a, today).localeCompare(nextBirthday(b, today)));
@@ -503,7 +507,7 @@ export function EventsPage({
     <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>Birthdays</h2>
       <button type="button" className="min-h-11 px-1 text-small text-info" onClick={() => setWindowOpen('birthdays')}>{birthdays.length ? 'See all' : 'Add'}</button></div>
     {nextBirthdays.length ? <ul className="divide-y divide-border rounded-lg border border-border bg-card px-3">{nextBirthdays.slice(0, 3).map((b) => { const day = nextBirthday(b, today); return <li key={b.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 text-left" onClick={() => setWindowOpen({ person: b.id })}>
-      <Cake size={20} className="shrink-0" style={{ color: tokenColor(birthdayCode.token) }} aria-hidden /><span className="min-w-0 flex-1 truncate text-label">{b.name}</span><span className="shrink-0 text-small text-muted-foreground">{[day === today ? 'Today' : birthdayDay(day), turning(b, day)].filter(Boolean).join(' · ')}</span></button></li>; })}</ul>
+      <BirthdayFace url={birthdayPhoto(b)} color={tokenColor(birthdayCode.token)} className="size-9" /><span className="min-w-0 flex-1 truncate text-label">{b.name}</span><span className="shrink-0 text-small text-muted-foreground">{[day === today ? 'Today' : birthdayDay(day), turning(b, day)].filter(Boolean).join(' · ')}</span></button></li>; })}</ul>
       : <p className="text-small text-muted-foreground">Add your family and friends, and never miss one.</p>}
   </section>;
   const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
@@ -632,7 +636,7 @@ export function EventsPage({
         { label: 'Discard', hint: 'Take it off your calendar', icon: Trash2, danger: true, onChoose: () => discard(menuDraft) }]} />}
       {windowOpen === 'colours' && <CalendarColours labels={labels} onChange={(next) => { labelEdits.current++; setLabels(next); }} onClose={() => setWindowOpen(null)} />}
       {(windowOpen === 'birthdays' || windowOpen === 'add-birthday') && <BirthdaysWindow adding={windowOpen === 'add-birthday'} on={selectedDate} people={nextBirthdays} today={today} onOpen={(b) => setWindowOpen({ person: b.id })} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
-      {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
+      {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onProblem={(text) => say(text)} onClose={() => setWindowOpen(null)} />}
       {menuPlan && <EventMenu key={menuPlan.id} plan={menuPlan} labels={labels} onColours={() => { setMenuId(null); setWindowOpen('colours'); }} kind={eventKind(menuPlan)} signedIn={signedIn} canCancel={canCancel(menuPlan)}
         color={isEventColor(colors[menuPlan.id]) ? colors[menuPlan.id] as EventColor : undefined}
         onColor={(color) => void changeColor(menuPlan.id, color)}

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Cake, ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { localDate } from '../lib/planner';
 import { tokenColor } from '../lib/eventColors';
 import { weekStart } from '../lib/eventGroups';
+import { useCalendarSwipe } from '../lib/useCalendarSwipe';
 import { usePostPhotos } from '../lib/usePostPhotos';
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -31,10 +32,10 @@ function lineRows(marks: CalendarMark[]): Map<string, number> {
 /**
  * The top of Plans, and the whole month under it. The month stands where the page's name would, as the menu already says
  * where they are, and stays there while the plans scroll (founder, 27 Dec 2026). The whole month above the event list, the size the founder likes (12 Dec). Choosing a day keeps the month open; tapping
- * the month folds it to one week. Each event is a dot in its colour, up to three, or two and then "+2"; one over several days is a
+ * the month, or the handle under it, folds it to one week, and so do swipes (useCalendarSwipe). Each event is a dot in its colour, up to three, or two and then "+2"; one over several days is a
  * line under its dates, joined across each week, two at most on one day (founder, 20 and 23 Dec). Each date is a square to tap, every
  * row is the same height, and the line runs along the bottom edge of the squares, photos too (founder, 29 Dec 2026). A day that has been
- * shows its photo, so the month fills up with what was done (founder, 26 Dec 2026).
+ * shows its photo, so the month fills up with what was done (founder, 26 Dec 2026). A birthday shows the person's, with its cake.
  */
 export function EventCalendar({ marks, pictures, selected, onSelect }: {
   /** By day. */ pictures?: Map<string, DayPicture>;
@@ -45,6 +46,9 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
   const [anchor, setAnchor] = useState(() => new Date());
   const [open, setOpen] = useState(true);
   const today = localDate();
+  const box = useRef<HTMLElement>(null), sheet = useRef<HTMLDivElement>(null);
+  /** What just changed, so the new days come in from that side, or the month folds from the height it had. */
+  const moved = useRef<{ step: number } | { height: number } | null>(null);
   const monday = weekStart(anchor);
   // A week over two months goes by the month most of it is in: its Thursday's.
   const month = open ? anchor : addDays(monday, 3);
@@ -59,7 +63,16 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
   const pictureOf = (date: string) => { const p = pictures?.get(date); return p && (p.photo ? links?.[shown.indexOf(p.photo)] : p.url); };
   const showsToday = days.some((d) => localDate(d) === today);
 
-  const move = (delta: number) => {
+  useLayoutEffect(() => {
+    const was = moved.current, el = sheet.current;
+    moved.current = null;
+    if (!was || typeof el?.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if ('step' in was) el.animate([{ transform: `translateX(${was.step * 48}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    else el.animate([{ height: `${was.height}px`, overflow: 'hidden' }, { height: `${el.offsetHeight}px`, overflow: 'hidden' }], { duration: 220, easing: 'ease-out' });
+  }, [anchor, open]);
+
+  const move = (delta: 1 | -1) => {
+    moved.current = { step: delta };
     setAnchor(open ? new Date(anchor.getFullYear(), anchor.getMonth() + delta, 1) : addDays(anchor, delta * 7));
     onSelect(null);
   };
@@ -67,6 +80,7 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
     // Opening shows the month named in the heading. Folding shows the week of the day chosen in this month,
     // else this week if today is in it, else the month's first week.
     const chosen = selected ? days.find((d) => localDate(d) === selected) : undefined;
+    moved.current = { height: sheet.current?.offsetHeight ?? 0 };
     setAnchor(open ? (chosen ?? (showsToday ? new Date() : first)) : first);
     setOpen(!open);
   };
@@ -75,6 +89,7 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
     onSelect(selected === date ? null : date);
     setAnchor(day);
   };
+  useCalendarSwipe(box, sheet, { open, go: move, fold: toggle });
 
   const step = 'grid h-11 w-9 place-items-center rounded-full hover:bg-muted min-[375px]:w-11';
   return <>
@@ -90,8 +105,8 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
         <button type="button" className={step} onClick={() => move(1)} aria-label={open ? 'Next month' : 'Next week'}><ChevronRight size={20} aria-hidden /></button>
       </div>
     </header>
-  <section className="mb-4 rounded-lg border border-border bg-card p-3" aria-label="Event calendar">
-    <div className="ux-calendar">
+  <section ref={box} className="mb-4 touch-pan-y overflow-x-clip rounded-lg border border-border bg-card p-3 pb-0" aria-label="Event calendar">
+    <div ref={sheet} className="ux-calendar content-start">
       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => <span key={i} className="py-1 text-center text-caption text-muted-foreground">{label}</span>)}
       {Array.from({ length: blanks }, (_, i) => <span key={`empty-${i}`} />)}
       {days.map((day) => {
@@ -125,5 +140,7 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
       })}
     </div>
     {!showsToday && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => { setAnchor(new Date()); onSelect(null); }}>Back to today</button>}
+    {/* Says that it folds. 44px to tap, reaching into the space under the card. */}
+    <button type="button" data-fold aria-label={open ? 'Fold to one week' : 'Open the whole month'} onClick={toggle} className="relative mx-auto grid h-7 w-24 touch-none place-items-center rounded-full after:absolute after:inset-x-0 after:-bottom-4 after:top-0 after:content-['']"><span aria-hidden className="h-1 w-9 rounded-full bg-muted-foreground" /></button>
   </section></>;
 }

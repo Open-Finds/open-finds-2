@@ -1,5 +1,6 @@
 import { addDays } from './planDays';
 import { localDate } from './planner';
+import { removePostPhotos, uploadPostPhotos } from './postPhotos';
 import { supabase } from './supabase';
 import { parseLocalDate } from './time';
 import { isEventColor, type EventColor, type EventKind } from './eventColors';
@@ -79,21 +80,39 @@ export type BirthdayRemind = 'week' | 'day' | 'same';
 export const BIRTHDAY_REMINDERS: { key: BirthdayRemind; label: string }[] = [{ key: 'week', label: '1 week before' }, { key: 'day', label: 'Day before' }, { key: 'same', label: 'On the day' }];
 export const NAME_MAX = 60, NOTE_MAX = 500;
 /** `friend_id`: a friend who shares theirs; only the reminder and note are mine. */
-export type Birthday = { id: string; friend_id: string | null; name: string; day: number; month: number; year: number | null; note: string; remind: BirthdayRemind[] };
+export type Birthday = { id: string; friend_id: string | null; name: string; day: number; month: number; year: number | null; note: string; remind: BirthdayRemind[]; /** Mine, and only I see it: a file name in the private photos. */ photo?: string | null };
 export type BirthDate = { day: number; month: number; year: number | null };
 
 export const fetchBirthdays = async () => (await call('my_birthdays') ?? []) as Birthday[];
-/** A new one without an id, a change with one. A friend's keeps their own name and day. */
-export async function saveBirthday(b: Omit<Birthday, 'id'> & { id?: string }) {
+/** A new one without an id, a change with one. A friend's keeps their own name and day. Photos have their own, `saveBirthdayPhoto`. */
+export async function saveBirthday(b: Omit<Birthday, 'id' | 'photo'> & { id?: string }, photo?: Blob | null) {
   const user_id = await me(), mine = { note: b.note.trim(), remind: b.remind }, about = { name: b.name.trim(), day: b.day, month: b.month, year: b.year, ...mine };
   const { error } = b.friend_id
     ? await supabase.from('birthdays').upsert({ user_id, friend_id: b.friend_id, ...mine }, { onConflict: 'user_id,friend_id' })
-    : b.id ? await supabase.from('birthdays').update(about).eq('id', b.id).eq('user_id', user_id) : await supabase.from('birthdays').insert({ user_id, ...about });
+    : b.id ? await supabase.from('birthdays').update(about).eq('id', b.id).eq('user_id', user_id) : await addBirthday({ user_id, ...about }, photo);
   if (error) throw error;
 }
-export async function deleteBirthday(id: string) {
+async function addBirthday(row: { user_id: string } & Record<string, unknown>, photo?: Blob | null) {
+  const names = photo ? await uploadPostPhotos(row.user_id, [photo]) : [];
+  const done = await supabase.from('birthdays').insert({ ...row, ...(names.length ? { photo: names[0] } : {}) });
+  if (done.error) await removePostPhotos(names);
+  return done;
+}
+/** A new photo, or none. The one before it goes once the new one is saved. Returns its name. */
+export async function saveBirthdayPhoto(b: Pick<Birthday, 'id' | 'friend_id' | 'photo'>, photo: Blob | null): Promise<string | null> {
+  const user_id = await me(), names = photo ? await uploadPostPhotos(user_id, [photo]) : [], mine = { photo: names[0] ?? null };
+  const { data, error } = b.friend_id
+    ? await supabase.from('birthdays').upsert({ user_id, friend_id: b.friend_id, ...mine }, { onConflict: 'user_id,friend_id' }).select('id')
+    : await supabase.from('birthdays').update(mine).eq('id', b.id).eq('user_id', user_id).select('id');
+  // Nothing changed: it was deleted on another phone.
+  if (error || !data?.length) { await removePostPhotos(names); throw error ?? new Error('That birthday is no longer there.'); }
+  if (b.photo) await removePostPhotos([b.photo]);
+  return mine.photo;
+}
+export async function deleteBirthday({ id, photo }: Pick<Birthday, 'id' | 'photo'>) {
   const { error } = await supabase.from('birthdays').delete().eq('id', id).eq('user_id', await me());
   if (error) throw error;
+  if (photo) await removePostPhotos([photo]);
 }
 export type OwnBirthday = BirthDate & { shared: boolean };
 export async function fetchOwnBirthday(): Promise<OwnBirthday | null> {

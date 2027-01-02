@@ -14,7 +14,7 @@ export type LegalDoc = { title: string; about: string; updated: string; parts: L
 export const BUSINESS_NAME = '[business name]';
 export const CONTACT_EMAIL = '[contact email]';
 export const DRAFT_NOTE = 'This is a draft. It still needs our business name and contact email, and a check by someone who knows the law.';
-const UPDATED = '30 December 2026';
+const UPDATED = '2 January 2027';
 
 export const LEGAL: Record<LegalId, LegalDoc> = {
   privacy: {
@@ -24,7 +24,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
       { heading: 'Who we are', text: [`The Unsaved is run by ${BUSINESS_NAME}. For anything about your privacy, write to ${CONTACT_EMAIL}.`] },
       { heading: 'What we keep', list: [
         'Your account: email address, display name, username, and a password if you use one (stored scrambled, so nobody can read it). If you sign in with Google or Facebook, we get your name and email from them.',
-        'What you add: your picture, a line about you, your top 3 places, places you save with your notes and ratings, collections, plans, answers to invitations, albums, photos and videos, reviews, comments, likes, friends, food needs, and birthdays you choose to add.',
+        'What you add: your picture, a line about you, your top 3 places, places you save with your notes and ratings, collections, plans, answers to invitations, albums, photos and videos, reviews, comments, likes, friends, food needs, and birthdays you choose to add, with a photo if you like.',
         'How you set up the app: your Home, colours, reminders, notifications and what friends may see.',
         'Links and screenshots you give to AI Save, what it found, and whether you said it was right. This helps us fix mistakes.',
         'What you hide or say is wrong about a place, so we stop showing it.',
@@ -36,7 +36,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
         'Friends you accepted can see places you save and visit and ratings you share, unless you turn this off in Settings. They always see the line about you and your top 3 places, and albums and posts you share with them.',
         'Anyone with an event’s link can see that event and who is coming, unless you make it private.',
         'Reviews are public and show your first name. A photo in a review is only shown after our team has checked it.',
-        'Your private notes, email address, food needs and private birthday notes are never shown to other people.',
+        'Your private notes, email address, food needs, and the notes and photos you put on birthdays are never shown to other people.',
         'Discover never says who saved a place. It only shows a number, and only from three people up.',
         'Your profile picture and an event’s cover photo are kept at long, hard-to-guess web addresses. Anyone who has that exact address can open the picture without signing in.',
       ] },
