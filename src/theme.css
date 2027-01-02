@@ -319,6 +319,8 @@ button.adventure-card:active { transform:scale(.99); }
 /* Back, the title and Done stay at the top while a page scrolls (PageHead; founder, 26 Dec 2026). */
 .page-head { --edge:18px; position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:12px; min-height:64px; margin:0 calc(-1 * var(--edge)) 8px; padding:calc(env(safe-area-inset-top,0px) + 1rem) var(--edge) 8px; background:hsl(var(--background)); }
 .page-head-bell { padding-right:72px; }
+/* Settings stands beside the bell on the menu's own pages (founder, 2 Jan 2027). On a computer it is in the menu instead. */
+@media(max-width:1023px) { [data-settings-button] .page-head-bell { padding-right:124px; } [data-settings-button] .home-top { padding-right:106px; } }
 /* The sides of a page (PageTabs): as big as a heading, but always in the plain letters, because they are tapped. */
 .page-tab { font-size:1.125rem; line-height:1.625rem; font-weight:700; letter-spacing:-.01em; }
 @media(max-width:360px) { .page-head { --edge:12px; } }

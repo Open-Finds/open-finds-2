@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Link2, Plus, Shuffle } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
+import { Cover, FriendsRow, InviteRow, MemoryTile, RequestRow, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
 import { LoadError } from '../components/LoadError';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka, QuokkaLoading } from '../components/Quokka';
@@ -86,6 +86,8 @@ export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, o
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
   const [plans, setPlans] = useCachedState<HomePlan[]>('home:plans', []);
   const [invites, setInvites] = useCachedState<Plan[]>('home:invites', []);
+  /** A friend request was answered on Home: the Friends tile counts again. */
+  const [friendsChanged, setFriendsChanged] = useState(0);
   const [found, setFound] = useCachedState<SavedVenue[]>('home:find', []);
   const [memory, setMemory] = useCachedState<FriendActivity | null>('home:memory', null);
   const [extras, setExtras] = useCachedState<Record<string, Extra>>('home:extras', {});
@@ -252,7 +254,7 @@ export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, o
   const loose: WidgetId[] = [...(next || place ? [] : ['next' as const]), ...(rankings.length ? [] : ['ranks' as const])], { placed, rows } = placeTiles(tiles, loose);
   const widget = ({ id, size, of }: Tile) => {
     const wide = size === 'wide', small = size === 'small';
-    if (id === 'friends') return <FriendsRow userId={userId} tick={retry} small={small} />;
+    if (id === 'friends') return <FriendsRow userId={userId} tick={retry + friendsChanged} small={small} />;
     if (id === 'week') return <WeekTile plans={soon} today={today} onOpen={onEvents} />;
     // The one they chose, or the newest: also when the chosen one is gone.
     const ranking = rankings.find((r) => r.post_id === of) ?? rankings[0] ?? null;
@@ -309,6 +311,7 @@ export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, o
       {state === 'loading' ? <QuokkaLoading leaves label="Getting your next good plan ready…" className="pt-24" />
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <div className="grid grid-cols-1 gap-2">
           {waiting.length > 0 && <InviteRow plans={waiting} today={today} onOpen={() => waiting.length > 1 ? onEvents() : onEvent(waiting[0].id)} />}
+          {userId && <RequestRow tick={retry} onAnswered={() => setFriendsChanged((n) => n + 1)} />}
 
           {/* Until they have a few: on an iPhone a link can't be shared into the app, so it is pasted (founder, 2 Jan 2027). */}
           {venues.length < FEW_PLACES && !firstPlace && <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">Seen somewhere good?</h2><p className="mt-1 text-small text-muted-foreground">Paste a link from Instagram or TikTok and we’ll find the place.</p>

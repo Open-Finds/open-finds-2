@@ -3,6 +3,7 @@ import { UserPlus } from 'lucide-react';
 import { DiscoverHead, type DiscoverSide } from '../components/DiscoverHead';
 import { DiscoverFeed, type FeedDoes } from '../components/DiscoverFeed';
 import { FriendsButton } from '../components/FriendsButton';
+import { FriendsStrip } from '../components/FriendsStrip';
 import { MatesFeed, answerKey } from '../components/MatesFeed';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
 import { ReviewForm } from '../components/ReviewForm';
@@ -64,12 +65,13 @@ export function DiscoverPage({ onSide, onPlan, onNewAlbum, onPhotos, onRank, onE
     end={<div className="mt-8 grid justify-items-center gap-2 text-center"><img src={quokkaArt(look.id, 'wave')} alt="" className="h-24 w-auto" /><p className="text-label">You're all caught up</p></div>} />;
 
   return <div className="ux-page !max-w-2xl pb-20">
-    <DiscoverHead side="friends" onSide={onSide}>{!alone && <FriendsButton list={list} open={friendsOpen} onOpen={setFriendsOpen} />}</DiscoverHead>
+    <DiscoverHead side="friends" onSide={onSide} />
     {alone ? <section className="mt-6 grid justify-items-center gap-3 text-center">
       <img src={quokkaArt(look.id, 'wave')} alt="" className="h-28 w-auto" />
       <div><h2 className="text-heading">See where your friends go</h2><p className="mt-1 text-small text-muted-foreground">Their albums, rankings and visits show up here.</p></div>
       <FriendsButton list={list} open={friendsOpen} onOpen={setFriendsOpen}><button type="button" className="btn-primary h-12" onClick={() => setFriendsOpen(true)}><UserPlus size={18} aria-hidden />{asking ? `See ${asking === 1 ? 'your friend request' : `${asking} friend requests`}` : 'Add friends'}</button></FriendsButton></section>
     : userId && <>
+      <FriendsStrip list={list} open={friendsOpen} onOpen={setFriendsOpen} className="mb-2" />
       <ShareBar plan={plan} names={(plan?.people ?? []).flatMap((id) => { const mate = accepted.find((f) => f.user_id === id); return mate ? first(mate.display_name) : []; })} yesterday={yesterday}
         onOpen={() => setSharing('what')} onAlbum={onNewAlbum} onSkip={(p) => setSkipped(skipPlan(p.plan_id))} />
       <DiscoverFeed mine={false} news layout={layout} onKept={(place) => setKept((all) => [...all, placeKey(place)])} userId={userId} friends={accepted} friendIds={friendIds} hasFriends refresh={shared}

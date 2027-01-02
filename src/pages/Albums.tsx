@@ -20,8 +20,8 @@ import { useFriends } from '../lib/useFriends';
  * Each says who can see it. Its address is still /friends. The old feed is pages/Friends.tsx, behind FRIENDS_FEED.
  */
 export function AlbumsPage({ you, memory = null, opens, friendsFirst = false, startNew = null, onLeft, onPlan, unreadCount, onNotifications }: {
-  /** The two sides of You, and Settings. */
-  you: { side: YouSide; onSide: (side: YouSide) => void; onSettings: () => void };
+  /** The two sides of You. */
+  you: { side: YouSide; onSide: (side: YouSide) => void };
   /** Opened from a notification: the album it is about. */
   memory?: string | null;
   /** What is open in that album from the start. */

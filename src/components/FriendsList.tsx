@@ -1,257 +1,97 @@
-import { useState, useEffect, useRef } from 'react';
-import { UserPlus, Check, X, Users, UserMinus, Loader2, AtSign } from 'lucide-react';
-import {
-  sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend,
-  searchUsers, type FriendWithProfile, type PublicProfile,
-} from '../lib/supabase';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, Share2, UserMinus, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { ConfirmDialog } from './ConfirmDialog';
-import { MoreMenu } from './MoreMenu';
-import { FullPage } from './FullPage';
-import type { useFriends } from '../lib/useFriends';
-import { PersonInitial } from './PersonInitial';
 import { checkActivitySharing } from '../lib/activitySharing';
+import { useCachedState } from '../lib/cache';
+import { askProblem } from '../lib/people';
+import { fetchPeopleFromPlans, type PlanPerson } from '../lib/profilePage';
+import { acceptFriendRequest, declineFriendRequest, removeFriend, searchUsers, sendFriendRequest, type FriendWithProfile, type PublicProfile } from '../lib/supabase';
+import type { useFriends } from '../lib/useFriends';
+import { ConfirmDialog } from './ConfirmDialog';
+import { Face } from './Face';
+import { FriendPage, type Person } from './FriendPage';
+import { FullPage } from './FullPage';
 import { LoadError } from './LoadError';
+import { MoreMenu } from './MoreMenu';
+import { SearchBox } from './planner/Calm';
 import { QuokkaLoading } from './Quokka';
 
+const personOf = (f: FriendWithProfile): Person => ({ id: f.user_id, name: f.display_name, username: f.username });
+
 /**
- * Add friends, behind the button on Discover (founder, 17 Dec): find, add and remove friends. Sharing a collection
- * with them is on Saved Venues.
+ * Friends (founder, 2 Jan 2027): find somebody or send my link, then who is asking, people I have been on a plan with, and my friends.
+ * A tap on anybody opens their page.
  */
-export function FriendsList({ friends: { friends, loading: friendsLoading, failed: friendsFailed, reload: loadFriends }, notice, onInvite, onClose }: {
+export function FriendsList({ friends: { friends, loading, failed, reload }, notice, onInvite, onClose }: {
   friends: ReturnType<typeof useFriends>; notice?: string; onInvite: () => void; onClose: () => void;
 }) {
-  const { session } = useAuth();
-  const currentUserId = session?.user.id;
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<PublicProfile[]>([]);
+  const { session } = useAuth(), me = session?.user.id;
+  const [query, setQuery] = useState(''), [results, setResults] = useState<PublicProfile[] | null>(null), [searchFailed, setSearchFailed] = useState(false);
   // Each keystroke starts a search; only the latest one may update the list.
-  const searchSeq = useRef(0);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<FriendWithProfile | null>(null);
+  const latest = useRef(0), words = query.trim().replace(/^@/, '');
+  const [met, setMet] = useCachedState<PlanPerson[]>('friends:met', []);
+  const [busy, setBusy] = useState<string | null>(null), [problem, setProblem] = useState('');
+  const [removing, setRemoving] = useState<FriendWithProfile | null>(null), [person, setPerson] = useState<Person | null>(null);
 
-  // Search as you type: anyone whose username or name contains the text.
+  // An extra: the page works without it, and where the database doesn't have it yet.
+  useEffect(() => { fetchPeopleFromPlans().then(setMet, () => {}); }, [setMet]);
   useEffect(() => {
-    const seq = ++searchSeq.current;
-    if (!searchQuery.trim().replace(/^@/, '')) {
-      setSearchResults([]);
-      setSearchError(null);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
-    const timer = setTimeout(async () => {
-      setSearchError(null);
-      try {
-        const results = await searchUsers(searchQuery);
-        if (seq === searchSeq.current) setSearchResults(results);
-      } catch {
-        if (seq === searchSeq.current) setSearchError('Search failed. Try again.');
-      } finally {
-        if (seq === searchSeq.current) setSearching(false);
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    const at = ++latest.current;
+    setResults(null); setSearchFailed(false);
+    if (!words) return;
+    const timer = window.setTimeout(() => { searchUsers(words).then((found) => { if (at === latest.current) setResults(found); }, () => { if (at === latest.current) setSearchFailed(true); }); }, 250);
+    return () => window.clearTimeout(timer);
+  }, [words]);
 
-  const handleSendRequest = async (targetId: string) => {
-    setActionLoading(targetId);
-    try {
-      await sendFriendRequest(targetId);
-      await loadFriends();
-      setSearchResults([]);
-      setSearchQuery('');
-    } catch (e) {
-      setSearchError(e instanceof Error ? e.message : 'Failed to send request.');
-    } finally {
-      setActionLoading(null);
-    }
+  const run = async (id: string, work: () => Promise<void>, wrong: (e: unknown) => string = () => 'That did not work. Check your connection and try again.') => {
+    setBusy(id); setProblem('');
+    try { await work(); await reload(); } catch (e) { setProblem(wrong(e)); }
+    setBusy(null);
   };
+  const ask = (id: string) => void run(id, () => sendFriendRequest(id), askProblem);
+  const accept = (f: FriendWithProfile) => void run(f.user_id, async () => { await acceptFriendRequest(f.friendship_id); /* A first friend: time to tell them their saves will show. */ if (me) void checkActivitySharing(me); });
+  const decline = (f: FriendWithProfile) => void run(f.user_id, () => declineFriendRequest(f.friendship_id));
 
-  const handleAccept = async (friendshipId: string) => {
-    setActionLoading(friendshipId);
-    try {
-      await acceptFriendRequest(friendshipId);
-      await loadFriends();
-      // A first friend: time to tell them their saves will show.
-      if (currentUserId) void checkActivitySharing(currentUserId);
-    } catch { /* ignore */ } finally {
-      setActionLoading(null);
-    }
+  const known = new Map(friends.map((f) => [f.user_id, f])), plansOf = (id: string) => met.find((p) => p.user_id === id)?.plans;
+  const accepted = friends.filter((f) => f.status === 'accepted'), asking = friends.filter((f) => f.status === 'pending' && f.direction === 'incoming'), asked = friends.filter((f) => f.status === 'pending' && f.direction === 'outgoing');
+  // Not somebody I asked, answered or said no to already.
+  const suggested = loading || failed ? [] : met.filter((p) => !known.has(p.user_id)).slice(0, 10);
+
+  const row = (who: Person, line?: string) => {
+    const f = known.get(who.id), isMe = who.id === me, said = line || plansOf(who.id)?.join(', ') || (who.username ? `@${who.username}` : '');
+    return <li key={who.id} className="flex min-h-16 items-center gap-2">
+      <button type="button" disabled={isMe} onClick={() => { setProblem(''); setPerson(who); }} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Face name={isMe ? 'You' : who.name} className="size-12 text-label" /><span className="min-w-0"><span className="block truncate text-label">{who.name}</span>{said && <span className="block truncate text-small text-muted-foreground">{said}</span>}</span></button>
+      {isMe ? <span className="shrink-0 text-small text-muted-foreground">That's you</span>
+        : f?.status === 'accepted' ? <MoreMenu label={`More for ${who.name}`} title={who.name} about={who.username ? `@${who.username}` : undefined} className="-mr-2" actions={[{ label: 'Remove friend', icon: UserMinus, danger: true, onChoose: () => setRemoving(f) }]} />
+        : f?.status === 'pending' && f.direction === 'incoming' ? <><button type="button" className="btn-primary btn-sm shrink-0" aria-label={`Accept ${who.name}`} disabled={!!busy} onClick={() => accept(f)}>Accept</button>
+          <MoreMenu label={`More for ${who.name}`} title={who.name} about="They aren't told if you say no." className="-mr-2" actions={[{ label: 'Say no', icon: X, danger: true, onChoose: () => decline(f) }]} /></>
+        : f?.status === 'pending' ? <span className="shrink-0 text-small text-muted-foreground">Asked</span>
+        : <button type="button" className="btn-ai-soft btn-sm shrink-0" aria-label={`Add ${who.name}`} disabled={!!busy} onClick={() => ask(who.id)}>{busy === who.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <UserPlus size={16} aria-hidden />}Add</button>}
+    </li>;
   };
+  const part = (title: string, rows: JSX.Element[]) => rows.length > 0 && <section className="mt-6" aria-label={title}><h2 className="mb-1 text-heading">{title}</h2><ul>{rows}</ul></section>;
+  const shown = person && known.get(person.id);
 
-  const handleDecline = async (friendshipId: string) => {
-    setActionLoading(friendshipId);
-    try {
-      await declineFriendRequest(friendshipId);
-      await loadFriends();
-    } catch { /* ignore */ } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const acceptedFriends = friends.filter((f) => f.status === 'accepted');
-  const pendingIncoming = friends.filter((f) => f.status === 'pending' && f.direction === 'incoming');
-  const pendingOutgoing = friends.filter((f) => f.status === 'pending' && f.direction === 'outgoing');
-
-  const friendshipWith = (userId: string) =>
-    friends.find((f) => f.user_id === userId && (f.status === 'accepted' || f.status === 'pending'));
-
-  return (
-    <FullPage title="Your friends" onBack={onClose}>
-      <p className="mt-3 text-small tabular-nums text-muted-foreground">{acceptedFriends.length} {acceptedFriends.length === 1 ? 'friend' : 'friends'} connected</p>
-          <div className="mt-4 space-y-6">
-            {/* Search */}
-            <div>
-              <div className="relative">
-                <AtSign size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Find a friend"
-                  placeholder="Search by name or username"
-                  className="w-full rounded-md border border-input bg-card dark:bg-background py-3.5 pl-11 pr-4 text-foreground placeholder:text-muted-foreground outline-none transition-all focus:border-ring"
-                />
-                {searching && (
-                  <Loader2 size={17} className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground" />
-                )}
-              </div>
-
-              {searchError && (
-                <p className="mt-2 text-sm text-destructive-text">{searchError}</p>
-              )}
-
-              {searchResults.length > 0 && (
-                <ul className="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
-                  {searchResults.map((person) => {
-                    const friendship = friendshipWith(person.id);
-                    return (
-                      <li key={person.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-foreground">{person.display_name}</p>
-                          {person.username && (
-                            <p className="truncate text-sm text-muted-foreground">@{person.username}</p>
-                          )}
-                        </div>
-                        {person.id === currentUserId ? (
-                          <span className="shrink-0 text-sm text-muted-foreground">That's you!</span>
-                        ) : friendship?.status === 'accepted' ? (
-                          <span className="shrink-0 text-sm text-success">Friends</span>
-                        ) : friendship ? (
-                          <span className="shrink-0 text-sm text-muted-foreground">Pending</span>
-                        ) : (
-                          <button
-                            onClick={() => handleSendRequest(person.id)}
-                            disabled={actionLoading === person.id}
-                            className="btn-secondary btn-sm shrink-0"
-                          >
-                            <UserPlus size={15} /> Add
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {searchResults.length === 0 && !searching && !searchError && searchQuery.trim().replace(/^@/, '') && (
-                <p className="mt-3 text-sm text-muted-foreground">No users match "{searchQuery.trim()}".</p>
-              )}
-            </div>
-
-            <button type="button" className="btn-outline w-full" onClick={onInvite}><UserPlus size={17} aria-hidden />Invite friends to the app</button>
-            {notice && <p role="status" className="text-small text-primary-text">{notice}</p>}
-
-            {/* Pending incoming */}
-            {pendingIncoming.length > 0 && (
-              <div>
-                <div className="reference-section-heading"><h2><span className="reference-stroke">Wants</span> to be friends ({pendingIncoming.length})</h2></div>
-                <div className="grid gap-3">
-                  {pendingIncoming.map((f) => (
-                    <div key={f.friendship_id} className="flow-box flex items-center gap-3 border border-border bg-card p-4">
-                      <PersonInitial name={f.display_name} />
-                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        <p className="font-semibold text-foreground">{f.display_name}</p>
-                        {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleAccept(f.friendship_id)}
-                          disabled={actionLoading === f.friendship_id}
-                          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all active:scale-90 disabled:opacity-50"
-                          aria-label={`Accept ${f.display_name}`}
-                        >
-                          <Check size={17} />
-                        </button>
-                        <button
-                          onClick={() => handleDecline(f.friendship_id)}
-                          disabled={actionLoading === f.friendship_id}
-                          className="page-round size-11 text-destructive-text disabled:opacity-50"
-                          aria-label={`Decline ${f.display_name}`}
-                        >
-                          <X size={17} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Accepted friends */}
-            <div>
-              <div className="reference-section-heading"><h2><span className="reference-stroke">Connected</span> with you ({acceptedFriends.length})</h2></div>
-              {friendsLoading ? (
-                <QuokkaLoading />
-              ) : friendsFailed && friends.length === 0 ? (
-                <LoadError onRetry={loadFriends} />
-              ) : acceptedFriends.length === 0 ? (
-                <div className="rounded-lg border border-border bg-card p-8 text-center">
-                  <Users size={32} className="mx-auto mb-3 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Good plans need good company. Invite friends to join, or search by username to send a request.</p>
-                </div>
-              ) : (
-                <div className="grid gap-3">
-                  {acceptedFriends.map((f) => (
-                    <div key={f.friendship_id} className="adventure-card flow-box flex items-center gap-3 border border-border bg-card p-4">
-                      <PersonInitial name={f.display_name} />
-                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        <p className="font-semibold text-foreground">{f.display_name}</p>
-                        {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
-                      </div>
-                      <MoreMenu label={`More for ${f.display_name}`} title={f.display_name} about={f.username ? `@${f.username}` : undefined} className="-mr-2"
-                        actions={[{ label: 'Remove friend', icon: UserMinus, danger: true, onChoose: () => setRemoving(f) }]} />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Pending outgoing */}
-            {pendingOutgoing.length > 0 && (
-              <div>
-                <div className="reference-section-heading"><h2><span className="reference-stroke">Waiting</span> for an answer ({pendingOutgoing.length})</h2></div>
-                <div className="grid gap-3">
-                  {pendingOutgoing.map((f) => (
-                    <div key={f.friendship_id} className="flex items-center gap-3 rounded-lg border border-border bg-card p-4">
-                      <PersonInitial name={f.display_name} />
-                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        <p className="font-semibold text-foreground">{f.display_name}</p>
-                        {f.username && <p className="text-sm text-muted-foreground">@{f.username}</p>}
-                      </div>
-                      <span className="text-sm text-warning">Waiting...</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        <ConfirmDialog open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}
-          title={removing ? `Remove ${removing.display_name}?` : ''} body="You will stop seeing each other's posts, saves, visits and ratings." confirm="Remove friend"
-          onConfirm={async () => { if (removing) { await removeFriend(removing.friendship_id); await loadFriends(); } }} />
-    </FullPage>
-  );
+  return <FullPage title="Friends" onBack={onClose}>
+    <div className="mt-2"><SearchBox value={query} onChange={setQuery} label="Find by name or username" /></div>
+    {problem && !person && <p role="alert" className="mt-3 text-small text-destructive-text">{problem}</p>}
+    {words ? <div className="mt-3">{searchFailed ? <p role="alert" className="text-small text-destructive-text">Search failed. Check your connection and try again.</p>
+      : !results ? <p role="status" className="flex items-center gap-2 text-small text-muted-foreground"><Loader2 size={16} className="animate-spin" aria-hidden />Looking…</p>
+      : results.length ? <ul aria-label="People found">{results.map((p) => row({ id: p.id, name: p.display_name, username: p.username }, p.username ? `@${p.username}` : undefined))}</ul>
+      : <p className="text-small text-muted-foreground">Nobody matches “{words}”. Send them your link instead.</p>}</div> : <>
+      <button type="button" className="btn-primary btn-lg mt-3 w-full" onClick={onInvite}><Share2 size={18} aria-hidden />Send my friend link</button>
+      <p role={notice ? 'status' : undefined} className="mt-2 text-small text-muted-foreground">{notice || 'Whoever opens it can ask to be your friend in one tap.'}</p>
+      {part('Wants to be friends', asking.map((f) => row(personOf(f))))}
+      {part('From your plans', suggested.map((p) => row({ id: p.user_id, name: p.display_name })))}
+      {loading ? <QuokkaLoading /> : failed && !friends.length ? <div className="mt-6"><LoadError onRetry={() => void reload()} /></div>
+        : accepted.length ? part(`${accepted.length} ${accepted.length === 1 ? 'friend' : 'friends'}`, accepted.map((f) => row(personOf(f)))) : <p className="mt-6 text-body text-muted-foreground">No friends yet. Good plans need good company.</p>}
+      {part('Waiting for an answer', asked.map((f) => row(personOf(f))))}
+    </>}
+    {person && <FriendPage key={person.id} person={person} friendship={shown ?? undefined} friends={accepted} plans={plansOf(person.id)} busy={!!busy} problem={problem}
+      onAdd={() => ask(person.id)} onAccept={() => { if (shown) accept(shown); }} onRemove={() => { if (shown) setRemoving(shown); }} onAddFriends={() => setPerson(null)} onBack={() => { setProblem(''); setPerson(null); }} />}
+    <ConfirmDialog open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}
+      title={removing ? `Remove ${removing.display_name}?` : ''} body="You will stop seeing each other's posts, saves, visits and ratings." confirm="Remove friend"
+      onConfirm={async () => { if (removing) { await removeFriend(removing.friendship_id); setPerson(null); await reload(); } }} />
+  </FullPage>;
 }

@@ -27,7 +27,7 @@ const album = (over: Partial<FriendActivity> = {}): FriendActivity => ({
   photos: ['mia/a.jpg', 'me/b.jpg'], album: [{ id: 'a', photo: 'mia/a.jpg', by: 'Mia Chen', can_remove: false }, { id: 'b', photo: 'me/b.jpg', by: 'You', can_remove: true }], ...over });
 const photo = (id: string, over: Partial<AlbumPhoto> = {}): AlbumPhoto => ({ id, post_id: 'o1', title: 'Late night Newtown', photo: id === 'a' ? 'mia/a.jpg' : `me/${id}.jpg`, user_id: id === 'a' ? 'mia' : 'me', by_name: id === 'a' ? 'Mia Chen' : 'Robin', is_own: id !== 'a',
   taken_at: '2026-12-20T08:10:00Z', added_at: '2026-12-21T00:00:00Z', place_id: null, place_name: null, place_address: null, likes: 0, liked: false, comments: 0, said_by: null, said: null, can_remove: id !== 'a', shared: false, maker: 'Mia Chen', ...over });
-const you = { side: 'albums' as const, onSide: vi.fn(), onSettings: vi.fn() };
+const you = { side: 'albums' as const, onSide: vi.fn() };
 const open = () => { const onPlan = vi.fn(); render(<AlbumsPage you={you} onPlan={onPlan} />); return onPlan; };
 /** Someone who only sees the album in their friends' feed. */
 function Outside() { const [id, setId] = useState<string | null>(null); return <DiscoverFeed mine={false} userId="me" friends={[]} friendIds="mia" hasFriends refresh={0} openId={id} onOpen={setId} onFriends={vi.fn()} onPlan={vi.fn()} unreadCount={0} />; }
@@ -807,12 +807,12 @@ it('in an album, only photos I added can go to another album (founder, 26 Dec)',
   expect(page).toHaveTextContent('Only photos you added can go to another album.');
 });
 
-it('has my name for Settings and my friends with words, with a request first (founder, 2 Jan 2027)', async () => {
+it('is a profile: my name, Edit, and my friends with any request (founder, 2 Jan 2027)', async () => {
   const friend = { friendship_id: 'f', user_id: 'mia', display_name: 'Mia Chen', username: 'mia', status: 'accepted', direction: 'incoming', created_at: '2026-01-01' };
   api.fetchFriends.mockResolvedValue([friend, { ...friend, friendship_id: 'g', user_id: 'tom', display_name: 'Tom', status: 'pending' }]);
   open();
-  await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  expect(you.onSettings).toHaveBeenCalled();
+  expect(screen.getByRole('heading', { level: 1, name: 'Robin' })).toBeInTheDocument(); expect(screen.getByRole('button', { name: 'Edit profile' })).toHaveTextContent('Add a line about you');
+  expect(screen.getByRole('button', { name: 'Add friends' })).toBeInTheDocument();
   await userEvent.click(await screen.findByRole('button', { name: '1 friend, 1 request' }));
   expect(await screen.findByRole('dialog', { name: /friends/i })).toBeInTheDocument();
 });

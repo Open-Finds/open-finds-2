@@ -24,7 +24,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
       { heading: 'Who we are', text: [`The Unsaved is run by ${BUSINESS_NAME}. For anything about your privacy, write to ${CONTACT_EMAIL}.`] },
       { heading: 'What we keep', list: [
         'Your account: email address, display name, username, and a password if you use one (stored scrambled, so nobody can read it). If you sign in with Google or Facebook, we get your name and email from them.',
-        'What you add: your picture, places you save with your notes and ratings, collections, plans, answers to invitations, albums, photos and videos, reviews, comments, likes, friends, food needs, and birthdays you choose to add.',
+        'What you add: your picture, a line about you, your top 3 places, places you save with your notes and ratings, collections, plans, answers to invitations, albums, photos and videos, reviews, comments, likes, friends, food needs, and birthdays you choose to add.',
         'How you set up the app: your Home, colours, reminders, notifications and what friends may see.',
         'Links and screenshots you give to AI Save, what it found, and whether you said it was right. This helps us fix mistakes.',
         'What you hide or say is wrong about a place, so we stop showing it.',
@@ -33,7 +33,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
       ] },
       { heading: 'Your location', text: ['We only use your location if you allow it. It is used to show places near you. A search near you sends that position to our server and to Google. Your phone keeps your last area so the app can open faster. We do not follow where you go, and nothing is read while the app is closed. You can always type a suburb instead.'] },
       { heading: 'What other people can see', list: [
-        'Friends you accepted can see places you save and visit and ratings you share, unless you turn this off in Settings. They also see albums and posts you share with them.',
+        'Friends you accepted can see places you save and visit and ratings you share, unless you turn this off in Settings. They always see the line about you and your top 3 places, and albums and posts you share with them.',
         'Anyone with an event’s link can see that event and who is coming, unless you make it private.',
         'Reviews are public and show your first name. A photo in a review is only shown after our team has checked it.',
         'Your private notes, email address, food needs and private birthday notes are never shown to other people.',
@@ -87,7 +87,7 @@ export const LEGAL: Record<LegalId, LegalDoc> = {
       { heading: 'In the app or on the website', list: ['Sign in, open You, then the gear for Settings.', 'Tap Login and security, then Delete my account.', 'Read what will go, type DELETE, and confirm. It happens straight away and can’t be undone.'] },
       { heading: 'If you can’t sign in', text: [`Write to ${CONTACT_EMAIL} from the email address of your account and ask us to delete it. We will check that it is yours before we do.`] },
       { heading: 'What goes', list: [
-        'Your account, name, username, email, picture and settings.',
+        'Your account, name, username, email, picture, the line about you, your top 3 and settings.',
         'Places you saved, with your notes and ratings, and your collections.',
         'Plans you host, for everyone. People who were coming are told it is off.',
         'Your albums, photos, videos, reviews, comments, likes, friends and birthdays.',
