@@ -55,7 +55,7 @@ function PersonForm({ person, on, onSaved, onDeleted }: { person?: Birthday; /**
   const remove = async () => { setBusy(true); setError(''); try { await deleteBirthday(person!); onDeleted!(); } catch { setError('That could not be deleted. Check your connection and try again.'); setBusy(false); } };
   return <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
     {/* Someone I added already has theirs in their own window. */}
-    {!person && <div className="flex items-center gap-3"><BirthdayFace url={photo?.url} className="size-16" />
+    {!person && <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><BirthdayFace url={photo?.url} className="size-16" />
       <PickPhoto label={photo ? 'Change photo' : 'Add a photo'} className="btn-ai-soft btn-sm" disabled={busy} onPick={pick}><Camera size={17} aria-hidden />{photo ? 'Change photo' : 'Add a photo'}</PickPhoto>
       {photo && <button type="button" className="btn-ghost btn-sm text-destructive-text" disabled={busy} onClick={() => setPhoto(null)}>Remove</button>}</div>}
     <div><label className="text-label" htmlFor={`${id}n`}>Name</label><input id={`${id}n`} className="ux-field mt-1.5 w-full" maxLength={NAME_MAX} placeholder="Mum" value={name} onChange={(e) => setName(e.target.value)} /></div>
@@ -101,11 +101,11 @@ export function BirthdayWindow({ person, today, onPlan, onChanged, onProblem, on
       <DialogDescription>{editing ? 'Only you see it.' : [isToday ? 'Today' : birthdayDay(day, true), turning(person, day)].filter(Boolean).join(' · ')}</DialogDescription></DialogHeader>
     {editing ? <><PersonForm person={person} onSaved={() => { onChanged(); onClose(); }} onDeleted={() => { onChanged(); onClose(); }} />
       <button type="button" className="btn-ghost w-full" onClick={() => setEditing(false)}><ChevronLeft size={17} aria-hidden />Back</button></> : <>
-      {photo && !off ? <div className="relative h-44 overflow-hidden rounded-lg bg-muted">
+      {photo && !off ? <div className="relative h-40 overflow-hidden rounded-lg bg-muted">
         {url && <img src={url} alt={`${person.name}`} className="size-full object-cover" />}
         <span className="absolute right-2 top-2 flex gap-2"><PickPhoto label="Change photo" className="photo-round photo-chip" disabled={sending} onPick={(f) => void pick(f)}>{sending ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Camera size={20} aria-hidden />}</PickPhoto>
           <button type="button" aria-label="Remove photo" className="photo-round photo-chip" disabled={sending} onClick={() => setOff(true)}><Trash2 size={20} aria-hidden /></button></span></div>
-        : <div className="flex min-h-11 items-center gap-3"><BirthdayFace className="size-11" /><PickPhoto label="Add a photo" className="btn-ai-soft btn-sm" disabled={sending} onPick={(f) => void pick(f)}>{sending ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <Camera size={17} aria-hidden />}{sending ? 'Adding photo…' : 'Add a photo'}</PickPhoto>
+        : <div className="flex min-h-11 flex-wrap items-center gap-x-3"><BirthdayFace className="size-11" /><PickPhoto label="Add a photo" className="btn-ai-soft btn-sm" disabled={sending} onPick={(f) => void pick(f)}>{sending ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <Camera size={17} aria-hidden />}{sending ? 'Adding photo…' : 'Add a photo'}</PickPhoto>
           {off && !sending && <><span role="status" className="text-small">Removed</span><button type="button" className="min-h-11 text-label text-info" onClick={() => setOff(false)}>Undo</button></>}</div>}
       {onPlan && <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void close(() => onPlan(day))}>Plan something</button>}
       <button type="button" className="btn-ai-soft w-full" onClick={() => void send()}>Send a message</button>
