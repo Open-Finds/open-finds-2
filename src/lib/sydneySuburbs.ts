@@ -1,0 +1,8 @@
+/** Suburbs people type without "in" ("ramen newtown"). Names only: where one is comes from their saves, or one lookup kept on the phone. */
+export const SYDNEY_SUBURBS = `Alexandria, Annandale, Artarmon, Ashfield, Auburn, Balgowlah, Balmain, Bankstown, Barangaroo, Beverly Hills, Blacktown, Bondi, Bondi Beach, Bondi Junction, Botany, Brighton-Le-Sands,
+Bronte, Brookvale, Burwood, Cabramatta, Camden, Camperdown, Campsie, Canley Vale, Canterbury, Caringbah, Castle Hill, Chatswood, Chinatown, Chippendale, Circular Quay, Clovelly, Concord, Coogee, Cremorne, Cronulla, Crows Nest,
+Croydon, Croydon Park, Darling Harbour, Darlinghurst, Darlington, Dee Why, Double Bay, Drummoyne, Dulwich Hill, Earlwood, Eastwood, Edgecliff, Elizabeth Bay, Enmore, Epping, Erskineville, Fairfield, Five Dock, Freshwater, Glebe, Gordon,
+Granville, Green Square, Greenacre, Haberfield, Harris Park, Haymarket, Hornsby, Hurstville, Kensington, Kings Cross, Kingsford, Kirribilli, Kogarah, Lakemba, Lane Cove, Leichhardt, Lewisham, Lidcombe, Liverpool, Macquarie Park, Manly,
+Maroubra, Marrickville, Mascot, Merrylands, Millers Point, Milsons Point, Miranda, Mona Vale, Mosman, Neutral Bay, Newtown, North Sydney, Paddington, Palm Beach, Parramatta, Penrith, Petersham, Potts Point, Punchbowl, Pyrmont, Randwick,
+Redfern, Rhodes, Rockdale, Rose Bay, Rosebery, Rouse Hill, Rozelle, Ryde, St Leonards, St Peters, Stanmore, Strathfield, Summer Hill, Surry Hills, Sutherland, Sydney Olympic Park, Tamarama, The Rocks, Top Ryde, Ultimo, Vaucluse,
+Waterloo, Watsons Bay, Waverley, Wentworth Point, Wetherill Park, Wolli Creek, Woollahra, Woolloomooloo, Zetland`.split(',').map((s) => s.trim());

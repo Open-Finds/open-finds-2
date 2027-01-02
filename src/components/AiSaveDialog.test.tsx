@@ -731,7 +731,7 @@ describe('A post that names several venues', () => {
     expect(screen.getByText('Confirmed on Google Maps')).toBeInTheDocument();
     expect(screen.getByText('Address not checked on Google. Verify before you go!')).toBeInTheDocument();
     expect(screen.queryByText('This venue cannot be saved without an address.')).not.toBeInTheDocument();
-    expect(screen.getByText("We're unsure of the rest of the venues, try searching by name.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't find Gamma on Google Maps. Try searching by name.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Search by name' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Save selected (1)' })).toBeEnabled();
     expect(mocks.saveSharedVenue).not.toHaveBeenCalled();
@@ -756,6 +756,16 @@ describe('A post that names several venues', () => {
     expect(box('Alpha')).toHaveAttribute('aria-checked', 'true');
     expect(box('Whitcroft Place')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText("This looks like a street, not a venue. Tap Edit to add the venue's name.")).toBeInTheDocument();
+  });
+
+  it('says to check a name read from a slide, only under that venue, and not once Google\'s place is chosen', async () => {
+    const place = { name: 'Beta Bar', address: '2 Test St, Sydney NSW 2000', lat: -33.8, lon: 151.2, type: 'food' as const };
+    const slide = { venue: { ...venue, name: 'Beta', address: '', lat: null, lon: null }, verified: false, fromPicture: true, suggestion: place };
+    mocks.identifySharedVenue.mockResolvedValueOnce({ rows: [alpha, slide], candidates: [] });
+    await act(async () => render(<AiSaveDialog link={link} onClose={vi.fn()} onPlan={vi.fn()} />));
+    expect(screen.getAllByText('Read from a picture, so check the name.')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, use this: Beta Bar' }));
+    expect(screen.queryByText('Read from a picture, so check the name.')).not.toBeInTheDocument();
   });
 
   // Update 14: Google's closest place for a venue it did not confirm was found and then thrown away (I2, 25 Nov).
@@ -869,7 +879,7 @@ describe('A post that names several venues', () => {
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'Somewhere else' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('checkbox', { name: 'Save Gamma' })).not.toBeInTheDocument();
-    expect(screen.getByText("We're unsure of the rest of the venues, try searching by name.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't find Gamma on Google Maps. Try searching by name.")).toBeInTheDocument();
   });
 
   // The search opened above the cards and the venue found popped back to the top (founder, 3 Dec 2026).
@@ -885,12 +895,12 @@ describe('A post that names several venues', () => {
     expect(box('Gamma')).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('stops offering Search by name once something in the list is saved', async () => {
+  it('still names what was not found after the others are saved (founder, 30 Dec 2026: “only 9 found?”)', async () => {
     mocks.saveSharedVenue.mockImplementation(async (details: { name: string }) => ({ ...saved, name: details.name }));
     await startRows();
     expect(screen.getByRole('button', { name: 'Search by name' })).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save selected (1)' })));
-    expect(screen.queryByRole('button', { name: 'Search by name' })).toBeNull();
+    expect(screen.getByText("We couldn't find Gamma on Google Maps. Try searching by name.")).toBeInTheDocument();
   });
 
   it('says it is unsure when no venue in the list has an address', async () => {

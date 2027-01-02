@@ -7,6 +7,7 @@ import { assertPublicUrl, followRedirects, safeFetch } from "../_shared/urlguard
 import {
   configureStagingProviders, EXTRACT_VENUE_META, isStagingProviderTarget, providerFetch, withStagingProviderControls,
 } from "../_shared/stagingProviders.ts";
+import { facebookAuthor, facebookCaption } from "./facebook.ts";
 import { instagramProfile } from "./profile.ts";
 import { tiktokPost } from "./tiktok.ts";
 
@@ -161,7 +162,7 @@ function extractHandle(url: string, platform: Platform): string | null {
     }
     if (platform === "facebook") {
       if (parts[0] === "pages" && parts.length >= 3) return parts[2];
-      if (["profile.php", "groups", "events", "watch"].includes(parts[0])) return null;
+      if (["profile.php", "groups", "events", "watch", "share", "reel", "reels", "permalink.php", "story.php", "photo", "photo.php"].includes(parts[0])) return null;
       return parts[0];
     }
     if (platform === "tiktok") {
@@ -599,6 +600,14 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
       meta.metaDescription = null;
     }
 
+    // Facebook's summary is cut short: the whole caption is further down the same page (see facebook.ts).
+    const facebookText = platform === "facebook" ? facebookCaption(html, meta.ogDescription ?? meta.metaDescription) : null;
+    if (facebookText) {
+      meta.ogTitle = facebookAuthor(meta.ogTitle) ?? meta.ogTitle;
+      meta.ogDescription = facebookText;
+      meta.metaDescription = null;
+    }
+
     // Prefer oEmbed title/author if HTML scrape returned generic data
     // (e.g. Instagram returns just "Instagram" as page title).
     // But don't override with a permalink URL — that's not a real title.
@@ -651,7 +660,7 @@ Deno.serve(withStagingProviderControls("extract-venue-meta", async (req: Request
     stageLog("extract-venue-meta", "extract", started, finalOgDescription ? "ok" : "no_caption", {
       platform, content: contentType, caption_chars: finalOgDescription?.length ?? 0, has_handle: !!result.handle,
       tiktok_oembed: tiktokOembed !== null, meta_oembed: metaOembed !== null, html: true,
-      tiktok_page: tiktokPage !== null,
+      tiktok_page: tiktokPage !== null, facebook_full: facebookText !== null,
     });
     return json(req, result);
   } catch (err) {

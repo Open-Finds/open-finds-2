@@ -1,10 +1,11 @@
 import type { Coord } from './geolocation';
 import { DIETS, noFilter, passesFilter } from './placeFilter';
 import type { Pick } from './picks';
+import type { Asked } from './plainSearch';
 import { distanceLabel, kmFrom, type QuickView } from './quickFind';
 import { suburbOf } from './shortPlace';
 import type { ForYouPlace, SavedVenue } from './supabase';
-import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, normalizeTags, tagLabel, tagsOf, type Category } from './taxonomy';
+import { CATEGORY_LABELS, CATEGORIES, SPECIALTY_PARENTS, categoryOf, tagLabel, tagsOf, type Category } from './taxonomy';
 
 /**
  * Discover's For you: places chosen for this person from what everyone saves, to scroll through, search and filter (founder, 27 Dec
@@ -14,36 +15,34 @@ export type Choices = { categories: Category[]; /** Only places marked with all 
 export const NO_CHOICES: Choices = { categories: [], diets: [], km: null };
 export const DISTANCES = [2, 5, 10, 25];
 export const howMany = (c: Choices) => c.categories.length + c.diets.length + Number(c.km !== null);
-/** Tapped under the search box before anything is typed. Tags the app gives places by itself. */
-export const POPULAR = ['specialty:matcha', 'specialty:pho', 'specialty:ramen', 'specialty:brunch', 'specialty:gelato', 'specialty:cocktails', 'specialty:korean_bbq'];
+/** Tapped under the search box before anything is typed: for somebody who doesn't know what to type. */
+export const IDEAS = ['Cheap eats', 'Date night', 'Late night', 'Brunch', 'Dessert', 'Rooftop', 'Beach'];
 
-/** What a typed word asks for: a known food or tag ("matcha", which also finds Matcha House), else the start of a word in a name. */
-export function searchFor(text: string): { tags: string[] | null; words: string | null } {
-  const words = text.trim();
-  if (!words) return { tags: null, words: null };
-  const [tag] = normalizeTags([words]);
-  if (!tag || !/^(cuisine|specialty|attribute):/.test(tag)) return { tags: null, words };
-  const [family, name] = tag.split(':');
+/** What the search box and the filter ask for together. A tag also finds the word in a name ("matcha" finds Matcha House). */
+export function askFor(asked: Asked, { categories, diets }: Choices): { categories: Category[]; tags: string[] | null; words: string | null; diets: string[] } {
+  const [family, name] = asked.tag?.split(':') ?? [];
   // "Noodle soup" finds pho and ramen too.
   const narrower = family === 'specialty' ? Object.keys(SPECIALTY_PARENTS).filter((k) => SPECIALTY_PARENTS[k] === name).map((k) => `specialty:${k}`) : [];
-  // In the words a name would use: "kbbq" also finds "Seoul Korean BBQ".
-  return { tags: [tag, ...narrower], words: tagLabel(tag).toLowerCase() };
+  // In the words a name would use: "kbbq" also finds "Seoul Korean BBQ". Kinds chosen in the filter count inside what was typed: "food" with Cafe chosen is cafes. With nothing in both, the filter was the later choice.
+  const both = asked.kinds.filter((k) => categories.includes(k)), kinds = both.length ? both : categories.length ? categories : asked.kinds;
+  return { categories: kinds, tags: asked.tag ? [asked.tag, ...narrower] : null, words: asked.tag ? tagLabel(asked.tag).toLowerCase() : asked.name, diets: [...new Set([...asked.diets, ...diets])] };
 }
 
 /** Whether one of my own places is what is looked for: the same rules as the search itself, for a place nobody else has. */
-export function fitsSearch(v: SavedVenue, text: string, { categories, diets }: Choices): boolean {
+export function fitsSearch(v: SavedVenue, asked: Asked, choices: Choices): boolean {
+  const { categories, tags, words, diets } = askFor(asked, choices);
   if (categories.length && !categories.includes(categoryOf(v))) return false;
-  const { tags, words } = searchFor(text), own = tagsOf(v), name = ` ${v.name.toLowerCase()}`;
+  const own = tagsOf(v), named = !words || ` ${v.name.toLowerCase()}`.includes(` ${words.toLowerCase()}`);
   // A tag or the name is enough, as in the search itself.
-  if (words && !tags?.some((t) => own.includes(t)) && !name.includes(` ${words.toLowerCase()}`)) return false;
+  if (!named && !tags?.some((t) => own.includes(t))) return false;
   return !diets.length || passesFilter(v, { ...noFilter(), dietary: diets }, null);
 }
 
 /** The same thing asked of Google in Quick Find. Undefined: whatever it usually opens on. */
-export function onGoogle(text: string, { categories }: Choices): QuickView | undefined {
-  const { tags, words } = searchFor(text);
-  if (tags) return { kind: 'tag', tag: tags[0] };
-  if (words) return { kind: 'name', text: words };
+export function onGoogle(asked: Asked, choices: Choices): QuickView | undefined {
+  const { categories } = askFor(asked, choices);
+  if (asked.tag) return { kind: 'tag', tag: asked.tag };
+  if (asked.name) return { kind: 'name', text: asked.name };
   return categories.length ? { kind: 'category', id: categories[0], nature: 'walks' } : undefined;
 }
 
@@ -91,6 +90,6 @@ export function withPicks(places: ForYouPlace[], picks: Pick[]): FeedItem[] {
   });
 }
 /** Paid places that fit what is being looked for: close enough, and the right kind. A search or a dietary need shows none. */
-export const picksFor = (picks: Pick[], from: Coord, text: string, { categories, diets, km }: Choices): Pick[] => text.trim() || diets.length ? [] : picks
+export const picksFor = (picks: Pick[], from: Coord, searched: boolean, { categories, diets, km }: Choices): Pick[] => searched || diets.length ? [] : picks
   .filter(({ venue }) => (!categories.length || categories.includes(categoryOf(venue))) && (kmFrom(from, venue) ?? Infinity) <= (km ?? 100))
   .sort((a, b) => kmFrom(from, a.venue)! - kmFrom(from, b.venue)!);

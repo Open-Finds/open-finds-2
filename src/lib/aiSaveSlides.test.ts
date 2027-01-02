@@ -34,7 +34,7 @@ describe('findFromSlides', () => {
     expect(mocks.ai.mock.calls[0][1]).toMatchObject({ purpose: 'extract', model: 'openai/gpt-4o-mini', attemptId: 'attempt' });
     expect(pictures(0)).toHaveLength(2);
     expect(mocks.search.mock.calls.map(([query]) => query)).toEqual(['Phuong 18 Bankstown', 'Bae Mi Riverwood']);
-    expect(rows?.map(row => [row.venue.name, row.verified])).toEqual([['Phuong 18', true], ['Bae Mi', true]]);
+    expect(rows?.map(row => [row.venue.name, row.verified, row.fromPicture])).toEqual([['Phuong 18', true, true], ['Bae Mi', true, true]]);
   });
 
   // Since 1 Dec 2026 the one place with exactly the venue's name (Bae Mi, beside Bae Mi Express) is confirmed.

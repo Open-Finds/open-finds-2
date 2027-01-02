@@ -29,7 +29,7 @@ export function useSwipeSides(words: { readonly current: HTMLElement | null }, g
 /** The side that has just come slides in a little, from where it was, under its words. */
 export function slideIn(words: HTMLElement | null, from: 1 | -1) {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  for (let el = words?.closest('header')?.nextElementSibling; el; el = el.nextElementSibling) {
+  for (let el = words?.closest('header,[data-sides]')?.nextElementSibling; el; el = el.nextElementSibling) {
     // The bell stays where it is.
     if (typeof el.animate !== 'function' || getComputedStyle(el).position === 'fixed') continue;
     el.animate([{ transform: `translateX(${from * 40}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });

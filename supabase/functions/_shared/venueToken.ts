@@ -151,7 +151,9 @@ const NOT_AN_OUTING = new Set(["school", "primary_school", "secondary_school", "
   "car_dealer", "car_wash", "car_rental", "storage", "moving_company", "plumber", "electrician", "roofing_contractor", "painter", "locksmith", "laundry",
   "apartment_building", "apartment_complex", "condominium_complex", "housing_complex", "mobile_home_park", "street_address", "premise", "subpremise",
   "marketing_consultant", "business_center", "telecommunications_service_provider", "general_contractor", "general_hospital", "foot_care", "auto_parts_store", "tire_shop",
-  "truck_dealer", "courier_service", "shipping_service", "parking_lot", "parking_garage", "park_and_ride", "neighborhood_police_station"]);
+  "truck_dealer", // A part of town is where to go, not somewhere to go to: Darling Harbour under activities (founder, 30 Dec 2026).
+  "neighborhood", "sublocality", "sublocality_level_1", "locality", "political", "administrative_area_level_2", "postal_code", "colloquial_area",
+  "courier_service", "shipping_service", "parking_lot", "parking_garage", "park_and_ride", "neighborhood_police_station"]);
 /** `types` starts with Google's main type, or null when it named none: then only a place with no kind of ours counts. */
 export function notAnOuting(types: (string | null | undefined)[]): boolean {
   if (types[0]) return NOT_AN_OUTING.has(types[0]);

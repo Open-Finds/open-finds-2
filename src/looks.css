@@ -173,7 +173,7 @@ html.android-share-window[data-look] body { background:transparent; }
 [data-look='cartoon'] .reference-stroke::after { height:4px; border-radius:99px; }
 /* Pixel art has no curves: chips, badges and the menu button turn square, with stepped corners where they are big enough. */
 [data-look='pixel'] :is(.rounded-full,.rounded-sm,.rounded-md,.rounded-lg,.rounded-xl,.rounded-3xl,.reference-badge,.reference-plan,.reference-heart,.reference-avatar,.workflow-nav,.workflow-next,.ux-progress,.ux-field) { border-radius:var(--look-round); }
-[data-look='pixel'] .arc-circle { border-radius:0; clip-path:polygon(30% 0,70% 0,70% 8%,85% 8%,85% 15%,92% 15%,92% 30%,100% 30%,100% 70%,92% 70%,92% 85%,85% 85%,85% 92%,70% 92%,70% 100%,30% 100%,30% 92%,15% 92%,15% 85%,8% 85%,8% 70%,0 70%,0 30%,8% 30%,8% 15%,15% 15%,15% 8%,30% 8%); }
+[data-look='pixel'] .circle-look:not(.circle-words) { border-radius:0; clip-path:polygon(30% 0,70% 0,70% 8%,85% 8%,85% 15%,92% 15%,92% 30%,100% 30%,100% 70%,92% 70%,92% 85%,85% 85%,85% 92%,70% 92%,70% 100%,30% 100%,30% 92%,15% 92%,15% 85%,8% 85%,8% 70%,0 70%,0 30%,8% 30%,8% 15%,15% 15%,15% 8%,30% 8%); }
 /* Phones that ask for strong contrast get plain backgrounds. */
 @media(forced-colors:active) { [data-look] .reference-home::before { display:none; } }
 /* Settings: the "Aa" on Graffiti's card, whichever theme is on. */

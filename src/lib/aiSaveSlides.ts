@@ -82,7 +82,7 @@ export async function findFromSlides(identification: VenueExtractionProgress | u
 
   const rows = await Promise.all(venues.map(async (venue): Promise<VenueRow> => {
     const read: VenueRow = {
-      venue: { name: venue.name, address: '', type: venue.type, link, lat: null, lon: null, tags: [] }, verified: false,
+      venue: { name: venue.name, address: '', type: venue.type, link, lat: null, lon: null, tags: [] }, verified: false, fromPicture: true,
     };
     try {
       const matches = (await searchGooglePlaces([venue.name, venue.area].filter(Boolean).join(' '), attemptId))
@@ -91,7 +91,7 @@ export async function findFromSlides(identification: VenueExtractionProgress | u
       const place = matches.length === 1 ? matches[0] : onlyExactName(venue.name, matches);
       if (!place) return matches.length ? { ...read, suggestion: matches[0] } : read;
       return { venue: { name: place.name, address: place.address, type: place.type ?? venue.type, link, lat: place.lat, lon: place.lon,
-        venueToken: place.venueToken, tags: [] }, verified: true };
+        venueToken: place.venueToken, tags: [] }, verified: true, fromPicture: true };
     } catch {
       return read;
     }

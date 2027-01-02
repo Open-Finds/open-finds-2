@@ -1,7 +1,16 @@
-import { Bell } from 'lucide-react';
+import { Bell, Settings } from 'lucide-react';
 
 /** The top-right corner, level with the bell: what stands beside it (the profile picture on Home) uses this too. */
 export const CORNER_TOP = 'top-[calc(env(safe-area-inset-top,0px)+1rem)]';
+
+/**
+ * Settings, beside the bell on every page of the menu (founder, 2 Jan 2027). The bell keeps its own corner, so it never moves when a
+ * page opens. Not on a computer: the menu there has Settings.
+ */
+export function SettingsButton({ onClick }: { onClick: () => void }) {
+  return <button type="button" onClick={onClick} aria-label="Settings"
+    className={`fixed right-[68px] z-50 flex size-11 items-center justify-center rounded-full bg-accent text-foreground shadow-1 transition-[filter,transform] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 sm:right-[72px] lg:hidden ${CORNER_TOP}`}><Settings size={20} aria-hidden /></button>;
+}
 
 /**
  * The notification bell. The same button in the same corner on every page, and it stays there while the page

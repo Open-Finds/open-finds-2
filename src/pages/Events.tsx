@@ -33,7 +33,8 @@ import { EventCalendar, type DayPicture } from '../components/EventCalendar';
 import { Cover, PhotoTile } from '../components/HomeTiles';
 import { SwipeTile } from '../components/SwipeTile';
 import { Media } from '../components/Media';
-import { BirthdaysWindow, BirthdayWindow } from '../components/Birthdays';
+import { BirthdayFace, BirthdaysWindow, BirthdayWindow } from '../components/Birthdays';
+import { useBirthdayPhotos } from '../lib/useBirthdayPhotos';
 import { CalendarColours } from '../components/CalendarColours';
 import { birthdayDay, birthdayIn, fetchBirthdays, fetchLabels, fetchMyAnswers, nextBirthday, NO_LABELS, outingDays, possessive, turning, type Answer, type Birthday, type Labels } from '../lib/sharedCalendar';
 import { readMyRsvp } from '../lib/myRsvp';
@@ -53,7 +54,8 @@ import { groupEvents } from '../lib/eventGroups';
 import { draftCard, dropDraft, keepDraft, placesSoFar, readDrafts, type DraftCard } from '../lib/planDrafts';
 import { useUndoNote } from '../lib/undoNote';
 import { MoreWindow } from '../components/MoreMenu';
-import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Lock, MoreHorizontal, Palette, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CircleButton } from '../components/CircleButton';
+import { Cake, CalendarDays, CalendarPlus, ChevronDown, Globe, Images, Lock, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { QuokkaLoading } from '../components/Quokka';
 
 type PlanWithMeta = Plan & {
@@ -91,12 +93,14 @@ const YEARS = [-3, -2, -1, 0, 1, 2, 3, 4, 5];
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function EventsPage({
-  onOpenPlan, onPlan, onAlbum, owner, onDraft,
+  onOpenPlan, onPlan, onPhotos, onAlbum, owner, onDraft,
 }: {
   /** Whose unfinished plans to show. */
   owner?: string;
   /** Carries on with an unfinished plan. */
   onDraft?: (id: string) => void;
+  /** Photos for an album, from a day that has been. */
+  onPhotos?: () => void;
   /** Opens an album that wasn't made from a plan. */
   onAlbum?: (id: string) => void;
   onOpenPlan: (planId: string) => void; /** Starts a plan, on the calendar day that's selected if there is one (never a day that has passed). */
@@ -132,6 +136,7 @@ export function EventsPage({
   const [windowOpen, setWindowOpen] = useState<{ person: string } | 'birthdays' | 'add-birthday' | 'colours' | null>(null);
   const [notGoingOpen, setNotGoingOpen] = useState(false);
   const labelEdits = useRef(0);
+  const birthdayPhoto = useBirthdayPhotos(birthdays);
   const readBirthdays = useCallback(() => { fetchBirthdays().then(setBirthdays, () => {}); }, [setBirthdays]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   // Plans started and not finished, on this phone only (founder, 30 Dec 2026).
@@ -177,8 +182,8 @@ export function EventsPage({
       // Signed-in users already get hosted + invited plans; guest-name RSVP
       // matching is only for anonymous RSVP discovery.
       const { data: { session } } = await supabase.auth.getSession();
-      setSignedIn(!!session);
       if (session) {
+        setSignedIn(true);
         const edits = colorEdits.current;
         // Not worth holding up the list, or failing it.
         void fetchEventColors().then((mine) => { if (mine && edits === colorEdits.current) setColors(mine); }, () => {});
@@ -194,6 +199,8 @@ export function EventsPage({
         fetchSavedPlanIds(),
         session ? Promise.resolve<string[]>([]) : fetchConfirmedPlanIds(getGuestName()),
       ]);
+      // Only now: with a sign-in that could not be renewed yet, the lines above have already stopped.
+      setSignedIn(!!session);
 
       const hostedIds = new Set([...hostedActive, ...hostedCanceled].map((p) => p.id));
       const guestOnlyIds = confirmedIds.filter((id) => !hostedIds.has(id));
@@ -349,6 +356,8 @@ export function EventsPage({
     const album = albumOf.get(p.id), photo = album?.photos[i], url = i ? null : album?.placePhoto ?? p.cover_url;
     if (day <= done && (photo || (url && day < done))) pictures.set(day, { photo, url });
   });
+  // A birthday's photo is on its day every year, to come too: its cake says why. What was done that day comes first.
+  for (const b of shownBirthdays) if (b.photo) for (const n of YEARS) { const day = birthdayIn(b, Number(today.slice(0, 4)) + n); if (!pictures.has(day)) pictures.set(day, { photo: b.photo }); }
 
   const changeColor = async (id: string, color: EventColor | null) => {
     const before = colors[id];
@@ -445,7 +454,7 @@ export function EventsPage({
     return <div key={p.id} data-glide={i ? undefined : p.id} data-date={p.date}><PhotoTile {...tall(many)} plain={!p.cover_url} tag={isWaiting(p) ? 'Are you in?' : (ofDay && time) || when} name={p.title} label={[p.title, isWaiting(p) && 'waiting for your answer', when, time, p.location, going].filter(Boolean).join(', ')}
       lines={[[isWaiting(p) && day, (!ofDay || isWaiting(p)) && time, p.location].filter(Boolean).join(' · ') || 'Meet-up details inside', [p.isGuest ? answerOf(p) === 'maybe' ? 'Maybe' : isWaiting(p) ? 'Invited' : 'Guest' : p.isCohost ? 'Co-host' : '', going].filter(Boolean).join(' · ')]}
       icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => open(p)}
-      action={<span className="absolute left-2.5 top-2.5 flex gap-2">{more(p)}<span className="photo-round photo-chip"><Privacy size={18} role="img" aria-label={isPublic ? 'Public event' : 'Private event'} /></span></span>}><Cover url={p.cover_url} /></PhotoTile></div>;
+      action={<span className="absolute right-2.5 top-2.5 flex gap-2"><span className="photo-round photo-chip"><Privacy size={18} role="img" aria-label={isPublic ? 'Public event' : 'Private event'} /></span>{more(p)}</span>}><Cover url={p.cover_url} /></PhotoTile></div>;
   };
   /** Something that has been: a plan, or an album without one. */
   type Done = { day: string; plan?: PlanWithMeta; album?: Outing };
@@ -453,7 +462,7 @@ export function EventsPage({
     const name = p?.title ?? album!.title, photo = album?.photos[0], url = album?.placePhoto ?? p?.cover_url, n = album?.item.album?.length ?? 0;
     const about = n ? `${n} ${n === 1 ? 'photo' : 'photos'}` : p?.going?.length ? `${p.going.length} went` : p?.location ?? '';
     return <div key={p?.id ?? album!.id} data-glide={big && !big.first ? undefined : p?.id ?? album!.id}><PhotoTile {...(big ? { ...tall(big.many), tag: 'Been and done' } : { className: 'h-44', title: eventDay(day) })} plain={!photo && !url} name={name} label={[`Open ${name}`, eventDay(day), about].filter(Boolean).join(', ')} lines={[about]}
-      icon={<CalendarDays size={40} strokeWidth={1.5} />} onClick={() => (p ? open(p) : onAlbum?.(album!.id))} action={p && <span className={big ? 'absolute left-2.5 top-2.5' : 'absolute right-1.5 top-1.5'}>{more(p)}</span>}><OutingPicture photo={photo} url={url} /></PhotoTile></div>;
+      icon={<CalendarDays size={40} strokeWidth={1.5} />} onClick={() => (p ? open(p) : onAlbum?.(album!.id))} action={p && <span className={big ? 'absolute right-2.5 top-2.5' : 'absolute right-1.5 top-1.5'}>{more(p)}</span>}><OutingPicture photo={photo} url={url} /></PhotoTile></div>;
   };
 
   const tripDates = (t: TripWithMeta) => (t.num_days > 1 ? `${eventDay(t.start_date)} – ${eventDay(tripEnd(t))}` : eventDay(t.start_date));
@@ -476,11 +485,11 @@ export function EventsPage({
     // First, as Finish plan above is about it.
     ...chosenDrafts.map((d) => ({ id: d.id, card: (many: boolean, first: boolean) => <div key={d.id} data-glide={first ? d.id : undefined}><PhotoTile {...tall(many)} plain tag="Draft" name={d.title} label={`Finish your draft, ${d.title}, ${placesSoFar(d.places)}`}
       lines={[placesSoFar(d.places), 'Only you can see this']} icon={<Pencil size={44} strokeWidth={1.5} />} onClick={() => onDraft?.(d.id)} onHold={() => setDraftMenu(d.id)}
-      action={<span className="absolute left-2.5 top-2.5">{draftMore(d, "photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']", 20)}</span>} /></div> })),
+      action={<span className="absolute right-2.5 top-2.5">{draftMore(d, "photo-round photo-chip after:absolute after:-inset-0.5 after:content-['']", 20)}</span>} /></div> })),
     ...chosen.map((p) => ({ id: p.id, card: (many: boolean, first: boolean) => isUpcoming(p, today) ? renderNext(p, first ? 0 : 1, many, true) : renderDone({ day: selectedDate!, plan: p, album: albumOf.get(p.id) }, { many, first }) })),
     ...chosenTrips.map((t) => ({ id: t.id, card: (many: boolean, first: boolean) => <div key={t.id} data-glide={first ? t.id : undefined}><PhotoTile {...tall(many)} plain tag="Trip" name={t.name} label={`Trip, ${t.name}, ${tripDates(t)}`} lines={[tripDates(t), tripAbout(t)]} icon={<CalendarDays size={48} strokeWidth={1.5} />} onClick={() => navigate(`/trip/${t.id}`)} /></div> })),
-    ...chosenBirthdays.map((b) => ({ id: b.id, card: (many: boolean) => <PhotoTile key={b.id} {...tall(many)} plain tag="Birthday" name={`${possessive(b.name)} birthday`} label={[`${possessive(b.name)} birthday`, turning(b, selectedDate!)].filter(Boolean).join(', ')}
-      lines={[turning(b, selectedDate!), b.note].filter(Boolean)} icon={<Cake size={48} strokeWidth={1.5} />} onClick={() => setWindowOpen({ person: b.id })} /> })),
+    ...chosenBirthdays.map((b) => ({ id: b.id, card: (many: boolean) => <PhotoTile key={b.id} {...tall(many)} plain={!birthdayPhoto(b)} tag="Birthday" name={`${possessive(b.name)} birthday`} label={[`${possessive(b.name)} birthday`, turning(b, selectedDate!)].filter(Boolean).join(', ')}
+      lines={[turning(b, selectedDate!), b.note].filter(Boolean)} icon={<Cake size={48} strokeWidth={1.5} />} onClick={() => setWindowOpen({ person: b.id })}><Cover url={birthdayPhoto(b)} /></PhotoTile> })),
     ...chosenAlbums.map((o) => ({ id: o.id, card: (many: boolean, first: boolean) => renderDone({ day: o.day, album: o }, { many, first }) })),
   ];
   const nextBirthdays = [...shownBirthdays].sort((a, b) => nextBirthday(a, today).localeCompare(nextBirthday(b, today)));
@@ -498,24 +507,26 @@ export function EventsPage({
     <div className="mb-1 flex items-center justify-between gap-2"><h2 className={heading}>Birthdays</h2>
       <button type="button" className="min-h-11 px-1 text-small text-info" onClick={() => setWindowOpen('birthdays')}>{birthdays.length ? 'See all' : 'Add'}</button></div>
     {nextBirthdays.length ? <ul className="divide-y divide-border rounded-lg border border-border bg-card px-3">{nextBirthdays.slice(0, 3).map((b) => { const day = nextBirthday(b, today); return <li key={b.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 text-left" onClick={() => setWindowOpen({ person: b.id })}>
-      <Cake size={20} className="shrink-0" style={{ color: tokenColor(birthdayCode.token) }} aria-hidden /><span className="min-w-0 flex-1 truncate text-label">{b.name}</span><span className="shrink-0 text-small text-muted-foreground">{[day === today ? 'Today' : birthdayDay(day), turning(b, day)].filter(Boolean).join(' · ')}</span></button></li>; })}</ul>
+      <BirthdayFace url={birthdayPhoto(b)} color={tokenColor(birthdayCode.token)} className="size-9" /><span className="min-w-0 flex-1 truncate text-label">{b.name}</span><span className="shrink-0 text-small text-muted-foreground">{[day === today ? 'Today' : birthdayDay(day), turning(b, day)].filter(Boolean).join(' · ')}</span></button></li>; })}</ul>
       : <p className="text-small text-muted-foreground">Add your family and friends, and never miss one.</p>}
   </section>;
   const clearDay = <button type="button" className="min-h-11 shrink-0 px-1 text-small text-info" onClick={() => chooseDay(null)}>Clear day</button>;
   const dayName = selectedDate ? parseLocalDate(selectedDate).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
-  /** Under a chosen day, planned or not. Any other plan starts from Add. */
+  /** The circle starts a plan on the chosen day (founder, 2 Jan 2027); without one, the date is asked. Not on a day that has been: its photos are the main thing there. */
   const canPlanDay = !!onPlan && !!selectedDate && selectedDate >= today;
-  /** One unfinished plan on that day: that is what they came back for. Another one starts from Add. */
+  /** One unfinished plan on that day: that is what they came back for. Another one starts from the circle. */
   const toFinish = chosenDrafts.length === 1 ? chosenDrafts[0] : undefined;
-  /** Right under the calendar, so a tap on a date and a tap here starts a plan, without scrolling (founder, 28 Dec 2026). */
-  const dayNote = !emptyDay ? '' : hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate! >= today ? 'Nothing planned yet.' : 'This day has passed. Plans start from today.';
+  /** Right under the calendar: what the circle does not do. */
+  const dayNote = !emptyDay ? '' : hiddenByFilter ? 'Your events this day are another colour. Choose All to see them.' : selectedDate! >= today ? 'Nothing planned yet.' : onPhotos ? 'This day has passed. Got photos from it?' : 'This day has passed. Plans start from today.';
   const dayBar = selectedDate && <section aria-label="The chosen day" className="relative z-10 mb-4">
     <div className="flex items-center justify-between gap-2"><h2 className={heading}>{dayName}</h2>{clearDay}</div>
     {dayNote && <p className="mb-2 text-small text-muted-foreground">{dayNote}</p>}
     <div className="flex gap-2">
-      {toFinish ? <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onDraft?.(toFinish.id)}><Pencil size={17} className="shrink-0" aria-hidden />Finish plan</button> : canPlanDay && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onPlan?.(selectedDate)}><Plus size={18} className="shrink-0" aria-hidden />Create plan</button>}
-      {signedIn && <button type="button" className="btn-ai-soft min-w-0 flex-1 px-3" aria-label="Add a birthday" onClick={() => setWindowOpen('add-birthday')}><Cake size={17} className="shrink-0" aria-hidden />{canPlanDay ? 'Birthday' : 'Add a birthday'}</button>}
+      {toFinish ? <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={() => onDraft?.(toFinish.id)}><Pencil size={17} className="shrink-0" aria-hidden />Finish plan</button> : null}
+      {/* A day that has been can't be planned, but it can still be kept (founder, 30 Dec 2026). */}
+      {!toFinish && !canPlanDay && signedIn && onPhotos && <button type="button" className="btn-primary min-w-0 flex-1 px-3" onClick={onPhotos}><Images size={18} className="shrink-0" aria-hidden />Add photos</button>}
+      {signedIn && <button type="button" className="btn-ai-soft min-w-0 flex-1 px-3" aria-label="Add a birthday" onClick={() => setWindowOpen('add-birthday')}><Cake size={17} className="shrink-0" aria-hidden />{canPlanDay || onPhotos ? 'Birthday' : 'Add a birthday'}</button>}
     </div>
   </section>;
 
@@ -555,9 +566,8 @@ export function EventsPage({
             {upcoming.length === 0 && canceled.length === 0 && trips.length === 0 && loose.length === 0 && !drafts.length ? !emptyDay && (
               <div className="rounded-lg border border-border bg-card p-8 text-center">
                 <p className="text-sm text-muted-foreground">
-                  Your next good night starts here.
+                  Your next good night starts here.{onPlan && ' Pick a day, then Create plan.'}
                 </p>
-                {onPlan && <button type="button" className="btn-primary mt-4" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}
                 {signedIn && <div className="mt-6 text-left">{birthdaySection}</div>}
               </div>
             ) : (
@@ -573,8 +583,7 @@ export function EventsPage({
                 {signedIn && (!active || active === birthdayCode.key) && birthdaySection}
 
                 {shownUpcoming.length === 0 && shownTrips.length === 0 && !shownDrafts.length && active !== birthdayCode.key && !(emptyDay && canPlanDay) && (
-                  <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p>
-                    {onPlan && <button type="button" className="btn-primary mt-3" onClick={() => onPlan()}><Plus size={18} aria-hidden />Create plan</button>}</div>
+                  <div className="rounded-lg border border-border bg-card p-6 text-center"><p className="text-small text-muted-foreground">No upcoming events.</p></div>
                 )}
 
                 {shownTrips.some(inList) && (
@@ -620,13 +629,14 @@ export function EventsPage({
         </div>
       </div>
 
+      {onPlan && (canPlanDay || !selectedDate) && <CircleButton label="Create plan" words={!loading && !failed && !upcoming.length && !canceled.length && !trips.length && !loose.length && !drafts.length} onClick={() => { if (selectedDate) onPlan(selectedDate); else onPlan(); }} />}
       {draftNote()}
       {menuDraft && <MoreWindow title={menuDraft.title} about={`Draft · ${eventDay(menuDraft.date)}`} onClose={() => setDraftMenu(null)} actions={[
         { label: 'Finish plan', icon: Pencil, onChoose: () => onDraft?.(menuDraft.id) },
         { label: 'Discard', hint: 'Take it off your calendar', icon: Trash2, danger: true, onChoose: () => discard(menuDraft) }]} />}
       {windowOpen === 'colours' && <CalendarColours labels={labels} onChange={(next) => { labelEdits.current++; setLabels(next); }} onClose={() => setWindowOpen(null)} />}
       {(windowOpen === 'birthdays' || windowOpen === 'add-birthday') && <BirthdaysWindow adding={windowOpen === 'add-birthday'} on={selectedDate} people={nextBirthdays} today={today} onOpen={(b) => setWindowOpen({ person: b.id })} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
-      {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onClose={() => setWindowOpen(null)} />}
+      {openPerson && <BirthdayWindow key={openPerson.id} person={openPerson} today={today} onPlan={onPlan} onChanged={readBirthdays} onProblem={(text) => say(text)} onClose={() => setWindowOpen(null)} />}
       {menuPlan && <EventMenu key={menuPlan.id} plan={menuPlan} labels={labels} onColours={() => { setMenuId(null); setWindowOpen('colours'); }} kind={eventKind(menuPlan)} signedIn={signedIn} canCancel={canCancel(menuPlan)}
         color={isEventColor(colors[menuPlan.id]) ? colors[menuPlan.id] as EventColor : undefined}
         onColor={(color) => void changeColor(menuPlan.id, color)}

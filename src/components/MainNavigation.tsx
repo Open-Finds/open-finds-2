@@ -1,16 +1,15 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { brandAssets } from '../lib/brand';
 import { useMode } from './ThemeProvider';
-import { CalendarDays, Compass, Home, Plus, Settings, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Compass, Home, Settings, type LucideIcon } from 'lucide-react';
 import { useKeyboardOpen } from '../lib/keyboard';
 import { ProfilePicture } from './ProfileButton';
 
 export type AppView = 'home' | 'events' | 'planner' | 'venues' | 'friends' | 'settings' | 'discover';
 type Tab = { id: AppView; label: string; /** Left out: my own picture. */ Icon?: LucideIcon };
 /**
- * Four pages that never move, with Add in the middle (founder, 26 Dec 2026; it replaced the wheel of seven that turned).
- * Quick Find is on Home and in Discover, making a plan is inside Add, and what is mine (places, albums, Settings) is behind my picture, as
- * on Instagram and Facebook.
+ * Four pages that never move (founder, 26 Dec 2026). Nothing in the menu makes things: the page where it belongs has a circle for that
+ * (`CircleButton`, founder, 2 Jan 2027). What is mine (places, albums, Settings) is behind my picture, as on Instagram and Facebook.
  */
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', Icon: Home },
@@ -37,11 +36,11 @@ function useHalfWidth() {
   return half;
 }
 
-type Props = { view: AppView; onChange: (view: AppView) => void; /** Opens the Add window, or closes it. */ onAdd: () => void; addOpen?: boolean };
+type Props = { view: AppView; onChange: (view: AppView) => void };
 
-function Arc({ view, onChange, onAdd, addOpen }: Props) {
+function Arc({ view, onChange }: Props) {
   const half = useHalfWidth(), reach = Math.min(half, 240), active = TABS.findIndex((tab) => tab.id === homeOf(view));
-  const spots = [-0.81, -0.43, 0.43, 0.81].map((part): CSSProperties => {
+  const spots = [-0.81, -0.27, 0.27, 0.81].map((part): CSSProperties => {
     const x = part * reach;
     return { left: half + x, top: TOP + 20 + SAG * (x / half) ** 2, }; // On the curve, but upright: tilted words are slower to read (founder, 26 Dec 2026).
   });
@@ -49,17 +48,14 @@ function Arc({ view, onChange, onAdd, addOpen }: Props) {
   return <nav className="arc-nav" aria-label="Primary" onMouseDown={(event) => event.preventDefault()}>
     <svg className="arc-band" aria-hidden="true"><path className="arc-fill" d={`M-2 ${TOP + SAG} Q${half} ${TOP - SAG} ${half * 2 + 2} ${TOP + SAG} V300 H-2 Z`} /></svg>
     <span aria-hidden="true" className="arc-line" style={spots[active]} />
-    {TABS.flatMap(({ id, label, Icon }, i) => {
-      const tab = <button key={id} type="button" aria-current={i !== active ? undefined : id === view ? 'page' : 'true'} className="arc-item" style={spots[i]} onClick={() => onChange(id)}>{Icon ? <Icon size={22} aria-hidden /> : <ProfilePicture className="menu-face" />}<span>{label}</span></button>;
-      return i === 2 ? [<button key="add" type="button" aria-haspopup="dialog" aria-expanded={!!addOpen} className="arc-add" onClick={onAdd}><span className="arc-circle"><Plus size={30} aria-hidden /></span><span>Add</span></button>, tab] : [tab];
-    })}
+    {TABS.map(({ id, label, Icon }, i) => <button key={id} type="button" aria-current={i !== active ? undefined : id === view ? 'page' : 'true'} className="arc-item" style={spots[i]} onClick={() => onChange(id)}>{Icon ? <Icon size={22} aria-hidden /> : <ProfilePicture className="menu-face" />}<span>{label}</span></button>)}
   </nav>;
 }
 
 export function MainNavigation(props: Props) {
   useKeyboardOpen();
   const mode = useMode();
-  const { view, onChange, onAdd, addOpen } = props;
+  const { view, onChange } = props;
   const row = (id: AppView, label: string, Icon?: LucideIcon) => {
     const current = id === (view === 'settings' ? view : homeOf(view));
     return <button key={id} type="button" onClick={() => onChange(id)} aria-current={current ? 'page' : undefined}
@@ -72,7 +68,6 @@ export function MainNavigation(props: Props) {
         <img src={brandAssets[mode].mark} alt="The Unsaved" width="64" height="64" className="block size-16 object-contain" />
       </div>
       <nav aria-label="Desktop primary" className="flex flex-1 flex-col gap-2">
-        <button type="button" className="btn-primary mb-4 w-full" aria-haspopup="dialog" aria-expanded={!!addOpen} onClick={onAdd}><Plus size={20} aria-hidden />Add</button>
         {TABS.map(({ id, label, Icon }) => row(id, label, Icon))}
         <div className="mt-auto">{row('settings', 'Settings', Settings)}</div>
       </nav>

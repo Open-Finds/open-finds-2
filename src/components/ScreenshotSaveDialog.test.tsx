@@ -35,6 +35,14 @@ it('gives one venue the same four actions as a link save, and saves it without a
   expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ platform: 'other', postKind: 'photo', outcome: 'confirmed', foundBy: 'ai' }));
 });
 
+it('says to check a name that was read from a picture, until it is saved', async () => {
+  mocks.read.mockResolvedValue([row('Alpha', 'Sydney NSW', true, { fromPicture: true })]);
+  await open();
+  expect(screen.getByText('Read from a picture, so check the name.')).toBeInTheDocument();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Venue' })));
+  expect(screen.queryByText('Read from a picture, so check the name.')).not.toBeInTheDocument();
+});
+
 it('offers a near match only on request, never ticked', async () => {
   mocks.read.mockResolvedValue([row('Banh Mi Bay', '', false, { suggestion: { name: 'Banh Mi Bay', address: 'Sydney NSW', lat: 3, lon: 4 } })]);
   await open();

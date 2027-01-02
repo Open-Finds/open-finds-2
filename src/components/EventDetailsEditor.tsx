@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Save, X } from 'lucide-react';
+import { ClearTime } from './ClearTime';
 import { detailsOf, passwordProblem, saveEventDetails } from '../lib/eventEdit';
 import { getPlanPassword, setPlanPassword, type Plan, type Stop } from '../lib/supabase';
 import { EventInfoField } from './EventInfoField';
@@ -63,10 +64,12 @@ export function EventDetailsEditor({ plan, stops, onSaved, onCancel, passwordPla
     <label className="block text-label">Date <span className="text-small font-normal text-muted-foreground">· leave blank to decide later</span>
       <input type="date" className="ux-field mt-2 w-full" value={v.date} onChange={(e) => set({ date: e.target.value })} /></label>
     <div className="grid grid-cols-2 gap-3">
-      <label className="block text-label">Start time
-        <input type="time" className="ux-field mt-2 w-full" value={v.startTime} onChange={(e) => set({ startTime: e.target.value })} /></label>
-      <label className="block text-label">End time <span className="text-small font-normal text-muted-foreground">· optional</span>
-        <input type="time" className="ux-field mt-2 w-full" value={v.endTime} onChange={(e) => set({ endTime: e.target.value })} /></label>
+      <div className="relative"><label className="block text-label">Start time
+        <input type="time" className={`ux-field mt-2 w-full ${v.startTime ? 'pr-12' : ''}`} value={v.startTime} onChange={(e) => set({ startTime: e.target.value })} /></label>
+        {v.startTime && <ClearTime label="Clear the start time" onClick={() => set({ startTime: '' })} />}</div>
+      <div className="relative"><label className="block text-label">End time <span className="text-small font-normal text-muted-foreground">· optional</span>
+        <input type="time" className={`ux-field mt-2 w-full ${v.endTime ? 'pr-12' : ''}`} value={v.endTime} onChange={(e) => set({ endTime: e.target.value })} /></label>
+        {v.endTime && <ClearTime label="Clear the end time" onClick={() => set({ endTime: '' })} />}</div>
     </div>
     {v.days === 1 && !!v.startTime && !!v.endTime && v.endTime <= v.startTime && <p className="text-small text-muted-foreground">Finishes the next morning.</p>}
     {/* The number of days is chosen in Create plan, so a trip only says when it finishes (founder, 22 Dec). */}

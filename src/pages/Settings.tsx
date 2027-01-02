@@ -67,7 +67,7 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
     <PageHead title="Settings" onBack={onBack} />
     <div>
       <button type="button" onClick={() => setPage('profile')} aria-label="Edit profile" className="mt-3 flex min-h-20 w-full items-center gap-4 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ProfilePicture className="size-16 text-title" />
+        <ProfilePicture className="!size-16 text-title" />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="look-heading block text-heading">{displayName?.trim() || 'Your profile'}</span>{username && <span className="block text-small text-muted-foreground">@{username}</span>}</span>
         <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />
       </button>
@@ -108,7 +108,7 @@ export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () =>
     {page === 'appearance' && <FullPage title="Appearance" onBack={close}><div className="mt-4 space-y-4">{THEMES_ENABLED && <LookPicker />}<ThemeSwitch /></div></FullPage>}
     {page === 'notifications' && userId && <FullPage title="Notifications" onBack={close}><div className="mt-4"><NotificationSwitches userId={userId} />{!native && <BrowserNotifications />}</div></FullPage>}
     {page === 'friends' && userId && <FullPage title="What friends see" onBack={close}><div className="mt-4"><ActivitySharing userId={userId} /></div>
-      <h3 className="text-heading">Always</h3><p className={p}>Only friends you accepted can see any of this. They can see albums and posts you share with them, with their photos, likes and comments.</p>
+      <h3 className="text-heading">Always</h3><p className={p}>Only friends you accepted can see any of this. They can see the line about you, your top 3 places, and albums and posts you share with them, with their photos, likes and comments.</p>
       <h3 className="mt-6 text-heading">Never</h3><p className={p}>Your notes and the links you saved. Discover never says who saved a place.</p></FullPage>}
     {page === 'links' && <FullPage title="Shared links" onBack={close}>
       <h3 className="mt-4 text-heading">Events</h3><p className={p}>Anyone with an event’s link can see its details and who is coming, and can answer. They can’t change the event. Make it private on its own page, and only people you invite, or give the password to, can open it.</p>

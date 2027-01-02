@@ -158,7 +158,8 @@ export function CollectionTabs({ collections, allCount, counts, total, active, o
           const off = hidden.has(c.id);
           return (
             <button key={c.id} type="button" data-pill={c.id} aria-pressed={on} aria-hidden={off || undefined} tabIndex={off ? -1 : undefined}
-              className={cn(pill(on), 'max-w-[12rem]', off && 'invisible')} onClick={() => onSelect(on ? null : c.id)}>
+              className={cn(pill(on), // The chosen one is the page's only title: on a narrow phone it is shortened, never left out (30 Dec 2026).
+                on ? 'max-w-[min(12rem,calc(100%-6.75rem))]' : 'max-w-[12rem]', off && 'invisible')} onClick={() => onSelect(on ? null : c.id)}>
               <span className="truncate">{c.name}</span> <span className="tabular-nums text-accent-highlight/70">{counts[c.id] ?? 0}</span>
             </button>
           );

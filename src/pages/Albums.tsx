@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { AlbumCard, AlbumHero, AlbumTag, ReadyAlbum, RecapLink } from '../components/AlbumCards';
+import { CircleButton } from '../components/CircleButton';
 import { EmptySide, PhotosToCome } from '../components/EmptySide';
 import { DiscoverFeed } from '../components/DiscoverFeed';
-import { FriendsButton } from '../components/FriendsButton';
 import { MyPhotos } from '../components/MyPhotos';
 import { NewAlbum } from '../components/NewAlbum';
 import type { PlanVenues } from '../components/PlanVenuesDialog';
@@ -21,8 +20,8 @@ import { useFriends } from '../lib/useFriends';
  * Each says who can see it. Its address is still /friends. The old feed is pages/Friends.tsx, behind FRIENDS_FEED.
  */
 export function AlbumsPage({ you, memory = null, opens, friendsFirst = false, startNew = null, onLeft, onPlan, unreadCount, onNotifications }: {
-  /** The two sides of You, and Settings. */
-  you: { side: YouSide; onSide: (side: YouSide) => void; onSettings: () => void };
+  /** The two sides of You. */
+  you: { side: YouSide; onSide: (side: YouSide) => void };
   /** Opened from a notification: the album it is about. */
   memory?: string | null;
   /** What is open in that album from the start. */
@@ -68,17 +67,16 @@ export function AlbumsPage({ you, memory = null, opens, friendsFirst = false, st
     return <>
       {newest && <AlbumHero {...card(newest)} />}
       {waiting.map((plan) => <ReadyAlbum key={plan.plan_id} plan={plan} yesterday={yesterday} onAdd={() => { setStatus(''); setMaking(plan); }} onSkip={() => setSkipped(skipPlan(plan.plan_id))} />)}
-      {!newest && <EmptySide picture={<><PhotosToCome /><AlbumTag name="Your first album" /></>} title="Keep the good days" text="Photos, places and rankings from a day out, all in one album. Just for you, or with friends.">
-        <button type="button" className="btn-primary h-12" onClick={() => setMaking('new')}><Plus size={18} aria-hidden />Start an album</button></EmptySide>}
+      {!newest && <EmptySide picture={<><PhotosToCome /><AlbumTag name="Your first album" /></>} title="Keep the good days" text="Photos, places and rankings from a day out, all in one album. Just for you, or with friends." />}
       {rest.length > 0 && <ul aria-label="More albums" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{rest.map((item) => <li key={item.item_id} className="min-w-0"><AlbumCard {...card(item)} /></li>)}</ul>}
-      {newest && <button type="button" className="btn-ai-soft mt-4 w-full" onClick={() => { setStatus(''); setMaking('new'); }}><Plus size={18} aria-hidden />New album</button>}
+      <CircleButton label="New album" words={!newest} onClick={() => { setStatus(''); setMaking('new'); }} />
       <MyPhotos userId={userId!} refresh={made} onChanged={() => setMade((n) => n + 1)} onAlbum={setOpenId} />
       {month && <RecapLink recap={month} onOpen={() => setRecap(month)} />}
     </>;
   };
 
   return <div className="ux-page pb-20">
-    <YouHead {...you} friends={<FriendsButton list={list} open={friendsOpen} onOpen={setFriendsOpen} />} />
+    <YouHead {...you} friends={{ list, open: friendsOpen, onOpen: setFriendsOpen }} />
     {status && <p role="status" className="mt-3 text-small text-primary-text">{status}</p>}
     {userId && <>
       <DiscoverFeed mine layout={layout} userId={userId} friends={accepted} friendIds={friendIds} hasFriends={accepted.length > 0} refresh={made}

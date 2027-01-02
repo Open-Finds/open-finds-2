@@ -248,7 +248,8 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
     setLiking((now) => { const left = new Set(now); left.delete(id); return left; });
   };
   const talk = (item: FriendActivity, where = 'list') => {
-    const spot = `${where}:${item.item_id}`, open = talking === spot;
+    // In an album's Comments window they are what it was opened for, so they are never folded away (founder, 2 Jan 2027).
+    const spot = `${where}:${item.item_id}`, always = where === 'page', open = always || talking === spot;
     const likes = item.like_count ?? 0, comments = item.comment_count ?? 0;
     return <>
       <div className="mt-3 flex gap-1 border-t border-border pt-2">
@@ -256,10 +257,10 @@ export function DiscoverFeed({ mine, userId, friends, friendIds, hasFriends, ref
           className={`inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-3 text-small tabular-nums hover:bg-muted ${item.liked ? 'font-semibold text-primary-text' : 'text-muted-foreground'}`}>
           <Heart size={19} fill={item.liked ? 'currentColor' : 'none'} aria-hidden />{likes > 0 && likes}
         </button>
-        <button type="button" aria-label={`Comments on ${called(item)}, ${comments}`} aria-expanded={open} onClick={() => setTalking(open ? null : spot)}
+        {!always && <button type="button" aria-label={`Comments on ${called(item)}, ${comments}`} aria-expanded={open} onClick={() => setTalking(open ? null : spot)}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-small tabular-nums text-muted-foreground hover:bg-muted">
           <MessageCircle size={19} aria-hidden />{comments > 0 ? comments : 'Comment'}{open ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
-        </button>
+        </button>}
       </div>
       {likeFailed === item.item_id && <p role="alert" className="text-small text-destructive-text">That could not be saved. Try again.</p>}
       {open && <Comments item={item} change={change} />}

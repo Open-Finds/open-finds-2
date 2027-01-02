@@ -2,16 +2,18 @@
  * "How the app works", at the top of Settings: every function, one short sentence each. All the words are here so they
  * are easy to find and change. The pop-up tips that used to point at buttons are gone (founder, 22 Dec 2026).
  */
-export type GuidePage = 'home' | 'discover' | 'saved' | 'quickfind' | 'planner' | 'events' | 'friends' | 'settings';
+export type GuidePage = 'home' | 'discover' | 'saved' | 'planner' | 'events' | 'friends' | 'settings';
 
 /** `page`: where its Open button goes. An event page needs an event, so it has none. */
 export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, what: string][] }[] = [
   { title: 'Home', page: 'home', lines: [
     ['Visited', 'Tap it and the quokka gives you a tip.'],
     ['Menu', 'Four pages that stay in place; tap the page you are on to go back to its start.'],
-    ['Orange plus', 'Save a place, make a plan or add photos, from any page.'],
+    ['Orange circle', 'Makes what the page is about: a plan, an album, photos or a saved place.'],
     ['Bell', 'Your notifications and finished saves.'],
-    ['Your picture in the menu', 'You: the places you saved, your albums and Settings.'],
+    ['Gear', 'Settings, beside the bell on every main page.'],
+    ['Your picture in the menu', 'You: your profile, your friends, your albums and the places you saved.'],
+    ['Wants to be friends', 'Accept a friend request here, or leave it for later.'],
     ['Can you make it?', 'Invitations you have not answered yet, always at the top.'],
     ['Big photo', 'Your next five plans, one swipe each, then all of them.'],
     ['Friends', 'See your friends, answer requests and add someone.'],
@@ -38,23 +40,15 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Open events', 'See the plan and ask to join.'],
   ] },
   { title: 'You: Places', page: 'saved', lines: [
-    ['Save a place', 'Share a post to The Unsaved, or use the orange plus for a link, screenshots or a name.'],
+    ['Save a place', 'Share a post to The Unsaved, or tap the orange circle for a link, screenshots or a name.'],
     ['Search', 'Find places by name, suburb or tag.'],
     ['Filter', 'Sort, change how places look, and choose a type or dietary need.'],
     ['Choose several', 'In Filter: pick several places and add them to one plan.'],
     ['Collections', 'Group places, like date nights or a trip.'],
     ['Share, in a collection', 'Add friends, and everyone in it can add places.'],
-    ['Plan from this collection', 'Open a collection to plan with only its places.'],
+    ['Create plan, in a collection', 'Plan with only its places.'],
+    ['Orange circle, in a collection', 'Tick several of your places at once.'],
     ['Mark visited', 'Open a place to tick it off.'],
-  ] },
-  { title: 'Quick Find', page: 'quickfind', lines: [
-    ['Where it is', 'The end of For you in Discover, or Find somewhere new on Home.'],
-    ['Search', 'Type a suburb, a tag like matcha, or a venue name.'],
-    ['Categories', 'Tap one to see new places of that kind nearby.'],
-    ['Swipe right, or Save', 'Add the place to your saved venues.'],
-    ['Swipe left, or Skip', 'See the next place.'],
-    ['Undo', 'Go back to the last place, and take back its save.'],
-    ['Tap a place', 'Open its page for directions, sharing and planning.'],
   ] },
   { title: 'Create plan', page: 'planner', lines: [
     ['Surprise me', 'Pick how many of each, and the app chooses from your saved places.'],
@@ -68,8 +62,8 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Leaving half way', 'It is kept as a draft in Plans, on this phone only.'],
   ] },
   { title: 'Plans', page: 'events', lines: [
-    ['Month at the top', 'Tap it to switch between one week and the whole month, and the arrows to move.'],
-    ['A day', "Tap it to see that day's events in the big photo, or start one."],
+    ['Month at the top', 'Swipe sideways to change month, up for one week, and down for all of it.'],
+    ['A day', "Tap it to see that day's events in the big photo, or tap the orange circle to start one."],
     ['Pencil on a day', 'A plan you have not finished, which only you see.'],
     ['Next up', 'Swipe the big photo for your next five plans.'],
     ['Colours', 'Orange you host, purple you are invited to, blue is a trip.'],
@@ -78,14 +72,18 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
   ] },
   { title: 'You: Albums', page: 'friends', lines: [
     ['Albums and Places', 'The two sides of You; tap the words at the top, or swipe across the page.'],
-    ['Person with a plus', 'Add friends and answer requests.'],
-    ['Gear', 'Settings, and where you change your photo.'],
+    ['Edit', 'Your photo, name, username and a line about you that friends see.'],
+    ['My top 3', 'Your three favourite places, in order, for your friends to see and save.'],
+    ['Your friends', 'Tap their faces to see them, answer requests and remove someone.'],
+    ['Add friends', 'Find someone, send them your link, or add people from your plans.'],
+    ['A friend', 'Tap one to plan something, start an album, share a collection or save from their top 3.'],
+    ['Comments', 'Tap a comment on your own album or post to delete it.'],
     ['Your albums', 'Just yours and with friends in one list, newest first.'],
     ['Only you, or Friends can see', 'Who can look at an album that nobody else is in.'],
     ['See all my photos', 'Every photo you added, by day.'],
     ['New on a photo', 'How many photos friends added since you last looked.'],
     ['Album ready', 'A plan that just ended, with its places and friends already in.'],
-    ['New album', 'Start one: choose its kind and who adds to it, then your photos.'],
+    ['Orange circle', 'Starts an album, or adds photos in the one that is open.'],
     ['Which shop?', 'A new ranked album asks where each photo is from, one at a time, and you can skip any.'],
     ['An open album', 'Photos and small widgets on one screen, and each opens with a tap.'],
     ['S A B C D and 1 2 3', 'Two ways to see the same ranking, with a swipe to change between them.'],
@@ -96,6 +94,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Line under the big photo', 'Who made the album, who is in it, and its note.'],
     ['Add photos', 'Choose photos and videos, and crop a photo before it goes in.'],
     ['Hold a photo', 'In All photos of your own album, hold a photo until they wiggle, then drag it to the space it should have.'],
+    ['Photo sizes', 'In All photos of your own album, hold a photo and tap Change the size.'],
     ['An open photo', 'Swipe for the next one, or tap it to take everything off and see all of it.'],
     ['Tag friends', 'On an open photo, say who from the album is in it.'],
     ['Who is in it', 'Everyone in the album, with the photos they are tagged in.'],

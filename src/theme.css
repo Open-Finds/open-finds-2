@@ -319,6 +319,8 @@ button.adventure-card:active { transform:scale(.99); }
 /* Back, the title and Done stay at the top while a page scrolls (PageHead; founder, 26 Dec 2026). */
 .page-head { --edge:18px; position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:12px; min-height:64px; margin:0 calc(-1 * var(--edge)) 8px; padding:calc(env(safe-area-inset-top,0px) + 1rem) var(--edge) 8px; background:hsl(var(--background)); }
 .page-head-bell { padding-right:72px; }
+/* Settings stands beside the bell on the menu's own pages (founder, 2 Jan 2027). On a computer it is in the menu instead. */
+@media(max-width:1023px) { [data-settings-button] .page-head-bell { padding-right:124px; } [data-settings-button] .home-top { padding-right:106px; } }
 /* The sides of a page (PageTabs): as big as a heading, but always in the plain letters, because they are tapped. */
 .page-tab { font-size:1.125rem; line-height:1.625rem; font-weight:700; letter-spacing:-.01em; }
 @media(max-width:360px) { .page-head { --edge:12px; } }
@@ -355,3 +357,8 @@ button.adventure-card:active { transform:scale(.99); }
 /* Where the two quokkas stand (EventCover): the harbour by day, and by night in dark (founder, 30 Dec 2026). Flat colour, no black lines, so the quokkas stay in front. */
 .quokka-scene { --scene-sun:#ffb01f; --scene-city:#d5c8f7; --scene-bridge:#8440f0; --scene-water:#a9dfe6; --scene-sail:#fdfbf6; --scene-grass:#a5cf7f; --scene-blade:#7fae5a; --scene-shade:#8bb967; background:#ebe4fc; }
 .dark .quokka-scene { --scene-sun:#f8d9aa; --scene-city:#43316f; --scene-bridge:#a277ff; --scene-water:#1d4257; --scene-sail:#d6caef; --scene-grass:#3f6e45; --scene-blade:#5b8f5a; --scene-shade:#315838; background:#2a1d47; }
+/* One place nearly fills the screen in For you (founder, 30 Dec 2026), with Plan and Save above the menu and the next one just showing.
+   The first is shorter: the search and the buttons are over it. */
+.place-photo { height:clamp(280px, min(125vw, calc(100dvh - 296px)), 540px); }
+.place-feed > li:first-child .place-photo { height:clamp(280px, min(125vw, calc(100dvh - 356px)), 540px); }
+.place-feed-found > li:first-child .place-photo { height:clamp(280px, min(125vw, calc(100dvh - 392px)), 540px); }

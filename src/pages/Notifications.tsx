@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useLayoutEffect } from 'react';
 import { PageHead } from '../components/PageHead';
-import { Bell, CheckCheck, X } from 'lucide-react';
+import { Bell, CheckCheck, ExternalLink, X } from 'lucide-react';
 import {
   fetchNotifications, markNotificationRead, markAllNotificationsRead,
   type NotificationItem,
@@ -10,7 +10,11 @@ import { useAuth } from '../context/AuthContext';
 import { hasCached, useCachedState } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { describeItem, removeFromInbox, useAiSaveInbox, type AiSaveItem } from '../lib/aiSaveInbox';
+import { linkHref } from '../lib/links';
 import { QuokkaLoading } from '../components/Quokka';
+
+/** Screenshots have no post to open. */
+const postLink = (item: AiSaveItem) => /^(?:https?:\/\/|www\.)/i.test(item.link) ? linkHref(item.link) : null;
 
 export function NotificationsPage({ onBack, onLeave = onBack, onRead, onOpenFriends, onOpenAiSave }: {
   /** Back to the page underneath. */ onBack: () => void; /** A notification was opened, somewhere else. */ onLeave?: () => void;
@@ -136,7 +140,7 @@ export function NotificationsPage({ onBack, onLeave = onBack, onRead, onOpenFrie
             {aiSaves.map((item) => {
               const { title, body, ready } = describeItem(item);
               return (
-                <div key={item.link} className="flex items-stretch gap-1 rounded-md border border-border bg-card">
+                <div key={item.link} className="rounded-md border border-border bg-card"><div className="flex items-stretch gap-1">
                   <button
                     onClick={() => onOpenAiSave(item)}
                     disabled={!ready}
@@ -155,7 +159,9 @@ export function NotificationsPage({ onBack, onLeave = onBack, onRead, onOpenFrie
                     className="flex size-11 shrink-0 items-center justify-center self-center rounded-full text-muted-foreground hover:bg-muted"
                   >
                     <X size={18} />
-                  </button>
+                  </button></div>
+                  {/* The post itself, whatever was found: its link used to be out of reach once nothing was (founder, 30 Dec 2026). */}
+                  {postLink(item) && <a href={postLink(item)!} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 border-t border-border px-4 text-small font-semibold text-info"><ExternalLink size={16} className="shrink-0" aria-hidden />Open the post</a>}
                 </div>
               );
             })}

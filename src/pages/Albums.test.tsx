@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { Ranked } from '../lib/ranking';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'fetchAlbumPeople', 'tagPhotoMate', 'fetchPhotosOfMe', 'fetchAlbumHighlights', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhotos', 'copyAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRankings', 'saveAlbumRanks', 'setAlbumLists', 'changeMemoryPlace', 'editPostComment',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'fetchAlbumPeople', 'tagPhotoMate', 'fetchPhotosOfMe', 'fetchAlbumHighlights', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhotos', 'copyAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchPhotoSizes', 'savePhotoSizes', 'fetchAlbumRankings', 'saveAlbumRanks', 'setAlbumLists', 'changeMemoryPlace', 'editPostComment',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), smallerPhoto: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), copyPostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -27,7 +27,7 @@ const album = (over: Partial<FriendActivity> = {}): FriendActivity => ({
   photos: ['mia/a.jpg', 'me/b.jpg'], album: [{ id: 'a', photo: 'mia/a.jpg', by: 'Mia Chen', can_remove: false }, { id: 'b', photo: 'me/b.jpg', by: 'You', can_remove: true }], ...over });
 const photo = (id: string, over: Partial<AlbumPhoto> = {}): AlbumPhoto => ({ id, post_id: 'o1', title: 'Late night Newtown', photo: id === 'a' ? 'mia/a.jpg' : `me/${id}.jpg`, user_id: id === 'a' ? 'mia' : 'me', by_name: id === 'a' ? 'Mia Chen' : 'Robin', is_own: id !== 'a',
   taken_at: '2026-12-20T08:10:00Z', added_at: '2026-12-21T00:00:00Z', place_id: null, place_name: null, place_address: null, likes: 0, liked: false, comments: 0, said_by: null, said: null, can_remove: id !== 'a', shared: false, maker: 'Mia Chen', ...over });
-const you = { side: 'albums' as const, onSide: vi.fn(), onSettings: vi.fn() };
+const you = { side: 'albums' as const, onSide: vi.fn() };
 const open = () => { const onPlan = vi.fn(); render(<AlbumsPage you={you} onPlan={onPlan} />); return onPlan; };
 /** Someone who only sees the album in their friends' feed. */
 function Outside() { const [id, setId] = useState<string | null>(null); return <DiscoverFeed mine={false} userId="me" friends={[]} friendIds="mia" hasFriends refresh={0} openId={id} onOpen={setId} onFriends={vi.fn()} onPlan={vi.fn()} unreadCount={0} />; }
@@ -86,7 +86,7 @@ it('an album is one screen of photos and widgets, and each opens (founder, 26 De
   const about = await tapFor(page, /^About this album/, 'Late night Newtown'); expect(about).toHaveTextContent('Only after ten.'); await shut(about);
   const all = await every(page), list = within(all).getByRole('list', { name: 'Photos' });
   expect(within(list).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(7); expect(within(list).getAllByRole('button', { name: /no shop$/ })).toHaveLength(6);
-  expect(within(list).getByLabelText('Add photos and videos to this album')).toBeInTheDocument();
+  expect(within(all).getByLabelText('Add photos and videos to this album')).toBeInTheDocument();
   await userEvent.click(within(all).getByRole('button', { name: 'Back' }));
   await userEvent.click(within(await places(page)).getByRole('button', { name: /^Go again/ }));
   expect(onPlan).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ramen Lane' }), [expect.objectContaining({ name: 'The Back Room' })]);
@@ -151,7 +151,7 @@ it('a photo can be cropped or left out before it goes in (founder, 25 Dec)', asy
   expect(await within(look).findByRole('alert')).toBeInTheDocument();
   await userEvent.click(within(look).getByRole('button', { name: 'Add it to the album' }));
   await waitFor(() => expect(api.addMemoryPhotos).toHaveBeenCalledWith('o1', ['me/c.jpg']));
-  expect(photos.uploadPostPhotos).toHaveBeenLastCalledWith('me', [small]);
+  expect(photos.uploadPostPhotos).toHaveBeenLastCalledWith('me', [small], undefined, expect.any(Function));
 });
 
 it('loves a photo, takes it back when it can’t be saved, and moves mine to its place', async () => {
@@ -159,7 +159,7 @@ it('loves a photo, takes it back when it can’t be saved, and moves mine to its
   const page = await openAlbum();
   await userEvent.click(await within(page).findByRole('button', { name: /added by you/ }));
   // The words that came with the photo are on it; a tap clears them.
-  expect(await screen.findByText(/^You · Sun 20 Dec, /)).toBeInTheDocument();
+  expect(await screen.findByText(/^You · Sun 20 Dec( 2026)?, /)).toBeInTheDocument();
   api.setPhotoLiked.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(await screen.findByRole('button', { name: 'Love this photo, 0' }));
   expect(api.setPhotoLiked).toHaveBeenCalledWith('b', true);
@@ -234,6 +234,36 @@ it('whoever made the album holds a photo, and drags it to the big space (founder
   await waitFor(() => expect(api.setAlbumOrder).toHaveBeenLastCalledWith('o1', ['a', 'b']));
   await userEvent.click(within(page).getByRole('button', { name: 'Done' })); expect(within(page).getByRole('button', { name: /^Open photo 1/ })).toBeInTheDocument();
   spies.forEach((s) => s.mockRestore());
+});
+
+it('whoever made the album picks a size for a photo, and can go back to automatic (founder, 2 Jan)', async () => {
+  use(many(['a', 'b', 'c', 'd'], { ...own, stops: [], people: [] })); api.fetchAlbumPhotos.mockResolvedValue(['a', 'b', 'c', 'd'].map((id) => photo(id, { is_own: true, can_remove: true })));
+  let saved: Record<string, string | null> = { b: 'strip' };
+  api.fetchPhotoSizes.mockImplementation(async () => Object.entries(saved).filter(([, size]) => size).map(([photo_id, size]) => ({ photo_id, size })));
+  api.savePhotoSizes.mockImplementation(async (_: string, next: Record<string, string | null>) => { saved = { ...saved, ...next }; });
+  open();
+  const page = await every(await openAlbum()), box = (id: string) => page.querySelector<HTMLElement>(`[data-photo="${id}"]`)!.style;
+  await waitFor(() => expect(box('b').gridColumn).toBe('1 / span 3'));
+  fireEvent.contextMenu(within(page).getByRole('button', { name: /^Open photo 1 of 4/ })); await userEvent.click(await screen.findByRole('button', { name: 'Change the size' }));
+  // It shows what it is now, and a tap changes it at once.
+  const size = within(page).getByRole('group', { name: 'Size' }), pick = (name: string) => within(size).getByRole('button', { name });
+  await userEvent.click(pick('Tall')); expect(pick('Tall')).toHaveAttribute('aria-pressed', 'true');
+  expect(box('a').gridColumn).toBe('1 / span 2'); expect(box('a').gridRow).toBe('1 / span 3');
+  await waitFor(() => expect(api.savePhotoSizes).toHaveBeenLastCalledWith('o1', { a: 'tall' }));
+  // Not saved: it goes back, and says so.
+  api.savePhotoSizes.mockRejectedValueOnce(new Error('offline')); await userEvent.click(pick('Full'));
+  expect(await within(page).findByRole('alert')).toHaveTextContent('size could not be saved'); expect(box('a').gridColumn).toBe('1 / span 2');
+  await userEvent.click(within(page).getByRole('button', { name: 'Automatic' })); await waitFor(() => expect(saved).toEqual({ a: null, b: null })); expect(box('a').gridColumn).toBe('');
+  await userEvent.click(within(page).getByRole('button', { name: 'Undo' })); await waitFor(() => expect(saved).toEqual({ a: 'tall', b: 'strip' }));
+  await userEvent.click(within(page).getByRole('button', { name: 'Done' })); expect(within(page).queryByRole('group', { name: 'Size' })).toBeNull(); expect(within(page).getByRole('button', { name: /^Open photo 1/ })).toBeInTheDocument();
+});
+
+it('someone else in the album sees the sizes but is not offered to change them', async () => {
+  api.fetchPhotoSizes.mockResolvedValue([{ photo_id: 'a', size: 'wide' }]); use(album({ stops: [] })); open();
+  const page = await every(await openAlbum());
+  await waitFor(() => expect(page.querySelector<HTMLElement>('[data-photo="a"]')!.style.gridRow).toBe('1 / span 2'));
+  fireEvent.contextMenu(within(page).getByRole('button', { name: /^Open photo 2/ }));
+  expect(await screen.findByRole('button', { name: 'Select' })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Change the size' })).toBeNull();
 });
 
 it('ranks one at a time: a letter, then which was better (founder, 25 Dec)', async () => {
@@ -442,6 +472,16 @@ it('a shop on the ranking that was the wrong one is changed there (founder, 25 D
   await waitFor(() => expect(screen.queryByText('Which shop should it be?')).toBeNull());
 });
 
+it('comments on the whole album are there at once, and a tap on one of my album can delete it (founder, 2 Jan 2027)', async () => {
+  api.fetchPostComments.mockResolvedValue([{ id: 'c1', user_id: 'mia', display_name: 'Mia Chen', body: 'So good', created_at: '2026-12-21T00:00:00Z', is_own: false, can_delete: true, edited: false }]);
+  open();
+  const page = await openAlbum();
+  await userEvent.click(within(page).getByRole('button', { name: /^Comments, / }));
+  await userEvent.click(await within(await screen.findByRole('dialog', { name: 'Comments' })).findByText('So good'));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete comment' }));
+  expect(await screen.findByRole('dialog', { name: 'Delete this comment?' })).toBeInTheDocument();
+});
+
 it('I can edit my own past comment, and it says so (founder, 25 Dec)', async () => {
   const said = (id: string, is_own: boolean, body: string) => ({ id, user_id: is_own ? 'me' : 'mia', display_name: is_own ? 'Robin' : 'Mia Chen', body, created_at: '2026-12-21T00:00:00Z', is_own, can_delete: is_own, edited: false });
   api.fetchPostComments.mockResolvedValue([said('c1', false, 'So good'), said('c2', true, 'Best machta')]);
@@ -618,7 +658,7 @@ it('the month with friends can be shared, and still works without the new databa
 it('with nothing yet, says how to start', async () => {
   api.fetchMyMemories.mockResolvedValue([]);
   open();
-  await userEvent.click(await screen.findByRole('button', { name: 'Start an album' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'New album' }));
   expect(await screen.findByRole('dialog', { name: 'New album' })).toBeInTheDocument();
 });
 
@@ -805,4 +845,14 @@ it('in an album, only photos I added can go to another album (founder, 26 Dec)',
   await userEvent.click(within(page).getByRole('button', { name: /^Choose photo 2/ }));
   expect(within(page).getByRole('button', { name: 'Move to album' })).toBeDisabled(); expect(within(page).getByRole('button', { name: 'Delete' })).toBeEnabled();
   expect(page).toHaveTextContent('Only photos you added can go to another album.');
+});
+
+it('is a profile: my name, Edit, and my friends with any request (founder, 2 Jan 2027)', async () => {
+  const friend = { friendship_id: 'f', user_id: 'mia', display_name: 'Mia Chen', username: 'mia', status: 'accepted', direction: 'incoming', created_at: '2026-01-01' };
+  api.fetchFriends.mockResolvedValue([friend, { ...friend, friendship_id: 'g', user_id: 'tom', display_name: 'Tom', status: 'pending' }]);
+  open();
+  expect(screen.getByRole('heading', { level: 1, name: 'Robin' })).toBeInTheDocument(); expect(screen.getByRole('button', { name: 'Edit profile' })).toHaveTextContent('Add a line about you');
+  expect(screen.getByRole('button', { name: 'Add friends' })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: '1 friend, 1 request' }));
+  expect(await screen.findByRole('dialog', { name: /friends/i })).toBeInTheDocument();
 });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { MapPin, MoreHorizontal, Save, Trash2 } from 'lucide-react';
+import { ClearTime } from './ClearTime';
 import { updateStop, type Stop } from '../lib/supabase';
 import { formatTime } from '../lib/time';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -93,9 +94,9 @@ export function StopCard({
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <div>
               <label className="block text-label" htmlFor={`stop-time-${stop.id}`}>Time <span className="text-small font-normal text-muted-foreground">· optional</span></label>
-              <div className="mt-2 flex items-center gap-2">
-                <input id={`stop-time-${stop.id}`} type="time" className="ux-field min-w-0 flex-1" value={time} onChange={(e) => setTime(e.target.value)} />
-                {time && <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setTime('')}>Clear time</button>}
+              <div className="relative mt-2">
+                <input id={`stop-time-${stop.id}`} type="time" className={`ux-field w-full ${time ? 'pr-12' : ''}`} value={time} onChange={(e) => setTime(e.target.value)} />
+                {time && <ClearTime onClick={() => setTime('')} />}
               </div>
             </div>
             {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}

@@ -6,6 +6,8 @@ import { keepPlaces, memoryProblem } from '../lib/memoryPlaces';
 import { usePickedPhotos, type Picked } from '../lib/pickedPhotos';
 import { PHOTOS_AT_ONCE, removePostPhotos, uploadPostPhotos } from '../lib/postPhotos';
 import { dropAt, putIn, type Ranked } from '../lib/ranking';
+import { splitForAlbum } from '../lib/albumRoom';
+import { ALBUM_VIDEOS_MAX } from '../lib/video';
 import { AlbumPrivacy, KindCard, MateFaces } from './AlbumChoices';
 import { LeaveDialog } from './LeaveDialog';
 import { CropPage } from './CropPage';
@@ -14,6 +16,7 @@ import { PickedPhotos } from './PickedPhotos';
 import { PlaceSearch } from './PlaceSearch';
 import { RankBoard } from './RankBoard';
 import { TierButtons } from './TierButtons';
+import { UploadBar } from './UploadBar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 
 type Kind = 'photos' | 'tiers' | 'numbers';
@@ -40,7 +43,7 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
   /** The shop of each photo, and my ranking of them. */
   const [shopOf, setShopOf] = useState<Record<number, string>>({}), [list, setList] = useState<Ranked[]>([]);
   const [at, setAt] = useState(0), [asked, setAsked] = useState(0);
-  const [cropping, setCropping] = useState<Picked | null>(null), [leaving, setLeaving] = useState(false), [error, setError] = useState('');
+  const [cropping, setCropping] = useState<Picked | null>(null), [leaving, setLeaving] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(0);
   /** Once the album itself is made, trying again only does the rest. */
   const made = useRef<{ id: string; files: string[] } | null>(null);
 
@@ -50,20 +53,23 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
     // So choosing the same photo again still counts as a change.
     e.target.value = '';
     if (!files.length) return;
-    setAsked(Math.min(PHOTOS_AT_ONCE, picked.length + files.length));
-    void add(files, PHOTOS_AT_ONCE - picked.length, `Start with up to ${PHOTOS_AT_ONCE}. You can add more afterwards.`);
+    const { fits, problem: leftOut } = splitForAlbum(files, PHOTOS_AT_ONCE - picked.length, ALBUM_VIDEOS_MAX - picked.filter((p) => p.blob.type.startsWith('video/')).length);
+    if (!fits.length) { setPhotoError(leftOut); return; }
+    setAsked(picked.length + fits.length);
+    void add(fits, PHOTOS_AT_ONCE - picked.length, '');
+    if (leftOut) setPhotoError(leftOut);
     if (step === 'ask') carryOn();
   };
   const carryOn = () => { if (kind === 'photos') setStep('look'); else { setAt(0); setStep('shop'); } };
 
   /** Everything at the end: photos, album, which shop each is from, then the ranking. */
   const send = async (ranks: Ranked[], of: Record<number, string>, every = shops) => {
-    setStep('send'); setError('');
+    setStep('send'); setError(''); setSent(0);
     const ranking = kind !== 'photos', there = every.filter((s) => s.id.startsWith('plan:') || (ranking && picked.some((p) => of[p.key] === s.id)));
     if (!made.current) {
       let files: string[] = [];
       try {
-        files = await uploadPostPhotos(userId, picked.map((p) => p.blob));
+        files = await uploadPostPhotos(userId, picked.map((p) => p.blob), undefined, setSent);
         made.current = { id: await createMemory({ title: title.trim() || memoryName(there[0]), body: '', shared, photos: files, places: there, people }), files };
       } catch (e) { void removePostPhotos(files); setError(memoryProblem(e, 'Your album could not be made. Check your connection and try again.')); return; }
     }
@@ -155,7 +161,8 @@ export function NewAlbum({ userId, friends, start, onBack, onAddFriends, onMade 
     {step === 'send' && <FullPage title={error ? 'Not finished' : 'Making your album'} onBack={() => { if (!error) return; if (made.current) onMade(made.current.id, true, people.length > 0); else setStep(!picked.length ? 'ask' : kind === 'photos' ? 'look' : list.length > 1 && kind === 'numbers' ? 'order' : 'shop'); }}>
       <div className="grid justify-items-center gap-4 py-16 text-center">{error ? <><p role="alert" className="text-destructive-text">{error}</p><button type="button" className="btn-primary w-full" onClick={() => void send(list, shopOf)}>Try again</button>
         {made.current && <button type="button" className="btn-ghost w-full" onClick={() => onMade(made.current!.id, true, people.length > 0)}>Open the album</button>}</>
-        : <><Loader2 size={34} className="animate-spin text-primary-text" aria-hidden /><p role="status" className="text-muted-foreground">{picked.length ? `Sending ${picked.length} ${picked.length === 1 ? 'photo' : 'photos'}. Keep the app open.` : 'Nearly there.'}</p></>}</div>
+        : <><Loader2 size={34} className="animate-spin text-primary-text" aria-hidden /><p role="status" className="text-muted-foreground">{picked.length && sent < picked.length ? picked.length > 1 ? `${sent} of ${picked.length} photos are in. Keep the app open.` : 'Sending your photo. Keep the app open.' : 'Nearly there.'}</p>
+          {picked.length > 1 && <UploadBar done={sent} all={picked.length} />}</>}</div>
     </FullPage>}
 
     {cropping && <CropPage photo={cropping} onCrop={(part) => crop(cropping, part)} onBack={() => setCropping(null)} />}

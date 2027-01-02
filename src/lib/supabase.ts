@@ -2,6 +2,7 @@ import { onePerPerson } from './guestList';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { shareRequests } from './sharedRequests';
+import { signInNotReady } from './signInWait';
 import { isPlacePhoto } from './placePhoto';
 import { normalizeTags } from './taxonomy';
 import { NO_DATE } from './noDate';
@@ -58,6 +59,9 @@ export const authLinkError: string | null = authRedirect.error;
  * ever done twice. Edge functions (AI, maps, Stripe) don't come through here
  * and keep their own, much longer, waits.
  *
+ * Renewing the sign-in also gets the read limits: the same renewal may be sent twice (the server answers with the sign-in it
+ * already made), and one lost answer used to hold everything up for 20 seconds and then fail for a minute (30 Dec 2026).
+ *
  * A time-out is raised as an AbortError on purpose: the database client
  * retries other failures three more times with backoff, which stacked on
  * these limits kept a dead request going for over a minute. It never
@@ -65,6 +69,9 @@ export const authLinkError: string | null = authRedirect.error;
  */
 const READ_TIMEOUTS_MS = [6000, 9000];
 const WRITE_TIMEOUT_MS = 20000;
+/** A photo or a video on its way up. A phone's connection can need minutes for a video, and stopping it at 20 seconds only meant starting over (30 Dec 2026). */
+const UPLOAD_TIMEOUT_MS = 240_000;
+const isUpload = (url: string, method: string) => method === 'POST' && /\/storage\/v1\/object\/(?!(?:sign|list|copy|move|info|public|authenticated)\b)/.test(url);
 
 async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers ?? {});
@@ -72,8 +79,13 @@ async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): P
     headers.set('x-user-id', getUserId());
   } catch { /* getUserId may not have an ID yet — safe to skip */ }
 
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  // Asked as nobody while somebody is signed in here: "none" would be taken for the truth. See signInWait.
+  if (/\/(?:rest|storage)\/v1\//.test(url) && headers.get('Authorization') === `Bearer ${supabaseAnonKey}` && keptSession()) throw signInNotReady();
+
   const method = (init?.method ?? 'GET').toUpperCase();
-  const limits = method === 'GET' || method === 'HEAD' ? READ_TIMEOUTS_MS : [WRITE_TIMEOUT_MS];
+  const again = method === 'GET' || method === 'HEAD' || url.includes('/auth/v1/token?grant_type=refresh_token');
+  const limits = again ? READ_TIMEOUTS_MS : [isUpload(url, method) ? UPLOAD_TIMEOUT_MS : WRITE_TIMEOUT_MS];
   const outer = init?.signal;
 
   for (let attempt = 0; ; attempt++) {
@@ -256,6 +268,16 @@ export function getUserId(): string {
 }
 
 /**
+ * The confirmed sign-in, or null when nobody is signed in. Somebody is, but it could not be renewed yet: that is an error, never
+ * "nobody", or their friends, plans and places would come back as none. See signInWait.
+ */
+async function mySession(): Promise<Session | null> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session && keptSession()) throw signInNotReady();
+  return session;
+}
+
+/**
  * The signed-in user's id, or null when browsing anonymously.
  *
  * Plans and trips are moving from the device id to this. New rows written by a
@@ -264,9 +286,9 @@ export function getUserId(): string {
  */
 async function getAuthUserId(): Promise<string | null> {
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    return session?.user.id ?? null;
-  } catch {
+    return (await mySession())?.user.id ?? null;
+  } catch (e) {
+    if (keptSession()) throw e;
     return null;
   }
 }
@@ -1339,7 +1361,7 @@ export async function openSharedVenue(sharedVenueId: string | null | undefined):
 
 /** My own save of a shared venue, or null. */
 export async function fetchMySaveOf(sharedVenueId: string): Promise<SavedVenue | null> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return null;
   const { data, error } = await supabase.from('saved_venues').select('*')
     .eq('user_id', session.user.id).eq('venue_id', sharedVenueId).limit(1);
@@ -1687,6 +1709,10 @@ export const tagAlbumPhoto = async (id: string, place: MemoryPlace) => (await me
 export const changeMemoryPlace = async (id: string, place: MemoryPlace) => (await memoryCall('change_memory_place', { p_place_id: id, p_place: placeCopy(place) })) as string;
 /** Whoever made the album: these photos, in this order. */
 export const setAlbumOrder = (postId: string, photos: string[]) => memoryCall('set_album_order', { p_post_id: postId, p_photos: photos });
+/** The photos of an album whose size was chosen (20270127120000); the app arranges the rest. */
+export const fetchPhotoSizes = async (postId: string) => (await memoryCall('album_photo_sizes', { p_post_id: postId }) ?? []) as { photo_id: string; size: string }[];
+/** Whoever made the album: a size for each of these photos, or null to let the app arrange it. */
+export const savePhotoSizes = (postId: string, sizes: Record<string, string | null>) => memoryCall('set_photo_sizes', { p_post_id: postId, p_sizes: sizes });
 /** Which lists a ranked album shows, and everyone's own; null when it isn't ranked. */
 export type AlbumRankings = { tiers: boolean; numbers: boolean; lists: { id: string; list: { id: string; tier: 'S' | 'A' | 'B' | 'C' | 'D' }[] }[] };
 export const fetchAlbumRankings = async (postId: string) => (await memoryCall('album_rankings', { p_post_id: postId }) ?? null) as AlbumRankings | null;
@@ -2222,7 +2248,7 @@ export async function removeFriend(friendshipId: string): Promise<void> {
 }
 
 export async function fetchFriends(): Promise<FriendWithProfile[]> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return [];
   const uid = session.user.id;
   const { data, error } = await supabase
@@ -2279,7 +2305,7 @@ export async function createFriendGroup(name: string): Promise<FriendGroup> {
 }
 
 export async function fetchFriendGroups(): Promise<FriendGroupWithMembers[]> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return [];
   const uid = session.user.id;
   const { data: memberships, error: membershipError } = await supabase
@@ -2452,7 +2478,7 @@ export async function unsavePlan(planId: string): Promise<void> {
 
 /** Plans in this person's Calendar that aren't theirs: in-app invites. */
 export async function fetchInvitedPlanIds(): Promise<string[]> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return [];
   const uid = session.user.id;
   // My own invitations don't wait for my groups, and with no group there is nothing more to ask.
@@ -2474,7 +2500,7 @@ export async function fetchInvitedPlanIds(): Promise<string[]> {
 }
 
 export async function fetchInvitedUserIdsForPlan(planId: string): Promise<Set<string>> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return new Set();
   const { data, error } = await supabase
     .from('plan_invites')
@@ -3051,7 +3077,7 @@ export type VenueRatingSummary = {
 };
 
 export async function fetchVenuePartner(): Promise<VenuePartner | null> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return null;
   const { data, error } = await supabase
     .from('venue_partners')
@@ -3199,7 +3225,7 @@ export async function fetchVenueRatingSummaries(venueIds: string[]): Promise<Rec
 }
 
 export async function fetchUserVenueRating(venueId: string): Promise<number | null> {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await mySession();
   if (!session) return null;
   const { data, error } = await supabase
     .from('venue_ratings')

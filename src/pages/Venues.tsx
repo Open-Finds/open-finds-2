@@ -54,7 +54,7 @@ import { DuplicateVenueDialog, type PendingDuplicate } from '../components/Dupli
 import { findSimilarVenues } from '../lib/venueMatch';
 import { useAuth } from '../context/AuthContext';
 import { TRIPS_ENABLED } from '../lib/features';
-import { hasCached, useCachedState } from '../lib/cache';
+import { hasCached, useCachedState, useSignInBack } from '../lib/cache';
 import { LoadError } from '../components/LoadError';
 import { AddressInput } from '../components/AddressInput';
 import { VenueDetails } from '../components/VenueDetails';
@@ -69,11 +69,16 @@ import { VenueSavedDialog } from '../components/VenueSavedDialog';
 import { ScreenshotPicker } from '../components/ScreenshotPicker';
 import { categoriesOf } from '../lib/taxonomy';
 import { QuokkaLoading } from '../components/Quokka';
+import { CircleButton } from '../components/CircleButton';
+import { PickPlaces } from '../components/PickPlaces';
+import { ToConfirm } from '../components/ToConfirm';
+import type { AiSaveItem } from '../lib/aiSaveInbox';
 
-export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onFind, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
+export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink, onSaveLink, saveVersion, onFind, toCheck, onCheck, onPlan, onPlanSaved, onPlanMany, onPlanCollection, unreadCount, onNotifications }: {
   /** The top of You, which it is a side of. */
   head?: ReactNode;
-  /** To Quick Find, while nothing is saved. */ onFind?: () => void;
+  /** To Discover, while nothing is saved. */ onFind?: () => void;
+  /** Posts AI Save has read, with places that still need a look, and what opens one. */ toCheck?: AiSaveItem[]; onCheck?: (item: AiSaveItem) => void;
   initialAdd?: boolean;
   /** Opened from Quick Find's See more: the search box starts with the place searched (e.g. Sydney). */
   initialSearch?: string;
@@ -256,6 +261,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   useEffect(() => {
     loadAll();
   }, [loadAll, saveVersion]);
+  useSignInBack(() => { void loadAll(); });
 
   const collectionMap = useMemo(() => {
     const map: Record<string, Collection> = {};
@@ -352,6 +358,17 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
     }
   };
 
+  /** One after the other, so the ones that worked stay in when one does not. Gives back how many did not. */
+  const addPlaces = async (ids: string[]): Promise<number> => {
+    const collectionId = openCollectionId!, done: string[] = [];
+    for (const id of ids) { try { await addVenueToCollection(collectionId, id); done.push(id); } catch { /* counted below */ } }
+    if (done.length) {
+      setLastAdded((prev) => ({ ...prev, [collectionId]: new Date().toISOString() }));
+      setMemberships((prev) => ({ ...prev, ...Object.fromEntries(done.map((id) => [id, [...new Set([...(prev[id] ?? []), collectionId])]])) }));
+    }
+    return ids.length - done.length;
+  };
+
   const handleToggleVenueInCollection = async (venueId: string, collectionId: string) => {
     const isMember = (memberships[venueId] ?? []).includes(collectionId);
     try {
@@ -443,6 +460,9 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
   };
 
   const openCollection = openCollectionId ? collectionMap[openCollectionId] : null;
+  /** Mine and other people's in it, whatever is searched or filtered. */
+  const inCollection = openCollectionId ? venues.filter((v) => (memberships[v.id] ?? []).includes(openCollectionId)).length + sharedVenues.filter((v) => v.user_id !== myId).length : 0;
+  const [picking, setPicking] = useState(false);
   const availableDietary = useMemo(() => usedDietary(venues), [venues]);
   const duplicates = useMemo(() => possibleDuplicates(venues.filter((v) => v.user_id === myId), kept), [venues, myId, kept]);
   const { placed, unplaced } = useMemo(() => sortVenues(filtered, prefs.sort, origin), [filtered, prefs.sort, origin]);
@@ -642,6 +662,7 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         onOpenChange={setNewCollectionOpen}
         onCreate={handleCreateCollection}
       />
+      {picking && openCollection && <PickPlaces into={openCollection.name} venues={venues.filter((v) => v.user_id === myId && !(memberships[v.id] ?? []).includes(openCollection.id))} onAdd={addPlaces} onBack={() => setPicking(false)} />}
       {shareTarget && (
         <ShareCollectionModal
           collection={shareTarget}
@@ -780,6 +801,9 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
         </DialogContent>
       </Dialog>
 
+      {/* In a collection it fills that one; while several are being chosen, the page has another job. */}
+      {!selected && (openCollection ? <CircleButton label="Add places" words={!loading && !inCollection} onClick={() => setPicking(true)} />
+        : <CircleButton label="Save a place" words={!loading && nothingSaved} onClick={() => { resetForm(); setShowAddForm(true); }} />)}
       {head}
       <div className="mx-auto w-full">
 
@@ -818,8 +842,11 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
           onShowAll={() => setAllCollectionsOpen(true)}
         /></>}
 
-        {openCollection && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!openCollection && <ToConfirm items={toCheck ?? []} saved={venues} onOpen={(item) => onCheck?.(item)} />}
+
+        {/* Who is in it, then what to do with it: two rows that always line up (founder, 30 Dec 2026). */}
+        {openCollection && <div className="mt-3 grid gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {memberCount > 0 && (
               <span className="flex min-h-9 items-center gap-1 rounded-full border border-border px-3 text-small text-foreground" title="Shared collection">
                 <Users size={14} aria-hidden /> {memberCount + 1} people
@@ -843,11 +870,12 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
             >
               <MapPin size={16} /> Plan a Trip <Crown size={13} aria-label="Premium" />
             </button>}
-            <button className="btn-brand btn-sm ml-auto" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}>
-              <PlanIcon size={16} />Plan from this collection
-            </button>
           </div>
-        )}
+          {/* An empty one has nothing to plan: its own page offers the places. */}
+          {inCollection > 0 && <div className="grid gap-2">
+            <button type="button" className="btn-primary min-w-0 px-3" aria-label="Create plan from this collection" onClick={() => onPlanCollection?.(openCollection.id)} disabled={!onPlanCollection}><PlanIcon size={18} />Create plan</button>
+          </div>}
+        </div>}
 
         {needsLocation(prefs.sort) && (
           <div className="mt-3 text-small text-muted-foreground">
@@ -883,9 +911,10 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
             <LoadError onRetry={loadAll} />
           ) : nothingSaved ? (
             <EmptySide picture={<PlacesToCome />} title="Nothing saved yet" text="Seen somewhere good on TikTok or Instagram? Share it to The Unsaved and it lands here.">
-              <button type="button" onClick={() => { resetForm(); setShowAddForm(true); }} className="btn-primary h-12"><Plus size={18} aria-hidden />Save a place</button>
-              {onFind && <button type="button" onClick={onFind} className="btn-ai-soft"><Compass size={18} aria-hidden />Look in Quick Find</button>}
+              {onFind && <button type="button" onClick={onFind} className="btn-ai-soft"><Compass size={18} aria-hidden />Look in Discover</button>}
             </EmptySide>
+          ) : openCollection && !hasFilters && filtered.length === 0 ? (
+            <EmptySide picture={<PlacesToCome />} title="Nothing in this collection yet" text="Tick the places you want from the ones you have saved." />
           ) : filtered.length === 0 ? (
             <div className="rounded-md border border-border bg-background py-12 text-center">
               {hasFilters ? (
@@ -895,8 +924,6 @@ export function VenuesPage({ head, initialAdd = false, initialSearch, sharedLink
                     Clear filters
                   </button>
                 </>
-              ) : openCollection ? (
-                <p className="text-sm text-muted-foreground">No venues in this collection yet. Add one from a venue's page.</p>
               ) : null}
             </div>
           ) : (

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Plus, Shuffle, Zap } from 'lucide-react';
+import { ArrowRight, Bookmark, CalendarDays, CalendarPlus, Compass, Images, Link2, Plus, Shuffle } from 'lucide-react';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { Cover, FriendsRow, InviteRow, MemoryTile, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
+import { Cover, FriendsRow, InviteRow, MemoryTile, RequestRow, PhotoTile, RankingTile, SoftTile, WeekTile, type HomePlan } from '../components/HomeTiles';
 import { LoadError } from '../components/LoadError';
 import { OfflineNote } from '../components/OfflineNote';
 import { PerchedQuokka, QuokkaLoading } from '../components/Quokka';
@@ -44,6 +44,8 @@ const CORNER = "photo-round photo-chip absolute right-1.5 top-1.5";
 const FEW_FINDS = 6;
 /** Cards to swipe in one tile: more than five and people stop looking. */
 const SWIPES = 5;
+/** With fewer saved places than this, Home offers Paste a link. */
+const FEW_PLACES = 3;
 
 const isMe = (r: Rsvp, userId?: string, name?: string | null) => r.auth_uid ? r.auth_uid === userId : !!name && r.name.trim().toLowerCase() === name.trim().toLowerCase();
 /** What I said to an invitation: on this phone, on another one, or (an older answer) by my name. Undefined: nothing yet. */
@@ -63,9 +65,9 @@ const unique = (plans: Plan[]) => [...new Map(plans.map((plan) => [plan.id, plan
  * many places they have visited. With no plan, a saved place takes the big spot and offers one. Nothing here asks Google or AI for anything.
  * That is our own Home: everyone can choose what is on theirs, in what order and how big (Edit Home in Settings, or hold any tile).
  */
-export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
+export function HomeDashboard({ onPlan, onDiscover, onEvent, onEvents, onSave, onAlbum, onAlbums, onNotifications, unreadCount, editing: startEditing = false, onEdited }: {
   onPlan: (mode?: PlannerMode, seed?: SavedVenue) => void;
-  /** Quick Find. */ onFind: () => void; /** Discover's For you. */ onDiscover: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
+  /** Discover's For you. */ onDiscover: () => void; onEvent: (id: string) => void; onEvents: () => void; onSave: () => void; onAlbum: (id: string) => void; onAlbums: () => void;
   onNotifications: () => void; unreadCount: number;
   /** Opened from Settings to change it. */ editing?: boolean; onEdited?: () => void;
 }) {
@@ -84,6 +86,8 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   const [venues, setVenues] = useCachedState<SavedVenue[]>('venues', []);
   const [plans, setPlans] = useCachedState<HomePlan[]>('home:plans', []);
   const [invites, setInvites] = useCachedState<Plan[]>('home:invites', []);
+  /** A friend request was answered on Home: the Friends tile counts again. */
+  const [friendsChanged, setFriendsChanged] = useState(0);
   const [found, setFound] = useCachedState<SavedVenue[]>('home:find', []);
   const [memory, setMemory] = useCachedState<FriendActivity | null>('home:memory', null);
   const [extras, setExtras] = useCachedState<Record<string, Extra>>('home:extras', {});
@@ -99,7 +103,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   // One thing moves at a time: first The Unsaved tile shows how to swipe it, then the quokka asks to be tapped.
   const [quokkaWaits] = useState(() => tiles.some((tile) => tile.id === 'find') ? 7000 : 900);
   const uses = (id: WidgetId) => !!editing || tiles.some((tile) => tile.id === id);
-  const [ranking, setRanking] = useCachedState<AlbumHighlight | null>('home:ranking', null), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
+  const [rankings, setRankings] = useCachedState<AlbumHighlight[]>('home:rankings', []), [albumNames, setAlbumNames] = useCachedState<Record<string, string>>('home:albums', {});
   const [showing, setShowing] = useState(() => homeFind.now?.userId === userId ? homeFind.now?.venue : undefined);
   const hold = useHold(() => {}, () => setEditing('edit'));
   /** Not in a window that a tile opened: React sends those here too. */
@@ -146,9 +150,9 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   useEffect(() => {
     if (!wantsRanks || !later) return;
     let live = true;
-    fetchAlbumHighlights().then((all) => { if (live) setRanking(all.find((album) => album.best?.length) ?? null); }, () => {});
+    fetchAlbumHighlights().then((all) => { if (live) setRankings(all.filter((album) => album.best?.length)); }, () => {});
     return () => { live = false; };
-  }, [wantsRanks, later, setRanking]);
+  }, [wantsRanks, later, setRankings]);
   // Quietly up to date when the signal comes back or the app is reopened.
   useRefreshOnReturn(() => { homeFind.now = null; setShowing(undefined); setRetry((count) => count + 1); });
 
@@ -184,6 +188,8 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
   const toTry = venues.filter((venue) => !venue.visited && (!planPhoto || venue.photo_url !== planPhoto)), pictured = toTry.filter((venue) => venue.photo_url), pool = pictured.length ? pictured : toTry;
   const place = pool.length ? pool[(Math.floor(Date.parse(today) / 86_400_000) + another) % pool.length] : undefined;
   const hero = tiles.some((tile) => tile.id === 'next' && tile.size === 'wide') && !next ? place : undefined;
+  /** The big tile already asks for their first place. */
+  const firstPlace = !venues.length && !next && tiles.some((tile) => tile.id === 'next' && tile.size === 'wide');
   const placeTile = (shown: SavedVenue, big: boolean, lifted = false, onShow = true, small = false) => {
     const Icon = CATEGORY_ICONS[categoryOf(shown)], plan = () => onPlan('saved', shown);
     return <PhotoTile big={big} stacked={big} lifted={lifted} className="size-full" plain={!shown.photo_url && !!shown.photo_checked_at} name={shown.name} label={big ? `Open ${shown.name}` : `Saved places, ${venues.length}. Open ${shown.name}`}
@@ -245,11 +251,13 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     </PhotoTile>;
   };
   // Rankings with none yet is one line, not a big empty space. A wide next plan without one: the words decide how high it is, unless a place to try takes the spot.
-  const loose: WidgetId[] = [...(next || place ? [] : ['next' as const]), ...(ranking ? [] : ['ranks' as const])], { placed, rows } = placeTiles(tiles, loose);
-  const widget = ({ id, size }: Tile) => {
+  const loose: WidgetId[] = [...(next || place ? [] : ['next' as const]), ...(rankings.length ? [] : ['ranks' as const])], { placed, rows } = placeTiles(tiles, loose);
+  const widget = ({ id, size, of }: Tile) => {
     const wide = size === 'wide', small = size === 'small';
-    if (id === 'friends') return <FriendsRow userId={userId} tick={retry} small={small} />;
+    if (id === 'friends') return <FriendsRow userId={userId} tick={retry + friendsChanged} small={small} />;
     if (id === 'week') return <WeekTile plans={soon} today={today} onOpen={onEvents} />;
+    // The one they chose, or the newest: also when the chosen one is gone.
+    const ranking = rankings.find((r) => r.post_id === of) ?? rankings[0] ?? null;
     if (id === 'ranks') return <RankingTile ranking={ranking} title={(ranking && albumNames[ranking.post_id]) || 'Your album'} size={size} onOpen={onAlbum} onStart={onAlbums} />;
     if (id === 'albums') return memory ? <MemoryTile item={memory} today={today} onOpen={() => onAlbum(memory.item_id)} />
       : <SoftTile tone="ai" icon={<Images size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Albums" line="Share with friends" onClick={onAlbums} />;
@@ -278,9 +286,9 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
     if (!wide) return <SoftTile tone="ai" icon={<CalendarDays size={32} strokeWidth={1.7} className="shrink-0" aria-hidden />} title="Next plan" line="Nothing yet. Make one" onClick={() => onPlan()} />;
     if (place) return placeTile(place, true);
     return venues.length ? <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">You have been everywhere you saved</h2><p className="mt-1 text-small text-muted-foreground">Time for somewhere new.</p>
-        <button type="button" className="btn-primary mt-3 w-full" onClick={() => onFind()}><Zap size={18} aria-hidden />Find somewhere new</button></div>
+        <button type="button" className="btn-primary mt-3 w-full" onClick={() => onDiscover()}><Compass size={18} aria-hidden />Find somewhere new</button></div>
       : <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-title">Save your first place</h2><p className="mt-1 text-body text-muted-foreground">Seen somewhere good on TikTok or Instagram? Add the link and we’ll find it.</p>
-        <button type="button" className="btn-primary mt-4 w-full" onClick={onSave}><Plus size={18} aria-hidden />Save a place</button></div>;
+        <button type="button" className="btn-primary mt-4 w-full" onClick={onSave}><Link2 size={18} aria-hidden />Paste a link</button></div>;
   };
   const updateVenue = (updated: SavedVenue) => setVenues((all) => all.map((venue) => venue.id === updated.id ? updated : venue));
 
@@ -292,7 +300,7 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
         onSaved={updated => { setDetail(updated); updateVenue(updated); }}
         related={venues} onOpenVenue={setDetail}
         unreadCount={unreadCount} onNotifications={onNotifications} />}
-      {editing && <HomeEdit tiles={tiles} loose={loose} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}</Suspense>
+      {editing && <HomeEdit tiles={tiles} loose={loose} rankings={rankings.map((r) => ({ id: r.post_id, title: albumNames[r.post_id] || 'Your album' }))} render={widget} onChange={change} onBack={() => { setEditing(null); onEdited?.(); }} startAdding={editing === 'add'} />}</Suspense>
 
       {/* The bell beside it is drawn by the app around the page (App.tsx). */}
       <header className="home-top"><BrandWordmark className="home-wordmark" />
@@ -303,6 +311,11 @@ export function HomeDashboard({ onPlan, onFind, onDiscover, onEvent, onEvents, o
       {state === 'loading' ? <QuokkaLoading leaves label="Getting your next good plan ready…" className="pt-24" />
         : state === 'error' ? <LoadError onRetry={() => { setState('loading'); setRetry(count => count + 1); }} /> : <div className="grid grid-cols-1 gap-2">
           {waiting.length > 0 && <InviteRow plans={waiting} today={today} onOpen={() => waiting.length > 1 ? onEvents() : onEvent(waiting[0].id)} />}
+          {userId && <RequestRow tick={retry} onAnswered={() => setFriendsChanged((n) => n + 1)} />}
+
+          {/* Until they have a few: on an iPhone a link can't be shared into the app, so it is pasted (founder, 2 Jan 2027). */}
+          {venues.length < FEW_PLACES && !firstPlace && <div className="rounded-lg border border-border bg-card p-4"><h2 className="text-heading">Seen somewhere good?</h2><p className="mt-1 text-small text-muted-foreground">Paste a link from Instagram or TikTok and we’ll find the place.</p>
+            <button type="button" className="btn-primary mt-3 w-full" onClick={onSave}><Link2 size={18} aria-hidden />Paste a link</button></div>}
 
           {tiles.length ? <div className="home-grid select-none [-webkit-touch-callout:none]" style={gridStyle(rows)} onPointerDown={(e) => { if (inPage(e)) hold.onPointerDown(e); }} onContextMenu={(e) => { if (inPage(e)) hold.onContextMenu(e); }}
               onPointerMove={hold.onPointerMove} onPointerUp={hold.onPointerUp} onPointerLeave={hold.onPointerLeave} onPointerCancel={hold.onPointerCancel}>

@@ -42,3 +42,6 @@ export function screenshotSteps({ venues, done = false, stopped = false }: { ven
     { id: 'confirm', label: CONFIRMING, done },
   ], stopped);
 }
+
+/** Said under a venue whose name came from a picture: letters on a photo are easy to misread. */
+export const PICTURE_NOTE = 'Read from a picture, so check the name.';

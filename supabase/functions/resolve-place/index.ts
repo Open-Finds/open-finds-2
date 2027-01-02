@@ -881,7 +881,7 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
     const auth = await requireUser(req);
     if (!auth.ok) return json(req, { error: auth.error }, auth.status);
 
-    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page, feed, turn, outings } = await req.json();
+    const { url, verify, name, address, outdoor, addressFromSource, verificationDiagnostics, search, query, near, limit: wanted, discover, first, page, feed, turn, outings, only } = await req.json();
     // Verification and search gate what gets saved, so if the limit cannot be checked they fail closed.
     const gated = verify === true || search === true;
     const limit = await consumeRateLimit(
@@ -923,7 +923,8 @@ Deno.serve(withStagingProviderControls("resolve-place", async (req: Request) => 
         const found = await searchPage(query.trim(), hint, await resolverMapsKey(), size, hint ? null : "AU", 50_000, true, true, page);
         stageLog("resolve-place", "discover", started, found.places.length ? "found" : "none", { count: found.places.length });
         // The words are the app's own, so only what is plainly no outing goes: a walk or lookout often has no kind at Google.
-        const shown = found.places.filter((p) => !p.not_for_discover);
+        const shown = found.places.filter((p) => !p.not_for_discover && !(only === "activity" && p.category === "outdoors"));
+        // `only: "activity"`: a plain park or walk is not one, though Google lists it under things to do (founder, 30 Dec 2026).
         return json(req, { candidates: await stampAll(toCandidates(shown, size), auth.user.id), next: found.next, left: counted.left }, 200, { "Cache-Control": "no-store" });
       }
       // `outings`: Discover and Quick Find show only places to go out to. Google is asked for 20 (the same price), so what is left out

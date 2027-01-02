@@ -26,7 +26,7 @@ const venue = { id: 'venue-1', name: 'Supper Club', address: '11 Test Street', t
 const dinner = { id: 'event-1', title: 'Dinner', date: '2099-10-17', location: 'Bankstown' };
 const album = { item_id: 'album-1', title: 'Newtown night', name: 'x', user_id: 'qa', display_name: 'QA', is_own: true, happened_at: '2026-12-20T00:00:00Z', people: [{ id: 'mia', name: 'Mia' }], album: [], stops: [] };
 const props = () => ({
-  onPlan: vi.fn(), onFind: vi.fn(), onDiscover: vi.fn(), onAlbum: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
+  onPlan: vi.fn(), onDiscover: vi.fn(), onAlbum: vi.fn(), onEvent: vi.fn(), onEvents: vi.fn(),
   onSave: vi.fn(), onAlbums: vi.fn(), onNotifications: vi.fn(), unreadCount: 2,
 });
 
@@ -51,7 +51,7 @@ it('someone new gets one thing to do, and a way to look around', async () => {
   const actions = props();
   render(<HomeDashboard {...actions} />);
   await screen.findByText('Save your first place');
-  await userEvent.click(screen.getByRole('button', { name: 'Save a place' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Paste a link' }));
   await userEvent.click(screen.getByRole('button', { name: /The Unsaved/ }));
   expect(actions.onSave).toHaveBeenCalledOnce();
   expect(actions.onDiscover).toHaveBeenCalledOnce();
@@ -98,7 +98,7 @@ it('says so when every saved place has been visited', async () => {
   const actions = props();
   render(<HomeDashboard {...actions} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Find somewhere new' }));
-  expect(actions.onFind).toHaveBeenCalledOnce();
+  expect(actions.onDiscover).toHaveBeenCalledOnce();
 });
 
 it('asks only about invitations not answered yet, and a yes becomes a plan', async () => {
@@ -182,7 +182,6 @@ it('The Unsaved tile shows somewhere new, never one I have, with its page or the
   expect(screen.queryByRole('dialog')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'The Unsaved. Open Tenjo' }));
   expect(screen.getByRole('dialog', { name: 'Venue page Tenjo' })).toHaveAttribute('data-owned', 'false');
-  expect(actions.onFind).not.toHaveBeenCalled();
 });
 
 it('The Unsaved tile shows another place each time the app is opened or refreshed, not on every visit to Home', async () => {
@@ -409,4 +408,17 @@ it('in Edit Home a tile held still opens its options, and one that is dragged do
   fireEvent.pointerUp(window);
   expect(document.querySelector('.home-ghost')).toBeNull();
   expect(await screen.findByRole('dialog', { name: 'Albums' })).toBeInTheDocument();
+});
+
+it('offers Paste a link until they have saved three places (founder, 2 Jan 2027)', async () => {
+  const some = (n: number) => Array.from({ length: n }, (_, i) => ({ ...venue, id: `v${i}`, name: `Place ${i}`, visited: false }));
+  api.fetchSavedVenues.mockResolvedValue(some(2));
+  const actions = props(), { unmount } = render(<HomeDashboard {...actions} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Paste a link' }));
+  expect(actions.onSave).toHaveBeenCalledOnce();
+  unmount(); resetCacheForTests();
+  api.fetchSavedVenues.mockResolvedValue(some(3));
+  render(<HomeDashboard {...props()} />);
+  await screen.findByRole('button', { name: /^Saved places, 3/ });
+  expect(screen.queryByRole('button', { name: 'Paste a link' })).toBeNull();
 });

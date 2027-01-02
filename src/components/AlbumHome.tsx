@@ -62,7 +62,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
   comments: number; said: { by: string; text: string } | null;
   /** Without a ranking its space is for comments: the photo they are about, and the last two. */ talk: { shot: Shot | null; words: Words[] };
   /** Where a photo is from, and who is on it; null while that isn't known. */ shopOf: (shot: Shot) => string | null | undefined; on: ((shot: Shot) => string[]) | null;
-  /** Something to say or to do, in a slim row. */ bars: ReactNode; /** Add photos. */ add: ReactNode;
+  /** Something to say or to do, in a slim row. */ bars: ReactNode; /** Add photos: this page's circle, at the end of the last row so it covers nothing. */ add: ReactNode;
   onAbout: () => void; onOptions?: () => void; onOpen: (id: string, from: DOMRect) => void; onRanking: () => void; onPlaces: () => void; onPhotos: () => void; onComments: () => void; onWho: () => void;
 }) {
   const [hero, ...rest] = shots, others = ranking ? rest : rest.filter((p) => p !== talk.shot), side = others.slice(0, 2), left = others.slice(side.length), chat = !ranking && shots.length > 0;
@@ -100,7 +100,7 @@ export function AlbumHome({ back, title, shots, link, cover, shared, dates, peop
           <span className="line-clamp-2 text-small leading-snug [overflow-wrap:anywhere]">{!n ? 'Where was this?' : n > 3 ? `${places.slice(0, 2).join(', ')} and ${n - 2} more` : nameList(places.map((name) => ({ name })))}</span></button>}
         {!chat && all}
       </div>}
-      <div className={`${beside} min-h-[3.75rem] shrink-0`}>
+      <div className="flex min-h-[3.75rem] shrink-0 gap-2 [&>button]:flex-1">
         {chat ? all : <button type="button" className={`${widget} border-transparent bg-ai-soft py-2`} aria-label={`Comments, ${comments}`} onClick={onComments}><span className="look-heading flex items-center gap-1.5 text-body"><MessageCircle size={17} className="shrink-0 text-ai" aria-hidden />{comments ? `${comments} ${comments === 1 ? 'comment' : 'comments'}` : 'Comments'}</span>
           <span className="block truncate text-small">{said ? <><strong>{said.by.trim().split(/\s+/)[0]}</strong> {said.text}</> : 'Say something nice'}</span></button>}
         {add}</div>

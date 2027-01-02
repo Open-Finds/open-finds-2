@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Flag, Loader2, Pencil, Send, Trash2 } from 'lucide-react';
+import { MoreWindow, type MoreAction } from './MoreMenu';
 import { addPostComment, COMMENT_MAX, deletePostComment, editPostComment, fetchPostComments, reportPostComment, type PostComment } from '../lib/supabase';
 import { activityDay } from '../lib/friendActivity';
 import { Face } from './Face';
@@ -30,7 +31,7 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
   const [deleting, setDeleting] = useState<PostComment | null>(null);
   /** My comment being changed, and its new words. */
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
-  const [editError, setEditError] = useState('');
+  const [editError, setEditError] = useState(''), [about, setAbout] = useState<PostComment | null>(null);
   const [reporting, setReporting] = useState<PostComment | null>(null);
 
   const show = useCallback((rows: PostComment[]) => { setComments(rows); onCount(rows.length); }, [onCount]);
@@ -69,10 +70,13 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
     } catch (e) { setEditError((e as { code?: string } | null)?.code === 'P0002' ? 'This comment is no longer there.' : 'Could not save. Check your connection and try again.'); }
     setBusy(false);
   };
+  const actionsOf = (c: PostComment): MoreAction[] => [
+    ...(c.is_own ? [{ label: 'Edit comment', icon: Pencil, onChoose: () => { setEditError(''); setEditing({ id: c.id, body: c.body }); } }] : [{ label: 'Report comment', icon: Flag, onChoose: () => setReporting(c) }]),
+    ...(c.can_delete ? [{ label: 'Delete comment', icon: Trash2, danger: true, onChoose: () => setDeleting(c) }] : [])];
   const drop = (comment: PostComment) => show((comments ?? []).filter((c) => c.id !== comment.id));
 
   return <section aria-label={label} className={fill ? 'flex min-h-0 flex-1 flex-col' : 'mt-1 border-t border-border pt-2'}>
-      <p id={hint} className="shrink-0 text-small text-muted-foreground">{seenBy}</p>
+      <p id={hint} className="shrink-0 text-small text-muted-foreground">{seenBy}{comments?.some((c) => c.can_delete && !c.is_own) && ' Tap any comment to delete it.'}</p>
       {!count ? <div className="flex-1 py-3">{failed && !comments ? <LoadError onRetry={() => void load()} /> : <p role={comments ? undefined : 'status'} className="text-small text-muted-foreground">{comments ? 'No comments yet. Say something nice.' : 'Loading comments…'}</p>}</div>
         : <ul ref={list} className={fill ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''}>{comments!.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 [overflow-wrap:anywhere]">
           <Face name={c.is_own ? 'You' : c.display_name} className="mt-1 size-8" />
@@ -83,11 +87,10 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
               {editError && <p role="alert" className="mt-1 text-small text-destructive-text">{editError}</p>}
               <div className="mt-2 flex gap-2"><button type="button" className="btn-outline btn-sm flex-1" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
                 <button type="submit" className="btn-secondary btn-sm flex-1" disabled={busy || !editing.body.trim()}>{busy ? 'Saving…' : 'Save'}</button></div></form>
-              : <p className="whitespace-pre-line">{c.body}</p>}
+              /* A tap does the same as the dots, which were easy to miss (founder, 2 Jan 2027). A screen reader has the dots. */
+              : <p className="cursor-pointer whitespace-pre-line" onClick={() => { if (!busy && !window.getSelection()?.toString()) setAbout(c); }}>{c.body}</p>}
           </div>
-          {editing?.id !== c.id && <MoreMenu label={c.is_own ? 'More for your comment' : `More for ${c.display_name}'s comment`} title={c.is_own ? 'Your comment' : `${c.display_name}'s comment`} about={c.body} disabled={busy} actions={[
-            ...(c.is_own ? [{ label: 'Edit comment', icon: Pencil, onChoose: () => { setEditError(''); setEditing({ id: c.id, body: c.body }); } }] : [{ label: 'Report comment', icon: Flag, onChoose: () => setReporting(c) }]),
-            ...(c.can_delete ? [{ label: 'Delete comment', icon: Trash2, danger: true, onChoose: () => setDeleting(c) }] : [])]} />}
+          {editing?.id !== c.id && <MoreMenu label={c.is_own ? 'More for your comment' : `More for ${c.display_name}'s comment`} title={c.is_own ? 'Your comment' : `${c.display_name}'s comment`} about={c.body} disabled={busy} actions={actionsOf(c)} />}
         </li>)}</ul>}
       {status && <p role="status" className="text-small text-muted-foreground">{status}</p>}
       <form className="mt-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
@@ -95,6 +98,7 @@ export function PostComments({ postId, photoId, seenBy, onCount, label = 'Commen
         <button type="submit" className="grid size-12 place-items-center rounded-full bg-primary-gradient text-primary-foreground disabled:opacity-50" aria-label="Send" disabled={busy || !body.trim()}>{busy ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Send size={20} aria-hidden />}</button>
       </form>
       {error && <p role="alert" className="text-small text-destructive-text">{error}</p>}
+      {about && <MoreWindow title={about.is_own ? 'Your comment' : `${about.display_name}'s comment`} about={about.body} actions={actionsOf(about)} onClose={() => setAbout(null)} />}
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }} title="Delete this comment?" body="It disappears for everyone. This can't be undone." confirm="Delete comment"
         onConfirm={async () => { if (deleting) { await deletePostComment(deleting.id); drop(deleting); } }} />
       <ConfirmDialog open={!!reporting} onOpenChange={(o) => { if (!o) setReporting(null); }} title="Report this comment?" body="The Unsaved team will look at it, and you won't see it again. They aren't told." confirm="Report comment"

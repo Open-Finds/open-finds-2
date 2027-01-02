@@ -130,6 +130,21 @@ it('with nothing planned there is one way to start, and no New button beside the
   expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
 });
 
+it('the circle is the only button that starts a plan, and has words only while there is nothing yet (founder, 2 Jan 2027)', async () => {
+  const onPlan = vi.fn(), user = userEvent.setup();
+  const { unmount } = render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
+  await user.click(await screen.findByRole('button', { name: '2099-12-19' }));
+  const circle = screen.getByRole('button', { name: 'Create plan' });
+  expect(circle).toHaveTextContent('');
+  await user.click(screen.getByRole('button', { name: 'Clear day' }));
+  await user.click(screen.getByRole('button', { name: 'Create plan' }));
+  expect(onPlan).toHaveBeenLastCalledWith();
+  unmount();
+  api.fetchAllPlans.mockResolvedValue([]); api.fetchInvitedPlanIds.mockResolvedValue([]); api.fetchPlansByIds.mockResolvedValue([]);
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Create plan' })).toHaveTextContent('Create plan'));
+});
+
 it('a plan started with a calendar day selected gets that day, unless it has passed (regression: the day was dropped)', async () => {
   const onPlan = vi.fn(); const user = userEvent.setup();
   render(<EventsPage onOpenPlan={vi.fn()} onPlan={onPlan} />);
@@ -206,6 +221,16 @@ it('a day with nothing offers to start one, above the next plans (founder, 27 De
   expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Clear day' }));
   expect(screen.getByText('Other month')).toBeInTheDocument();
+});
+
+it('a day that has been offers photos in place of a plan (founder, 30 Dec 2026)', async () => {
+  const onPhotos = vi.fn(), user = userEvent.setup();
+  api.fetchAllPlans.mockResolvedValue([plan('h1', 'Later')]);
+  render(<EventsPage onOpenPlan={vi.fn()} onPlan={vi.fn()} onPhotos={onPhotos} />);
+  await later();
+  await user.click(screen.getByRole('button', { name: '2020-01-01' }));
+  await user.click(await screen.findByRole('button', { name: 'Add photos' }));
+  expect(onPhotos).toHaveBeenCalled(); expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
 });
 
 it('colours events by what they are, and filters by colour (founder, 23 Dec)', async () => {
@@ -369,7 +394,8 @@ it('an unfinished plan shows on the date picked for it, and opens to be finished
   expect(screen.queryByText('Not mine')).toBeNull();
   expect(screen.getByText(/^dots:/)).toHaveTextContent('2099-12-19');
   await user.click(screen.getByRole('button', { name: '2099-12-19' }));
-  expect(screen.queryByRole('button', { name: 'Create plan' })).toBeNull();
+  // One thing under the calendar; the circle starts another plan on that day.
+  expect(within(screen.getByRole('region', { name: 'The chosen day' })).queryByRole('button', { name: 'Create plan' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Finish plan' }));
   expect(onDraft).toHaveBeenCalledWith('a');
 });

@@ -13,6 +13,7 @@ import { DAY_STOPS, type DayPlan } from '../../lib/trip';
 import { cn } from '../../lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { PlaceThumb, SectionTitle, TextButton } from './Calm';
+import { ClearTime } from '../ClearTime';
 
 export type Way = 'random' | 'saved' | 'own';
 const WAYS: { way: Way; Icon: LucideIcon; title: string; hint: string; short: string }[] = [
@@ -132,16 +133,17 @@ export function StopWindow({ stop, days, onClose, onSave, onMove, onMoveOther, o
   return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-sm">
     <DialogHeader><DialogTitle className="plain-title [overflow-wrap:anywhere]">{stop.name}</DialogTitle><DialogDescription className={stop.address && stop.address !== stop.name ? '' : 'sr-only'}>{stop.address || 'Change this stop.'}</DialogDescription></DialogHeader>
     <div>
-      <div className="flex min-h-11 items-center justify-between gap-3"><span className="text-label" aria-hidden>Time</span>{stop.timeSet && <TextButton onClick={() => save('')}>Remove time</TextButton>}</div>
-      <input type="time" aria-label={`Time for ${stop.name}`} className="ux-field w-full" value={time} onChange={(e) => { setTime(e.target.value); setProblem(''); }}
+      <p className="mb-2 text-label" aria-hidden>Time</p>
+      <div className="relative"><input type="time" aria-label={`Time for ${stop.name}`} className={cn('ux-field w-full', time && 'pr-12')} value={time} onChange={(e) => { setTime(e.target.value); setProblem(''); }}
         onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the phone opens its own */ } }} />
+        {time && <ClearTime label={`Clear the time for ${stop.name}`} onClick={() => { setTime(''); setProblem(''); }} />}</div>
       {problem && <p role="alert" className="pt-2 text-small text-destructive-text">{problem}</p>}
     </div>
     <div>
       {days.length <= 3 ? days.map((d) => option(CalendarDays, d.full ? `${d.label} is full` : `Move to ${d.label}`, () => onMove(d.day), d.full)) : option(CalendarDays, 'Move to another day', onMoveOther)}
       <button type="button" className={cn(optionRow, 'text-destructive-text')} onClick={onRemove}><Trash2 size={20} className="shrink-0" aria-hidden />Remove</button>
     </div>
-    <button type="button" className="btn-primary w-full" onClick={() => (time ? save(time) : setProblem('Pick a time first.'))}>Save time</button>
+    <button type="button" className="btn-primary w-full" onClick={() => (time || stop.timeSet ? save(time) : setProblem('Pick a time first.'))}>Save time</button>
   </DialogContent></Dialog>;
 }
 

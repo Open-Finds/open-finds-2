@@ -94,7 +94,8 @@ SELECT rep('M29 fifty photos at most', pg_temp.try(format('SELECT add_memory_pho
 
 SELECT add_memory_photos((SELECT id FROM t), ARRAY(SELECT replace(pg_temp.file(1, 20 + n), '.jpg', '.mp4') FROM generate_series(1, 5) n));
 SELECT rep('M32 videos are in the album, not in the photos older apps show', (SELECT jsonb_array_length(album) = 6 AND cardinality(photos) = 1 FROM my_memories() WHERE title LIKE 'Saturday%'));
-SELECT rep('M33 five videos each at most, and only known kinds', pg_temp.try(format('SELECT add_memory_photos(%L, ARRAY[%L])', (SELECT id FROM t), replace(pg_temp.file(1, 30), '.jpg', '.mp4'))) = 'P0001'
+SELECT add_memory_photos((SELECT id FROM t), ARRAY(SELECT replace(pg_temp.file(1, 40 + n), '.jpg', '.mp4') FROM generate_series(1, 5) n));
+SELECT rep('M33 ten videos each at most, and only known kinds', pg_temp.try(format('SELECT add_memory_photos(%L, ARRAY[%L])', (SELECT id FROM t), replace(pg_temp.file(1, 30), '.jpg', '.mp4'))) = 'P0001'
   AND pg_temp.try(format('SELECT create_memory(''x'', '''', false, ARRAY[%L], NULL, NULL)', replace(pg_temp.file(1, 31), '.jpg', '.svg'))) = '23514');
 
 -- The way build 39 of the app sends an outing still works.

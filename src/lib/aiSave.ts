@@ -141,6 +141,8 @@ export type VenueRow = {
   venue: SharedVenue; verified: boolean; /** false: the post never names this venue. */ mentioned?: boolean;
   /** Google's closest place when it did not confirm this venue. Offered as "Is this it?", never ticked for the user. */
   suggestion?: GooglePlaceChoice;
+  /** The name was read off a picture (a slide or a screenshot), not from words the creator typed. */
+  fromPicture?: boolean;
 };
 
 /**
@@ -182,6 +184,10 @@ async function verifyEach(items: ExtractedVenueItem[], link: string, attemptId: 
   return settled.map((result, index) => result.status === 'fulfilled' ? result.value : { venue: read(items[index]), verified: false });
 }
 
+/** What a map calls a natural place, after or before its name. */
+const NATURAL = /\b(?:peak|mountain|mountains|mount|mt|summit|nature reserve|national park|state park|waterfalls?|falls|lake|beach|island|valley|pass|cave|canyon|gorge|lookout|walking track|track|trail)\b/gi;
+const withoutKind = (name: string) => name.replace(NATURAL, ' ').trim() || name;
+
 /**
  * A venue in a list that the post names but gives no address for (a hashtag such as #wallamanfalls): Google is searched
  * by its name. A place whose name is exactly the venue's, and the only one, is the venue; otherwise Google's closest
@@ -192,7 +198,10 @@ async function byName(item: ExtractedVenueItem, venue: SharedVenue, near: { lat:
   const name = searchableName(item.name);
   const places = (await searchGooglePlaces(name, attemptId, near)).filter(place => sameName(name, place));
   const key = venueNameKey;
-  const exact = places.filter(place => key(place.name) === key(name));
+  const same = places.filter(place => key(place.name) === key(name));
+  // Outdoors, Google adds what it is: "Ky Quan San" is its "Ky Quan San Peak". The only answer, with the same name before that word, is it
+  // (founder, 30 Dec 2026). A tour or a hostel named after the place never is.
+  const exact = same.length || item.type !== 'activity' || places.length !== 1 ? same : places.filter(place => key(withoutKind(place.name)) === key(withoutKind(name)));
   const mentioned = mentionedInSource(identification, item.name);
   const flag = mentioned ? {} : { mentioned: false as const };
   if (exact.length === 1) {
