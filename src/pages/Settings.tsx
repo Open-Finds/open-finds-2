@@ -1,497 +1,153 @@
-import { useState, useEffect } from 'react';
-import { ChevronLeft, User, Mail, Lock, LogOut, Check, AtSign, HelpCircle, Utensils, Building2, Crown, ChevronRight, ShieldCheck, Coins, SunMoon } from 'lucide-react';
-import { stagingSupabase } from '../lib/publicRecommendation.js';
-import { signOut, upsertProfile, updateUserEmail, updateUserPassword, checkUsernameAvailable, resetOnboarding, updateDietaryPreferences, fetchMyCredits, isTeam, SUBSCRIPTION_PLANS, subscribeToPush } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
-import { navigate } from '../lib/router';
-import { ScrollHint } from '../components/ScrollHint';
+import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { useTheme } from 'next-themes';
+import { Bell, Building2, ChevronRight, HelpCircle, Crown, Eye, FileText, KeyRound, LayoutGrid, Link2, ListChecks, LogOut, MapPin, MessageCircleQuestion, Palette, Share2, Shield, ShieldCheck, UserRound } from 'lucide-react';
+import { ActivitySharing } from '../components/ActivitySharing';
+import { AppGuide } from '../components/AppGuide';
+import { ChecklistSetting } from '../components/ChecklistSetting';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FullPage } from '../components/FullPage';
+import { LegalPage } from '../components/LegalPage';
+import { LookPicker } from '../components/LookPicker';
+import { NotificationSwitches } from '../components/NotificationSwitches';
+import { PageHead } from '../components/PageHead';
+import { ProfilePicture } from '../components/ProfileButton';
+import { SettingsGroup, SettingsRow } from '../components/SettingsRows';
 import { ShareIntoApp } from '../components/ShareIntoApp';
-import { ThemeSwitch } from '../components/ThemeProvider';
-import { Button } from '../components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { ThemeSwitch, useLook } from '../components/ThemeProvider';
+import { useAuth } from '../context/AuthContext';
+import { checkActivitySharing, useActivitySharing } from '../lib/activitySharing';
+import { appVersionLabel } from '../lib/appVersion';
+import { useChecklistOn } from '../lib/eventChecklist';
+import type { GuidePage } from '../lib/guide';
+import { CONTACT_EMAIL } from '../lib/legal';
+import { fixedMode } from '../lib/looks';
+import { THEMES_ENABLED } from '../lib/features';
+import { fetchNotificationSettings } from '../lib/notificationSettings';
+import { permissionWords, useLocationState, useNotificationState, type PermissionNow } from '../lib/permissionState';
+import { stagingSupabase } from '../lib/publicRecommendation.js';
+import { navigate } from '../lib/router';
+import { fetchMyCredits, isTeam, signOut, subscribeToPush, SUBSCRIPTION_PLANS } from '../lib/supabase';
+import { EditProfile } from './settings/EditProfile';
+import { LoginSecurity } from './settings/LoginSecurity';
 
-const DIETARY_OPTIONS = [
-  { key: 'vegetarian', label: 'Vegetarian' },
-  { key: 'vegan', label: 'Vegan' },
-  { key: 'gluten-free', label: 'Gluten-Free' },
-  { key: 'halal', label: 'Halal' },
-  { key: 'kosher', label: 'Kosher' },
-  { key: 'dairy-free', label: 'Dairy-Free' },
-  { key: 'nut-allergy', label: 'Nut Allergy' },
-  { key: 'egg-free', label: 'Egg-Free' },
-  { key: 'soy-allergy', label: 'Soy Allergy' },
-  { key: 'shellfish-allergy', label: 'Shellfish Allergy' },
-  { key: 'pescatarian', label: 'Pescatarian' },
-];
+type Page = 'profile' | 'security' | 'appearance' | 'notifications' | 'friends' | 'links' | 'location' | 'guide' | 'share' | 'help' | 'terms' | 'privacy' | 'subscription' | 'checklist';
+const p = 'mt-3 text-body text-muted-foreground';
 
-export function SettingsPage({ onBack, onFriends }: { onBack: () => void; onFriends?: () => void }) {
-  const [privacy, setPrivacy] = useState(false);
-  const [permissionStatus, setPermissionStatus] = useState('');
-  const { session, displayName, username, refreshProfile, setOnboardingCompleted, dietaryPreferences, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth();
-  const currentEmail = session?.user.email ?? '';
-
-  // Null until loaded, or if credits aren't available yet: the card stays hidden.
-  const hideBilling = import.meta.env.VITE_SUPABASE_URL === stagingSupabase && (!profileLoaded || premiumUnlocked);
+/**
+ * Settings (founder, 28 Dec 2026): a short first page, the profile and then small groups. Each row says how it stands now and opens
+ * a page of its own with the same name. No fold-outs and no box inside a box.
+ */
+export function SettingsPage({ onBack, onEditHome, onOpenPage }: { onBack: () => void; onEditHome: () => void; onOpenPage: (page: GuidePage) => void }) {
+  const { session, displayName, username, subscriptionTier, premiumUnlocked, profileLoaded, isVenuePartner, role } = useAuth(), userId = session?.user.id;
+  const [page, setPage] = useState<Page | null>(null), close = () => setPage(null), native = Capacitor.isNativePlatform();
+  const { look } = useLook(), { theme } = useTheme(), { sharing } = useActivitySharing(), checklist = useChecklistOn(), location = useLocationState();
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
+  // Null until loaded, or if credits aren't available yet: they stay hidden.
   const [credits, setCredits] = useState<number | null>(null);
+  const hideBilling = import.meta.env.VITE_SUPABASE_URL === stagingSupabase && (!profileLoaded || premiumUnlocked);
+  useEffect(() => { fetchMyCredits().then(setCredits, () => setCredits(null)); }, []);
+  // Read again after its page, where it may have been switched.
+  const onNotifications = page === 'notifications';
   useEffect(() => {
-    fetchMyCredits().then(setCredits, () => setCredits(null));
-  }, []);
+    if (!userId || onNotifications) return;
+    let live = true;
+    void checkActivitySharing(userId);
+    fetchNotificationSettings(userId).then((now) => { if (live) setPushOn(now.push_on); }, () => {});
+    return () => { live = false; };
+  }, [userId, onNotifications]);
+  // Signing out asks first: it is easy to hit by mistake at the end of a page.
+  const [leaving, setLeaving] = useState(false);
+  const plan = premiumUnlocked && subscriptionTier === 'free' ? 'Premium (free while testing)' : SUBSCRIPTION_PLANS[subscriptionTier].label;
+  // One look in light and dark, so it has no name to show (founder, 30 Dec 2026).
+  const mode = fixedMode(look) ? '' : theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'Automatic';
+  const appearance = THEMES_ENABLED ? [look.name, mode.toLowerCase()].filter(Boolean).join(', ') : mode;
 
-  const [dietarySelections, setDietarySelections] = useState<Set<string>>(new Set(dietaryPreferences));
-  const [dietarySaving, setDietarySaving] = useState(false);
-  const [dietarySaved, setDietarySaved] = useState(false);
-
-  const [nameInput, setNameInput] = useState(displayName ?? '');
-  const [nameSaving, setNameSaving] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [nameSaved, setNameSaved] = useState(false);
-
-  const [usernameInput, setUsernameInput] = useState(username ?? '');
-  const [usernameSaving, setUsernameSaving] = useState(false);
-  const [usernameError, setUsernameError] = useState<string | null>(null);
-  const [usernameSaved, setUsernameSaved] = useState(false);
-
-  const [emailInput, setEmailInput] = useState(currentEmail);
-  const [emailSaving, setEmailSaving] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [emailSaved, setEmailSaved] = useState(false);
-
-  const [passwordInput, setPasswordInput] = useState('');
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSaved, setPasswordSaved] = useState(false);
-
-  useEffect(() => {
-    setNameInput(displayName ?? '');
-  }, [displayName]);
-
-  useEffect(() => {
-    setUsernameInput(username ?? '');
-  }, [username]);
-
-  useEffect(() => {
-    setDietarySelections(new Set(dietaryPreferences));
-  }, [dietaryPreferences]);
-
-  const handleSaveName = async () => {
-    if (!nameInput.trim()) {
-      setNameError('Display name is required.');
-      return;
-    }
-    setNameSaving(true);
-    setNameError(null);
-    try {
-      await upsertProfile(nameInput.trim(), username ?? undefined);
-      await refreshProfile();
-      setNameSaved(true);
-      setTimeout(() => setNameSaved(false), 2500);
-    } catch (e) {
-      setNameError(e instanceof Error ? e.message : 'Failed to save.');
-    } finally {
-      setNameSaving(false);
-    }
-  };
-
-  const handleSaveUsername = async () => {
-    const clean = usernameInput.trim().replace(/^@/, '').toLowerCase();
-    if (!clean) {
-      setUsernameError('Username is required.');
-      return;
-    }
-    setUsernameSaving(true);
-    setUsernameError(null);
-    try {
-      const available = await checkUsernameAvailable(clean);
-      if (!available) {
-        setUsernameError('That username is already taken.');
-        setUsernameSaving(false);
-        return;
-      }
-      await upsertProfile(displayName ?? 'User', clean);
-      await refreshProfile();
-      setUsernameSaved(true);
-      setTimeout(() => setUsernameSaved(false), 2500);
-    } catch (e) {
-      setUsernameError(e instanceof Error ? e.message : 'Failed to save.');
-    } finally {
-      setUsernameSaving(false);
-    }
-  };
-
-  const handleSaveEmail = async () => {
-    if (!emailInput.trim()) {
-      setEmailError('Email is required.');
-      return;
-    }
-    setEmailSaving(true);
-    setEmailError(null);
-    try {
-      await updateUserEmail(emailInput.trim());
-      setEmailSaved(true);
-      setTimeout(() => setEmailSaved(false), 8000);
-    } catch (e) {
-      setEmailError(e instanceof Error ? e.message : 'Failed to update email.');
-    } finally {
-      setEmailSaving(false);
-    }
-  };
-
-  const handleSavePassword = async () => {
-    if (passwordInput.length < 6) {
-      setPasswordError('Password must be at least 6 characters.');
-      return;
-    }
-    setPasswordSaving(true);
-    setPasswordError(null);
-    try {
-      await updateUserPassword(passwordInput);
-      setPasswordInput('');
-      setPasswordSaved(true);
-      setTimeout(() => setPasswordSaved(false), 2500);
-    } catch (e) {
-      setPasswordError(e instanceof Error ? e.message : 'Failed to update password.');
-    } finally {
-      setPasswordSaving(false);
-    }
-  };
-
-  // Signing out asks first: it's at the bottom of a long page, easy to hit by mistake.
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-
-  const handleLogout = async () => {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } catch {
-      // ignore — AuthContext will clear session anyway
-    }
-  };
-
-  return (
-    <div className="ux-page relative pt-20">
-      <button
-        onClick={onBack}
-        aria-label="Back"
-        className="absolute left-3 top-3 flex size-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted active:scale-95"
-      >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+  return <div className="ux-page ux-narrow">
+    <PageHead title="Settings" onBack={onBack} />
+    <div>
+      <button type="button" onClick={() => setPage('profile')} aria-label="Edit profile" className="mt-3 flex min-h-20 w-full items-center gap-4 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ProfilePicture className="!size-16 text-title" />
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="look-heading block text-heading">{displayName?.trim() || 'Your profile'}</span>{username && <span className="block text-small text-muted-foreground">@{username}</span>}</span>
+        <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden />
       </button>
-
-      <div className="mx-auto w-full">
-        <h1 className="text-title text-foreground">Settings</h1>
-        <p className="mt-1 mb-8 text-sm text-muted-foreground">{currentEmail}</p>
-
-        {onFriends && <button type="button" onClick={onFriends} className="btn-outline mb-6">Friends and group collections</button>}
-
-        {/* Appearance */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <SunMoon size={13} /> Appearance
-          </h2>
-          <ThemeSwitch />
-          <p className="mt-3 text-small text-muted-foreground">System follows your phone or computer's light or dark setting.</p>
-        </section>
-
-        <section className="mb-6 space-y-3" aria-label="Privacy and permissions"><h2 className="text-caption text-muted-foreground">Your preferences</h2>
-          <button className="ux-next w-full text-left" onClick={() => setPrivacy(true)}><ShieldCheck size={19} /><span className="flex-1 text-label">Privacy &amp; shared links</span><ChevronRight size={17} /></button>
-          <button className="ux-next w-full text-left" onClick={async () => { try { const sub = await subscribeToPush(); setPermissionStatus(sub ? 'Browser notifications are enabled.' : 'Notifications are unavailable or permission was not granted. Check your browser settings.'); } catch { setPermissionStatus('Notifications could not be enabled. Your browser may require permission or an installed app.'); } }}><HelpCircle size={19} /><span className="flex-1 text-label">Enable browser notifications</span><ChevronRight size={17} /></button>
-          <button className="ux-next w-full text-left" onClick={async () => { try { const permission = await navigator.permissions.query({ name: 'geolocation' }); setPermissionStatus(`Location permission: ${permission.state}. The planner asks only when you choose current location.`); } catch { setPermissionStatus('Location permissions are managed by your browser. The planner can always use a typed postcode.'); } }}><SunMoon size={19} /><span className="flex-1 text-label">Location permissions</span><ChevronRight size={17} /></button>
-          {permissionStatus && <p role="status" className="text-small text-primary-text">{permissionStatus}</p>}
-        </section>
-        <Dialog open={privacy} onOpenChange={setPrivacy}><DialogContent><DialogHeader><DialogTitle>Privacy &amp; sharing</DialogTitle><DialogDescription>Choose carefully where you share your plans.</DialogDescription></DialogHeader><p className="text-small">Your venue library is account-scoped. Shared collections let their members view the venues shared there. Anyone holding an event link can see its details and RSVP; a guest display name never grants editing rights. Link expiry and revocation are not available yet.</p></DialogContent></Dialog>
-        <details className="mb-6 rounded-lg border border-border bg-card p-4"><summary className="min-h-11 cursor-pointer text-label">Profile &amp; account <span className="block text-small font-normal text-muted-foreground">Name, username, dietary preferences, email and security</span></summary><div className="mt-5">
-        {/* Display name */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <User size={13} /> Display Name
-          </h2>
-          <input
-            type="text"
-            value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
-            placeholder="Your display name"
-            className="mb-3 w-full rounded-md border border-input bg-card dark:bg-background px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-          />
-          {nameError && (
-            <p className="mb-3 text-sm text-destructive-text">{nameError}</p>
-          )}
-          <button
-            onClick={handleSaveName}
-            disabled={nameSaving}
-            className="btn-ai-soft w-full"
-          >
-            {nameSaved ? <><Check size={15} /> Saved!</> : nameSaving ? 'Saving...' : 'Save Name'}
-          </button>
-        </section>
-
-        {/* Username */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <AtSign size={13} /> Username
-          </h2>
-          <div className="relative mb-3">
-            <AtSign size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={usernameInput}
-              onChange={(e) => {
-                const clean = e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase();
-                setUsernameInput(clean);
-              }}
-              placeholder="your_username"
-              className="w-full rounded-md border border-input bg-card dark:bg-background py-3 pl-11 pr-4 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-            />
-          </div>
-          {usernameError && (
-            <p className="mb-3 text-sm text-destructive-text">{usernameError}</p>
-          )}
-          <button
-            onClick={handleSaveUsername}
-            disabled={usernameSaving || !usernameInput.trim()}
-            className="btn-ai-soft w-full"
-          >
-            {usernameSaved ? <><Check size={15} /> Saved!</> : usernameSaving ? 'Saving...' : 'Save Username'}
-          </button>
-          <p className="mt-2 text-xs text-muted-foreground">Friends can find you by searching this username.</p>
-        </section>
-
-        {/* Dietary Preferences */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-2 flex items-center gap-2 text-caption text-muted-foreground">
-            <Utensils size={13} /> Dietary Preferences
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
-            We use these to filter AI venue recommendations so they always work for you.
-          </p>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {DIETARY_OPTIONS.map((opt) => {
-              const selected = dietarySelections.has(opt.key);
-              return (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setDietarySelections((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(opt.key)) next.delete(opt.key);
-                      else next.add(opt.key);
-                      return next;
-                    });
-                    setDietarySaved(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 ${
-                    selected
-                      ? 'border-transparent bg-ai-soft text-ai-soft-foreground'
-                      : 'border-ai-soft-foreground/25 bg-card text-ai-soft-foreground hover:bg-ai-soft'
-                  }`}
-                >
-                  {selected && <Check size={14} strokeWidth={3} />}
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            onClick={async () => {
-              setDietarySaving(true);
-              try {
-                await updateDietaryPreferences(Array.from(dietarySelections));
-                await refreshProfile();
-                setDietarySaved(true);
-                setTimeout(() => setDietarySaved(false), 2500);
-              } catch (e) {
-                console.error('Failed to save dietary preferences', e);
-              } finally {
-                setDietarySaving(false);
-              }
-            }}
-            disabled={dietarySaving}
-            className="btn-ai-soft w-full"
-          >
-            {dietarySaved ? <><Check size={15} /> Saved!</> : dietarySaving ? 'Saving...' : 'Save Preferences'}
-          </button>
-        </section>
-
-        {/* Email */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <Mail size={13} /> Email Address
-          </h2>
-          <input
-            type="email"
-            value={emailInput}
-            onChange={(e) => setEmailInput(e.target.value)}
-            autoComplete="email"
-            className="mb-3 w-full rounded-md border border-input bg-card dark:bg-background px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-          />
-          {emailError && (
-            <p className="mb-3 text-sm text-destructive-text">{emailError}</p>
-          )}
-          {emailSaved && (
-            <p className="mb-3 text-sm text-success">
-              Check your new email for a confirmation link.
-            </p>
-          )}
-          <button
-            onClick={handleSaveEmail}
-            disabled={emailSaving}
-            className="btn-ai-soft w-full"
-          >
-            {emailSaving ? 'Saving...' : 'Save Email'}
-          </button>
-        </section>
-
-        {/* Password */}
-        <section className="mb-8 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <Lock size={13} /> Change Password
-          </h2>
-          <input
-            type="password"
-            value={passwordInput}
-            onChange={(e) => setPasswordInput(e.target.value)}
-            placeholder="New password (min. 6 characters)"
-            autoComplete="new-password"
-            className="mb-3 w-full rounded-md border border-input bg-card dark:bg-background px-4 py-3 text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-          />
-          {passwordError && (
-            <p className="mb-3 text-sm text-destructive-text">{passwordError}</p>
-          )}
-          <button
-            onClick={handleSavePassword}
-            disabled={passwordSaving}
-            className="btn-ai-soft w-full"
-          >
-            {passwordSaved ? <><Check size={15} /> Updated!</> : passwordSaving ? 'Saving...' : 'Save Password'}
-          </button>
-        </section>
-
-        </div></details>
-        <section className="mb-6 rounded-lg border border-border bg-card p-4"><h2 className="text-caption text-muted-foreground">Support</h2><details className="mt-3"><summary className="min-h-11 cursor-pointer text-label">Help &amp; feedback</summary><p className="mt-2 text-small text-muted-foreground">Save places from links in Venues. Use Plan to combine saved places and Our Picks, then invite friends after confirming. If a service fails, keep your draft and retry. Feedback contact details have not been configured yet.</p></details><p className="mt-3 text-small text-muted-foreground">Terms &amp; privacy documents are not available yet.</p></section>
-        {/* Credits: earned by reviewing sponsored venues */}
-        {!hideBilling && credits != null && (
-          <section className="mb-6 rounded-lg border border-border bg-card p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
-              <Coins size={13} /> Credits
-            </h2>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Your credits</span>
-              <span className="text-title text-foreground" aria-label={`${credits} credits`}>{credits}</span>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Review a sponsored venue to earn 1 credit. When a free AI action reaches its daily allowance, spend a credit for one more. Credits never expire.
-            </p>
-          </section>
-        )}
-
-        {/* Subscription */}
-        {!hideBilling && <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
-            <Crown size={13} /> Subscription
-          </h2>
-          <div className="mb-4 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Current plan</span>
-            <span className="text-sm font-bold text-foreground">
-              {premiumUnlocked && subscriptionTier === 'free'
-                ? 'Premium (free while testing)'
-                : SUBSCRIPTION_PLANS[subscriptionTier].label}
-            </span>
-          </div>
-          <button
-            onClick={() => navigate('/subscription')}
-            className="flex w-full items-center justify-between rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
-          >
-            <span className="flex items-center gap-2"><Crown size={16} /> Manage Subscription</span>
-            <ChevronRight size={18} />
-          </button>
-        </section>}
-
-        {/* Venue Partner Portal */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
-            <Building2 size={13} /> Venue Partner
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
-            {isVenuePartner ? 'Manage your venue promotion and billing.' : 'Are you a venue business? Promote your spot and pay only for confirmed visits.'}
-          </p>
-          <button
-            onClick={() => navigate('/venue-portal')}
-            className="flex w-full items-center justify-between rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
-          >
-            <span className="flex items-center gap-2"><Building2 size={16} /> {isVenuePartner ? 'Venue Dashboard' : 'Become a Venue Partner'}</span>
-            <ChevronRight size={18} />
-          </button>
-        </section>
-
-        {/* Admin: the team's sponsored venues (workers see their own) */}
-        {isTeam(role) && (
-          <section className="mb-6 rounded-lg border border-border bg-card p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
-              <ShieldCheck size={13} /> Admin
-            </h2>
-            <p className="mb-4 text-sm text-muted-foreground">
-              {role === 'admin'
-                ? 'Sponsored venues, approvals, revenue, and your team and their commission.'
-                : role === 'manager'
-                  ? 'Sponsored venues, approvals, revenue and the team.'
-                  : 'Submit sponsored venues, see how they\'re doing, and track your commission.'}
-            </p>
-            <button
-              onClick={() => navigate('/admin')}
-              className="flex w-full items-center justify-between rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
-            >
-              <span className="flex items-center gap-2"><ShieldCheck size={16} /> Open Admin</span>
-              <ChevronRight size={18} />
-            </button>
-          </section>
-        )}
-
-        <ShareIntoApp />
-
-        {/* Replay onboarding */}
-        <section className="mb-6 rounded-lg border border-border bg-card p-5">
-          <h2 className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
-            <HelpCircle size={13} /> How to Use
-          </h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            New here or need a refresher? Replay the quick walkthrough.
-          </p>
-          <button
-            onClick={async () => {
-              try {
-                await resetOnboarding();
-                setOnboardingCompleted(false);
-              } catch { /* ignore */ }
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
-          >
-            Replay Walkthrough
-          </button>
-        </section>
-
-        {/* Logout */}
-        <button
-          onClick={() => setConfirmSignOut(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-md border border-destructive-text/30 bg-destructive-soft py-3.5 text-base font-bold text-destructive-text transition-all active:scale-[0.98] hover:bg-destructive-soft"
-        >
-          <LogOut size={18} /> Sign Out
-        </button>
-        <Dialog open={confirmSignOut} onOpenChange={(open) => !signingOut && setConfirmSignOut(open)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle className="text-foreground">Sign out?</DialogTitle>
-              <DialogDescription>You'll need your email and password, or Google, to sign back in.</DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button variant="ghost" onClick={() => setConfirmSignOut(false)} disabled={signingOut}>Cancel</Button>
-              <Button variant="destructive" onClick={handleLogout} disabled={signingOut}>
-                <LogOut /> {signingOut ? 'Signing out…' : 'Sign out'}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </div>
-      <ScrollHint />
+      <SettingsGroup title="Account">
+        <SettingsRow icon={UserRound} name="Edit profile" onClick={() => setPage('profile')} />
+        <SettingsRow icon={KeyRound} name="Login and security" onClick={() => setPage('security')} />
+      </SettingsGroup>
+      <SettingsGroup title="Your app">
+        <SettingsRow icon={Palette} name="Appearance" value={appearance} onClick={() => setPage('appearance')} />
+        <SettingsRow icon={LayoutGrid} name="Edit Home" onClick={onEditHome} />
+        <SettingsRow icon={Bell} name="Notifications" value={pushOn === null ? '' : pushOn ? 'On' : 'Off'} onClick={() => setPage('notifications')} />
+      </SettingsGroup>
+      <SettingsGroup title="Privacy">
+        <SettingsRow icon={Eye} name="What friends see" value={sharing === undefined ? '' : sharing === false ? 'Posts only' : 'Saves, visits'} onClick={() => setPage('friends')} />
+        <SettingsRow icon={Link2} name="Shared links" onClick={() => setPage('links')} />
+        <SettingsRow icon={MapPin} name="Location" value={permissionWords(location)} onClick={() => setPage('location')} />
+      </SettingsGroup>
+      <SettingsGroup title="Help">
+        <SettingsRow icon={HelpCircle} name="How the app works" onClick={() => setPage('guide')} />
+        <SettingsRow icon={Share2} name="Share posts into the app" onClick={() => setPage('share')} />
+        <SettingsRow icon={MessageCircleQuestion} name="Help and feedback" onClick={() => setPage('help')} />
+        <SettingsRow icon={FileText} name="Terms of use" onClick={() => setPage('terms')} />
+        <SettingsRow icon={Shield} name="Privacy policy" onClick={() => setPage('privacy')} />
+      </SettingsGroup>
+      <SettingsGroup title="More">
+        {!hideBilling && <SettingsRow icon={Crown} name="Subscription and credits" value={plan} onClick={() => setPage('subscription')} />}
+        <SettingsRow icon={Building2} name={isVenuePartner ? 'Venue dashboard' : 'Become a venue partner'} onClick={() => navigate('/venue-portal')} />
+        <SettingsRow icon={ListChecks} name="Event checklist" value={checklist ? 'On' : 'Off'} onClick={() => setPage('checklist')} />
+        {isTeam(role) && <SettingsRow icon={ShieldCheck} name="Admin" onClick={() => navigate('/admin')} />}
+      </SettingsGroup>
+      <button type="button" className="btn-outline mt-8 w-full" onClick={() => setLeaving(true)}><LogOut size={18} aria-hidden />Sign out</button>
+      <p className="mt-4 text-center text-small tabular-nums text-muted-foreground">{appVersionLabel()}</p>
     </div>
-  );
+
+    <ConfirmDialog open={leaving} onOpenChange={setLeaving} title="Sign out?" body="Only on this device. You need your email and password, or Google, to sign back in." confirm="Sign out" onConfirm={signOut} />
+    {page === 'profile' && <EditProfile onBack={close} />}
+    {page === 'security' && <LoginSecurity onBack={close} />}
+    {page === 'appearance' && <FullPage title="Appearance" onBack={close}><div className="mt-4 space-y-4">{THEMES_ENABLED && <LookPicker />}<ThemeSwitch /></div></FullPage>}
+    {page === 'notifications' && userId && <FullPage title="Notifications" onBack={close}><div className="mt-4"><NotificationSwitches userId={userId} />{!native && <BrowserNotifications />}</div></FullPage>}
+    {page === 'friends' && userId && <FullPage title="What friends see" onBack={close}><div className="mt-4"><ActivitySharing userId={userId} /></div>
+      <h3 className="text-heading">Always</h3><p className={p}>Only friends you accepted can see any of this. They can see the line about you, your top 3 places, and albums and posts you share with them, with their photos, likes and comments.</p>
+      <h3 className="mt-6 text-heading">Never</h3><p className={p}>Your notes and the links you saved. Discover never says who saved a place.</p></FullPage>}
+    {page === 'links' && <FullPage title="Shared links" onBack={close}>
+      <h3 className="mt-4 text-heading">Events</h3><p className={p}>Anyone with an event’s link can see its details and who is coming, and can answer. They can’t change the event. Make it private on its own page, and only people you invite, or give the password to, can open it.</p>
+      <h3 className="mt-6 text-heading">Places</h3><p className={p}>A link to a place shows its name, address and photo. It never shows your notes or rating.</p>
+      <h3 className="mt-6 text-heading">Collections</h3><p className={p}>Everyone in a shared collection can see the places in it and add their own.</p>
+      <p className="mt-6 text-small text-muted-foreground">A link keeps working until you delete what it opens.</p></FullPage>}
+    {page === 'location' && <FullPage title="Location" onBack={close}><LocationPage now={location} native={native} /></FullPage>}
+    {page === 'guide' && <AppGuide onBack={close} onOpenPage={onOpenPage} />}
+    {page === 'share' && <FullPage title="Share posts into the app" onBack={close}><div className="mt-4"><ShareIntoApp /></div></FullPage>}
+    {page === 'help' && <FullPage title="Help and feedback" onBack={close}>
+      <h3 className="mt-4 text-heading">Something doesn’t load</h3><p className={p}>Check your connection, then pull the page down to load it again. What you typed is kept on this phone.</p>
+      <h3 className="mt-6 text-heading">AI Save can’t find a place</h3><p className={p}>Some posts don’t name the place, or can’t be opened. Take a screenshot where the name shows and use that, or search for the place by name.</p>
+      <h3 className="mt-6 text-heading">A place is wrong</h3><p className={p}>In Discover, tap the three dots on its photo, then Something’s wrong here.</p>
+      <h3 className="mt-6 text-heading">Tell us what you think</h3><p className={p}>Write to <mark className="rounded-sm bg-warning-soft px-1 text-foreground">{CONTACT_EMAIL}</mark> and say which version you have: {appVersionLabel()}.</p></FullPage>}
+    {(page === 'terms' || page === 'privacy') && <LegalPage id={page} onBack={close} />}
+    {page === 'subscription' && <FullPage title="Subscription and credits" onBack={close}>
+      <h3 className="mt-4 text-heading">{plan}</h3><p className={p}>Your plan now.</p>
+      <button type="button" className="btn-primary mt-4 w-full" onClick={() => navigate('/subscription')}>Manage subscription</button>
+      {credits !== null && <><h3 className="mt-8 text-heading">{credits} {credits === 1 ? 'credit' : 'credits'}</h3><p className={p}>Review a sponsored venue to earn 1 credit. When today’s free AI uses are gone, a credit gives you one more. Credits never expire.</p></>}</FullPage>}
+    {page === 'checklist' && <FullPage title="Event checklist" onBack={close}><div className="mt-4"><ChecklistSetting /></div></FullPage>}
+  </div>;
+}
+
+/** The website's own permission, in words, with a way to ask for it. */
+function BrowserNotifications() {
+  const [now, refresh] = useNotificationState(), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  const words: Record<PermissionNow, string> = { on: 'This browser is allowed to show them.', blocked: 'This browser is blocking them. Open its settings for this website and allow notifications.', ask: 'This browser has not been asked yet, so nothing shows here.', unknown: 'This browser can’t show them. On an iPhone, add The Unsaved to your Home Screen first.' };
+  const ask = async () => { setBusy(true); setFailed(false); try { await subscribeToPush(); } catch { setFailed(true); } refresh(); setBusy(false); };
+  return <section aria-label="In this browser" className="mt-6"><h3 className="text-heading">In this browser</h3><p className="mt-2 text-body text-muted-foreground">{words[now]}</p>
+    {now === 'ask' && <button type="button" className="btn-ai-soft mt-3 w-full" disabled={busy} onClick={() => void ask()}>Allow notifications</button>}
+    {failed && <p role="alert" className="mt-2 text-small text-destructive-text">That didn’t work. Try again.</p>}</section>;
+}
+
+function LocationPage({ now, native }: { now: PermissionNow | null; native: boolean }) {
+  const words: Record<PermissionNow, string> = {
+    on: 'The Unsaved can see where you are while it is open.', ask: 'You have not been asked yet. The app asks when you tap My location.',
+    blocked: native ? 'Your phone is blocking it. Open your phone’s Settings, then Apps, The Unsaved, Permissions, Location, to allow it.' : 'Your browser is blocking it. Open its settings for this website to allow it.',
+    unknown: 'Your phone or browser looks after this in its own settings.',
+  };
+  return <><h3 className="mt-4 text-heading">{permissionWords(now) || 'Location'}</h3><p className={p}>{words[now ?? 'unknown']}</p>
+    <h3 className="mt-6 text-heading">What it is for</h3><p className={p}>To show places near you. You can always type a suburb instead. We don’t follow where you go, and nothing is read while the app is closed.</p></>;
 }

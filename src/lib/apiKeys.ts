@@ -1,6 +1,8 @@
+import { inAttempt } from './inAttempt';
 import { edgeAuthHeaders } from './edgeAuth';
 import { ProviderUnavailableError, asProviderError, providerFailure } from './providerErrors';
 import type { VenueType } from './supabase';
+import { CATEGORIES, type Category } from './taxonomy';
 
 /** The starting point typed in couldn't be found. The message is for the user. */
 export class LocationNotFoundError extends Error {
@@ -278,10 +280,13 @@ export async function findVenueAddress(
   }
 }
 
-/** A Google place the user can choose from. Chosen by the user, so it is not verified by the app. */
-export type GooglePlaceChoice = { name: string; address: string; lat: number; lon: number; type?: VenueType | null };
+/**
+ * A Google place the user can choose from. Chosen by the user, so it is not verified by the app.
+ * `venueToken` is resolve-place's signed note of Google's details, used to link the save to the shared venue.
+ */
+export type GooglePlaceChoice = { name: string; address: string; lat: number; lon: number; type?: VenueType | null; venueToken?: string };
 
-export type VerifiedPlace = { name: string; address: string; lat: number; lon: number; type?: VenueType | null };
+export type VerifiedPlace = { name: string; address: string; lat: number; lon: number; type?: VenueType | null; venueToken?: string };
 
 /**
  * A name+address check: `match` only when Google confirmed exactly one place.
@@ -341,13 +346,16 @@ export async function verifyVenuePlace(
  * "Change location": Google places matching what the user typed. Nothing is
  * verified or saved by this; the user picks one place and then confirms the save.
  */
-export async function searchGooglePlaces(query: string, attemptId?: string): Promise<GooglePlaceChoice[]> {
+export async function searchGooglePlaces(query: string, attemptId?: string, near?: { lat: number; lon: number } | null, limit?: number, /** Only places to go out to: for Discover and Quick Find, never for saving. */ outings = false): Promise<GooglePlaceChoice[]> {
+  // Staging refuses a search without an attempt id, so a search box that has none gets one here.
+  if (!attemptId) return inAttempt('place-search', (id) => searchGooglePlaces(query, id, near, limit, outings));
   let res: Response;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
       method: 'POST',
       headers: await edgeAuthHeaders(),
-      body: JSON.stringify({ search: true, query, ...(attemptId ? { attempt_id: attemptId } : {}) }),
+      // `near`: the phone's rough position, only to rank nearby places first.
+      body: JSON.stringify({ search: true, query, ...(near ? { near } : {}), ...(attemptId ? { attempt_id: attemptId } : {}), ...(limit ? { limit } : {}), ...(outings ? { outings } : {}) }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {
@@ -359,7 +367,23 @@ export async function searchGooglePlaces(query: string, attemptId?: string): Pro
     .map((c: GooglePlaceChoice) => ({ ...c, address: tidyAddress(c.address) }));
 }
 
+// Each place is looked up once per phone: Google lookups are limited (staging: 20 a day).
+const GEOCODE_CACHE = 'unsaved:geocode-cache';
+function cachedGeocode(address: string): { lat: number; lon: number } | null {
+  try { return (JSON.parse(localStorage.getItem(GEOCODE_CACHE) ?? '{}') as Record<string, { lat: number; lon: number }>)[address.trim().toLowerCase()] ?? null; } catch { return null; }
+}
+function rememberGeocode(address: string, coord: { lat: number; lon: number }) {
+  try {
+    const all = JSON.parse(localStorage.getItem(GEOCODE_CACHE) ?? '{}') as Record<string, { lat: number; lon: number }>;
+    const keys = Object.keys(all);
+    if (keys.length >= 100) delete all[keys[0]];
+    all[address.trim().toLowerCase()] = coord;
+    localStorage.setItem(GEOCODE_CACHE, JSON.stringify(all));
+  } catch { /* optional */ }
+}
 export async function geocodeAddress(address: string): Promise<{ lat: number; lon: number } | null> {
+  const known = cachedGeocode(address);
+  if (known) return known;
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/geocode`, {
       method: 'POST',
@@ -369,6 +393,7 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; lo
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.lat == null || data?.lon == null) return null;
+    rememberGeocode(address, { lat: data.lat, lon: data.lon });
     return { lat: data.lat, lon: data.lon };
   } catch {
     return null;
@@ -395,12 +420,13 @@ export async function fetchPickedPlace(placeId: string): Promise<PickedPlace | n
 }
 
 /** Addresses (and places) matching what's been typed so far, nearest first when `near` is known. Empty on any failure. */
+let suggestUnavailable = false;
 export async function suggestAddresses(
   input: string,
   near?: { lat: number; lon: number } | null,
   signal?: AbortSignal,
 ): Promise<AddressSuggestion[]> {
-  if (input.trim().length < 3) return [];
+  if (input.trim().length < 3 || suggestUnavailable) return [];
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/address-suggest`, {
       method: 'POST',
@@ -408,6 +434,8 @@ export async function suggestAddresses(
       body: JSON.stringify({ input, lat: near?.lat, lon: near?.lon }),
       signal,
     });
+    // Not deployed here (staging): stop asking on every keystroke.
+    if (res.status === 404) suggestUnavailable = true;
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.suggestions) ? data.suggestions as AddressSuggestion[] : [];
@@ -423,6 +451,94 @@ export async function suggestAddresses(
  */
 const photoQueue: (() => void)[] = [];
 let photoRunning = 0;
+/** A Google photo and who took it: their name must be shown with it. */
+export type PlacePhoto = { url: string; credit: { name: string; uri: string | null } | null };
+/** A photo for a Google place from searchGooglePlaces, by its signed token. Not stored. */
+export async function fetchPlacePhoto(venueToken: string): Promise<string | null> {
+  return (await placePhoto({ venue_token: venueToken }))?.url ?? null;
+}
+/** Today's Quick Find searches are used up. */
+export class SearchLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number) { super('Daily search limit reached'); }
+}
+/**
+ * One Quick Find search for a category or tag: up to 20 places. `next` asks for 20 more (null: no more), `left` is how many searches
+ * remain today. `first`: a category the user has few saves in, whose first search of the day always works.
+ */
+export async function discoverPlaces(query: string, attemptId: string | undefined, near: { lat: number; lon: number }, { first, page, only }: { first?: string; page?: string; /** Leaves out what Google itself calls a park or a walk. */ only?: 'activity' } = {}): Promise<{ places: GooglePlaceChoice[]; next: string | null; left: number | null }> {
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
+      method: 'POST',
+      headers: await edgeAuthHeaders(),
+      body: JSON.stringify({ search: true, discover: true, query, near, limit: 20, ...(attemptId ? { attempt_id: attemptId } : {}), ...(first ? { first } : {}), ...(page ? { page } : {}), ...(only ? { only } : {}) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    throw asProviderError(error);
+  }
+  if (res.status === 429 && (await res.clone().json().catch(() => null))?.code === 'daily_searches') throw new SearchLimitError(Number(res.headers.get('Retry-After')) || 3600);
+  if (!res.ok) throw await providerFailure(res);
+  const data = await res.json().catch(() => { throw new ProviderUnavailableError('unavailable', res.status); });
+  return {
+    places: (Array.isArray(data?.candidates) ? data.candidates.filter(validChoice) : []).map((c: GooglePlaceChoice) => ({ ...c, address: tidyAddress(c.address) })),
+    next: typeof data?.next === 'string' ? data.next : null,
+    left: Number.isInteger(data?.left) ? data.left : null,
+  };
+}
+
+/** The photo limit is reached: asking again today is pointless. */
+export class PhotoLimitError extends Error {}
+/** The same for a Quick Find card, with its credit. Null: Google has no photo. Throws when it couldn't be asked, so a slip isn't taken for "no photo". */
+export async function fetchQuickFindPhoto(venueToken: string): Promise<PlacePhoto | null> {
+  return askPlacePhoto({ venue_token: venueToken, quick_find: true });
+}
+async function placePhoto(what: { venue_token: string }): Promise<PlacePhoto | null> {
+  try { return await askPlacePhoto(what); } catch { return null; }
+}
+/**
+ * Up to 20 Google places for a feed that has run short of new ones (founder, 28 Dec 2026). Once a day for each person, and only so many
+ * for everyone together: past that it is refused, and the feed goes on without. `turn`: another kind of place each time.
+ */
+export async function fetchFeedPlaces(near: { lat: number; lon: number }, turn: number): Promise<(GooglePlaceChoice & { category: Category })[]> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/resolve-place`, {
+    method: 'POST', headers: await edgeAuthHeaders(), body: JSON.stringify({ search: true, feed: true, near, turn }), signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 429) return [];
+  if (!res.ok) throw new Error(`Feed places returned ${res.status}`);
+  const data = await res.json();
+  return (Array.isArray(data?.candidates) ? data.candidates as (GooglePlaceChoice & { category: Category })[] : []).filter((c) => validChoice(c) && CATEGORIES.includes(c.category)).map((c) => ({ ...c, address: tidyAddress(c.address) }));
+}
+/** Google's photo of a place in For you that has none yet. The server looks once for each place, whoever asks. Null: none, or not now. */
+export async function fetchSharedPhoto(placeId: string): Promise<PlacePhoto | null> {
+  try { return await askPlacePhoto({ place_id: placeId }); } catch { return null; }
+}
+/**
+ * A new photo for a place whose kept one no longer loads: Google's addresses stop working after about a month (29 Dec 2026). `own`: one of
+ * the caller's saves, else a shared place. Asked once for each place while the app is open; a miss may be asked again.
+ */
+const renewed = new Map<string, Promise<PlacePhoto | null>>();
+export function renewPhoto(id: string, own: boolean): Promise<PlacePhoto | null> {
+  const asked = renewed.get(id);
+  if (asked) return asked;
+  const asking = own ? fetchVenuePhoto(id, true).then((url) => url ? { url, credit: null } : null) : fetchSharedPhoto(id);
+  renewed.set(id, asking);
+  void asking.then((photo) => { if (!photo) renewed.delete(id); });
+  return asking;
+}
+async function askPlacePhoto(what: { venue_token: string; quick_find?: true } | { place_id: string }): Promise<PlacePhoto | null> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/venue-photo`, {
+    method: 'POST',
+    headers: await edgeAuthHeaders(),
+    body: JSON.stringify(what),
+  });
+  if (res.status === 429) throw new PhotoLimitError();
+  if (!res.ok) throw new Error(`Photo lookup returned ${res.status}`);
+  const { url, credit } = (await res.json()) ?? {};
+  if (typeof url !== 'string' || !url.startsWith('https://')) return null;
+  return { url, credit: typeof credit?.name === 'string' ? { name: credit.name, uri: typeof credit.uri === 'string' && credit.uri.startsWith('https://') ? credit.uri : null } : null };
+}
+
 export async function fetchVenuePhoto(venueId: string, refresh = false): Promise<string | null> {
   if (photoRunning >= 3) await new Promise<void>((resolve) => photoQueue.push(resolve));
   photoRunning++;

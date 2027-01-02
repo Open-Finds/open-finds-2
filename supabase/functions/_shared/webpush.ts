@@ -1,5 +1,6 @@
 import * as webpush from "jsr:@negrel/webpush@0.5";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { sendFcm } from "./fcm.ts";
 
 function b64urlToBytes(value: string): Uint8Array {
   const b64 = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
@@ -41,6 +42,17 @@ export type PushResult = { sent: number; failed: number; total: number; push?: "
  * best-effort: callers write the in-app notification first.
  */
 export async function sendPush(db: SupabaseClient, userIds: string[], message: PushMessage): Promise<PushResult> {
+  // Browsers (web push) and Android phones (Firebase) are reached separately;
+  // one failing or not being set up never stops the other.
+  const [web, phone] = await Promise.all([
+    sendWebPush(db, userIds, message).catch(() => ({ sent: 0, failed: 0, total: 0 } as PushResult)),
+    sendFcm(db, userIds, message).catch(() => ({ sent: 0, failed: 0, total: 0 })),
+  ]);
+  return { sent: web.sent + phone.sent, failed: web.failed + phone.failed, total: web.total + phone.total,
+    ...(web.push ? { push: web.push } : {}) };
+}
+
+async function sendWebPush(db: SupabaseClient, userIds: string[], message: PushMessage): Promise<PushResult> {
   const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
   const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
   if (!vapidPrivateKey || !vapidPublicKey) return { sent: 0, failed: 0, total: 0, push: "not_configured" };

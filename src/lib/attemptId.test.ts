@@ -48,10 +48,11 @@ describe('attempt ids', () => {
   });
 
   it('do not write the link into storage', async () => {
-    await attemptIdFor(link);
+    // Not letters a random id can hold (0-9, a-f): "abc" failed by chance now and then.
+    await attemptIdFor('https://www.instagram.com/reel/xyz/');
     const stored = Object.keys(localStorage).concat(Object.keys(localStorage).map((key) => localStorage.getItem(key) ?? '')).join(' ');
     expect(stored).not.toContain('instagram');
-    expect(stored).not.toContain('abc');
+    expect(stored).not.toContain('xyz');
   });
 
   it('ignore damaged storage and start a new attempt', async () => {

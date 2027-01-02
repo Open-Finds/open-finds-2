@@ -59,6 +59,69 @@ describe('extract-venue-meta location and keywords', () => {
   });
 });
 
+describe('extract-venue-meta TikTok captions', () => {
+  beforeEach(() => boot());
+  const post = 'https://www.tiktok.com/@lillatatiana_/video/7704909244373454100';
+  const page = `<title>TikTok - Make Your Day</title><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({ __DEFAULT_SCOPE__: {
+    'webapp.video-detail': { itemInfo: { itemStruct: { id: '7704909244373454100', desc: 'Go now 📍 Mix Mex, Oxley Park', author: { uniqueId: 'lillatatiana_', nickname: 'LILLA' } } } } } })}</script>`;
+  const oembeds = () => fetched().filter((url) => url.includes('tiktok.com/oembed')).length;
+
+  // 24 Dec 2026: TikTok's caption service answers without a title, and a street was saved instead of Mix Mex.
+  it('reads the caption from the page when oEmbed answers without one, and does not ask oEmbed again', async () => {
+    answer({ 'tiktok.com/oembed': () => Response.json({ version: '1.0', type: 'video' }), 'tiktok.com/@': () => html(page) });
+    const body = await (await request(post)).json();
+    expect(body).toMatchObject({ ogDescription: 'Go now 📍 Mix Mex, Oxley Park', oembedTitle: 'Go now 📍 Mix Mex, Oxley Park', oembedAuthor: 'LILLA', handle: 'lillatatiana_' });
+    expect(oembeds()).toBe(1);
+  });
+
+  it('does not wait for oEmbed retries when the page already gave the caption', async () => {
+    answer({ 'tiktok.com/oembed': () => new Response('Forbidden', { status: 403 }), 'tiktok.com/@': () => html(page) });
+    expect(await (await request(post)).json()).toMatchObject({ oembedTitle: 'Go now 📍 Mix Mex, Oxley Park' });
+    expect(oembeds()).toBe(1);
+  });
+
+  it('still uses an oEmbed caption when TikTok shows the page as a robot check, and has none when both fail', async () => {
+    const check = () => html('<script id="slardar-config">{}</script>');
+    answer({ 'tiktok.com/oembed': () => Response.json({ title: 'Lunch at Mix Mex' }), 'tiktok.com/@': check });
+    expect(await (await request(post)).json()).toMatchObject({ oembedTitle: 'Lunch at Mix Mex' });
+    answer({ 'tiktok.com/oembed': () => Response.json({ type: 'video' }), 'tiktok.com/@': check });
+    expect(await (await request(post)).json()).toMatchObject({ oembedTitle: null, ogDescription: null, url: post });
+  });
+});
+
+describe('extract-venue-meta Facebook captions', () => {
+  const share = 'https://www.facebook.com/share/r/1T47MiZ6xN/';
+  const full = 'Save these 10 Vietnam trips for 2027! Vietnam is full of places. 1. Ha Giang Loop 2. Ta Xua';
+  const page = '<meta property="og:title" content="10K views | Save these 10 Vietnam trips | Vietnam Express Sapa" />' +
+    '<meta property="og:description" content="Save these 10 Vietnam trips for 2027! Vietnam is full of..." />' +
+    `<script>{"message":{"text":${JSON.stringify(full)}}}</script>`;
+
+  // 29 Dec 2026: the summary stopped before the list, so a reel of ten places found nothing.
+  it('returns the whole caption, from one page opened once', async () => {
+    await boot();
+    answer({ 'facebook.com/share/r/': () => html(page) });
+    expect(await (await request(share)).json()).toMatchObject({
+      platform: 'facebook', ogTitle: 'Vietnam Express Sapa', ogDescription: full, metaDescription: null, handle: null, fetched: true,
+    });
+    expect(fetched()).toEqual([share]);
+  });
+
+  it('keeps the short summary when the page has no full caption', async () => {
+    await boot();
+    answer({ 'facebook.com/share/r/': () => html(page.split('<script>')[0]) });
+    expect(await (await request(share)).json()).toMatchObject({ ogDescription: 'Save these 10 Vietnam trips for 2027! Vietnam is full of...' });
+  });
+
+  it('on staging, reads a Facebook page over 512 KB but still refuses any other page that big', async () => {
+    await boot(STAGING_ENV);
+    const big = 'x'.repeat(600_000);
+    answer({ 'facebook.com/share/r/': () => html(big + page), 'example.com': () => html(big + page) });
+    const ask = async (url: string) => (await request(url, { Origin: 'https://app.test' })).json();
+    expect(await ask(share)).toMatchObject({ ogDescription: full });
+    expect((await ask('https://example.com/a')).ogDescription ?? null).toBeNull();
+  });
+});
+
 describe('extract-venue-meta', () => {
   beforeEach(() => boot());
 
@@ -69,6 +132,16 @@ describe('extract-venue-meta', () => {
       platform: 'instagram', contentType: 'reel', url: reel, handle: null, ogDescription: 'Try Test Cafe at 1 Test St, Sydney', fetched: true,
     });
     expect(fetched()).toEqual(['https://www.instagram.com/p/CODE123/embed/captioned/']);
+  });
+
+  // 15 Dec 2026: a reel whose caption never named the restaurant, only the collab account did.
+  it('returns the accounts of a collab post with its caption, from the same single page', async () => {
+    const header = '<div class="CollabUsernameRow"><a><span class="UsernameText">eunicexplores</span></a><span class="CollabSeparator">and</span>' +
+      '<a><span class="UsernameText CollabUsernameText">aperitivosyd</span></a></div>';
+    answer({ '/p/CODE123/embed/captioned/': () => html(header + '<div class="Caption">add this spot to your list in Leichhardt</div>') });
+    const body = await (await request(reel)).json();
+    expect(body).toMatchObject({ accounts: ['eunicexplores', 'aperitivosyd'], ogDescription: 'add this spot to your list in Leichhardt' });
+    expect(fetched()).toHaveLength(1);
   });
 
   it('falls back to the oEmbed and page scrape when the embed has no caption', async () => {
@@ -112,12 +185,12 @@ describe('extract-venue-meta on staging', () => {
     expect(fetched().filter((url) => url.includes('/reel/CODE123/'))).toHaveLength(1);
   });
 
-  it('asks TikTok once instead of four times', async () => {
-    answer({});
+  it('retries TikTok up to four times on staging when TikTok turns the request away', async () => {
+    answer({ 'tiktok.com/oembed': () => new Response('Forbidden', { status: 403 }) });
     const response = await staged('https://www.tiktok.com/@user/video/123');
     expect(response.status).toBe(200);
-    expect(fetched().filter((url) => url.includes('tiktok.com/oembed'))).toHaveLength(1);
-  });
+    expect(fetched().filter((url) => url.includes('tiktok.com/oembed'))).toHaveLength(4);
+  }, 15000);
 
   it('is refused for anyone who is not a listed test account', async () => {
     mocks.auth.mockResolvedValue({ ok: true, user: { id: '22222222-2222-4222-8222-222222222222' } });

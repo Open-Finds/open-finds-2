@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
+import { postFromParam } from './publicRecommendation.js';
+import type { LegalId } from './legal';
 
 export type Route =
   | { name: 'home' }
@@ -7,7 +9,8 @@ export type Route =
   | { name: 'build' }
   | { name: 'saved' }
   | { name: 'venues' }
-  | { name: 'public-venue'; id: string }
+  | { name: 'venue-page'; id: string; quickShare?: boolean; unverified?: boolean; /** The post a shared /place/ link came from. */ post?: string }
+  | { name: 'add-friend'; username: string }
   | { name: 'my-venues' }
   | { name: 'plan'; id: string }
   | { name: 'share'; id: string }
@@ -22,6 +25,7 @@ export type Route =
   | { name: 'venue-portal' }
   | { name: 'venue-dashboard' }
   | { name: 'subscription' }
+  | { name: 'legal'; id: LegalId }
   | { name: 'admin'; tab?: string };
 
 function parseHash(): Route {
@@ -38,9 +42,17 @@ function parseHash(): Route {
   }
   if (parts[0] === 'saved') return { name: 'saved' };
   if (parts[0] === 'venues') return { name: 'venues' };
+  // A Quick Share link (a venue recommendation): the same venue page.
   if (parts[0] === 'venue' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(parts[1] ?? '')) {
-    return { name: 'public-venue', id: parts[1] };
+    return { name: 'venue-page', id: parts[1], quickShare: true, unverified: /(^|&)u=1(&|$)/.test(hash.split('?')[1] ?? '') };
   }
+  // A saved venue's own page, open to anyone with the link.
+  if (parts[0] === 'place' && parts[1]) {
+    const post = postFromParam(new URLSearchParams(hash.split('?')[1] ?? '').get('post'));
+    return { name: 'venue-page', id: parts[1], ...(post ? { post } : {}) };
+  }
+  // A friend's link: who it is from.
+  if (parts[0] === 'u' && /^\w{1,30}$/.test(parts[1] ?? '')) return { name: 'add-friend', username: parts[1] };
   if (parts[0] === 'my-venues') return { name: 'my-venues' };
   if (parts[0] === 'plan' && parts[1]) {
     const id = parts[1];
@@ -62,6 +74,7 @@ function parseHash(): Route {
   if (parts[0] === 'venue-portal') return { name: 'venue-portal' };
   if (parts[0] === 'venue-dashboard') return { name: 'venue-dashboard' };
   if (parts[0] === 'subscription') return { name: 'subscription' };
+  if (parts[0] === 'privacy' || parts[0] === 'terms' || parts[0] === 'delete-account') return { name: 'legal', id: parts[0] };
   if (parts[0] === 'admin') return parts[1] ? { name: 'admin', tab: parts[1] } : { name: 'admin' };
   return { name: 'home' };
 }

@@ -1,3 +1,4 @@
+import { plainLetters } from './venueNameKey';
 /**
  * Free evidence for where a venue is, read with plain code before any paid AI
  * or Google call: the area a creator tagged, the venue's own profile bio, and
@@ -19,6 +20,18 @@ export function areaFromLocationTag(location: TagLocation | null | undefined): s
   return area ? area.slice(0, 200) : null;
 }
 
+const STATE_ONWARDS = /[\s,]+(?:ACT|NSW|NT|QLD|SA|TAS|VIC|WA)\b.*$/i;
+
+/**
+ * Whether a location tag names only an area: its kind says so, or its name is just the suburb in its own address
+ * ("Oxley Park" at "Whitcroft Pl, Oxley Park NSW 2760", which TikTok calls a park).
+ */
+export function tagIsOnlyArea(location: TagLocation): boolean {
+  if (AREA_KINDS.test(location.kind.trim())) return true;
+  const name = squash(location.name);
+  return !!name && location.address.split(',').some((part) => squash(part.replace(STATE_ONWARDS, '')) === name);
+}
+
 /** The @handles in a caption (letters, digits, dots, underscores), without the creator's own handle. */
 export function captionHandles(texts: (string | null | undefined)[], skip: (string | null | undefined)[] = []): string[] {
   const skipped = new Set(skip.filter((value): value is string => !!value).map((value) => value.toLowerCase().replace(/^@/, '')));
@@ -32,12 +45,14 @@ export function captionHandles(texts: (string | null | undefined)[], skip: (stri
   return [...found];
 }
 
-const squash = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const squash = (value: string) => plainLetters(value).replace(/[^a-z0-9]/g, '');
 
 /** "@duchuongsandwiches" is the venue "Du Chuong Sandwiches"; "@darumabeerhouse_strathfield" is "Daruma Dumplings Beer House". */
 export function handleMatchesName(handle: string, name: string): boolean {
-  const h = squash(handle);
-  const n = squash(name);
+  // "@saltandstraw" and "@saltnstraw" are "Salt & Straw": a handle has no "&", so it is written out (29 Dec 2026).
+  return ['', ' and ', ' n '].some((and) => sameWords(squash(handle), squash(name.replace(/&/g, and))));
+}
+function sameWords(h: string, n: string): boolean {
   if (h.length < 5 || n.length < 5) return false;
   if (h === n || h.includes(n) || n.includes(h)) return true;
   let shared = 0;
@@ -74,6 +89,24 @@ export function isWrittenAddress(text: string | null | undefined): boolean {
   const value = (text ?? '').trim();
   return value.length >= 8 && value.length <= 160 && /\d/.test(value) && value.split(',').filter((part) => part.trim()).length >= 2 &&
     !/[#@<>]|https?:/i.test(value);
+}
+
+/** Kinds of road, and how Google shortens them. Squares, malls, arcades and walks are left out: those are places to go. */
+const ROADS: Record<string, string> = {
+  street: 'st', road: 'rd', avenue: 'ave', lane: 'ln', drive: 'dr', place: 'pl', terrace: 'tce', parade: 'pde', crescent: 'cres',
+  highway: 'hwy', boulevard: 'blvd', court: 'ct', close: 'cl', way: 'way',
+};
+const ROAD_ENDINGS = new Set(Object.values(ROADS));
+
+/**
+ * Whether a "venue" is only the street it stands on: "Whitcroft Place" at "Whitcroft Pl, Oxley Park NSW 2760", or
+ * "68 Erskine Street" at "68 Erskine St, Sydney NSW 2000". A few real places are named like this (a laneway), so the screen
+ * asks the user to check it and never refuses it.
+ */
+export function isBareStreet(name: string, address: string): boolean {
+  const words = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').map((word) => ROADS[word] ?? word);
+  const street = words(name);
+  return street.length > 1 && ROAD_ENDINGS.has(street[street.length - 1]) && street.join(' ') === words(address.split(',')[0]).join(' ');
 }
 
 /** The bio part of an Instagram profile description: "5,077 Followers ... on Instagram: \"bio\"" is "bio". */

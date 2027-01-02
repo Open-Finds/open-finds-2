@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
+import { NO_DATE_LABEL, isUndecided } from '../lib/noDate';
 import { navigate } from '../lib/router';
+import { mapsDirectionsUrl, mapsPlace } from '../lib/maps';
 import {
   fetchPlan,
   fetchStops,
@@ -12,8 +15,9 @@ import {
 } from '../lib/supabase';
 import { Timeline, RsvpList, BackButton } from '../components/Shared';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
-import { CalendarDays, MapPin, Send, LayoutDashboard, Smartphone, Share2, UserPlus } from 'lucide-react';
+import { CalendarDays, MapPin, Navigation, Send, LayoutDashboard, Smartphone, Share2, UserPlus } from 'lucide-react';
 import { getShareUrl, buildInviteMessage, shareOrCopy } from '../lib/invite';
+import { QuokkaLoading } from '../components/Quokka';
 
 export function PlanViewPage({ id }: { id: string }) {
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -50,11 +54,7 @@ export function PlanViewPage({ id }: { id: string }) {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading plan...</p>
-      </div>
-    );
+    return <QuokkaLoading page label="Loading plan…" />;
   }
   if (error || !plan) {
     return (
@@ -68,9 +68,7 @@ export function PlanViewPage({ id }: { id: string }) {
   }
 
   const confirmedCount = rsvps.filter((r) => r.status === 'in').length;
-  const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-    stops.map((s) => s.address).join(' | ') || (plan.location ?? '')
-  )}`;
+  const mapsUrl = mapsDirectionsUrl(stops.map(mapsPlace), plan.location) ?? undefined;
 
   const handleInviteFriend = async () => {
     const message = buildInviteMessage(plan);
@@ -87,11 +85,11 @@ export function PlanViewPage({ id }: { id: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-20 pt-8">
       {/* Hero */}
       <div className="animate-fade-in rounded-lg border border-border bg-card p-6 text-card-foreground shadow-1">
-        <h1 className="text-title leading-tight">{plan.title}</h1>
+        <PageTitle>{plan.title}</PageTitle>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <CalendarDays size={15} />
-            {parseLocalDate(plan.date).toLocaleDateString('en-AU', {
+            {isUndecided(plan) ? NO_DATE_LABEL : parseLocalDate(plan.date).toLocaleDateString('en-AU', {
               weekday: 'long',
               day: 'numeric',
               month: 'long',
@@ -132,7 +130,7 @@ export function PlanViewPage({ id }: { id: string }) {
           rel="noopener noreferrer"
           className="btn-outline w-full"
         >
-          <MapPin size={18} /> Open in Google Maps
+          <Navigation size={18} aria-hidden /> Directions
         </a>
         <button
           onClick={() => setShowInviteModal(true)}
@@ -193,11 +191,7 @@ export function SharePage({ id }: { id: string }) {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
+    return <QuokkaLoading page />;
   }
   if (!plan) {
     return (
@@ -222,7 +216,7 @@ export function SharePage({ id }: { id: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-20 pt-8">
       <BackButton to={`/plan/${id}`} />
 
-      <h1 className="text-title">Share your plan</h1>
+      <PageTitle>Share your plan</PageTitle>
       <p className="mt-2 text-sm text-muted-foreground">
         Send this link to your friends so they can RSVP.
       </p>

@@ -15,7 +15,7 @@ DECLARE
     'is_admin', 'is_manager', 'is_staff', 'venue_accepts_events', 'venue_open_for_reviews'];
   stays_open text[] := ARRAY[
     'app_is_owner', 'app_request_device_id', 'get_shared_plan', 'get_shared_trip',
-    'submit_plan_rsvp', 'submit_stop_rsvp', 'set_rsvp_decline_reason',
+    'submit_plan_rsvp', 'submit_stop_rsvp',
     'read_venue_recommendation', 'reorder_plan_stops'];
   n text; leaked text := ''; blocked text := ''; missing text := '';
   found int;

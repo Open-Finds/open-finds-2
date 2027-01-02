@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { Check, Eye, EyeOff, KeyRound, Loader2, Lock } from 'lucide-react';
 import { updateUserPassword } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 
 /**
  * Where a password-reset email lands. The link has already signed the user
@@ -21,8 +23,8 @@ export function ResetPasswordPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      setError('Use at least 6 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     if (password !== confirm) {
@@ -55,7 +57,7 @@ export function ResetPasswordPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
             <KeyRound size={26} className="text-muted-foreground" />
           </div>
-          <h1 className="mt-4 text-title text-foreground">{done ? 'Password updated' : 'Set a new password'}</h1>
+          <PageTitle className="mt-4">{done ? 'Password updated' : 'Set a new password'}</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">
             {done ? "You're signed in. Use the new password next time." : 'Choose the password you’ll sign in with from now on.'}
           </p>
@@ -82,7 +84,7 @@ export function ResetPasswordPage() {
                     type={show ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 6 characters"
+                    placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
                     autoComplete="new-password"
                     className="pl-11 pr-11"
                   />

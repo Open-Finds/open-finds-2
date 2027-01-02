@@ -1,5 +1,8 @@
 /* Urban Adventure identity. Brand palette and typography roles live here. */
-@font-face { font-family:'Knewave'; src:url('./assets/fonts/knewave-regular.ttf') format('truetype'); font-style:normal; font-weight:400; font-display:swap; }
+/* Our graffiti lettering: Knewave plus the accented letters it lacks (scripts/fonts/build-unsaved-brush.py).
+   It has one weight but claims them all, so headings can ask for bold: the graffiti stays as drawn, and
+   characters it cannot have (Chinese, Japanese, Korean, Thai, Arabic…) come out bold from the phone's own font. */
+@font-face { font-family:'Unsaved Brush'; src:url('./assets/fonts/unsaved-brush.woff2') format('woff2'); font-style:normal; font-weight:100 900; font-display:swap; }
 :root {
   --brand-orange: 22.694 100.000% 62.157%;
   --brand-yellow: 22.694 100.000% 62.157%; /* Legacy add-button token follows sunset orange. */
@@ -38,8 +41,13 @@
   --info-soft: 187.500 70.588% 93.333%;
   --brand-coral: 336.442 88.108% 63.725%;
   --accent-highlight: var(--ai-soft-foreground);
+  /* Colours a person can give an event in the Calendar (lib/eventColors). */
+  --event-pink: 334 78% 56%; --event-red: 355 70% 41%; --event-yellow: 43 96% 38%; --event-green: 132 45% 36%;
+  --event-navy: 226 62% 34%; --event-sky: 200 78% 46%; --event-brown: 22 50% 31%; --event-grey: 35 7% 48%;
 }
 .dark {
+  --event-pink: 334 85% 70%; --event-red: 355 78% 58%; --event-yellow: 45 95% 58%; --event-green: 132 45% 55%;
+  --event-navy: 226 85% 68%; --event-sky: 200 85% 66%; --event-brown: 24 48% 52%; --event-grey: 265 8% 66%;
   --background: 255 18.18% 8.63%;
   --foreground: 37.89 54.29% 93.14%;
   --card: 265 16.67% 14.12%;
@@ -88,7 +96,6 @@ html.android-share-window body {
 .ux-page textarea { min-height:88px; }
 .ux-next { display:flex; align-items:center; gap:16px; padding:18px; border:1px solid hsl(var(--border)); border-radius:16px; background:hsl(var(--card)); }
 .ux-stat { display:flex; flex-direction:column; gap:4px; padding:18px; border:1px solid hsl(var(--border)); border-radius:16px; background:hsl(var(--card)); }
-.ux-icon { display:inline-flex; min-width:44px; min-height:44px; align-items:center; justify-content:center; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); }
 .ux-progress { height:7px; border:0; border-radius:99px; overflow:hidden; background:hsl(var(--ai-soft)); accent-color:hsl(var(--primary)); }
 .ux-progress::-webkit-progress-bar { background:hsl(var(--ai-soft)); }
 .ux-progress::-webkit-progress-value { background:hsl(var(--primary)); border-radius:99px; }
@@ -106,19 +113,58 @@ html.android-share-window body {
 .ux-plan-button { display:flex; align-items:center; justify-content:center; width:54px; height:54px; border-radius:18px; margin-top:-20px; color:hsl(var(--primary-foreground)); background:hsl(var(--primary)); border:5px solid hsl(var(--background)); }
 .ux-sidebar { display:none; }
 .ux-step { display:flex; align-items:center; gap:6px; border-radius:99px; padding:7px 10px; font-size:12px; }
-.ux-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
-.ux-calendar button { min-height:44px; border-radius:12px; display:flex; flex-direction:column; justify-content:center; align-items:center; }
-.ux-calendar button[aria-pressed=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
-.ux-calendar .event-dot { width:4px; height:4px; margin-top:3px; border-radius:50%; background:currentColor; }
+/* No box round every day with an event (founder, 23 Dec): only today and the chosen day stand out, and events are coloured dots and lines. */
+.ux-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px 0; max-width:30rem; margin:0 auto; }
+/* Every date is the same square to tap, in rows of one height: the number in its exact middle, dots under it, and a trip's line along its
+   bottom edge, all placed over the square so none of them can move another (founder, 28 and 29 Dec 2026). */
+.ux-calendar .calendar-cell { position:relative; min-width:0; }
+.ux-calendar button { position:relative; isolation:isolate; display:block; width:100%; aspect-ratio:1; border-radius:10px; }
+.ux-calendar .calendar-day { position:absolute; inset:0; display:grid; place-items:center; font-size:min(1rem,20px); line-height:1; }
+@media(max-width:380px) { .ux-calendar .calendar-day { font-size:min(.875rem,18px); } }
+/* Today is a frame and the chosen day is filled, both the size of a photo. */
+.ux-calendar button[data-today]::before, .ux-calendar button[aria-pressed=true]::before { content:''; position:absolute; z-index:-1; inset:2px; border:2px solid hsl(var(--primary)); border-radius:10px; background:hsl(var(--primary-soft)); }
+.ux-calendar button[aria-pressed=true]::before { background:hsl(var(--primary)); }
+.ux-calendar button[data-today] .calendar-day { color:hsl(var(--primary-text)); font-weight:700; }
+.ux-calendar button[aria-pressed=true] .calendar-day { color:hsl(var(--primary-foreground)); font-weight:700; }
+/* A day out's photo fills its square, with the number on it. */
+.ux-calendar button[data-photo]::before { display:none; }
+.ux-calendar button[data-photo]::after { content:''; position:absolute; z-index:-1; inset:2px; border-radius:10px; background:linear-gradient(hsl(20 30% 6% / .5), hsl(20 30% 6% / .5) 60%, hsl(20 30% 6% / .7)); }
+.ux-calendar .calendar-photo { position:absolute; z-index:-2; inset:2px; width:calc(100% - 4px); height:calc(100% - 4px); border-radius:10px; object-fit:cover; }
+.ux-calendar button[data-photo] .calendar-day { color:hsl(38 54% 96%); font-weight:700; }
+.ux-calendar button[data-photo][aria-pressed=true]::after, .ux-calendar button[data-photo][data-today]::after { box-shadow:inset 0 0 0 2px hsl(var(--primary)); }
+/* Up to three dots stand apart. More overlap like a small stack beside their number, and never leave the square (founder, 28 Dec 2026).
+   One size everywhere, with a hairline edge that only shows on a photo or the chosen day. */
+.ux-calendar .calendar-dots { --dot-edge:hsl(var(--card)); position:absolute; right:3px; bottom:5px; left:3px; display:flex; align-items:center; justify-content:center; gap:3px; height:9px; }
+.ux-calendar .calendar-dots[data-many] { gap:0; }
+.ux-calendar .calendar-dots[data-many] > * + :not(.calendar-more) { margin-left:-3px; }
+.ux-calendar button[data-photo] .calendar-dots { --dot-edge:hsl(38 54% 96%); }
+/* On the filled day they stand on a pale strip, or an orange dot would vanish or pass for a ring. */
+.ux-calendar button[aria-pressed=true] .calendar-dots { opacity:1; }
+.ux-calendar button[aria-pressed=true]:not([data-photo]) .calendar-dots:not(:empty) { --dot-edge:hsl(38 54% 96%); right:auto; left:50%; padding:0 3px; border-radius:999px; background:var(--dot-edge); transform:translateX(-50%); }
+.ux-calendar .event-dot { flex:none; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 1px var(--dot-edge); }
+.ux-calendar .event-dot[data-open] { border:2px solid; background:var(--dot-edge); }
+.ux-calendar .calendar-cake { flex:none; position:relative; z-index:1; padding:1px; border-radius:4px; background:var(--dot-edge); }
+.ux-calendar .calendar-draft { color:hsl(var(--foreground)); }
+.ux-calendar button[data-photo] .calendar-draft, .ux-calendar button[aria-pressed=true] .calendar-draft { color:hsl(20 30% 6%); }
+.ux-calendar .calendar-more { margin-left:2px; font-size:12px; font-weight:700; line-height:9px; color:hsl(var(--muted-foreground)); }
+.ux-calendar button[aria-pressed=true] .calendar-more { color:hsl(var(--primary-foreground)); }
+.ux-calendar button[data-photo] .calendar-more { color:hsl(38 54% 96%); }
+/* A multi-day event's line, joined from day to day (founder, 20 Dec). A second one runs in the gap just below, so no row grows. */
+.ux-calendar .trip-line { position:absolute; right:0; bottom:0; left:0; height:4px; pointer-events:none; }
+.ux-calendar .trip-line[data-trip-line="1"] { bottom:-5px; }
+.ux-calendar .trip-line-start { left:4px; border-top-left-radius:999px; border-bottom-left-radius:999px; }
+.ux-calendar .trip-line-end { right:4px; border-top-right-radius:999px; border-bottom-right-radius:999px; }
+/* The colour buttons fade out at the right while there are more. */
+.chip-row { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent); }
 .ux-sheet { position:fixed; bottom:0; left:0; right:0; width:100%; max-height:85dvh; overflow:auto; padding:24px 20px max(24px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; }
 @media(min-width:1024px) { .ux-bottom { display:none; } .ux-sidebar { position:fixed; top:0; bottom:0; left:0; display:flex; flex-direction:column; width:256px; padding:32px 16px; background:hsl(var(--card)); border-right:1px solid hsl(var(--border)); z-index:50; } .ux-page { padding:36px 32px 64px; } .ux-sheet { left:50%; right:auto; width:600px; transform:translateX(-50%); } }
 
 /* The marketing rail uses the same orange and purple as the controls. */
 :root { --adventure-gradient:linear-gradient(110deg,hsl(var(--primary)),hsl(var(--ai))); }
-.adventure-display { font-family:'Knewave','Bricolage Grotesque',sans-serif; font-weight:400; font-size:clamp(1.8rem,5.5vw,2.55rem); line-height:1.22; letter-spacing:0; text-wrap:balance; }
+.adventure-display { font-size:clamp(1.8rem,5.5vw,2.55rem); line-height:1.22; letter-spacing:0; text-wrap:balance; }
 .adventure-intro { position:relative; overflow:hidden; padding:24px 20px; border:1px solid hsl(var(--border)); border-radius:20px; background:hsl(var(--card)); }
 .adventure-intro::before { content:''; position:absolute; inset:0 0 auto; height:4px; background:var(--adventure-gradient); }
-.adventure-kicker { font-size:11px; line-height:1.4; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:hsl(var(--muted-foreground)); }
+.adventure-kicker { font-size:12px; line-height:1.4; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:hsl(var(--muted-foreground)); }
 .adventure-card { transition:transform 160ms ease,border-color 160ms ease,box-shadow 160ms ease; }
 .adventure-card:focus-within { border-color:hsl(var(--input)); }
 @media(hover:hover) { button.adventure-card:hover,.adventure-card:has(button):hover { transform:translateY(-2px); border-color:hsl(var(--input)); box-shadow:var(--shadow-2); } }
@@ -127,15 +173,29 @@ button.adventure-card:active { transform:scale(.99); }
 .home-venue-preview .discovery-card:nth-child(3) { display:none; }
 @media(min-width:1024px) { .home-venue-preview .discovery-card:nth-child(3) { display:block; } }
 .ux-bottom { padding-bottom:max(env(safe-area-inset-bottom),10px); }
-.ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:11px; font-weight:600; border-bottom:2px solid transparent; }
+.ux-tab >span:last-child { text-transform:none; letter-spacing:0; font-size:12px; font-weight:600; border-bottom:2px solid transparent; }
 .ux-tab[aria-current=page] >span:last-child { border-bottom-color:currentColor; }
 .ux-tab[aria-current=page] >span:first-child:not(.ux-plan-button) { border-radius:12px; background:hsl(var(--primary-soft)); min-width:42px; }
-.ux-icon,.ux-tab,.ux-sidebar button { transition:background-color 150ms ease,color 150ms ease,transform 150ms ease; }
-.ux-icon:active { transform:scale(.96); }
+.ux-tab,.ux-sidebar button { transition:background-color 150ms ease,color 150ms ease,transform 150ms ease; }
 [role=dialog][data-state] { animation-duration:180ms !important; transition-duration:180ms !important; }
 [role=dialog] >button:last-child { min-width:44px; min-height:44px; }
-.event-summary-page.ux-page { padding-top:82px; }
-@media(prefers-reduced-motion:reduce) { .adventure-card,.ux-icon,.ux-tab,.ux-sidebar button { transition:none; transform:none !important; } [role=dialog][data-state] { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+/* Event page (founder, 8 Dec): the cover sits flush at the top and stays put while the page scrolls under it. */
+.event-summary-page.ux-page, .app-main[data-floating-actions="true"] .event-summary-page.ux-page { padding-top:0; }
+.app-shell:has(.event-summary-page) { overflow-x:clip; overflow-y:visible; }
+/* Words over a photo stay light in every theme, on a dark fade. */
+.photo-words { color:hsl(38 54% 96%); background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .88)); }
+/* "+6 more" over the last photo of a collage: the same light words, on an even shade. */
+.photo-more { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
+.event-cover { margin-left:-18px; margin-right:-18px; }
+.event-cover-error { margin-left:18px; margin-right:18px; }
+@media(max-width:360px) { .event-cover { margin-left:-12px; margin-right:-12px; } .event-cover-error { margin-left:12px; margin-right:12px; } }
+@media(min-width:1024px) { .event-cover { margin-left:-32px; margin-right:-32px; } .event-cover-error { margin-left:32px; margin-right:32px; } }
+/* Page content starts below the phone's clock and battery, not under them (founder, 7 Dec). */
+.ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 28px); }
+@media(min-width:1024px) { .ux-page { padding-top:36px; } }
+/* The bell and menu float at the top right: pages start below them so nothing sits under or beside them (founder, 7 Dec). */
+.app-main[data-floating-actions="true"] .ux-page { padding-top:calc(env(safe-area-inset-top,0px) + 76px); }
+@media(prefers-reduced-motion:reduce) { .adventure-card,.ux-tab,.ux-sidebar button { transition:none; transform:none !important; } [role=dialog][data-state] { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 /* Planner shortcuts sit above the app navigation and yield to editing/overlays. */
 .planner-page { padding-bottom:200px; }
 .planner-page .plan-section { margin-bottom:48px; }
@@ -164,7 +224,6 @@ button.adventure-card:active { transform:scale(.99); }
 .brand-wordmark { width:140px; max-width:100%; }
 .brand-lockup .text-foreground { color:hsl(var(--urban-paper)); }
 .ux-page { position:relative; isolation:isolate; }
-.ux-page > header h1 { font-family:'Knewave','Bricolage Grotesque',sans-serif; font-weight:400; }
 .adventure-intro { isolation:isolate; border-radius:5px 22px 8px 19px; background:hsl(var(--card)); color:hsl(var(--foreground)); border-color:hsl(var(--border)); box-shadow:4px 5px 0 hsl(var(--brand-violet) / .12); }
 .adventure-intro::before { height:8px; inset:0 0 auto; clip-path:var(--urban-rip); }
 .adventure-intro .text-foreground { color:inherit; }
@@ -186,3 +245,120 @@ button.adventure-card:active { transform:scale(.99); }
 .workflow-progress { display:block; width:100%; height:3px; overflow:hidden; border-radius:99px; background:hsl(var(--border)); }
 .workflow-progress > span { display:block; width:100%; height:100%; transform-origin:left; background:linear-gradient(90deg,hsl(var(--brand-violet)),hsl(var(--bright-blue))); }
 @media(prefers-reduced-motion:reduce) { .planner-disclosure { transition:none; } }
+/* A bar of actions pinned above the bottom navigation (Create plan, Finalise plan). */
+.ux-action-bar { position:fixed; z-index:40; left:12px; right:12px; bottom:calc(100px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:16px; padding:10px 10px 10px 16px; }
+[data-keyboard] .ux-action-bar { bottom:12px; }
+/* Create plans: a page's one orange button (and its short messages), over the menu with no box round it (founder, 22 Dec). */
+.plan-dock { position:fixed; z-index:40; left:18px; right:18px; bottom:calc(104px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; display:grid; gap:8px; }
+[data-keyboard] .plan-dock { bottom:12px; }
+.planner-page[data-bar="true"] .plan-dock { bottom:calc(184px + env(safe-area-inset-bottom)); }
+@media(min-width:1024px) { .plan-dock { left:calc(256px + 32px); right:32px; bottom:24px; } .planner-page[data-bar="true"] .plan-dock { bottom:108px; } }
+.planner-page[data-bar="true"], .ux-page[data-choosing="true"] { padding-bottom:180px; }
+@media(min-width:1024px) { .ux-action-bar { left:calc(256px + 32px); right:32px; bottom:24px; max-width:720px; margin:0 auto; } }
+/* Page headings (founder, 10 Dec): graffiti lettering, with Home's orange two-stroke line below the letters. */
+.page-title { padding-bottom:8px; overflow-wrap:anywhere; }
+/* The line runs under the whole heading, not just its end. It tilts less, so a long one stays level. */
+.page-title .reference-stroke { display:inline-block; max-width:100%; }
+.page-title .reference-stroke::after { left:0; right:0; bottom:-7px; width:auto; transform:rotate(-1deg); }
+/* The event's name sits in a label over its photo, so the line stays inside the label. */
+.event-cover .reference-stroke::after { left:12px; right:12px; bottom:1px; width:auto; transform:rotate(-.6deg); }
+/* The box style from Settings (founder, 10 Dec): orange edge on the left, gradient line along the bottom. */
+.dark .reference-panel.flow-box { border-left-color:hsl(var(--primary)); }
+.flow-box, .reference-panel.flow-box { position:relative; border-radius:5px 17px 7px 15px; border-left:3px solid hsl(var(--primary)); }
+.flow-box::after { content:''; position:absolute; pointer-events:none; left:12px; right:12px; bottom:0; height:5px; background:var(--adventure-gradient); clip-path:var(--urban-rip); opacity:.65; }
+/* The quokka (founder, 16 Dec 2026): searching while something loads, and standing on Home's first card. */
+.quokka-search { animation:quokka-search 1.8s ease-in-out infinite; transform-origin:50% 100%; }
+.quokka-late { animation:quokka-late .2s ease-out .25s backwards; }
+@keyframes quokka-search { 0%,100% { transform:translateX(-7px) rotate(-4deg); } 50% { transform:translateX(7px) rotate(4deg); } }
+@keyframes quokka-late { from { opacity:0; } }
+@media(prefers-reduced-motion:reduce) { .quokka-search,.quokka-late { animation:none; } }
+/* Saved venues (founder, 24 Dec): everything sits on the photo, and the name wears a tilted purple label. */
+.photo-card { border-radius:var(--look-radius,18px); color:hsl(38 54% 96%); background:hsl(var(--ai-soft)); box-shadow:var(--look-shadow,var(--shadow-1)); }
+.photo-card-thumb { background:hsl(var(--ai-soft)); }
+/* The dark fade behind the words, only over a real photo. */
+.photo-card-thumb:has(img)::after { content:''; position:absolute; inset:30% 0 0; background:linear-gradient(hsl(20 30% 6% / 0), hsl(20 30% 6% / .92) 78%); }
+.photo-card:not(:has(.photo-card-thumb img)) { color:hsl(var(--foreground)); }
+.photo-chip { color:hsl(38 54% 96%); background:hsl(20 30% 6% / .6); }
+.venue-label { display:block; width:fit-content; max-width:100%; padding:2px 8px 3px; border-radius:5px 8px 5px 7px; background:hsl(var(--ai)); color:hsl(var(--ai-foreground)); font-size:13px; line-height:19px; overflow-wrap:anywhere; }
+.venue-label-small { padding:2px 7px 3px; font-size:12.5px; line-height:16px; }
+.venue-label-large { padding:3px 10px 4px; border-radius:5px 9px 5px 8px; font-size:17px; line-height:22px; }
+.photo-card-choice { border-radius:var(--look-radius,18px); }
+/* An album fits one screen: its name top right on the purple label, over a photo (founder, 26 Dec 2026). */
+/* Only an album's own name leans; every other label is straight (founder, 26 Dec 2026). */
+.album-name { position:absolute; right:16px; top:calc(env(safe-area-inset-top,0px) + 16px); max-width:60%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
+/* The same on the cards of the Albums page, where every card is the same size. */
+.album-tag { position:absolute; right:12px; top:14px; max-width:72%; padding:4px 12px 5px; font-size:25px; line-height:30px; transform:rotate(2deg); transform-origin:right center; }
+.album-tag-small { right:8px; top:10px; max-width:90%; padding:3px 9px 4px; font-size:17px; line-height:21px; transform:none; }
+.album-line, .photo-info { color:hsl(38 54% 96%); }
+.album-room { padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)); }
+/* Dark at the top and bottom, so words can sit on any photo. */
+.photo-fades { background:linear-gradient(hsl(20 30% 6% / .45), hsl(20 30% 6% / 0) 24%, hsl(20 30% 6% / 0) 42%, hsl(20 30% 6% / .82) 92%); }
+.album-hero .photo-fades { background:linear-gradient(hsl(20 30% 6% / .4), hsl(20 30% 6% / 0) 30%, hsl(20 30% 6% / 0) 62%, hsl(20 30% 6% / .8)); }
+/* Comments unfold under the square photo. While typing, the photo makes room for the keyboard. */
+.photo-unfolds { height:clamp(180px, calc(100dvh - 100vw - 7.5rem), 270px); animation:photo-unfold .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes photo-unfold { from { height:0; padding-bottom:0; } }
+@media(min-width:480px) { .photo-unfolds { height:clamp(180px, calc(100dvh - 32rem), 270px); } }
+@media(prefers-reduced-motion:reduce) { .photo-unfolds { animation:none; } }
+[data-keyboard] .photo-window { max-width:28rem; }
+[data-keyboard] .photo-window:has(.photo-unfolds) .photo-stage { aspect-ratio:auto; height:max(88px, calc(100dvh - 14rem)); max-height:28rem; }
+[data-keyboard] .photo-window:has(.photo-unfolds) :is(.photo-info,.photo-fades) { display:none; }
+/* Album photos wiggle while one of them is in hand. That one is a small rounded square, and takes the shape of the space it is over (founder, 25 Dec 2026). */
+.photo-wiggle { animation:photo-wiggle .3s ease-in-out infinite alternate; }
+.photo-press { transition:transform .3s ease-out; }
+/* It gives a little while it is held, so a hold is felt before anything opens. The wait keeps a tap or a scroll still. */
+.photo-press:active { transform:scale(.96); transition-delay:.12s; }
+.photo-shape { transition:width .24s cubic-bezier(.2,.8,.2,1),height .24s cubic-bezier(.2,.8,.2,1),transform .24s cubic-bezier(.2,.8,.2,1); }
+.photo-lifted { border-radius:10px; transition:border-radius .24s; animation:photo-sway .4s ease-in-out infinite alternate; }
+.photo-in-hand .photo-lifted { border-radius:24px; }
+@keyframes photo-wiggle { from { transform:rotate(-.9deg) scale(.97); } to { transform:rotate(.9deg) scale(.97); } }
+@keyframes photo-sway { from { transform:rotate(-2.5deg) scale(1.04); } to { transform:rotate(2.5deg) scale(1.04); } }
+/* A whole row is wide: a smaller turn moves its ends as much. */
+.photo-lifted-card { animation:photo-sway-card .4s ease-in-out infinite alternate; }
+@keyframes photo-sway-card { from { transform:rotate(-1.1deg) scale(1.02); } to { transform:rotate(1.1deg) scale(1.02); } }
+@media(prefers-reduced-motion:reduce) { .photo-press:active { transform:none; } .photo-wiggle,.photo-lifted,.photo-lifted-card { animation:none; } .photo-shape,.photo-lifted { transition:none; } }
+/* Back, the title and Done stay at the top while a page scrolls (PageHead; founder, 26 Dec 2026). */
+.page-head { --edge:18px; position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:12px; min-height:64px; margin:0 calc(-1 * var(--edge)) 8px; padding:calc(env(safe-area-inset-top,0px) + 1rem) var(--edge) 8px; background:hsl(var(--background)); }
+.page-head-bell { padding-right:72px; }
+/* Settings stands beside the bell on the menu's own pages (founder, 2 Jan 2027). On a computer it is in the menu instead. */
+@media(max-width:1023px) { [data-settings-button] .page-head-bell { padding-right:124px; } [data-settings-button] .home-top { padding-right:106px; } }
+/* The sides of a page (PageTabs): as big as a heading, but always in the plain letters, because they are tapped. */
+.page-tab { font-size:1.125rem; line-height:1.625rem; font-weight:700; letter-spacing:-.01em; }
+@media(max-width:360px) { .page-head { --edge:12px; } }
+.ux-page:has(> .page-head, > .plans-month), .app-main[data-floating-actions="true"] .ux-page:has(> .page-head, > .plans-month) { padding-top:0; }
+/* A clipped frame would be what they stick to, and it never scrolls. */
+.app-shell:has(.page-head) { overflow-x:clip; overflow-y:visible; }
+/* The tick that says it worked draws itself (founder, 28 Dec 2026). */
+.drawn-tick path { stroke-dasharray:1; animation:tick-draw .25s ease-out; }
+@keyframes tick-draw { from { stroke-dashoffset:1; } }
+@media(prefers-reduced-motion:reduce) { .drawn-tick path { animation:none; } }
+/* Faces fan out once, from behind the first (founder, 28 Dec 2026). */
+.faces-one { animation:faces-fan .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes faces-fan { from { transform:translateX(var(--faces-from,0)); } }
+@media(prefers-reduced-motion:reduce) { .faces-one { animation:none; } }
+/* Wide screens (founder, 28 Dec 2026). A page to read or fill in keeps a comfortable width; the phone's layout is unchanged. */
+@media(min-width:1024px) {
+  /* A page over the page leaves the menu beside it, and the menu keeps working, as on a phone. */
+  body:has(.ux-sidebar) .beside-menu { left:256px; }
+  body:has(.beside-menu) .ux-sidebar { z-index:65; pointer-events:auto; }
+  .ux-page.ux-narrow { max-width:calc(44rem + 64px); }
+  .ux-page.plans-page { max-width:calc(44rem + 64px); }
+}
+/* On a phone the wrapper isn't there, so the month's name stays at the top while the page scrolls. */
+.plans-month { display:contents; }
+/* Room for the month beside what is on it. */
+@media(min-width:1240px) {
+  .ux-page.plans-page { max-width:1120px; display:grid; grid-template-columns:minmax(0,25rem) minmax(0,1fr); gap:32px; align-items:start; align-content:start; }
+  .plans-page > .plans-month { display:block; position:sticky; top:0; min-width:0; }
+  .plans-page > .plans-month > .page-head { position:static; --edge:0px; padding-right:0; }
+  .plans-page > .plans-month + div { padding-top:76px; }
+  /* Beside the month there is only room for one card across: names were cut to a letter. */
+  .plans-page .listing-grid { grid-template-columns:minmax(0,1fr); }
+}
+/* Where the two quokkas stand (EventCover): the harbour by day, and by night in dark (founder, 30 Dec 2026). Flat colour, no black lines, so the quokkas stay in front. */
+.quokka-scene { --scene-sun:#ffb01f; --scene-city:#d5c8f7; --scene-bridge:#8440f0; --scene-water:#a9dfe6; --scene-sail:#fdfbf6; --scene-grass:#a5cf7f; --scene-blade:#7fae5a; --scene-shade:#8bb967; background:#ebe4fc; }
+.dark .quokka-scene { --scene-sun:#f8d9aa; --scene-city:#43316f; --scene-bridge:#a277ff; --scene-water:#1d4257; --scene-sail:#d6caef; --scene-grass:#3f6e45; --scene-blade:#5b8f5a; --scene-shade:#315838; background:#2a1d47; }
+/* One place nearly fills the screen in For you (founder, 30 Dec 2026), with Plan and Save above the menu and the next one just showing.
+   The first is shorter: the search and the buttons are over it. */
+.place-photo { height:clamp(280px, min(125vw, calc(100dvh - 296px)), 540px); }
+.place-feed > li:first-child .place-photo { height:clamp(280px, min(125vw, calc(100dvh - 356px)), 540px); }
+.place-feed-found > li:first-child .place-photo { height:clamp(280px, min(125vw, calc(100dvh - 392px)), 540px); }

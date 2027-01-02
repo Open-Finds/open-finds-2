@@ -3,11 +3,26 @@ import { requireUser, serviceClient } from "../_shared/auth.ts";
 import { json, preflight } from "../_shared/cors.ts";
 import { consumeRateLimit } from "../_shared/ratelimit.ts";
 import { sendPush } from "../_shared/webpush.ts";
+import { pushGate } from "../_shared/dispatch.ts";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 type Db = ReturnType<typeof serviceClient>;
 type Note = { user_id: string; type: string; title: string; body: string; data: Record<string, unknown>; event: string };
+
+/** "Sat 3 Jan, 7pm"; no time for all day. The database's plan_when says the same. */
+export function planWhen(date: unknown, time: unknown): string {
+  if (typeof date !== "string" || date === "2099-12-31") return "Date to be decided";
+  const day = new Date(date + "T12:00:00Z").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/,/g, "");
+  const [h, m] = typeof time === "string" ? time.split(":").map(Number) : [0, 0];
+  if (!h && !m) return day;
+  return day + ", " + (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? "am" : "pm");
+}
+
+async function nameOf(db: Db, id: string): Promise<string> {
+  const { data } = await db.from("profiles").select("display_name").eq("id", id).maybeSingle();
+  return String(data?.display_name ?? "").trim() || "A friend";
+}
 
 // Authorize the whole batch before any side effect. Ignore caller text/URLs.
 async function socialNotes(db: Db, body: Record<string, unknown>, caller: string): Promise<Note[] | null> {
@@ -16,7 +31,7 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
   const recipients = [...new Set(raw)];
   const notes: Note[] = [];
   if (body.type === "friend_request" || body.type === "friend_accepted") {
-    const pending = body.type === "friend_request";
+    const pending = body.type === "friend_request", name = await nameOf(db, caller);
     for (const recipient of recipients) {
       if (recipient === caller) return null;
       const { data: row, error } = await db.from("friendships").select("id")
@@ -27,7 +42,7 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
       if (!row) return null;
       notes.push({ user_id: recipient, type: body.type,
         title: pending ? "New friend request" : "Friend request accepted",
-        body: pending ? "Someone wants to be your friend" : "You are now friends",
+        body: pending ? name + " wants to be your friend" : "You and " + name + " are now friends",
         data: { from_user_id: caller }, event: body.type + ":" + row.id + ":" + recipient });
     }
     return notes;
@@ -36,7 +51,7 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
   const data = body.data as Record<string, unknown> | null;
   if (!data || !isId(data.plan_id)) return null;
   const planId = data.plan_id;
-  const { data: plan, error: planError } = await db.from("plans").select("owner_id").eq("id", planId).maybeSingle();
+  const { data: plan, error: planError } = await db.from("plans").select("owner_id, title, date, start_time").eq("id", planId).maybeSingle();
   if (planError) throw planError;
   if (!plan || plan.owner_id !== caller) return null;
   const { data: invites, error: inviteError } = await db.from("plan_invites")
@@ -47,12 +62,14 @@ async function socialNotes(db: Db, body: Record<string, unknown>, caller: string
     ? await db.from("friend_group_members").select("group_id, user_id").in("group_id", groupIds)
     : { data: [], error: null };
   if (members.error) throw members.error;
+  // Who, what and when: "You have been invited to an event" gave nobody a reason to open it (30 Dec 2026).
+  const name = await nameOf(db, caller);
+  const about = [String(plan.title ?? "").trim() || "A plan", planWhen(plan.date, plan.start_time)].join(" · ");
   for (const recipient of recipients) {
     const invite = (invites ?? []).find((i) => i.invited_user_id === recipient
       || (i.group_id && members.data?.some((m) => m.group_id === i.group_id && m.user_id === recipient)));
     if (!invite) return null;
-    notes.push({ user_id: recipient, type: "plan_invite", title: "New event invite",
-      body: invite.group_id ? "Your group has been invited to an event" : "You have been invited to an event",
+    notes.push({ user_id: recipient, type: "plan_invite", title: name + (invite.group_id ? " invited your group" : " invited you"), body: about,
       data: { plan_id: planId, from_user_id: caller, url: "/#/plan/" + planId },
       event: "plan_invite:" + invite.id + ":" + recipient });
   }
@@ -90,12 +107,12 @@ export async function handleRequest(req: Request): Promise<Response> {
       const { data: rsvp, error: rsvpError } = await db.from("rsvps").select("id, status")
         .eq("plan_id", body.plan_id).eq("name", name).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (rsvpError) throw rsvpError;
-      if (!plan || !rsvp || !["in", "declined"].includes(rsvp.status)) return json(req, { error: "No matching RSVP" }, 403);
+      if (!plan || !rsvp || !["in", "declined", "maybe"].includes(rsvp.status)) return json(req, { error: "No matching RSVP" }, 403);
       if (!plan.owner_id) return json(req, { sent: 0, failed: 0, total: 0, notified: false });
-      const coming = rsvp.status === "in";
+      const coming = rsvp.status === "in", maybe = rsvp.status === "maybe";
       notes = [{ user_id: plan.owner_id, type: "rsvp",
-        title: coming ? name + " is coming!" : name + " can't make it",
-        body: coming ? name + ' just RSVP\'d "I\'m In" to your plan.' : name + " just declined your plan.",
+        title: coming ? name + " is coming!" : maybe ? name + " might come" : name + " can't make it",
+        body: coming ? name + ' just RSVP\'d "I\'m In" to your plan.' : maybe ? name + ' just answered "Maybe" to your plan.' : name + " just declined your plan.",
         data: { type: "rsvp", plan_id: body.plan_id, url: "/#/plan/" + body.plan_id + "/dashboard" },
         event: "rsvp:" + rsvp.id + ":" + rsvp.status }];
     } else {
@@ -113,9 +130,15 @@ export async function handleRequest(req: Request): Promise<Response> {
       if (!claim.allowed) continue;
       const { event: _event, ...record } = note;
       void _event;
-      const { error } = await db.from("notifications").insert(record);
+      // RSVPs wait two minutes so several answers become one buzz; the
+      // dispatcher sends them. Everything else goes now unless the person
+      // switched it off, or it is quiet hours (then the dispatcher sends it at 8am).
+      const gate = note.type === "rsvp" ? "later" : await pushGate(db, note.user_id, note.type);
+      const state = note.type === "rsvp" ? {} : { push_state: gate === "now" ? "sent" : gate === "off" ? "off" : "pending" };
+      const { error } = await db.from("notifications").insert({ ...record, ...state });
       if (error) throw error;
       notified++;
+      if (gate !== "now") continue;
       const result = await sendPush(db, [note.user_id], { title: note.title, body: note.body, data: note.data });
       sent += result.sent;
       failed += result.failed;

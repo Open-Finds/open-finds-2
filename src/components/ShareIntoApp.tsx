@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Download, Share2 } from 'lucide-react';
+import { Check, Download } from 'lucide-react';
 import { canInstall, isInstalled, onInstallChange, promptInstall } from '../lib/shareTarget';
 import { appBase } from '../lib/invite';
 
@@ -19,15 +19,12 @@ export function ShareIntoApp() {
 
   const base = appBase();
   const shortcutUrl = `${base}?url=`;
-  const step = 'flex gap-3 text-sm text-muted-foreground';
-  const num = 'flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary-text';
+  const step = 'flex gap-3 text-body text-muted-foreground';
+  const num = 'flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-small font-bold text-primary-text';
 
   return (
-    <section className="mb-6 rounded-lg border border-border bg-card p-5">
-      <h2 className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
-        <Share2 size={13} /> Share reels into The Unsaved
-      </h2>
-      <p className="mb-4 text-sm text-muted-foreground">
+    <section aria-label="Share posts into the app">
+      <p className="mb-4 text-body text-muted-foreground">
         Tap <span className="text-foreground">Share</span> on a reel or TikTok and send it straight here. No copying and pasting.
       </p>
 
@@ -40,18 +37,18 @@ export function ShareIntoApp() {
           <li className={step}><span className={num}>5</span><span>Name it <span className="text-foreground">The Unsaved</span>. Now on any reel: <span className="text-foreground">Share → The Unsaved</span>.</span></li>
         </ol>
       ) : installed ? (
-        <p className="flex items-center gap-2 text-sm text-success">
+        <p className="flex items-center gap-2 text-body text-success">
           <Check size={16} /> You're set: on any reel tap Share and choose The Unsaved.
         </p>
       ) : installable ? (
         <>
           <button
             onClick={() => void promptInstall()}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-input bg-background py-3 text-sm font-medium text-foreground transition-all active:scale-[0.98] hover:bg-muted"
+            className="btn-primary w-full"
           >
             <Download size={16} /> Install The Unsaved
           </button>
-          <p className="mt-2 text-xs text-muted-foreground">Then on any reel tap Share and choose The Unsaved.</p>
+          <p className="mt-2 text-small text-muted-foreground">Then on any reel tap Share and choose The Unsaved.</p>
         </>
       ) : (
         <ol className="space-y-2.5">

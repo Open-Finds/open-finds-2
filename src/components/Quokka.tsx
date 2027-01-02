@@ -1,0 +1,132 @@
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { quokkaArt } from '../lib/looks';
+import { climbFrames, HOP_MS, landings, quokkaArrives, quokkaLeaves, restingBox } from '../lib/quokkaClimb';
+import { DID_YOU_KNOW, shuffledTips, TAP_ME } from '../lib/tips';
+import { cn } from '../lib/utils';
+import { useLook } from './ThemeProvider';
+
+/** Mixed tips, one after another, in a new order each time. */
+function useNextTip() {
+  const left = useRef<string[]>([]);
+  const last = useRef<string>();
+  return () => {
+    if (!left.current.length) left.current = shuffledTips(last.current);
+    return last.current = left.current.shift()!;
+  };
+}
+
+/** What the quokka says: a speech bubble whose tail points at it. */
+function SpeechBubble({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
+  return <p {...props} className={cn('relative rounded-lg border border-input bg-popover px-3 py-2 text-small text-popover-foreground',
+    'after:absolute after:size-3 after:rotate-45 after:border-input after:bg-popover',
+    'after:-bottom-[7px] after:left-1/2 after:-ml-1.5 after:border-b after:border-r', className)} />;
+}
+
+/** The quokka looking through a magnifying glass, swaying as it searches (still when the phone asks for less motion). */
+function Searching({ flip, small, picture }: { flip?: boolean; small?: boolean; picture?: RefObject<HTMLImageElement> }) {
+  const { look } = useLook();
+  return <span aria-hidden className={cn('block', flip && '-scale-x-100')}>
+    <img ref={picture} src={quokkaArt(look.id, 'search')} alt="" width="262" height="360" className={cn('quokka-search w-auto', small ? 'h-20' : 'h-28')} />
+  </span>;
+}
+
+/** A page or a list is loading (founder, 16 Dec: the quokka searches). Small spinners stay inside buttons. */
+export function QuokkaLoading({ label = 'Loading…', page = false, leaves = page, className }: {
+  label?: string;
+  /** Fills the screen. */
+  page?: boolean;
+  /** Home comes next: its quokka carries on from where this one stood. */
+  leaves?: boolean;
+  className?: string;
+}) {
+  const picture = useRef<HTMLImageElement>(null);
+  // The app's loading screen: Home's quokka carries on from where this one stood.
+  useLayoutEffect(() => {
+    const img = picture.current;
+    return () => { if (leaves) quokkaLeaves(img); };
+  }, [leaves]);
+  // It fades in a moment late, so a quick load doesn't flash it.
+  return <div role="status" className={cn('quokka-late flex flex-col items-center justify-center gap-3 text-center', page ? 'min-h-screen bg-background' : 'py-8', className)}>
+    <Searching small={!page} picture={picture} />
+    <p className="text-small text-muted-foreground">{label}</p>
+  </div>;
+}
+
+/**
+ * Home's quokka, standing on the first card (founder, 16 Dec: only one at a time). While Home loads it searches there;
+ * coming from the app's loading screen it hops up the cards to get there, and otherwise it pops up from behind the card.
+ *
+ * Tapping it, or anywhere on the card it stands on (founder, 26 Dec 2026), shows a tip in a speech bubble,
+ * which fades by itself. `intro`: it asks to be tapped first, once each time the app opens. `onTapped` is told, so it can stop asking.
+ */
+const BUBBLE_MS = 6000;
+let introduced = false;
+export function PerchedQuokka({ searching, intro = false, introAfter = 900, onTapped }: { searching: boolean; intro?: boolean; /** Later when another tile is showing something first. */ introAfter?: number; onTapped?: () => void }) {
+  const { look } = useLook();
+  const perch = useRef<HTMLImageElement>(null);
+  const [arrival, setArrival] = useState<'climbing' | 'landed' | 'pop'>('pop');
+  useLayoutEffect(() => {
+    const img = perch.current;
+    const from = quokkaArrives();
+    if (!img || !from) return;
+    setArrival('landed');
+    if (!img.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const box = restingBox(img);
+    if (!box.height) return;
+    const to = { x: box.x + box.width / 2, y: box.y + box.height };
+    const edges = [...(img.closest('main')?.querySelectorAll<HTMLElement>('.reference-panel') ?? [])].map(card => restingBox(card).y);
+    const stops = landings(from, to, edges);
+    // A stand-in on the page itself makes the trip, because the page fades and slides in around it.
+    const climber = img.cloneNode() as HTMLImageElement;
+    climber.className = 'quokka-climber';
+    climber.src = quokkaArt(look.id, 'search');
+    Object.assign(climber.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+    document.body.append(climber);
+    const trip = climber.animate(climbFrames(from, stops, box.height), { duration: HOP_MS * stops.length, fill: 'both' });
+    setArrival('climbing');
+    // Shown in its place before the stand-in goes, so there is no blank moment between them.
+    trip.onfinish = () => { flushSync(() => setArrival('landed')); climber.remove(); };
+    return () => { trip.cancel(); climber.remove(); };
+    // Once, as Home appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [bubble, setBubble] = useState<string>();
+  const nextTip = useNextTip();
+  const settled = !searching && arrival !== 'climbing';
+  useEffect(() => {
+    if (!intro || !settled || introduced) return;
+    const timer = setTimeout(() => { introduced = true; setBubble(TAP_ME); }, introAfter);
+    return () => clearTimeout(timer);
+  }, [intro, introAfter, settled]);
+  useEffect(() => {
+    if (!bubble) return;
+    const timer = setTimeout(() => setBubble(undefined), BUBBLE_MS);
+    return () => clearTimeout(timer);
+  }, [bubble]);
+  const tap = () => { introduced = true; setBubble(nextTip()); onTapped?.(); };
+  return <>
+    <span role="status" className="contents">
+      {bubble && settled && <SpeechBubble key={bubble} className="quokka-bubble pointer-events-none">{bubble}</SpeechBubble>}
+    </span>
+    <img ref={perch} src={quokkaArt(look.id, searching ? 'search' : 'wave')} width="262" height="360" alt=""
+    className={cn('reference-quokka', searching ? 'quokka-search' : arrival === 'pop' && 'quokka-pop', arrival === 'climbing' && 'invisible')} />
+    {settled && <button type="button" aria-label="Show a tip" onClick={tap} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />}
+  </>;
+}
+
+/** The searching quokka in AI Save. It says a tip only when it is tapped, so it doesn't compete with the steps (founder, 28 Dec 2026).
+ * Its bubble always has room for the longest tip, at any text size, so the window never changes size on a tap (founder, 29 Dec 2026). */
+export function TalkingQuokka() {
+  const nextTip = useNextTip();
+  const [said, setSaid] = useState(TAP_ME);
+  return <div className="flex flex-col items-center">
+    <SpeechBubble aria-live="polite" className="grid w-full max-w-xs items-center text-center">
+      <span className="col-start-1 row-start-1">{said}</span>
+      {DID_YOU_KNOW.map((tip) => <span key={tip} aria-hidden data-room className="invisible col-start-1 row-start-1">{tip}</span>)}
+    </SpeechBubble>
+    <button type="button" aria-label="Show a tip" onClick={() => setSaid(nextTip())}
+      className="rounded-md px-3 pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Searching small /></button>
+  </div>;
+}

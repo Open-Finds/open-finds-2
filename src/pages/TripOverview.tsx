@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { PageTitle } from '../components/PageTitle';
 import { parseLocalDate } from '../lib/time';
 import { navigate } from '../lib/router';
 import {
@@ -17,6 +18,7 @@ import {
   ChevronLeft,
   CalendarDays,
   MapPin,
+  Navigation,
   Clock,
   Share2,
   UserPlus,
@@ -149,9 +151,9 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
     <div className="mx-auto min-h-screen overflow-y-auto px-6 pb-24 pt-8">
       <button
         onClick={() => navigate('/')}
-        className="mb-6 flex items-center text-primary-text transition-all active:scale-90"
+        aria-label="Back" className="page-round sticky top-[calc(env(safe-area-inset-top,0px)+1rem)] z-20 mb-6 shadow-1"
       >
-        <ChevronLeft size={28} strokeWidth={2.5} />
+        <ChevronLeft size={24} aria-hidden />
       </button>
 
       {/* Trip Header */}
@@ -162,7 +164,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
             Trip
           </span>
         </div>
-        <h1 className="mt-1 text-title leading-tight">{trip.name}</h1>
+        <PageTitle className="mt-1">{trip.name}</PageTitle>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <MapPin size={15} /> {trip.destination}
@@ -191,7 +193,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
 
       {trip.status === 'canceled' && (
         <div className="mt-4 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-center">
-          <p className="font-bold text-destructive-text">This trip has been canceled.</p>
+          <p className="font-bold text-destructive-text">This trip has been cancelled.</p>
         </div>
       )}
 
@@ -285,7 +287,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
             rel="noopener noreferrer"
             className="btn-outline w-full"
           >
-            <MapPin size={18} /> View All Stops in Maps
+            <Navigation size={18} aria-hidden /> Directions
           </a>
           <button onClick={handleInvite} className="btn-primary w-full">
             <UserPlus size={18} /> Invite Friends
@@ -325,7 +327,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
                 </button>
             </div>
             <p className="mb-6 text-sm text-muted-foreground">
-              "{trip.name}" will be marked as canceled. Friends with the link will
+              "{trip.name}" will be marked as cancelled. Friends with the link will
               see a cancellation notice, but the itinerary stays visible.
             </p>
             <div className="space-y-3">
@@ -334,7 +336,7 @@ export function TripOverviewPage({ tripId }: { tripId: string }) {
                 disabled={canceling}
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground transition-all active:scale-[0.98] disabled:opacity-50"
               >
-                {canceling ? 'Canceling...' : 'Yes, Cancel Trip'}
+                {canceling ? 'Cancelling…' : 'Yes, cancel trip'}
               </button>
               <button
                 onClick={() => setShowCancelConfirm(false)}

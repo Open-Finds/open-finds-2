@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { emptyDraft, plannerReducer as reduce, randomSaved, venueKey, readPlannerDraft, persistPlannerDraft, type PlannerVenue } from './planner';
+import { emptyDraft, plannerReducer as reduce, randomSaved, venueKey, restoreDraft, type PlannerVenue } from './planner';
 const v = (n: number, category: PlannerVenue['category'] = 'food', source: PlannerVenue['source'] = 'saved'): PlannerVenue =>
   ({ id: String(n), name: `Test venue ${n}`, address: `${n} Test Road`, category, source, link: null, lat: -33.88, lon: 151.2, tags: [], entityKind: 'venue' });
 beforeEach(() => localStorage.clear());
@@ -7,8 +7,7 @@ describe('single shared itinerary', () => {
   it('upgrades a five-category device draft without clearing its selections', () => {
     const d = reduce(emptyDraft(), { type: 'add', venue: v(1) });
     const old = JSON.parse(JSON.stringify(d)); delete old.counts.outdoors; delete old.vibes; delete old.endTime; delete old.endNextDay;
-    localStorage.setItem('unsaved:planner:legacy', JSON.stringify(old));
-    const restored = readPlannerDraft('legacy');
+    const restored = restoreDraft(old)!;
     expect(restored.stops).toHaveLength(1); expect(restored.counts.outdoors).toBe(0); expect(restored.vibes).toEqual([]);
   });
   it('supports multiple outdoors stops without requiring one stop per category', () => {
@@ -82,13 +81,9 @@ describe('single shared itinerary', () => {
     expect(replaced.stops.map((v) => v.id)).toEqual(['2', '3', '4', '5', '6', '7']);
   });
   it('restores arbitrary integer travel limits and rejects out-of-range values', () => {
-    for (const n of [1, 7, 23, 59, 60, 0, 61, 4.5]) { persistPlannerDraft('travel', { ...emptyDraft(), maxTravelMinutes: n }); expect(readPlannerDraft('travel').maxTravelMinutes).toBe(Number.isInteger(n) && n >= 1 && n <= 60 ? n : 20); }
+    for (const n of [1, 7, 23, 59, 60, 0, 61, 4.5]) { expect(restoreDraft({ ...emptyDraft(), maxTravelMinutes: n })!.maxTravelMinutes).toBe(Number.isInteger(n) && n >= 1 && n <= 60 ? n : 20); }
   });
-  it('keeps account drafts isolated and rejects expired/corrupt drafts', () => {
-    const d = { ...emptyDraft(), name: 'Private draft' }; persistPlannerDraft('a', d);
-    expect(readPlannerDraft('a').name).toBe('Private draft'); expect(readPlannerDraft('b').name).toBe('');
-    persistPlannerDraft('a', { ...d, savedAt: Date.now() - 90000000 }); expect(readPlannerDraft('a').name).toBe('');
-    localStorage.setItem('unsaved:planner:a', JSON.stringify({ version: 1, stops: [], savedAt: Date.now() }));
-    expect(readPlannerDraft('a').name).toBe('');
+  it('refuses a damaged draft', () => {
+    expect(restoreDraft({ version: 1, stops: [], savedAt: Date.now() })).toBeNull(); expect(restoreDraft('x')).toBeNull(); expect(restoreDraft(null)).toBeNull();
   });
 });

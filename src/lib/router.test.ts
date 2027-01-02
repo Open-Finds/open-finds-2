@@ -71,6 +71,12 @@ describe('parseHash', () => {
     expect(routeFor('#/plan')).toEqual({ name: 'home' }); // no id
   });
 
+  it('reads the post a shared venue link carries, and ignores anything that is not one', () => {
+    expect(routeFor('#/place/abc?post=www.instagram.com/reel/x1')).toEqual({ name: 'venue-page', id: 'abc', post: 'https://www.instagram.com/reel/x1' });
+    expect(routeFor('#/place/abc?post=evil.example/x')).toEqual({ name: 'venue-page', id: 'abc' });
+    expect(routeFor('#/place/abc')).toEqual({ name: 'venue-page', id: 'abc' });
+  });
+
   it('tolerates extra and repeated slashes', () => {
     expect(routeFor('#//plan//abc//rsvp')).toEqual({ name: 'rsvp', id: 'abc' });
   });
