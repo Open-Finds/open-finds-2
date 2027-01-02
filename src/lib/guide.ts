@@ -94,7 +94,7 @@ export const GUIDE: { title: string; page?: GuidePage; lines: [name: string, wha
     ['Line under the big photo', 'Who made the album, who is in it, and its note.'],
     ['Add photos', 'Choose photos and videos, and crop a photo before it goes in.'],
     ['Hold a photo', 'In All photos of your own album, hold a photo until they wiggle, then drag it to the space it should have.'],
-    ['Photo sizes', 'In All photos of your own album, hold a photo and tap Change the size.'],
+    ['Photo sizes', 'In All photos of your own album, hold a photo to change its size, and tap an empty space to add a photo there.'],
     ['An open photo', 'Swipe for the next one, or tap it to take everything off and see all of it.'],
     ['Tag friends', 'On an open photo, say who from the album is in it.'],
     ['Who is in it', 'Everyone in the album, with the photos they are tagged in.'],
