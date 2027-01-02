@@ -165,3 +165,14 @@ it('once the page has scrolled, up and down belong to the page, but the handle s
     expect(days()).toHaveLength(31);
   } finally { scrolled(0); }
 });
+
+it('a week over two months opens to the month it was folded from', () => {
+  vi.setSystemTime(new Date(2027, 0, 2, 12));
+  render(<EventCalendar marks={[]} selected={null} onSelect={vi.fn()} />);
+  click('Fold to one week');
+  expect(days()[0]).toBe('28');
+  expect(screen.getByRole('button', { name: /January 2027/ })).toBeInTheDocument();
+  click('Open the whole month');
+  expect(screen.getByRole('button', { name: /January 2027/ })).toBeInTheDocument();
+  expect(days()).toHaveLength(31);
+});
