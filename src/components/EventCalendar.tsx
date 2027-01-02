@@ -45,13 +45,15 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
   // Any day in the week (or month) on show.
   const [anchor, setAnchor] = useState(() => new Date());
   const [open, setOpen] = useState(true);
+  /** The month one week was folded from, or of the day chosen in it: a week over two months keeps its name, and opens to it again. */
+  const [kept, setKept] = useState<Date | null>(null);
   const today = localDate();
   const box = useRef<HTMLElement>(null), sheet = useRef<HTMLDivElement>(null);
   /** What just changed, so the new days come in from that side, or the month folds from the height it had. */
   const moved = useRef<{ step: number } | { height: number } | null>(null);
   const monday = weekStart(anchor);
-  // A week over two months goes by the month most of it is in: its Thursday's.
-  const month = open ? anchor : addDays(monday, 3);
+  // Else a week over two months goes by the month most of it is in: its Thursday's.
+  const month = open ? anchor : kept ?? addDays(monday, 3);
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const blanks = open ? (first.getDay() + 6) % 7 : 0;
   const days = open
@@ -73,6 +75,7 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
 
   const move = (delta: 1 | -1) => {
     moved.current = { step: delta };
+    setKept(null);
     setAnchor(open ? new Date(anchor.getFullYear(), anchor.getMonth() + delta, 1) : addDays(anchor, delta * 7));
     onSelect(null);
   };
@@ -82,12 +85,13 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
     const chosen = selected ? days.find((d) => localDate(d) === selected) : undefined;
     moved.current = { height: sheet.current?.offsetHeight ?? 0 };
     setAnchor(open ? (chosen ?? (showsToday ? new Date() : first)) : first);
+    setKept(first);
     setOpen(!open);
   };
   const choose = (day: Date) => {
     const date = localDate(day);
     onSelect(selected === date ? null : date);
-    setAnchor(day);
+    setAnchor(day); setKept(day);
   };
   useCalendarSwipe(box, sheet, { open, go: move, fold: toggle });
 
@@ -139,7 +143,7 @@ export function EventCalendar({ marks, pictures, selected, onSelect }: {
         </div>;
       })}
     </div>
-    {!showsToday && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => { setAnchor(new Date()); onSelect(null); }}>Back to today</button>}
+    {!showsToday && <button type="button" className="btn-outline btn-sm mt-2 w-full text-info" onClick={() => { setAnchor(new Date()); setKept(new Date()); onSelect(null); }}>Back to today</button>}
     {/* Says that it folds. 44px to tap, reaching into the space under the card. */}
     <button type="button" data-fold aria-label={open ? 'Fold to one week' : 'Open the whole month'} onClick={toggle} className="relative mx-auto grid h-7 w-24 touch-none place-items-center rounded-full after:absolute after:inset-x-0 after:-bottom-4 after:top-0 after:content-['']"><span aria-hidden className="h-1 w-9 rounded-full bg-muted-foreground" /></button>
   </section></>;
