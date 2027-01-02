@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { Ranked } from '../lib/ranking';
 import type { AlbumPhoto, FriendActivity } from '../lib/supabase';
 
-const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'fetchAlbumPeople', 'tagPhotoMate', 'fetchPhotosOfMe', 'fetchAlbumHighlights', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhotos', 'copyAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchAlbumRankings', 'saveAlbumRanks', 'setAlbumLists', 'changeMemoryPlace', 'editPostComment',
+const api = vi.hoisted(() => Object.fromEntries(['fetchFriends', 'fetchDiscoverFeed', 'fetchMyMemories', 'fetchMemory', 'fetchAlbumPhotos', 'fetchAlbumFacts', 'fetchReadyPlans', 'fetchAlbumPeople', 'tagPhotoMate', 'fetchPhotosOfMe', 'fetchAlbumHighlights', 'setAlbumPlan', 'describeAlbumPhotos', 'moveAlbumPhotos', 'copyAlbumPhotos', 'moveAlbumPhoto', 'tagAlbumPhoto', 'setAlbumOrder', 'fetchPhotoSizes', 'savePhotoSizes', 'fetchAlbumRankings', 'saveAlbumRanks', 'setAlbumLists', 'changeMemoryPlace', 'editPostComment',
   'setPhotoLiked', 'createMemory', 'addMemoryPhotos', 'addMemoryPlace', 'removeMemoryItem', 'setMemoryPeople', 'updateMemory', 'leaveMemory', 'deleteFriendPost', 'reportFriendPost', 'setPostLiked', 'fetchPostComments', 'addPostComment',
   'copyVenueToLibrary', 'fetchSavedVenues', 'insertSavedVenue', 'updateSavedVenue', 'fetchFriendsRatings', 'fetchSuggestedVenues', 'fetchCollections', 'fetchActivitySharing'].map((n) => [n, vi.fn()])));
 const photos = vi.hoisted(() => ({ readyMedia: vi.fn(), smallerPhoto: vi.fn(), uploadPostPhotos: vi.fn(), removePostPhotos: vi.fn(), copyPostPhotos: vi.fn(), postPhotoLinks: vi.fn() }));
@@ -234,6 +234,36 @@ it('whoever made the album holds a photo, and drags it to the big space (founder
   await waitFor(() => expect(api.setAlbumOrder).toHaveBeenLastCalledWith('o1', ['a', 'b']));
   await userEvent.click(within(page).getByRole('button', { name: 'Done' })); expect(within(page).getByRole('button', { name: /^Open photo 1/ })).toBeInTheDocument();
   spies.forEach((s) => s.mockRestore());
+});
+
+it('whoever made the album picks a size for a photo, and can go back to automatic (founder, 2 Jan)', async () => {
+  use(many(['a', 'b', 'c', 'd'], { ...own, stops: [], people: [] })); api.fetchAlbumPhotos.mockResolvedValue(['a', 'b', 'c', 'd'].map((id) => photo(id, { is_own: true, can_remove: true })));
+  let saved: Record<string, string | null> = { b: 'strip' };
+  api.fetchPhotoSizes.mockImplementation(async () => Object.entries(saved).filter(([, size]) => size).map(([photo_id, size]) => ({ photo_id, size })));
+  api.savePhotoSizes.mockImplementation(async (_: string, next: Record<string, string | null>) => { saved = { ...saved, ...next }; });
+  open();
+  const page = await every(await openAlbum()), box = (id: string) => page.querySelector<HTMLElement>(`[data-photo="${id}"]`)!.style;
+  await waitFor(() => expect(box('b').gridColumn).toBe('1 / span 3'));
+  fireEvent.contextMenu(within(page).getByRole('button', { name: /^Open photo 1 of 4/ })); await userEvent.click(await screen.findByRole('button', { name: 'Change the size' }));
+  // It shows what it is now, and a tap changes it at once.
+  const size = within(page).getByRole('group', { name: 'Size' }), pick = (name: string) => within(size).getByRole('button', { name });
+  await userEvent.click(pick('Tall')); expect(pick('Tall')).toHaveAttribute('aria-pressed', 'true');
+  expect(box('a').gridColumn).toBe('1 / span 2'); expect(box('a').gridRow).toBe('1 / span 3');
+  await waitFor(() => expect(api.savePhotoSizes).toHaveBeenLastCalledWith('o1', { a: 'tall' }));
+  // Not saved: it goes back, and says so.
+  api.savePhotoSizes.mockRejectedValueOnce(new Error('offline')); await userEvent.click(pick('Full'));
+  expect(await within(page).findByRole('alert')).toHaveTextContent('size could not be saved'); expect(box('a').gridColumn).toBe('1 / span 2');
+  await userEvent.click(within(page).getByRole('button', { name: 'Automatic' })); await waitFor(() => expect(saved).toEqual({ a: null, b: null })); expect(box('a').gridColumn).toBe('');
+  await userEvent.click(within(page).getByRole('button', { name: 'Undo' })); await waitFor(() => expect(saved).toEqual({ a: 'tall', b: 'strip' }));
+  await userEvent.click(within(page).getByRole('button', { name: 'Done' })); expect(within(page).queryByRole('group', { name: 'Size' })).toBeNull(); expect(within(page).getByRole('button', { name: /^Open photo 1/ })).toBeInTheDocument();
+});
+
+it('someone else in the album sees the sizes but is not offered to change them', async () => {
+  api.fetchPhotoSizes.mockResolvedValue([{ photo_id: 'a', size: 'wide' }]); use(album({ stops: [] })); open();
+  const page = await every(await openAlbum());
+  await waitFor(() => expect(page.querySelector<HTMLElement>('[data-photo="a"]')!.style.gridRow).toBe('1 / span 2'));
+  fireEvent.contextMenu(within(page).getByRole('button', { name: /^Open photo 2/ }));
+  expect(await screen.findByRole('button', { name: 'Select' })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Change the size' })).toBeNull();
 });
 
 it('ranks one at a time: a letter, then which was better (founder, 25 Dec)', async () => {
