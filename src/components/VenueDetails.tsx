@@ -248,7 +248,7 @@ export function VenueDetails({
                 </DialogPrimitive.Close>
                 <BrandWordmark className="block w-[88px] min-w-0" />
                 <span className="flex-1" />
-                {!signedIn && <button type="button" onClick={() => onLoginRequired?.(null)} className="btn-outline btn-sm shrink-0 rounded-full"><LogIn size={16} />Log in</button>}
+                {!signedIn && <button type="button" onClick={() => onLoginRequired?.(null)} className="btn-outline btn-sm shrink-0 rounded-full"><LogIn size={16} />Sign in</button>}
                 {onNotifications && <NotificationBell unreadCount={unreadCount} onClick={onNotifications} />}
               </header>
 

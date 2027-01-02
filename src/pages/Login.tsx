@@ -1,29 +1,24 @@
 import { BRAND } from '../lib/brand';
 import { BrandWordmark } from '../components/BrandWordmark';
-import { Suspense, useEffect, useState } from 'react';
-import { Mail, Lock, Eye, EyeOff, LogIn, UserPlus, User, AtSign, Check, X, Loader2, ChevronLeft } from 'lucide-react';
+import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Mail, Lock, Eye, EyeOff, Loader2, ChevronLeft } from 'lucide-react';
 import {
   signIn,
-  signUp,
-  setSigningUp,
-  upsertProfile,
-  checkUsernameAvailable,
+  sendSignInCode,
+  verifySignInCode,
   sendPasswordReset,
   signInWithProvider,
   fetchEnabledSignInProviders,
   authLinkError,
   type OAuthProvider,
 } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
+import { keepWaitingCode, RESEND_AFTER_MS, signInProblem, waitingCode, type WaitingCode } from '../lib/signInCode';
 import { LegalLinks } from '../components/LegalLinks';
 import { lazyPage } from '../lib/lazyPage';
 import type { LegalId } from '../lib/legal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn } from '@/lib/utils';
-import { MIN_PASSWORD_LENGTH } from '../lib/password';
 
 /**
  * A social sign-in button shows only while that provider is switched on in
@@ -39,6 +34,7 @@ const SOCIAL_PROVIDERS: { id: OAuthProvider; label: string; allowed: boolean }[]
 const LegalPage = lazyPage(() => import('../components/LegalPage').then((m) => m.LegalPage), { quietly: false });
 
 const EXPIRED_LINK = 'That link has expired or was already used. Enter your email to get a new one.';
+const isEmail = (value: string) => /^\S+@\S+\.\S+$/.test(value);
 
 function GoogleMark() {
   return (
@@ -51,24 +47,30 @@ function GoogleMark() {
   );
 }
 
+/** start: who are you; code: prove it with the email we sent; password: the older way; reset: a new password. */
+type Step = 'start' | 'code' | 'password' | 'reset';
+
+/**
+ * One door for everybody (founder, 2 Jan 2027): no Sign In or Sign Up to choose between. Google, or an email address and
+ * the code we send to it; somebody new gets an account on the way and is asked their name after. Passwords made before
+ * still work, one tap away.
+ */
 export function LoginPage({ onBack, compact = false }: { onBack?: () => void; compact?: boolean }) {
-  const { refreshProfile } = useAuth();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('');
+  const [waiting, setWaiting] = useState<WaitingCode | null>(() => (authLinkError ? null : waitingCode()));
+  const [step, setStep] = useState<Step>(authLinkError ? 'reset' : waiting ? 'code' : 'start');
+  const [email, setEmail] = useState(waiting?.email ?? '');
+  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [username, setUsername] = useState('');
-  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(authLinkError ? EXPIRED_LINK : null);
-  const [confirmationPending, setConfirmationPending] = useState(false);
-  // "Forgot password?": ask for the email, send the reset link.
-  const [resetting, setResetting] = useState(Boolean(authLinkError));
   const [resetSent, setResetSent] = useState(false);
+  const [now, setNow] = useState(Date.now);
   const [reading, setReading] = useState<LegalId | null>(null);
   const [liveProviders, setLiveProviders] = useState<Set<OAuthProvider>>(new Set());
+  const codeField = useRef<HTMLInputElement>(null);
   const socialProviders = compact ? [] : SOCIAL_PROVIDERS.filter((p) => p.allowed && liveProviders.has(p.id));
+  const resendIn = waiting ? Math.max(0, Math.ceil((waiting.sentAt + RESEND_AFTER_MS - now) / 1000)) : 0;
 
   useEffect(() => {
     if (compact) return;
@@ -77,32 +79,65 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
     return () => { live = false; };
   }, [compact]);
 
+  // Counts down to when another code can be asked for.
+  useEffect(() => {
+    if (step !== 'code' || resendIn === 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [step, resendIn, now]);
+
   // An expired email link leaves #error=… in the address; tidy it once shown.
   useEffect(() => {
     if (authLinkError) window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }, []);
 
-  const handleReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) {
-      setError('Enter the email you signed up with.');
-      return;
-    }
+  const go = (to: Step) => { setStep(to); setError(null); setResetSent(false); setCode(''); setPassword(''); setShowPassword(false); };
+
+  /** One thing at a time: shows it is busy, and says what went wrong. */
+  const run = async (job: () => Promise<void>) => {
     setLoading(true);
     setError(null);
-    try {
-      await sendPasswordReset(email.trim());
-      setResetSent(true);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      setError(
-        /security purposes|rate limit|too many/i.test(msg)
-          ? 'Please wait a minute before asking for another link.'
-          : msg || "Couldn't send the link. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
+    try { await job(); } catch (err) { setError(signInProblem(err)); } finally { setLoading(false); }
+  };
+
+  const sendCode = async () => {
+    const to = email.trim();
+    await sendSignInCode(to);
+    const sent = { email: to, sentAt: Date.now() };
+    keepWaitingCode(sent);
+    setWaiting(sent);
+    setNow(Date.now());
+    setCode('');
+  };
+
+  const askForCode = (e: FormEvent) => {
+    e.preventDefault();
+    const to = email.trim();
+    if (!isEmail(to)) { setError('Enter your full email address.'); return; }
+    // One was sent to this address a moment ago: it still works, and the server would refuse another.
+    if (waiting?.email === to && Date.now() - waiting.sentAt < RESEND_AFTER_MS) { setNow(Date.now()); go('code'); return; }
+    void run(async () => { await sendCode(); setStep('code'); });
+  };
+
+  const checkCode = (e: FormEvent) => {
+    e.preventDefault();
+    if (!code) { setError('Type the code from the email.'); codeField.current?.focus(); return; }
+    void run(async () => {
+      await verifySignInCode(waiting?.email ?? email.trim(), code);
+      keepWaitingCode(null); // AuthContext picks up the session and the app opens
+    });
+  };
+
+  const checkPassword = (e: FormEvent) => {
+    e.preventDefault();
+    if (!isEmail(email.trim()) || !password) { setError('Enter your email and password.'); return; }
+    void run(async () => { await signIn(email.trim(), password); keepWaitingCode(null); });
+  };
+
+  const askForReset = (e: FormEvent) => {
+    e.preventDefault();
+    if (!isEmail(email.trim())) { setError('Enter the email you signed up with.'); return; }
+    void run(async () => { await sendPasswordReset(email.trim()); setResetSent(true); });
   };
 
   const handleProvider = async (provider: OAuthProvider) => {
@@ -111,85 +146,31 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
     try {
       await signInWithProvider(provider); // leaves the page on success
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
-      setLoading(false);
-    }
-  };
-
-  const switchMode = (m: 'signin' | 'signup') => {
-    if (m === 'signup' && mode !== m) {
-      setEmail('');
-      setPassword('');
-      setShowPassword(false);
-    }
-    setMode(m);
-    setError(null);
-    setConfirmationPending(false);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      setError('Email and password are required.');
-      return;
-    }
-    if (mode === 'signup' && !displayName.trim()) {
-      setError('Display name is required.');
-      return;
-    }
-    if (mode === 'signup' && !username.trim()) {
-      setError('Username is required.');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      if (mode === 'signup') {
-        const cleanUsername = username.trim().replace(/^@/, '').toLowerCase();
-        const available = await checkUsernameAvailable(cleanUsername);
-        if (!available) {
-          setError('That username is already taken. Try another.');
-          setLoading(false);
-          return;
-        }
-        setSigningUp(true);
-        try {
-          const { session } = await signUp(email.trim(), password, displayName.trim(), cleanUsername);
-          if (!session) {
-            setPassword('');
-            setShowPassword(false);
-            setMode('signin');
-            setConfirmationPending(true);
-            return;
-          }
-          await upsertProfile(displayName.trim(), cleanUsername);
-        } finally {
-          setSigningUp(false);
-        }
-        await refreshProfile();
-      } else {
-        await signIn(email.trim(), password);
-        // AuthContext picks up new session → App re-renders to home
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Something went wrong.';
-      if (msg.includes('Invalid login credentials')) {
-        setError('Incorrect email or password.');
-      } else if (msg.includes('Email not confirmed')) {
-        setConfirmationPending(true);
-      } else if (msg.includes('User already registered')) {
-        setError('An account with this email already exists. Sign in instead.');
-      } else if (msg.includes('Password should be at least')) {
-        setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-      } else {
-        setError(msg);
-      }
-    } finally {
+      setError(signInProblem(err));
       setLoading(false);
     }
   };
 
   const iconClass = 'pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground';
+  const problem = error && (
+    <div role="alert" className="mb-5 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-small text-destructive-text">{error}</div>
+  );
+  const emailField = (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="login-email">Email</Label>
+      <div className="relative">
+        <Mail size={17} className={iconClass} aria-hidden />
+        <Input id="login-email" name="email" type="email" inputMode="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }}
+          placeholder="you@example.com" autoComplete="email" autoCapitalize="none" spellCheck={false} className="pl-11" />
+      </div>
+    </div>
+  );
+  const mainButton = (words: string, busy: string) => (
+    <Button type="submit" size="lg" full disabled={loading}>{loading ? <><Loader2 className="animate-spin" /> {busy}</> : words}</Button>
+  );
+  const heading = (title: string, words: ReactNode) => (
+    <div className="mb-5"><h2 className="text-heading text-foreground">{title}</h2><p className="mt-1 text-small text-muted-foreground [overflow-wrap:anywhere]">{words}</p></div>
+  );
 
   return (
     // Phones fill the viewport; larger screens centre a bounded card instead
@@ -203,236 +184,93 @@ export function LoginPage({ onBack, compact = false }: { onBack?: () => void; co
           <p className="mt-3 brand-title text-base text-foreground">{BRAND.tagline}</p>
         </div>
 
-        {resetting ? (
-          <div className="mt-8 rounded-lg border border-border bg-card p-5 sm:p-7">
-            <h2 className="text-heading text-foreground">Reset your password</h2>
-            <p className="mt-1 text-sm text-muted-foreground">We'll email you a link to set a new one.</p>
-            {error && (
-              <div role="alert" className="mt-5 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text">
-                {error}
+        <div className="mt-8 rounded-lg border border-border bg-card p-5 sm:p-7">
+          {step === 'start' && <>
+            {problem}
+            {socialProviders.length > 0 && (
+              <div className="mb-5 flex flex-col gap-3">
+                {socialProviders.map((p) => (
+                  <Button key={p.id} type="button" variant="outline" size="lg" full disabled={loading} onClick={() => handleProvider(p.id)}>
+                    {p.id === 'google' && <GoogleMark />} {p.label}
+                  </Button>
+                ))}
+                <div className="flex items-center gap-3 text-label text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+                </div>
               </div>
             )}
+            <form onSubmit={askForCode} className="flex flex-col gap-4" noValidate>
+              {emailField}
+              {mainButton('Email me a code', 'Sending…')}
+            </form>
+            <p className="mt-3 text-center text-small text-muted-foreground">New here? This makes your account too.</p>
+            <Button variant="ghost" full className="mt-2" onClick={() => go('password')}>Use password instead</Button>
+          </>}
+
+          {step === 'code' && <>
+            {heading('Check your email', <>We sent a code to <strong className="font-semibold text-foreground">{waiting?.email}</strong>. If it isn't there, look in spam.</>)}
+            {problem}
+            <form onSubmit={checkCode} className="flex flex-col gap-4" noValidate>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="login-code">Code</Label>
+                <Input ref={codeField} id="login-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" value={code}
+                  onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 10)); setError(null); }}
+                  className="text-center text-heading tracking-[0.3em]" />
+              </div>
+              {mainButton('Continue', 'Checking…')}
+            </form>
+            <Button variant="ghost" full className="mt-3" disabled={loading || resendIn > 0} onClick={() => void run(sendCode)}>
+              {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
+            </Button>
+            <Button variant="ghost" full onClick={() => { keepWaitingCode(null); go('start'); }}>Use another email</Button>
+          </>}
+
+          {step === 'password' && <>
+            {heading('Use your password', 'For accounts that already have one.')}
+            {problem}
+            <form onSubmit={checkPassword} className="flex flex-col gap-4" noValidate>
+              {emailField}
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="login-password">Password</Label>
+                <div className="relative">
+                  <Lock size={17} className={iconClass} aria-hidden />
+                  <Input id="login-password" name="password" type={showPassword ? 'text' : 'password'} value={password}
+                    onChange={(e) => { setPassword(e.target.value); setError(null); }} autoComplete="current-password" className="pl-11 pr-12" />
+                  <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-0.5 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+                <button type="button" onClick={() => go('reset')} className="min-h-11 self-end text-label text-info underline-offset-2 hover:underline">Forgot password?</button>
+              </div>
+              {mainButton('Sign in', 'Signing in…')}
+            </form>
+            <Button variant="ghost" full className="mt-3" onClick={() => go('start')}>Email me a code instead</Button>
+          </>}
+
+          {step === 'reset' && <>
+            {heading('Reset your password', "We'll email you a link to set a new one.")}
+            {problem}
             {resetSent ? (
-              <p role="status" className="mt-5 rounded-md border border-border bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
+              <p role="status" className="rounded-md border border-border bg-primary-soft px-4 py-3 text-small text-primary-soft-foreground [overflow-wrap:anywhere]">
                 If there's an account for {email.trim()}, a reset link is on its way. Check your inbox (and spam).
               </p>
             ) : (
-              <form onSubmit={handleReset} className="mt-5 flex flex-col gap-4" noValidate>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="reset-email">Email</Label>
-                  <div className="relative">
-                    <Mail size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="reset-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                      className="pl-11"
-                    />
-                  </div>
-                </div>
-                <Button type="submit" size="lg" full disabled={loading} className="">
-                  {loading ? <><Loader2 className="animate-spin" /> Sending…</> : 'Send reset link'}
-                </Button>
+              <form onSubmit={askForReset} className="flex flex-col gap-4" noValidate>
+                {emailField}
+                {mainButton('Send reset link', 'Sending…')}
               </form>
             )}
-            <Button
-              variant="ghost"
-              full
-              className="mt-3"
-              onClick={() => { setResetting(false); setResetSent(false); setError(null); }}
-            >
-              <ChevronLeft size={16} /> Back to sign in
-            </Button>
-          </div>
-        ) : (
-        <div className="mt-8 rounded-lg border border-border bg-card p-5 sm:p-7">
-          <Tabs value={mode} onValueChange={(v) => switchMode(v as 'signin' | 'signup')}>
-            {/* Full width at every size (the shared list shrinks to fit from sm up). */}
-            <TabsList className="w-full sm:w-full">
-              <TabsTrigger value="signin">Sign In</TabsTrigger>
-              <TabsTrigger value="signup">Sign Up</TabsTrigger>
-            </TabsList>
-          </Tabs>
+            <Button variant="ghost" full className="mt-3" onClick={() => go('start')}><ChevronLeft size={16} /> Back to sign in</Button>
+          </>}
 
-          {confirmationPending && (
-            <p role="status" className="mt-5 rounded-md border border-border bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
-              Check your inbox for the confirmation email. Open the link in your browser, then return here and sign in with your email and password.
-            </p>
-          )}
-
-          {error && (
-            <div
-              role="alert"
-              className="mt-5 rounded-md border border-destructive-text/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-text"
-            >
-              {error}
-            </div>
-          )}
-
-          {socialProviders.length > 0 && (
-            <div className="mt-5 flex flex-col gap-3">
-              {socialProviders.map((p) => (
-                <Button key={p.id} type="button" variant="outline" size="lg" full disabled={loading} onClick={() => handleProvider(p.id)}>
-                  {p.id === 'google' && <GoogleMark />} {p.label}
-                </Button>
-              ))}
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="h-px flex-1 bg-primary-soft" /> or with email <span className="h-px flex-1 bg-primary-soft" />
-              </div>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4" autoComplete={mode === 'signup' ? 'off' : undefined} noValidate>
-            {mode === 'signup' && (
-              <>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="login-display-name">Display Name</Label>
-                  <div className="relative">
-                    <User size={17} className={iconClass} />
-                    <Input
-                      id="login-display-name"
-                      type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Your display name"
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="pl-11"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="login-username">Username</Label>
-                  <div className="relative">
-                    <AtSign size={17} className={iconClass} />
-                    <Input
-                      id="login-username"
-                      type="text"
-                      value={username}
-                      onChange={(e) => {
-                        const clean = e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase();
-                        setUsername(clean);
-                        setUsernameAvailable(null);
-                      }}
-                      onBlur={async () => {
-                        if (username.trim()) {
-                          try {
-                            setUsernameAvailable(
-                              await checkUsernameAvailable(username.trim().replace(/^@/, '').toLowerCase())
-                            );
-                          } catch { /* ignore */ }
-                        }
-                      }}
-                      placeholder="your_username"
-                      // Not "username": browsers fill that with a saved
-                      // login, which gave a second account the first one's name.
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      className="pl-11 pr-11"
-                    />
-                    {username.trim() && usernameAvailable !== null && (
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2">
-                        {usernameAvailable ? (
-                          <Check size={17} className="text-success" />
-                        ) : (
-                          <X size={17} className="text-destructive-text" />
-                        )}
-                      </span>
-                    )}
-                  </div>
-                  {username.trim() && usernameAvailable === false && (
-                    <p className="text-xs text-destructive-text">That username is taken.</p>
-                  )}
-                  {username.trim() && usernameAvailable === true && (
-                    <p className="text-xs text-success">Available!</p>
-                  )}
-                </div>
-              </>
-            )}
-
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="login-email">Email</Label>
-              <div className="relative">
-                <Mail size={17} className={iconClass} />
-                <Input
-                  id="login-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete={mode === 'signup' ? 'off' : 'email'}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  className="pl-11"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="login-password">Password</Label>
-              <div className="relative">
-                <Lock size={17} className={iconClass} />
-                <Input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'signup' ? `Min. ${MIN_PASSWORD_LENGTH} characters` : '••••••••'}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  className="pl-11 pr-11"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className={cn(
-                    'absolute right-3 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full',
-                    'text-muted-foreground transition-colors hover:text-primary-text',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  )}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </div>
-              {mode === 'signin' && (
-                <button
-                  type="button"
-                  onClick={() => { setResetting(true); setError(null); }}
-                  className="self-end text-xs font-medium text-info underline-offset-2 hover:underline"
-                >
-                  Forgot password?
-                </button>
-              )}
-            </div>
-
-            <Button type="submit" size="lg" full disabled={loading} className="mt-2">
-              {loading ? (
-                <><Loader2 className="animate-spin" /> Loading…</>
-              ) : mode === 'signin' ? (
-                <><LogIn size={18} /> Sign In</>
-              ) : (
-                <><UserPlus size={18} /> Create Account</>
-              )}
-            </Button>
-          </form>
-
-          {onBack && (
-            <Button variant="ghost" full onClick={onBack} className="mt-4">
-              Back
-            </Button>
-          )}
+          {onBack && step === 'start' && <Button variant="ghost" full onClick={onBack}>Back</Button>}
         </div>
-        )}
 
         <p className="mt-6 text-center text-small text-muted-foreground">
           Your notes are private. Friends you accept can see places you save, and you can turn that off in Settings.
         </p>
-        <LegalLinks onOpen={setReading} before={mode === 'signup' ? 'By making an account you agree to our' : undefined} />
+        <LegalLinks onOpen={setReading} before="By continuing you agree to our" />
         {reading && <Suspense fallback={null}><LegalPage id={reading} onBack={() => setReading(null)} /></Suspense>}
       </div>
     </div>

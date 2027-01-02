@@ -136,7 +136,7 @@ export function VenuePage({ id, quickShare = false, unverified = false, post, si
             <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-scrim/60" />
             <DialogPrimitive.Content aria-describedby={undefined} className="fixed inset-0 z-[60] overflow-y-auto bg-background">
               <DialogPrimitive.Title className="mx-auto max-w-md px-5 pt-6 text-center text-body font-semibold">
-                {login === 'save' ? `Log in to save ${venue.name}` : login === 'plan' ? `Log in to plan a night at ${venue.name}` : 'Log in to The Unsaved'}
+                {login === 'save' ? `Sign in to save ${venue.name}` : login === 'plan' ? `Sign in to plan a night at ${venue.name}` : 'Sign in to The Unsaved'}
               </DialogPrimitive.Title>
               <LoginPage onBack={cancelLogin} />
             </DialogPrimitive.Content>
